@@ -1,17 +1,18 @@
 """Synthetic removable media with the BR23 device operation table."""
 
-from board import CONTROLLER
-from diff_device import CLOSE, CONTROL, HANDLE, OPS, READ, WRITE
-from diff_endpoint import STATE, Endpoint
+from addresses import field
+from board import controller
 from kernel import seed_scheduler
 from machine import require
+from test_diff_device import CLOSE, CONTROL, HANDLE, OPS, READ, WRITE
+from test_diff_endpoint import STATE, Endpoint
 from usb import DEVICE, WORK
 
 STORAGE = 0x19000
 SECTORS = 0x1b000
 NAME = 0x1d100
-MASS_LOCK = CONTROLLER + 2044
-TRANSFER = CONTROLLER + 820
+MASS_LOCK = controller("mass_lock")
+TRANSFER = controller("mass_transfer")
 
 
 class Media(Endpoint):
@@ -21,13 +22,13 @@ class Media(Endpoint):
         self.auto_ack = True
         self.online = True
         self.present = True
-        self.write(CONTROLLER+228, "I", STORAGE)
-        self.write(CONTROLLER+384, "I", STATE)
-        self.write(DEVICE+4, "I", WORK)
-        self.write(STORAGE+60, "I", SECTORS)
+        self.write(controller("mass"), "I", STORAGE)
+        self.write(controller("endpoints"), "I", STATE)
+        self.write(DEVICE + field("UsbDevice.buffer"), "I", WORK)
+        self.write(STORAGE + field("MassStorage.buffer"), "I", SECTORS)
         self.write(HANDLE, "III", 1, 0, OPS)
-        self.write(OPS+12, "5I", READ, WRITE, 0, CONTROL, CLOSE)
-        self.hook(self.symbols.get("device_open", 0x1E298E0), self.open_media)
+        self.write(OPS + field("DeviceOps.read"), "5I", READ, WRITE, 0, CONTROL, CLOSE)
+        self.hook("device_open", self.open_media)
         self.hook(CONTROL, self.control)
         self.hook(CLOSE, lambda handle, *_: self.events.append(("close", handle)))
 

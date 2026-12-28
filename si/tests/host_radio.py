@@ -2,13 +2,14 @@
 
 from struct import pack
 
-from diff_dongle import boot_model, check_hci
-from diff_le import RADIOS, SLOTS, list_entries
-from diff_le_link import connect_payload
-from diff_le_rx import RX_IRQ, descriptor, receive_buffer
+from addresses import field
 from machine import DATA, FLASH, require
+from test_diff_dongle import boot_model, check_hci
+from test_diff_le import RADIOS, SLOTS, le_radio, list_entries
+from test_diff_le_link import connect_payload
+from test_diff_le_rx import RX_IRQ, descriptor, receive_buffer
 
-TX = RADIOS+384
+TX = le_radio("tx")
 ATT = 4
 
 
@@ -36,28 +37,28 @@ class Peripheral(boot_model()):
         self.launch(20, 1)
         trace = self.start_host(20, 1)
         check_hci(trace, 20, 1)
-        require(self.read(SLOTS, "I") == (RADIOS,), "Active advertiser")
+        require(self.read(SLOTS, "I") == (self.at(RADIOS),), "Active advertiser")
         self.tracking = True
         return trace
 
     def prepare_connect(self, peer, kind):
-        advertiser, = self.read(RADIOS+472, "I")
-        address = self.load(advertiser+5, 6)
+        advertiser, = self.read(le_radio("context"), "I")
+        address = self.load(advertiser + field("Advertiser.local.address"), 6)
         packet = receive_buffer(self, 1)
         descriptor(self, 1, 1, 5 | kind << 6, 34 << 8)
-        self.store(packet+25, connect_payload(peer, address, 5))
+        self.store(packet + field("LeReceive.payload"), connect_payload(peer, address, 5))
 
     def prepare_rx(self, bank, llid, payload):
         packet = receive_buffer(self, bank)
-        self.write(RADIOS+16, "H", bank)
-        self.write(RADIOS+102+bank, "B", 1)
+        self.write(le_radio("frame.rx_toggle"), "H", bank)
+        self.write(le_radio("frame.rx0_control")+bank, "B", 1)
         descriptor(self, bank, 0x101, 0, len(payload) << 8 | llid)
-        self.store(packet+25, payload)
-        return packet+21
+        self.store(packet + field("LeReceive.payload"), payload)
+        return packet + field("LeReceive.acl_header")
 
     def complete_tx(self, banks):
         for index in banks:
-            self.write(RADIOS+100+index, "B", 1)
+            self.write(le_radio("frame.tx0_control")+index, "B", 1)
 
     def radio_interrupt(self):
         self.regs[20] = 1 << 8
@@ -67,9 +68,9 @@ class Peripheral(boot_model()):
 
     def l2cap_payload(self, packet):
         require(packet, "Empty TX bank")
-        header, size = self.read(packet+12, "HB")
+        header, size = self.read(packet + field("LePacket.header"), "HB")
         require(header >> 4 & 3 == 2, "Expected a complete L2CAP message")
-        data = self.load(packet+16, size)
+        data = self.load(packet + field("LePacket.payload"), size)
         require(int.from_bytes(data[:2], "little")+4 == size, "L2CAP length")
         return data
 
@@ -81,7 +82,7 @@ class Peripheral(boot_model()):
         """Return both DMA banks followed by the queued single-fragment reports."""
         banks = self.read(TX, "II")
         packets = [tx for tx in banks if tx]
-        packets.extend(list_entries(self, RADIOS+408))
+        packets.extend(list_entries(self, le_radio("data")))
         values = [self.l2cap_payload(tx) for tx in packets]
         require(all(len(data) == 27 for data in values), "Flashplay notification fragment")
         return values

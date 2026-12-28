@@ -1,13 +1,14 @@
 """BR23 indirect USB register bus, with a separate bank per endpoint."""
 
-from board import CONTROLLER
+from addresses import field
+from board import controller
 from wakeup import Wakeup
 
 CONTROL, COMMAND = 0x1E1800, 0x1E1804
 COUNT, ADDRESS = 0x1E1808, 0x1E181C
 IO = 0x1E5100
 WORK = 0x1A000
-DEVICE = WORK + 512
+DEVICE = WORK + field("UsbWorkspace.device")
 READ, ACK = 1 << 14, 1 << 15
 INDEX = 14
 
@@ -49,5 +50,5 @@ class Usb(UsbRegisters, Wakeup):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.regs[CONTROL] = 5
-        self.write(CONTROLLER + 412, "I", WORK)
+        self.write(controller("usb"), "I", WORK)
         self.regs[0x1E5000] = 0

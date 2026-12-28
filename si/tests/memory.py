@@ -1,5 +1,6 @@
 """BR23 page table and the memory phase of SI startup."""
 
+from addresses import at
 from machine import IRQ_STACK, Machine, RETURN, require
 from p33 import CONTROL, DATA, P33, WRITE
 
@@ -8,10 +9,9 @@ TABLE = 0x2C000
 BASE = 0x200000
 PAGE = 128
 VALID = 0x2000
-WINDOW = 0x1187C
-POOL = 0x11888
-KERNEL_START = 0x1E2BC8A
-STACK_GUARD = 0x61A0
+WINDOW = at("mmu_enabled")
+POOL = at("page_pool")
+STACK_GUARD = at("__irq_stack_guard")
 POOL_WINDOWS = ((WINDOW, 232), (TABLE, 3072))
 
 
@@ -34,7 +34,7 @@ class Memory(Machine):
     def fill(self, dst, value, size, unused):
         # Both CPUs inline MMU and stack setup. The first guard fill is
         # the boundary before board startup touches the power controller.
-        if self.starting_memory and (dst, value, size) == (STACK_GUARD, 0x5A, 16):
+        if self.starting_memory and (dst, value, size) == (self.at(STACK_GUARD), 0x5A, 16):
             self.cpu.set_reg("rets", RETURN)
             return dst
         return super().fill(dst, value, size, unused)
@@ -53,7 +53,7 @@ class Memory(Machine):
     def start_mmu(self):
         self.starting_memory = True
         try:
-            self.call(KERNEL_START if self.tracing else self.symbols["kernel_start"], budget=50000)
+            self.call("kernel_start", budget=50000)
         finally:
             self.starting_memory = False
         require(self.regs[MMU] & 17 == 1, "Page table left writable or MMU off")
@@ -62,14 +62,14 @@ class Memory(Machine):
         self.cpu.mmu(BASE, 0x30000, TABLE, 7, VALID, VALID - 1)
 
 
-STACKS = 0x117B0
+STACKS = at("stacks")
 SWI_CLEAR = 0x10F1A4
 
 
 class Stacks(Memory):
     def start_stacks(self):
         self.start_mmu()
-        require(self.read(STACKS + 60, "3I") == (BASE, BASE + 480 * PAGE, 480 * PAGE),
+        require(self.read(at("stacks", "begin"), "3I") == (BASE, BASE + 480 * PAGE, 480 * PAGE),
                 "Stack arena not initialized")
 
     def mmio(self, address, width, write, value):
@@ -90,6 +90,7 @@ class Stacks(Memory):
         return super().mmio(address, width, write, value)
 
     def physical(self, address):
+        address = self.at(address)
         if BASE <= address < BASE + 0x30000:
             index, offset = divmod(address - BASE, PAGE)
             entry, = self.read(TABLE + 2 * index, "H")
@@ -99,6 +100,7 @@ class Stacks(Memory):
 
     def spans(self, address, size):
         """Split virtual ROM arguments at page boundaries."""
+        address = self.at(address)
         if not BASE <= address < BASE + 0x30000:
             yield address, size
             return

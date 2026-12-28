@@ -16,7 +16,7 @@ scheduler state size. The [RAM script](../reconstruction/ram.ld) checks the
 list addresses and total size. The tests compare the selected
 task, wait and timeout state, preemption flag and software
 interrupt request. Scheduler unit tests can acknowledge SWI 0 at the switch
-boundary. The [context tests](../tests/diff_context.py) deliver the tick and
+boundary. The [context tests](../tests/diff/test_diff_context.py) deliver the tick and
 SWI 0 interrupts through the actual vectors, then run until the CPU returns
 to a task. They cover time slicing, a blocking wait with both timeout and
 post, and priority inheritance. The LED startup delay is still modelled
@@ -33,7 +33,7 @@ suspension moves the awakened task to the pending list until resume.
 
 The task and interrupt queue senders share the same payload copy. At the
 ROM copy entry the task sender uses 76 bytes of stack, the IRQ sender 36.
-The [queue tests](../tests/diff_kernel.py) check both depths. Even nonblocking
+The [queue tests](../tests/diff/test_diff_kernel.py) check both depths. Even nonblocking
 task sends retain the timeout state of the general wait loop.
 
 The [mailbox pressure test](../tests/mail_pressure.py) runs two senders
@@ -44,7 +44,7 @@ records in FIFO order across the counter wrap.
 
 ## Idle and sleep
 
-The [idle tests](../tests/diff_idle.py) start the scheduler, enter the first
+The [idle tests](../tests/diff/test_diff_idle.py) start the scheduler, enter the first
 configured task, delete it and check reclamation by the idle thread. The
 CPU executes its idle instruction and services the watchdog on wakeup.
 The tick suspend and resume callbacks use a 100 Hz clock. The original
@@ -52,7 +52,7 @@ resume path multiplies the entire sleep duration by the clock rate with
 32-bit wraparound. An indefinite sleep reuses the last cycle adjustment.
 The tests check these effects against MMIO writes and all three counters.
 
-The [sleep tests](../tests/diff_power_cycle.py) exercise the actual client
+The [sleep tests](../tests/diff/test_diff_power_cycle.py) exercise the actual client
 list, scheduler, PMU timers, board pins, [USB controller](../usb/controller.c)
 and flash shutdown together. While the serial flash controller is off,
 the trace must stay in internal RAM. A 30-tick request at 32,768 Hz gives
@@ -102,7 +102,7 @@ in C. The outer unlock couples an unsigned branch with the PI32v2 STI.
 When an interrupt is already pending, the timer saves the address of the
 following return instruction at `0x0d82`. The empty boot trace finds its
 RAM alias `0x02000d82` at offsets 298 through 301 of the `app_core` stack
-buffer after a failed read of record 104. The [MMU test](../tests/diff_memory.py)
+buffer after a failed read of record 104. The [MMU test](../tests/diff/test_diff_memory.py)
 steps through the timer entry and checks the saved PC, flags and caller
 stack. The report counts the whole unlock routine as assembly.
 
@@ -132,7 +132,7 @@ the switch uses the repaired values to transfer spare pages. The incoming
 task becomes visible before the software interrupt is cleared. The IRQ
 has already saved the task registers on the user stack. During the page
 transfers the switch holds the return address in a register, then hands
-the new task back to the IRQ in `r0`. The [context test](../tests/diff_context.py)
+the new task back to the IRQ in `r0`. The [context test](../tests/diff/test_diff_context.py)
 checks the interrupt stack pointer when the switch clears the request.
 The [compiler flags](../reconstruction/compiler.mk) apply the naked
 calling convention to this function after C lowering. The compiler
@@ -171,9 +171,9 @@ These are the lowest observed reserves in bytes on both images.
 
 | Scenario | Task | Interrupt stack |
 | --- | --- | --- |
-| [Boot through LE and ACL traffic](../tests/diff_hci_host.py) | 716 in app_core and sys_event, 1908 in btstack | 1484 |
-| [Classic page completion IRQ](../tests/diff_classic_irq.py) | No task running | 1404 |
-| [XInput after USB configuration](../tests/diff_input_loop.py) | 3552 in user_main, 816 in IDLE | 1860 |
+| [Boot through LE and ACL traffic](../tests/diff/test_diff_hci_host.py) | 716 in app_core and sys_event, 1908 in btstack | 1484 |
+| [Classic page completion IRQ](../tests/diff/test_diff_classic_irq.py) | No task running | 1404 |
+| [XInput after USB configuration](../tests/diff/test_diff_input_loop.py) | 3552 in user_main, 816 in IDLE | 1860 |
 
 At the scheduler write that clears each software interrupt, the monitor
 compares the incoming owner, every saved stack pointer, the page table
@@ -207,13 +207,13 @@ fails before mapping payload pages, even when the virtual arena has room.
 The first such size is 128 KiB. A zero-byte request
 still reserves eight bytes in 3.6.0.5. The pinned SDK's `heap_mmu.c.o`
 enters an assertion loop on that input, so the SDK build keeps the C
-allocator too. [The heap tests](../tests/diff_memory.py) also exercise all
+allocator too. [The heap tests](../tests/diff/test_diff_memory.py) also exercise all
 six release orders for three neighbouring blocks, with the first split
 leaving eight, four or zero bytes before a page boundary. A second trace
 checks which pages remain mapped as four blocks merge in stages.
 
 The [reset hooks](../system/fault.c) distinguish failures in the MMU, heap,
-stack, buffer pool and wake pin controller. The [fault tests](../tests/diff_memory.py) check which handler ran
+stack, buffer pool and wake pin controller. The [fault tests](../tests/diff/test_diff_memory.py) check which handler ran
 and compare all P33 writes through the first reset request. They enter the
 layout and stack guard hooks directly. Other cases exercise page exhaustion,
 a duplicate mapping, inconsistent page ownership and stack exhaustion. The
@@ -224,7 +224,7 @@ wake codes.
 The [diagnostic formatter](../system/diagnostic.c) runs in both builds without
 the system library. The serial output is disabled, but `vprintf` still
 parses the format, consumes arguments and returns the number of characters.
-The [tests](../tests/diff_printf.py) check that precision consumes an argument
+The [tests](../tests/diff/test_diff_printf.py) check that precision consumes an argument
 without truncating a string and that a long long advances the argument list
 by two words even though only its low word is printed. All five functions
 match the 766-byte diagnostic section. Empty HCI command formats share
@@ -237,7 +237,7 @@ queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](../system/heap.c), compare their stack and mailbox allocations
 and remove them again. They use test entry points to isolate scheduling
 from the nine task bodies. Missing task metadata and a failed spawn both
-request a P33 reset. The [fault tests](../tests/diff_memory.py) stop at the
+request a P33 reset. The [fault tests](../tests/diff/test_diff_memory.py) stop at the
 first reset write and check which arguments reached the scheduler.
 No SI caller consumes a status from the task launch wrapper. Its private
 interface returns void. The emulator also checks the zero left in R0 on
@@ -256,7 +256,7 @@ The stock board has no static entries. The [BR23 macro](https://github.com/Jieli
 record holds a callback, its argument, a period in milliseconds and the
 next deadline in Timer 1 ticks. With an initial deadline of zero, a 6 ms
 timer runs on the first interrupt and every third active tick after that.
-The [development test](../tests/development.py) checks both the interrupt
+The [development test](../tests/image/test_development.py) checks both the interrupt
 pending during a NOR write and the period after a restart.
 
 The [user timer](../system/user_timer.c)

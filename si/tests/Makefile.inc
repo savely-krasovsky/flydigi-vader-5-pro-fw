@@ -1,6 +1,6 @@
 # Offline emulator, ARM interoperation and comparisons with the factory image,
-# which tools/reference.sh builds from the tag si-reconstruction-v1. Every
-# script is a target of its own, so that -j runs them side by side.
+# which tools/reference.sh builds from the tag si-reconstruction-v1. Each suite
+# is a target of its own, so that -j runs them side by side.
 REF ?= ../work/si-reconstruction-v1.bin
 ../work/si-reconstruction-v1.bin:
 	F5_TOOLS="$(abspath $(F5_TOOLS))" PYTHON="$(PYTHON)" sh tools/reference.sh work/si-reconstruction-v1.bin
@@ -34,35 +34,48 @@ main-elf:
 
 APPLICATION_ELF := $(if $(filter 1,$(SDK)),$(OUT)/application.elf)
 
-# T=flash runs tests/test_flash.py alone, and K=erase the tests in what runs
-# whose names match.
+# The tests name symbols and struct fields. These list the fields of each ELF
+# beside it, see tests/addresses.py.
+%.layout.json: %.elf tests/addresses.py
+	$(PYTHON) tests/addresses.py $< $@
+REF_ELF := $(REF:.bin=.elf)
+REF_LAYOUT := $(REF:.bin=.layout.json)
+$(REF_LAYOUT): $(REF) tests/addresses.py
+	$(PYTHON) tests/addresses.py $(REF_ELF) $@
+FACTORY := SI_REFERENCE_ELF="$(REF_ELF)"
+.PRECIOUS: %.layout.json
+
+# T=flash runs one test file, and K=erase the tests in what runs whose names
+# match. TEST_JOBS is the number of emulator processes of each suite.
 T ?=
 K ?=
-UNIT := $(RUN) -m unittest discover -s tests $(if $(T),-p "test_$(T).py") $(if $(K),-k "$(K)")
-UNIT_TARGETS := unit-component unit-layout $(if $(APPLICATION_ELF),unit-application)
-CHECKS := $(UNIT_TARGETS) $(if $(T)$(K),,unit-clock)
-.PHONY: check $(UNIT_TARGETS) unit-clock
+TEST_JOBS ?= 4
+PYTEST := $(RUN) -m pytest -c tests/pytest.ini --rootdir tests $(if $(K),-k "$(K)")
+PARALLEL := -n $(TEST_JOBS) --dist worksteal
+
+CHECKS := unit-component unit-layout $(if $(APPLICATION_ELF),unit-application)
+.PHONY: check $(CHECKS)
 check: $(CHECKS)
-$(UNIT_TARGETS): unit-%: $(OUT)/%.elf | $(EMU)
-	SI_ELF=$< $(UNIT)
-unit-clock: $(ELF) | $(EMU)
-	SI_ELF=$< $(RUN) tests/component_clock.py
+$(CHECKS): unit-%: $(OUT)/%.elf $(OUT)/%.layout.json | $(EMU)
+	SI_ELF=$< $(PYTEST) $(if $(T),tests/test_$(T).py,tests)
 
 MAIN_CHECKS := check-main-component check-main-layout $(if $(APPLICATION_ELF),check-main-application)
 .PHONY: check-main $(MAIN_CHECKS)
 check-main: $(MAIN_CHECKS)
-$(MAIN_CHECKS): check-main-%: $(OUT)/%.elf | main-elf $(EMU)
-	$(RUN) tests/interop.py "$(MAIN_ELF)" $<
+$(MAIN_CHECKS): check-main-%: $(OUT)/%.elf $(OUT)/%.layout.json | main-elf $(EMU)
+	SI_ELF=$< F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST) tests/main
 
-.PHONY: diff diff-suite diff-axis diff-rumble
-DIFF_JOBS ?= 4
-DIFF_FLAGS := $(SDK_MODE) -j $(DIFF_JOBS)
-diff: diff-suite $(if $(filter 1,$(SDK)),diff-sdk)
-diff-suite: $(OUT)/layout.elf $(ELF) $(REF) | $(EMU)
-	$(if $(filter verify,$(MAKECMDGOALS)),SI_RAM_ORDER=1) $(RUN) tests/diff.py $< "$(REF)" \
-	    --component $(ELF) $(DIFF_FLAGS)
-diff-axis diff-rumble: diff-%: $(OUT)/layout.elf $(REF) | $(EMU)
-	$(RUN) tests/diff_$*.py $< "$(REF)"
+# The comparisons with the factory image. T=vm runs test_diff_vm.py alone. Only
+# the complete suite writes the coverage report.
+COMPARISONS := $(if $(T),tests/diff/test_diff_$(T).py,tests/diff) $(if $(T)$(K),,--execution) $(PARALLEL)
+ORDERED := $(if $(filter verify practical,$(MAKECMDGOALS)),SI_RAM_ORDER=1)
+.PHONY: diff diff-suite diff-sweeps
+diff: diff-suite
+diff-suite: $(OUT)/layout.elf $(OUT)/layout.layout.json $(ELF) $(ELF:.elf=.layout.json) \
+		$(REF_LAYOUT) | $(EMU)
+	$(ORDERED) $(FACTORY) SI_ELF=$< SI_COMPONENT_ELF=$(ELF) $(PYTEST) $(COMPARISONS)
+diff-sweeps: $(OUT)/layout.elf $(OUT)/layout.layout.json $(REF_LAYOUT) | $(EMU)
+	$(FACTORY) SI_ELF=$< $(PYTEST) tests/scenario/test_sweeps.py $(PARALLEL)
 
 # The linker writes this object before layout.elf. If it is missing,
 # let the ELF recipe regenerate both files before the native link probes.
@@ -75,43 +88,43 @@ check-layout: reconstruction/layout.ld $(OUT)/layout.elf
 
 .PHONY: regions
 regions: match diff
-	PYTHONPATH=tests $(PYTHON) research/regions.py "$(REF)" $(OUT)
+	$(FACTORY) PYTHONPATH=tests:tests/diff $(PYTHON) research/regions.py "$(REF)" $(OUT)
 
 ifeq ($(SDK),1)
+# The adapters of the BR23 libraries, which only component.elf exports.
 .PHONY: diff-sdk
-diff-sdk: $(ELF) $(REF) | $(EMU)
-	$(RUN) tests/diff_bluetooth.py $(ELF) "$(REF)"
+diff: diff-sdk
+diff-sdk: $(ELF) $(ELF:.elf=.layout.json) $(REF_LAYOUT) | $(EMU)
+	$(FACTORY) SI_ELF=$< $(PYTEST) tests/scenario/test_component_adapters.py
 
 # Exercise the layout image even if IMAGE selects another build for separate goals.
-VERIFY_PARTS := verify-images verify-rumble verify-classic-start verify-layout-boot
+VERIFY_PARTS := verify-images verify-layout-boot
 .PHONY: verify $(VERIFY_PARTS)
-verify: check check-layout check-main check-development match diff practical diff-axis diff-rumble $(VERIFY_PARTS)
-	PYTHONPATH=.:tests:"$(abspath $(WORK)/test-cpu)" $(PYTHON) research/regions.py "$(REF)" $(OUT) --verify
+verify: check check-layout check-main check-development match diff practical diff-sweeps $(VERIFY_PARTS)
+	$(FACTORY) PYTHONPATH=.:tests:tests/diff:"$(abspath $(WORK)/test-cpu)" $(PYTHON) research/regions.py \
+	    "$(REF)" $(OUT) --verify
 verify-images: $(OUT)/application.bin $(OUT)/development.bin
 	cmp $^
-verify-rumble: $(OUT)/application.elf $(REF) | $(EMU)
-	$(RUN) tests/diff_rumble.py $< "$(REF)"
-verify-classic-start: $(OUT)/application.elf $(REF) | $(EMU)
-	$(RUN) tests/diff_classic_start.py $< "$(REF)"
-verify-layout-boot: $(OUT)/layout.elf $(OUT)/layout.bin $(REF) | $(EMU)
-	$(RUN) tests/image_boot.py $^
+verify-layout-boot: $(OUT)/layout.elf $(OUT)/layout.bin $(OUT)/layout.layout.json $(REF_LAYOUT) | $(EMU)
+	$(FACTORY) SI_ELF=$< $(PYTEST) tests/scenario/test_image_boot.py
 
-# Run every comparison with a public entry point on the same ELF. T=arm_switch
-# runs tests/arm_switch.py alone.
-WITH_MAIN := arm_switch arm_wireless arm_classic arm_flashplay
-ALONE := spi_sampling switch_timing xinput_sampling xinput_configuration xinput_output diff_axis
-PRACTICAL := $(addprefix practical-,boot diff $(WITH_MAIN) $(ALONE))
-.PHONY: practical $(PRACTICAL)
+# Run every comparison with a public entry point on the independent link, and
+# the scenarios of one input tick, of Main and of a whole boot on both images.
+# practical-file runs only the file that T names.
+PRACTICAL := practical-diff practical-scenario
+ONE_FILE := $(wildcard tests/diff/test_diff_$(T).py tests/scenario/test_$(T).py)
+.PHONY: practical practical-file $(PRACTICAL)
 practical: unit-application check-main-application $(PRACTICAL)
-practical-boot: $(OUT)/application.elf $(OUT)/application.bin $(REF) | $(EMU)
-	$(RUN) tests/image_boot.py $^
-practical-diff: $(OUT)/application.elf $(REF) | $(EMU)
-	$(RM) $(OUT)/application-execution.json
-	SI_RAM_ORDER=1 $(RUN) tests/diff.py $^ --standalone $(DIFF_FLAGS)
-$(addprefix practical-,$(WITH_MAIN)): practical-%: $(OUT)/application.elf $(REF) | main-elf $(EMU)
-	$(RUN) tests/$*.py "$(MAIN_ELF)" $^
-$(addprefix practical-,$(ALONE)): practical-%: $(OUT)/application.elf $(REF) | $(EMU)
-	$(RUN) tests/$*.py $^
+$(PRACTICAL) practical-file: $(OUT)/application.elf $(OUT)/application.layout.json $(REF_LAYOUT) | $(EMU)
+practical-diff:
+	$(ORDERED) $(FACTORY) SI_ELF=$< $(PYTEST) $(COMPARISONS)
+practical-scenario practical-file: $(OUT)/application.bin | main-elf
+practical-scenario practical-file: export F5_MAIN_ELF := $(MAIN_ELF)
+practical-scenario:
+	$(FACTORY) SI_ELF=$< $(PYTEST) tests/scenario $(PARALLEL)
+practical-file:
+	$(if $(ONE_FILE),,$(error No comparison or scenario $(T) in tests))
+	$(FACTORY) SI_ELF=$< $(PYTEST) $(ONE_FILE) $(PARALLEL)
 
 .PHONY: check-development
 DEV_OBJECTS := $(addprefix $(OUT)/tests/,link/development.o bluetooth/notification.o)
@@ -120,20 +133,18 @@ $(OUT)/tests/development.elf: private LINK += --defsym=__relocate_cfg=1
 $(OUT)/tests/development.elf: $(APPLICATION) $(DEV_OBJECTS)
 	$(call link,$(LAYOUT_OBJECTS) $(DEV_OBJECTS))
 
-check-development: $(OUT)/tests/development.bin | $(EMU)
-	$(RUN) tests/development.py $(OUT)/tests/development.elf $<
+check-development: $(OUT)/tests/development.elf $(OUT)/tests/development.bin \
+		$(OUT)/tests/development.layout.json | $(EMU)
+	SI_ELF=$< $(PYTEST) tests/image/test_development.py
 
 .PHONY: check-image compare-image
-check-image: $(OUT)/$(IMAGE).bin | $(EMU)
-	$(RUN) tests/image_boot.py $(OUT)/$(IMAGE).elf $<
+check-image: $(OUT)/$(IMAGE).elf $(OUT)/$(IMAGE).bin $(OUT)/$(IMAGE).layout.json | $(EMU)
+	SI_ELF=$< $(PYTEST) tests/image/test_boot.py
 
-compare-image: $(OUT)/$(IMAGE).bin $(REF) | $(EMU)
-	$(RUN) tests/image_boot.py $(OUT)/$(IMAGE).elf $^
+COMPARE_IMAGE := tests/scenario/test_image_boot.py
 ifeq ($(IMAGE),application)
-	$(RUN) tests/diff_hci.py $(OUT)/$(IMAGE).elf "$(REF)"
-	$(RUN) tests/diff_classic_start.py $(OUT)/$(IMAGE).elf "$(REF)"
-	$(RUN) tests/diff_le_schedule.py $(OUT)/$(IMAGE).elf "$(REF)"
-	$(RUN) tests/diff_le.py $(OUT)/$(IMAGE).elf "$(REF)"
-	$(RUN) tests/diff_le_worker.py $(OUT)/$(IMAGE).elf "$(REF)"
+COMPARE_IMAGE += tests/scenario/test_classic_start.py $(addprefix tests/diff/test_diff_,hci.py le_schedule.py le.py le_worker.py)
 endif
+compare-image: $(OUT)/$(IMAGE).elf $(OUT)/$(IMAGE).bin $(OUT)/$(IMAGE).layout.json $(REF_LAYOUT) | $(EMU)
+	$(FACTORY) SI_ELF=$< $(PYTEST) $(COMPARE_IMAGE) $(PARALLEL)
 endif

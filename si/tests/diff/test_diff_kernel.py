@@ -1,0 +1,446 @@
+"""Execute the two kernels independently. Check the same RAM after each call."""
+
+import itertools
+import random
+from collections import Counter
+from typing import NamedTuple
+
+from addresses import field, size
+from kernel import (ITEMS, LIST, LOCK_DEPTH, MAX, PENDING_READY, QUEUE, RUNNING,
+                    SCHEDULER_WINDOWS, STORAGE, TICKS, TIMER, WRAPS, empty, members, seed_scheduler,
+                    switch)
+from machine import Machine, require
+from ram_order import PointerBindings
+
+ABORTED = field("Task.delay_aborted")
+COUNT = field("Queue.count")
+READ_LOCK = field("Queue.read_lock")
+SENDERS, RECEIVERS = field("Queue.senders"), field("Queue.receivers")
+
+
+class LinkedAddress(NamedTuple):
+    original: int
+    linked: int
+
+
+class KernelPair:
+    def __init__(self, elf, app, windows, model=Machine):
+        self.factory = model(app=app)
+        self.rebuilt = model(elf=elf)
+        self.both = self.factory, self.rebuilt
+        self.relocated = self.rebuilt.relocated
+        self.pointer_bindings = PointerBindings()
+        self.counts = Counter()
+        self.windows = (*windows, (LOCK_DEPTH, 4))
+
+    def address(self, name):
+        """Where a symbol, or an Address, is in each of the two images."""
+        original, linked = (machine.at(name) for machine in self.both)
+        if not self.relocated:
+            require(original == linked, f"Layout pointer {original:#x} != {linked:#x}")
+        return LinkedAddress(original, linked)
+
+    def bind_pointer(self, field, name):
+        """Translate only a complete pointer at this particular RAM field."""
+        target = name if isinstance(name, LinkedAddress) else self.address(name)
+        if target.original != target.linked:
+            self.pointer_bindings.bind(self.factory.at(field), *target)
+        return target
+
+    def call(self, name, *args, stage=None, result=False, budget=5000):
+        """Call the same function in both images. A stage is the address where
+        the factory code starts what is a function only in this image."""
+        def arguments(side):
+            return (arg[side] if isinstance(arg, LinkedAddress) else arg for arg in args)
+
+        left = self.factory.call(name if stage is None else stage, *arguments(0), budget=budget)
+        right = self.rebuilt.call(name, *arguments(1), budget=budget)
+        if isinstance(result, LinkedAddress):
+            require((left, right) == result, f"{name}{args}: {(left, right)} != {result}")
+        elif result:
+            require(left == right, f"{name}{args}: {left} != {right}")
+        self.check(name)
+        return left
+
+    def snapshot(self, cpu, start, size):
+        return cpu.load(start, size)
+
+    def check(self, name):
+        if self.factory.ram_order is not None:
+            self.factory.ram_order.check(self.rebuilt.ram_order, name, self.pointer_bindings)
+        a = self.factory.cpu
+        b = self.rebuilt.cpu
+        require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
+        require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
+        for start, size in self.windows:
+            if isinstance(start, LinkedAddress):
+                start, linked = start
+            else:
+                start, linked = (machine.at(start) for machine in self.both)
+            before = self.snapshot(self.factory, start, size)
+            after = self.snapshot(self.rebuilt, linked, size)
+            before = self.pointer_bindings.expected(start, before)
+            if before != after:
+                offset = next(i for i in range(size) if before[i] != after[i])
+                raise AssertionError(f"{name} RAM at {start+offset:#x}: "
+                                     f"{before[offset]} != {after[offset]}")
+        self.counts[name] += 1
+
+    def results(self):
+        ram = self.factory.ram_order
+        if ram is not None:
+            require(not ram.events and not self.rebuilt.ram_order.events, "Unchecked RAM accesses")
+            print(f"{type(self.factory).__name__} ordered factory RAM: "
+                  f"{ram.reads} reads, {ram.writes} writes, {ram.transfers} ROM spans", flush=True)
+        return self.counts, self.factory.coverage()
+
+
+def test_kernel(elf, app):
+    pair = KernelPair(elf, app, ((LIST - 16, 1024),))
+    rng = random.Random(0x2152)
+    for n in range(1, 17):
+        # Reuse the records with nonzero padding and stale list pointers.
+        initial = rng.randbytes(1024)
+        for machine in pair.both:
+            machine.cpu.poke(LIST - 16, initial)
+        pair.call("list_init", LIST)
+        keys = [rng.choice((0, 1, 2, 3, 0x80000000, 0xFFFFFFFF)) for _ in range(n)]
+        for i, key in enumerate(keys):
+            node = ITEMS + size("TaskNode") * i
+            for machine in pair.both:
+                machine.write(node, "I", key)
+                machine.write(node + field("TaskNode.task"), "I", i)
+            pair.call("list_insert", LIST, node)
+        expected = sorted(range(n), key=keys.__getitem__)
+        require(list(members(pair.factory, LIST)) == expected, "Delay list ordering")
+        # Append and remove at and around the round-robin cursor.
+        for machine in pair.both:
+            machine.write(LIST + field("TaskList.cursor"), "I", ITEMS + size("TaskNode") * (n // 2))
+        for i in range(n, n + 3):
+            pair.call("list_append", LIST, ITEMS + size("TaskNode") * i)
+        nodes = list(range(n + 3))
+        rng.shuffle(nodes)
+        while nodes:
+            pair.call("list_remove", ITEMS + size("TaskNode") * nodes.pop(), result=True)
+            list(members(pair.factory, LIST))
+
+    for count, width in itertools.product((1, 2, 8, 255), (0, 1, 4, 23)):
+        data = rng.randbytes(96)
+        for machine in pair.both:
+            machine.cpu.poke(QUEUE - 8, data)
+        kind = 2 if not width else 0
+        pair.call("queue_init", count, width, STORAGE, QUEUE, kind, result=True)
+    # Queue inspection and list removal often run under a caller's lock.
+    # Only the outermost exit may restore interrupts.
+    for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
+        pair.call("semaphore_create", QUEUE, count)
+        pair.call("interrupt_lock")
+        mask = pair.factory.cpu.get_reg("icfg")
+        pair.call("list_append", LIST, ITEMS)
+        pair.call("list_remove", ITEMS, result=True)
+        require(pair.call("queue_count", QUEUE, result=True) == count, "Semaphore count")
+        require(pair.call("queue_empty", QUEUE, result=True) == (not count),
+                "Semaphore empty")
+        require(pair.factory.read(LOCK_DEPTH, "I") == (1,) and
+                pair.factory.cpu.get_reg("icfg") == mask, "Outer interrupt mask")
+        pair.call("interrupt_unlock")
+    # CLI and STI change only the global enable bit. The counter wraps
+    # as an unsigned word, including an unlock entered at depth zero.
+    for flags, depth in itertools.product((0x100, 0x208, 0x300),
+                                          (0, 1, 2, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF)):
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+            machine.write(LOCK_DEPTH, "I", depth)
+        pair.call("interrupt_lock")
+        masked = flags & ~0x200
+        require(pair.factory.read(LOCK_DEPTH, "I") == ((depth + 1) & 0xFFFFFFFF,)
+                and pair.factory.cpu.get_reg("icfg") == masked, "IRQ lock")
+        pair.call("interrupt_unlock")
+        expected = masked if depth else flags | 0x200
+        require(pair.factory.read(LOCK_DEPTH, "I") == (depth,)
+                and pair.factory.cpu.get_reg("icfg") == expected, "IRQ unlock")
+    return pair.results()
+
+
+def test_scheduler(elf, app):
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (LIST, 20)))
+    for priorities in ((0,), (0, 1), (0, 1, 1), (0, 7, 7, 7), tuple(range(8))):
+        for machine in pair.both:
+            seed_scheduler(machine, priorities)
+        pair.call("task_current", result=True)
+        for _ in range(2 * len(priorities)):
+            pair.call("scheduler_select", result=True)
+        for name in (b"thread0", b"thread1", b"thread2", b"thread7", b"", b"thread"):
+            for machine in pair.both:
+                machine.write(TIMER, "12s", name)
+            pair.call("task_find", TIMER, result=True)
+        for _ in range(2):
+            pair.call("scheduler_suspend")
+            pair.call("scheduler_select", result=True)
+            pair.call("scheduler_tick", result=True)
+        for _ in range(2):
+            pair.call("scheduler_resume", result=True)
+
+    for start, delta, budget, abort in itertools.product(
+            (0, 0xFFFFFFFD, MAX), (0, 1, 3, 10, 1 << 32), (1, 3, 10, MAX), (0, 1)):
+        for machine in pair.both:
+            tasks = seed_scheduler(machine, now=start)
+            machine.write(tasks[-1] + ABORTED, "B", abort)
+            machine.write(TIMER + 8, "I", budget)
+        pair.call("timeout_start", TIMER)
+        for machine in pair.both:
+            machine.write(TICKS, "I", (start + delta) & MAX)
+            machine.write(WRAPS, "I", (start + delta) >> 32)
+        pair.call("timeout_expired", TIMER, TIMER + 8, result=True)
+
+    # Exercise the two delay lists and the special event-only infinite wait
+    # while another ready task may still own the same priority bit.
+    for start, duration, forever, priorities in itertools.product(
+            (0, 1, MAX - 1, MAX), (0, 1, 2, MAX), (0, 1), ((0, 3), (0, 3, 3))):
+        for machine in pair.both:
+            running = seed_scheduler(machine, priorities, now=start)[-1]
+            machine.write(running + ABORTED, "B", 1)
+        pair.call("scheduler_suspend")
+        pair.call("delay_current", duration, forever)
+        require(pair.factory.read(running + ABORTED, "B") == (0,), "Delay abort flag reset")
+
+    for start, duration, action in itertools.product(
+            (0, MAX - 1, MAX), (1, 2, 3, MAX), ("sleep", "timeout", "wake", "defer")):
+        for machine in pair.both:
+            seed_scheduler(machine, now=start)
+            empty(machine, LIST)
+        if action == "sleep":
+            pair.call("task_delay", duration)
+        else:
+            pair.call("scheduler_suspend")
+            pair.call("scheduler_wait", LIST, duration)
+            pair.call("scheduler_resume", result=True)
+            pair.call("task_delay", 0)
+        for machine in pair.both:
+            switch(machine)
+        if action == "defer":
+            pair.call("scheduler_suspend")
+        if action in ("wake", "defer"):
+            pair.call("scheduler_wake", LIST, result=True)
+        if action == "defer":
+            pair.call("scheduler_resume", result=True)
+        for _ in range(5):
+            pair.call("scheduler_tick", result=True)
+    return pair.results()
+
+
+class QueueStack(Machine):
+    """Measure stack use at the ROM copy shared by both send paths."""
+
+    def copy(self, dst, src, size, unused):
+        self.depths.append(self.call_stack - self.cpu.get_reg("sp"))
+        return super().copy(dst, src, size, unused)
+
+
+def test_send_stack(elf, app):
+    pair = KernelPair(elf, app, ((QUEUE, 80), (STORAGE, 256)), QueueStack)
+    for device in pair.both:
+        device.depths = []
+        seed_scheduler(device)
+        device.store(STORAGE + 96, b"from task   ")
+        device.store(STORAGE + 192, b"from IRQ    ")
+    pair.call("queue_init", 2, 12, STORAGE, QUEUE, 0, result=True)
+    pair.call("queue_send", QUEUE, STORAGE + 96, result=True)
+    pair.call("queue_send_irq", QUEUE, STORAGE + 192, 0)
+    for device in pair.both:
+        require(device.depths == [76, 36], "Task and IRQ queue stack use")
+        require(device.load(STORAGE, 24) == b"from task   from IRQ    ", "Posted messages")
+    return pair.results()
+
+
+def test_queues(elf, app):
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (QUEUE - 8, 768)))
+    rng = random.Random(0x1AAE)
+    source, target, preempt = STORAGE + 256, STORAGE + 288, STORAGE + 320
+    for capacity, width in itertools.product((1, 2, 7), (1, 4, 12, 23)):
+        initial = rng.randbytes(768)
+        for machine in pair.both:
+            seed_scheduler(machine)
+            machine.cpu.poke(QUEUE - 8, initial)
+        pair.call("queue_init", capacity, width, STORAGE, QUEUE, 0, result=True)
+        expected = []
+        for i in range(50):
+            action = rng.randrange(5)
+            data = rng.randbytes(width)
+            for machine in pair.both:
+                machine.cpu.poke(source, data)
+            if action < 2:
+                if action == 0:
+                    result = pair.call("queue_send", QUEUE, source, result=True)
+                    require(result == (len(expected) < capacity), "Queue full")
+                else:
+                    pair.call("queue_send_irq", QUEUE, source, preempt)
+                if len(expected) < capacity:
+                    expected.append(data)
+            else:
+                if action == 2:
+                    pair.call("queue_receive_irq", QUEUE, target)
+                else:
+                    result = pair.call("queue_receive", QUEUE, target, 0,
+                                       int(action == 4), result=True)
+                    require(result == bool(expected), "Queue empty")
+                if expected:
+                    require(pair.factory.cpu.peek(target, width) == expected[0], "FIFO order")
+                    if action != 4:
+                        expected.pop(0)
+            pair.call("queue_empty", QUEUE, result=True)
+            count = pair.call("queue_count", QUEUE, result=True)
+            require(count == len(expected), "Queue length")
+
+    for flags, tokens, ticks in itertools.product((0x300, 0x100, 0x201, 0x280),
+                                                   (0, 1, 2, 254, 255), (0, 1, MAX)):
+        for machine in pair.both:
+            task = seed_scheduler(machine)[-1]
+            if not tokens:
+                machine.write(task + ABORTED, "B", 1)
+        pair.call("semaphore_create", QUEUE, tokens)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+        status = pair.call("semaphore_wait", QUEUE, ticks, result=True)
+        require(status == (3 if flags & 255 else 0 if tokens else 11), "Wait status")
+        pair.call("semaphore_post", QUEUE)
+
+    # A locked semaphore defers wakeups in the queue write lock. Once
+    # full, further IRQ posts leave both counters alone.
+    for tokens, lock in itertools.product((0, 253, 254, 255), (0, 1, 126)):
+        for machine in pair.both:
+            seed_scheduler(machine)
+        pair.call("semaphore_create", QUEUE, tokens)
+        for machine in pair.both:
+            machine.write(QUEUE + field("Queue.write_lock"), "B", lock)
+            machine.cpu.set_reg("icfg", 0x201)
+        for sent in (1, 2, 3):
+            pair.call("semaphore_post", QUEUE)
+            accepted = min(sent, 255 - tokens)
+            require(pair.factory.read(QUEUE + COUNT, "I") == (tokens + accepted,),
+                    "Locked semaphore count")
+            require(pair.factory.read(QUEUE + field("Queue.write_lock"), "B") == (lock + accepted,),
+                    "Deferred semaphore wake count")
+
+    # An unlocked queue can wake a blocked sender or receiver even while
+    # the scheduler is suspended. A task that removes an item can also
+    # wake a producer waiting on the queue's senders list. Only the send
+    # IRQ takes a preemption flag.
+    for suspended, duration, operation in itertools.product(
+            (False, True), (3, MAX), ("receive", "task_receive", "send", "send_notify")):
+        receiving = operation in ("receive", "task_receive")
+        notify = operation == "send_notify"
+        for machine in pair.both:
+            idle, waiting = seed_scheduler(machine)
+            machine.write(preempt, "I", 0)
+            # A preceding IRQ receive may have left the same word here.
+            machine.write(source, "I", 0xC0FFEE)
+            machine.write(target, "I", 0xDEADBEEF)
+        pair.call("queue_init", 1, 4, STORAGE, QUEUE, 0, result=True)
+        if receiving:
+            pair.call("queue_send", QUEUE, source, result=True)
+        pair.call("scheduler_suspend")
+        pair.call("scheduler_wait", QUEUE + (SENDERS if receiving else RECEIVERS), duration)
+        pair.call("scheduler_resume", result=True)
+        pair.call("task_delay", 0)
+        for machine in pair.both:
+            switch(machine)
+        require(pair.factory.read(RUNNING, "I") == (idle,), "Task did not block")
+        if suspended:
+            pair.call("scheduler_suspend")
+        if operation == "task_receive":
+            require(pair.call("queue_receive", QUEUE, target, 0, 0, result=True) == 1,
+                    "Task received the only queued item")
+        elif receiving:
+            pair.call("queue_receive_irq", QUEUE, target)
+        else:
+            pair.call("queue_send_irq", QUEUE, source, preempt if notify else 0)
+        if receiving:
+            require(pair.factory.read(target, "I") == (0xC0FFEE,), "Copied the queued item")
+        require(list(members(pair.factory, PENDING_READY)) == ([waiting] if suspended else []),
+                "Deferred queue wakeup")
+        require(pair.factory.read(preempt, "I") == (int(notify),), "Preemption request")
+        if suspended:
+            pair.call("scheduler_resume", result=True)
+        elif operation != "task_receive":
+            pair.call("task_delay", 0)
+        for machine in pair.both:
+            switch(machine)
+        require(pair.factory.read(RUNNING, "I") == (waiting,), "Woken task")
+
+    # A locked queue accumulates transfers, one wakeup apiece. The two
+    # lock bytes use opposite event lists. An extra transfer has no waiter.
+    for receiving, transfers in itertools.product((False, True), (1, 2, 3)):
+        for machine in pair.both:
+            idle, low, high = seed_scheduler(machine, (0, 3, 6))
+        pair.call("queue_init", 3, 4, STORAGE, QUEUE, 0, result=True)
+        if not receiving:
+            for _ in range(3):
+                pair.call("queue_send", QUEUE, source, result=True)
+        waiters = QUEUE + (RECEIVERS if receiving else SENDERS)
+        for task in (high, low):
+            require(pair.factory.read(RUNNING, "I") == (task,), "Blocking task")
+            pair.call("scheduler_suspend")
+            pair.call("scheduler_wait", waiters, MAX)
+            pair.call("scheduler_resume", result=True)
+            pair.call("task_delay", 0)
+            for machine in pair.both:
+                switch(machine)
+        pair.call("scheduler_suspend")
+        for machine in pair.both:
+            machine.write(QUEUE + READ_LOCK, "bb", 0, 0)
+        for _ in range(transfers):
+            if receiving:
+                pair.call("queue_send_irq", QUEUE, source, 0)
+            else:
+                pair.call("queue_receive_irq", QUEUE, target)
+        require(list(members(pair.factory, waiters)) == [high, low], "Locked waiters")
+        pair.call("queue_unlock", QUEUE)
+        require(pair.factory.read(QUEUE + READ_LOCK, "bb") == (-1, -1), "Released queue locks")
+        require(list(members(pair.factory, PENDING_READY)) == [high, low][:transfers],
+                "Pending wake order")
+        require(pair.factory.read(RUNNING, "I") == (idle,), "Preemption before resume")
+        pair.call("scheduler_resume", result=True)
+        for machine in pair.both:
+            switch(machine)
+        require(pair.factory.read(RUNNING, "I") == (high,), "First woken task")
+
+    for lock in (-1, 0, 1, 126, 127):
+        for machine in pair.both:
+            seed_scheduler(machine)
+        pair.call("queue_init", 4, 4, STORAGE, QUEUE, 0, result=True)
+        for machine in pair.both:
+            machine.write(QUEUE + READ_LOCK, "bb", lock, lock)
+        pair.call("queue_send_irq", QUEUE, source, 0)
+        pair.call("queue_receive_irq", QUEUE, target)
+        pair.call("queue_unlock", QUEUE)
+    return pair.results()
+
+
+def test_mutex(elf, app):
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (QUEUE - 8, 96)))
+    for flags, depth in itertools.product((0, 0x100, 0x200, 0x300, 0x301, 0x380), (1, 2, 4)):
+        for machine in pair.both:
+            idle, owner, other = seed_scheduler(machine, (0, 1, 5))
+            machine.write(RUNNING, "I", owner)
+        pair.call("mutex_create", QUEUE)
+        for _ in range(depth):
+            pair.call("mutex_lock", QUEUE, 0, result=True)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+        pair.call("interrupt_masked", result=True)
+        pair.call("mutex_lock", QUEUE, 1, result=True)
+        pair.call("mutex_unlock", QUEUE)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", 0x300)
+            machine.write(RUNNING, "I", other)
+            machine.write(other + ABORTED, "B", 1)
+        pair.call("mutex_unlock", QUEUE)
+        pair.call("mutex_lock", QUEUE, 7, result=True)
+        for machine in pair.both:
+            machine.write(RUNNING, "I", owner)
+        for _ in range(depth):
+            pair.call("mutex_unlock", QUEUE)
+        require(pair.factory.read(owner + field("Task.mutexes"), "I") == (0,), "Held mutexes")
+        require(pair.factory.read(QUEUE + COUNT, "I") == (1,), "Mutex was not released")
+    return pair.results()

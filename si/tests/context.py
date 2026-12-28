@@ -2,6 +2,7 @@
 
 from pi32v2_emu import IDLE
 
+from addresses import at, field
 from kernel import RUNNING, seed_scheduler
 from machine import IRQ_CONTROL, IRQ_STACK, OK, RETURN, STACK, VECTORS, require
 from memory import PAGE, Stacks
@@ -9,9 +10,9 @@ from memory import PAGE, Stacks
 TICK = 3
 SWITCH = 60
 TIMER = 0x10F0EC
-RATE = 0x119A4
-ELAPSED = 0x11968
-JIFFIES = 0x2968
+RATE = at("system_rate")
+ELAPSED = at("os_ticks")
+JIFFIES = at("runtime", "jiffies")
 TASK_ENTRY = 0x1DF0000
 
 
@@ -36,14 +37,14 @@ class Contexts(Stacks):
         self.start_stacks()
         self.tasks = seed_scheduler(self, priorities)
         for i, (task, pages) in enumerate(zip(self.tasks, sizes, strict=True)):
-            base = self.call(self.symbols.get("stack_allocate", 0x1E2E54A), pages * PAGE)
+            base = self.call(self.symbols["stack_allocate"], pages * PAGE)
             entry = TASK_ENTRY + i * 2
             self.entries[entry] = task
             self.cpu.add_breakpoint(entry)
             top = self.tops[task] = base + pages * PAGE
-            sp = self.call(self.symbols.get("stack_prepare", 0x1E2E6CC), top - 4, entry)
+            sp = self.call(self.symbols["stack_prepare"], top - 4, entry)
             self.write(task, "II", sp, pages * PAGE // 4)
-            self.write(task + 64, "I", base)
+            self.write(task + field("Task.stack"), "I", base)
 
     def start(self, *, scheduler=False):
         c = self.cpu
@@ -53,12 +54,12 @@ class Contexts(Stacks):
         c.set_reg("ssp", IRQ_STACK)
         c.set_reg("rets", RETURN)
         if scheduler:
-            c.pc = self.symbols["scheduler_start"] if self.symbols else 0x27A8
+            c.pc = self.symbols["scheduler_start"]
         else:
-            c.pc = self.symbols["context_start"] if self.symbols else 0x1E2EC8A
+            c.pc = self.symbols["context_start"]
         self.resume(c.pc, 30000, self.entries)
-        for number, name, pc in ((TICK, "tick_irq", 0x1E2E96C), (SWITCH, "context_irq", 0xF52)):
-            require(self.read(VECTORS + number * 4, "I") == (self.symbols.get(name, pc),),
+        for number, name in ((TICK, "tick_irq"), (SWITCH, "context_irq")):
+            require(self.read(VECTORS + number * 4, "I") == (self.symbols[name],),
                     f"Wrong {name} vector")
         return self.at_task()
 
@@ -86,11 +87,11 @@ class Contexts(Stacks):
         require(c.status == OK and c.get_reg("irq_entries") == count + 1, "Tick not delivered")
         return self.resume_task(20000, allow_idle)
 
-    def invoke(self, name, address, *args, allow_idle=False):
+    def invoke(self, name, *args, allow_idle=False):
         """Return to a task boundary, possibly in a different task."""
         c = self.cpu
         c.set_reg("rets", c.pc)
         for i, value in enumerate(args):
             c.set_reg(i, value)
-        c.pc = self.symbols.get(name, address)
+        c.pc = self.symbols[name]
         return self.resume_task(30000, allow_idle)

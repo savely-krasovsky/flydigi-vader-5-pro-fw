@@ -1,13 +1,15 @@
 """SPI2 byte and DMA completion, using target-side RTOS synchronization."""
 
+from addresses import at, field
+from board import controller
 from bus import Bus, LED_SPI, PENDING
-from machine import VECTORS, require
 from kernel import seed_scheduler
+from machine import VECTORS, require
 
-READY = 0x7B5C
+READY = controller("led_ready")
 LED_IRQ = 44
-LED_DMA = 0x6C40
-LED_HANDLER = 0x1E0492A
+LED_DMA = at("led_dma")
+WORDS = 0x7200
 
 
 class Lights(Bus):
@@ -21,26 +23,28 @@ class Lights(Bus):
     def start_workers(self):
         if self.queue_events:
             self.start_stacks()
-            self.call(self.symbols.get("mailbox_init", 0x279C))
+            self.call("mailbox_init")
             for i, name in enumerate((b"app_core", b"btmainstack")):
-                self.write(0x7200, "12s", name)
-                self.call(self.symbols.get("task_launch", 0x1E29986), 0x1DF0000 + 2 * i, 0x7200)
-            task = self.call(self.symbols.get("task_find", 0x14EA), 0x7200)
-            self.mailbox = self.call(self.symbols.get("mailbox_find", 0x1552), task)
-            require(self.mailbox and self.read(self.mailbox + 60, "II") == (192, 4),
+                self.write(WORDS, "12s", name)
+                self.call("task_launch", 0x1DF0000 + 2 * i, WORDS)
+            task = self.call("task_find", WORDS)
+            self.mailbox = self.call("mailbox_find", task)
+            require(self.mailbox and
+                    self.read(self.mailbox + field("Queue.capacity"), "II") == (192, 4),
                     "Missing Bluetooth task queue")
         else:
             seed_scheduler(self)
 
     def take_event(self):
-        require(self.read(self.mailbox + 56, "I") == (1,), "Expected one event word")
-        result = self.call(self.symbols.get("task_wait", 0x2646), 0x7200)
-        require(result == 13 and self.read(self.mailbox + 56, "I") == (0,), "Event delivery")
-        return self.read(0x7200, "I")[0]
+        count = self.mailbox + field("Queue.count")
+        require(self.read(count, "I") == (1,), "Expected one event word")
+        result = self.call("task_wait", WORDS)
+        require(result == 13 and self.read(count, "I") == (0,), "Event delivery")
+        return self.read(WORDS, "I")[0]
 
     @property
     def tokens(self):
-        return self.read(READY + 56, "I")[0]
+        return self.read(controller("led_ready.count"), "I")[0]
 
     def mmio(self, address, width, write, value):
         if self.priming and address == LED_SPI and not write:
@@ -56,7 +60,7 @@ class Lights(Bus):
             self.busy_reads = 0
         if write and address == LED_SPI + 16:
             addr = self.regs[LED_SPI + 12]
-            require(addr == LED_DMA and value == 241, "LED DMA range")
+            require(addr == self.at(LED_DMA) and value == 241, "LED DMA range")
             self.waveform = self.cpu.peek(addr, value)
             self.io.append(("led", self.waveform))
         return result
@@ -64,9 +68,9 @@ class Lights(Bus):
     def start_leds(self, delay_reads=0):
         self.priming = False
         self.delay_reads = delay_reads
-        self.call(self.symbols.get("led_start", 0x1E02AC4), budget=5000 + delay_reads * 6)
+        self.call("led_start", budget=5000 + delay_reads * 6)
         handler = self.read(VECTORS + 4 * LED_IRQ, "I")[0]
-        require(handler == self.symbols.get("led_irq", LED_HANDLER), "LED vector")
+        require(handler == self.symbols["led_irq"], "LED vector")
 
     def finish_leds(self, pending=True):
         if pending:

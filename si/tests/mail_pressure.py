@@ -2,12 +2,13 @@
 
 from collections import deque
 
+from addresses import field, size
 from context import ELAPSED, JIFFIES, TASK_ENTRY
-from diff_kernel import KernelPair
 from idle import NAME, Startup
 from kernel import DEADLINE, LOCK_DEPTH, MAX, READY, RUNNING, SCHEDULER, STORAGE, TICKS, WRAPS
 from machine import require
 from memory import PAGE, POOL_WINDOWS
+from test_diff_kernel import KernelPair
 
 LINK_EVENT = 0x400001
 ROLE_CHANGE, RECEIVED = 4, 5
@@ -21,24 +22,24 @@ def compare(elf, app):
                                 (ELAPSED, 4), (JIFFIES, 4)), Startup)
     for cpu in pair.both:
         cpu.start_stacks()
-    pair.call("mailbox_init", 0x279C)
+    pair.call("mailbox_init")
     tasks = []
     for i, name in enumerate((b"btctrler", b"systimer", b"sys_event")):
         argument = NAME+16*i
         entry = TASK_ENTRY+2*i
         for cpu in pair.both:
             cpu.write(argument, "12s", name)
-        pair.call("task_launch", 0x1E29986, entry, argument)
-        task = pair.call("task_find", 0x14EA, argument, result=True)
+        pair.call("task_launch", entry, argument)
+        task = pair.call("task_find", argument, result=True)
         require(task, "Missing scheduled mailbox task")
         for cpu in pair.both:
             cpu.track_task(entry, task)
         tasks.append(task)
-        pair.windows += ((task, 92),)
+        pair.windows += ((task, size("Task")),)
 
     receiver, second, first = tasks
-    queue = pair.call("mailbox_find", 0x1552, receiver, result=True)
-    pair.windows += ((queue, 80+512),)
+    queue = pair.call("mailbox_find", receiver, result=True)
+    pair.windows += ((queue, size("Queue")+512),)
     for cpu in pair.both:
         require(cpu.start(scheduler=True) == first, "Initial event task")
         # Set the three clocks to the same uptime with no delayed tasks.
@@ -49,19 +50,21 @@ def compare(elf, app):
     original = pair.factory
     messages = deque()
 
-    def run(expected, name, entry=0, *args, status=None):
+    def run(expected, name, *args, status=None):
+        # A name without arguments describes the scheduler tick that runs instead.
         for cpu in pair.both:
-            active = cpu.invoke(name, entry, *args) if entry else cpu.tick()
+            active = cpu.invoke(name, *args) if args else cpu.tick()
             require(active == expected, f"{name} resumed a different task")
             if status is not None:
                 require(cpu.cpu.r[0] == status, f"{name} result")
-            base, = cpu.read(active+64, "I")
+            base, = cpu.read(active + field("Task.stack"), "I")
             require(cpu.read(base+PAGE, "I") == (0x5A5A5A5A,), "Active task guard")
             require(cpu.read(LOCK_DEPTH, "I") == (0,), "Controller mailbox lock")
         pair.check(name)
         head, end, write, last = original.read(queue, "4I")
-        used, capacity, width = original.read(queue+56, "3I")
-        require((head, end, capacity, width) == (queue+80, queue+592, 128, 4),
+        used, capacity, width = original.read(queue + field("Queue.count"), "3I")
+        require((head, end, capacity, width) ==
+                (queue+size("Queue"), queue+size("Queue")+512, 128, 4),
                 "Controller queue storage")
         require(used == sum(map(len, messages)) and
                 write-head == (last-head+4*(used+1)) % 512, "Controller queue occupancy")
@@ -70,12 +73,11 @@ def compare(elf, app):
         if accepted:
             messages.append(record)
             status = 0
-        run(resumed, "controller_post_link", 0x1E17F6C, record[1], len(record)-2, *record[2:],
-            status=status)
+        run(resumed, "controller_post_link", record[1], len(record)-2, *record[2:], status=status)
 
     def receive():
         expected = messages.popleft()
-        run(receiver, "task_wait", 0x2646, STORAGE, status=DELIVERED)
+        run(receiver, "task_wait", STORAGE, status=DELIVERED)
         require(original.read(STORAGE, f"{len(expected)}I") == expected, "Controller FIFO order")
 
     # The link pointer is opaque to the mailbox. Two different origins
@@ -86,9 +88,9 @@ def compare(elf, app):
     for role in (0, 1):
         send(first, (LINK_EVENT, b, ROLE_CHANGE, role), accepted=True)
 
-    before = original.load(queue, 80+512)
-    run(first, "task_post", 0x259E, NAME, 255, 0, 0, status=FULL)
-    require(original.load(queue, 80+512) == before, "Full mailbox changed")
+    before = original.load(queue, size("Queue")+512)
+    run(first, "task_post", NAME, 255, 0, 0, status=FULL)
+    require(original.load(queue, size("Queue")+512) == before, "Full mailbox changed")
     long_event = (LINK_EVENT, a, ROLE_CHANGE, 1)
     short_event = (LINK_EVENT, b, RECEIVED)
     attempts = {cpu: {first: [], second: []} for cpu in pair.both}
@@ -97,14 +99,14 @@ def compare(elf, app):
         sender, = cpu.read(RUNNING, "I")
         if sender == receiver:
             return
-        require(destination == cpu.symbols.get("controller_name", 0x1E1645E),
+        require(destination == cpu.symbols["controller_name"],
                 "Wrong controller mailbox")
         require(cpu.tops[sender]-data == 48, "Sender's preserved argument frame")
         now, = cpu.read(TICKS, "I")
         attempts[cpu][sender].append((now, (kind, *cpu.read(data, f"{count}I"))))
 
     for cpu in pair.both:
-        cpu.observe_call(cpu.symbols.get("task_post", 0x259E), lambda *a, c=cpu: observe(c, *a))
+        cpu.observe_call(cpu.symbols["task_post"], lambda *a, c=cpu: observe(c, *a))
     send(second, long_event)
     send(receiver, short_event)
     run(receiver, "Before retry")
@@ -119,7 +121,7 @@ def compare(elf, app):
     # other call remains on its original stack through another two retries.
     messages.append(short_event)
     run(second, "Short event accepted", status=0)
-    run(receiver, "task_delay", 0x1908, 17)
+    run(receiver, "task_delay", 17)
     receive()
     run(receiver, "Before long retry")
     run(receiver, "Only three words free")
@@ -131,13 +133,13 @@ def compare(elf, app):
         require(log[first] == [(tick, long_event) for tick in (MAX-2, MAX, 1, 3, 5)] and
                 log[second] == [(tick, short_event) for tick in (MAX-2, MAX, 1)],
                 "Mailbox retry times and arguments")
-    run(receiver, "task_delay", 0x1908, 1)
+    run(receiver, "task_delay", 1)
 
     # The controller cannot wait on its own full mailbox. A rejected
     # write must leave the remaining tail available to the reader.
-    before = original.load(queue, 80+512)
+    before = original.load(queue, size("Queue")+512)
     send(receiver, short_event, status=FULL)
-    require(original.load(queue, 80+512) == before, "Partial self post")
+    require(original.load(queue, size("Queue")+512) == before, "Partial self post")
     while messages:
         receive()
     run(first, "Controller drained")
@@ -145,13 +147,13 @@ def compare(elf, app):
     # Cancel a message after the receiver has peeked at its header and
     # before it can drain the record with interrupts masked.
     send(first, short_event, accepted=True)
-    run(receiver, "task_delay", 0x1908, 1)
+    run(receiver, "task_delay", 1)
     for machine in pair.both:
         cpu = machine.cpu
         cpu.set_reg("rets", cpu.pc)
         cpu.set_reg(0, STORAGE)
-        cpu.pc = machine.symbols.get("task_wait", 0x2646)
-        peek = machine.symbols.get("queue_receive", 0x1AAE)
+        cpu.pc = machine.symbols["task_wait"]
+        peek = machine.symbols["queue_receive"]
         stops = (peek, peek + 0x2000000)
         for address in stops:
             cpu.add_breakpoint(address)
@@ -165,21 +167,21 @@ def compare(elf, app):
         cpu.del_breakpoint(after)
     run(first, "Preempt after peek")
     messages.popleft()
-    run(first, "task_cancel", 0x2806, NAME, LINK_EVENT, status=0)
+    run(first, "task_cancel", NAME, LINK_EVENT, status=0)
     for machine in pair.both:
-        require(machine.invoke("task_delay", 0x1908, 1, allow_idle=True) is None,
+        require(machine.invoke("task_delay", 1, allow_idle=True) is None,
                 "Receiver must wait again after cancellation")
     pair.check("Recheck cancelled message")
     run(first, "Wake sender after cancellation")
     send(first, long_event, accepted=True)
     messages.popleft()
-    run(receiver, "task_delay", 0x1908, 1, status=DELIVERED)
+    run(receiver, "task_delay", 1, status=DELIVERED)
     require(original.read(STORAGE, "4I") == long_event, "Replacement message")
 
     # Deleting the receiver while it is blocked must remove it from
     # both wait lists before releasing its stack and mailbox.
     for machine in pair.both:
-        require(machine.invoke("task_wait", 0x2646, STORAGE, allow_idle=True) is None,
+        require(machine.invoke("task_wait", STORAGE, allow_idle=True) is None,
                 "Receiver must block on empty mailbox")
     pair.check("Waiting for controller event")
     # The pages can be unmapped during teardown. Keep comparing the
@@ -187,12 +189,15 @@ def compare(elf, app):
     pair.windows = (*POOL_WINDOWS, *(span for window in pair.windows
                                      for span in original.spans(*window)))
     run(first, "Sender wakes before task removal")
-    require(original.read(queue+36, "I") == (1,), "Missing mailbox waiter")
+    require(original.read(queue + field("Queue.receivers.count"), "I") == (1,),
+            "Missing mailbox waiter")
     for machine in pair.both:
-        require(machine.invoke("task_delete", 0x248A, NAME) == first, "Delete waiting controller")
+        require(machine.invoke("task_delete", NAME) == first,
+                "Delete waiting controller")
     pair.check("Delete waiting controller")
     for machine in pair.both:
-        require(machine.invoke("task_find", 0x14EA, NAME) == first and not machine.cpu.r[0],
+        require(machine.invoke("task_find", NAME) == first and
+                not machine.cpu.r[0],
                 "Deleted controller still present")
     pair.check("Controller absent")
     return pair.results()

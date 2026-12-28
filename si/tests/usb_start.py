@@ -2,14 +2,14 @@
 
 from struct import pack
 
-from board import CONTROLLER, packet
+from addresses import field, size
+from board import CONTROLLER, controller, packet
 from boot_contract import check_board, interrupt
 from charge_cycle import charge_frame, power_pointers, wake
-from diff_dongle import compare_state
-from diff_endpoint import TX
-from diff_usb import UsbCallbacks
-from diff_usb_irq import IRQ, RX_DMA, TX_DMA
 from machine import require
+from test_diff_dongle import compare_state
+from test_diff_endpoint import TX
+from test_diff_usb_irq import IRQ, RX_DMA, TX_DMA
 from usb import ADDRESS, COUNT
 
 
@@ -28,12 +28,12 @@ def usb_irq(cpu, *, bus=0, tx=1, rx=0, setup=None):
 
 
 def enumerate_switch(cpu, pulse):
-    work, = cpu.read(CONTROLLER+412, "I")
+    work, = cpu.read(controller("usb"), "I")
 
     def request(kind, command, value, length):
         data = pulse(setup=pack("<BBHHH", kind, command, value, 0, length))
         for _ in range(10):
-            if cpu.read(work+513, "B") == (0,):
+            if cpu.read(work + field("UsbWorkspace.device.phase"), "B") == (0,):
                 return data
             data += pulse()
         raise AssertionError("Unfinished control transfer")
@@ -46,11 +46,12 @@ def enumerate_switch(cpu, pulse):
     pulse()
     require(cpu.usb[0] == 17, "Device address")
     header = request(0x80, 6, 0x200, 9)
-    size = int.from_bytes(header[2:4], "little")
-    config = request(0x80, 6, 0x200, size)
-    require(size == len(config) == 41 and header == config[:9], "USB configuration")
+    length = int.from_bytes(header[2:4], "little")
+    config = request(0x80, 6, 0x200, length)
+    require(length == len(config) == 41 and header == config[:9], "USB configuration")
     request(0, 9, 1, 0)
-    require(cpu.read(work+532, "B") == (4,), "Configured USB device")
+    require(cpu.read(work + field("UsbWorkspace.device.state"), "B") == (4,),
+            "Configured USB device")
     require(len(request(0x81, 6, 0x2200, 255)) == 203, "HID descriptor")
     require(cpu.regs[ADDRESS+4] == TX_DMA and cpu.regs[ADDRESS+16] == RX_DMA and
             cpu.usb[9] & 4, "EP1 IN and EP2 OUT enabled")
@@ -62,7 +63,8 @@ def stage_output(cpu, data):
 
 
 def start_reports(cpu, output, frame):
-    require(frame()[:10] == b"\x81\x01\0\x03" + cpu.load(CONTROLLER+644, 6), "Address report")
+    require(frame()[:10] == b"\x81\x01\0\x03" + cpu.load(controller("local_address"), 6),
+            "Address report")
     for command in (2, 3):
         output(bytes((0x80, command)))
         require(frame()[:2] == bytes((0x81, command)), "Handshake")
@@ -86,20 +88,26 @@ def compare_usb(original, rebuilt, pointers):
         wake(cpu, True, True, full=False)
     for _ in range(11):
         charge_frame(*pair, pointers, sample())
-    port, = original.read(CONTROLLER+240, "I")
-    work, = original.read(CONTROLLER+412, "I")
-    require(port and original.read(CONTROLLER+384, "I") == (port,) and work == port+104,
+    port, = original.read(controller("usb_port_state"), "I")
+    work, = original.read(controller("usb"), "I")
+    require(port and original.read(controller("endpoints"), "I") == (port,) and
+            work == port + field("UsbAllocation.workspace"),
             "USB allocation layout")
     for cpu in pair:
         check_board(cpu, usb=True)
-        require(cpu.regs[ADDRESS] == 0x119B4 and cpu.usb[7] == 1, "Control endpoint")
+        require(cpu.regs[ADDRESS] == cpu.at("control_dma") and cpu.usb[7] == 1,
+                "Control endpoint")
     if pointers.fields:
-        for field, target in ((work+524, 0x1E01D6A), (work+544, 0x1E004EE),
-                              (work+564, 0x1E00788), (CONTROLLER+868, 0x1E0033E)):
-            pointers.bind(field, target, rebuilt.symbols[UsbCallbacks.callbacks[target]])
+        for pointer, name in ((work + field("UsbWorkspace.device.setup"), "usb_standard"),
+                              (work + field("UsbWorkspace.handlers"), "hid_setup"),
+                              (work + field("UsbWorkspace.reset"), "hid_reset"),
+                              (controller("usb_rx[2]"), "hid_receive")):
+            pointers.bind(pointer, original.at(name), rebuilt.at(name))
+
+    whole = size("UsbAllocation")
 
     def check_port():
-        require(pointers.expected(port, original.load(port, 688)) == rebuilt.load(port, 688),
+        require(pointers.expected(port, original.load(port, whole)) == rebuilt.load(port, whole),
                 "USB endpoint table and workspace")
         require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
                 "USB register transactions")

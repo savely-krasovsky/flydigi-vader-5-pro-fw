@@ -166,7 +166,7 @@ diff-main: $(REFERENCE)
 # The SI builds its reference from a tag too. While it still matches the factory
 # image, this also compares the bytes.
 diff-si:
-	+$(SI_MAKE) $(if $(T),practical-$(T),verify)
+	+$(SI_MAKE) $(if $(T),practical-file,verify)
 
 functions:
 	+$(MAIN_MAKE) functions

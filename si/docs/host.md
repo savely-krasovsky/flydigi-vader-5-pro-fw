@@ -8,7 +8,7 @@ The [host command encoder](../bluetooth/hci.c) uses 40 [HCI command
 descriptors](../bluetooth/commands.c). Tests compare packets at the transport
 callback for every descriptor. The fixed descriptor table must set a count
 with `L` or `Y` before `V`, `X` or `Z`. An `X` field consumes words and leaves
-the converted byte count for the next field. The [transport tests](../tests/diff_hci.py)
+the converted byte count for the next field. The [transport tests](../tests/diff/test_diff_hci.py)
 check this sequence and an event with all 255 parameter bytes.
 They also cover the create and disconnect
 paths with all 256 mode byte values. Create Connection reverses the six
@@ -21,7 +21,7 @@ checks the HCI Disconnect command before the nonvolatile write and reset.
 
 The [Bluetooth main task](../link/bluetooth.c) consumes the one-shot mode
 record, schedules pairing or reconnection, and switches between cable,
-Classic and Flashplay operation. [Mailbox tests](../tests/diff_bt_main.py)
+Classic and Flashplay operation. [Mailbox tests](../tests/diff/test_diff_bt_main.py)
 compare delays, records, outgoing HCI commands and input reports. They
 verify the 80-byte task frame with the mailbox at offset 16, the reversed
 page address at 50 and the wake record at 56. The latter leaves byte 4
@@ -57,7 +57,7 @@ object representation of the aligned slot in the freestanding build.
 The [host task](../bluetooth/host.c) shares its H4 event queue with the
 controller. When the host starts, the task looks up the current owner
 again after allocating the arena, clearing it and creating its buffer
-pool. The [host tests](../tests/diff_host.py) transfer ownership at each
+pool. The [host tests](../tests/diff/test_diff_host.py) transfer ownership at each
 boundary. During a failed Classic connection the host publishes the retry
 action before the delay. When saving a Flashplay profile it publishes the
 signature before the flags. The tests sample the intermediate state of
@@ -86,7 +86,7 @@ The [startup sequence](../bluetooth/host_init.c) normally sends
 one command and waits for an event. Advertising parameters and data go out
 together. The host calls the BR23 ROM copy routine even when the scan
 response is already in place, then samples its length again for HCI.
-[Startup tests](../tests/diff_host_init.py) change this length during the
+[Startup tests](../tests/diff/test_diff_host_init.py) change this length during the
 transfer and observe the host state when the incoming link is announced.
 The 1,106-byte sequencer reloads the active host after the transport call.
 The tests replace it during Read Local Version and check which instance
@@ -103,7 +103,7 @@ It advances the live step byte after each transport callback. A fifth step
 only records completion. Tests replace the byte during each command and
 check the resulting payloads, including a wrap from 255 to zero.
 A [restart](../bluetooth/host_start.c) reuses the existing pool.
-The [host tests](../tests/diff_host.py)
+The [host tests](../tests/diff/test_diff_host.py)
 inject events through the real transport and observe commands, delays and
 outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. On receipt,
@@ -127,7 +127,7 @@ The Classic and LE paths write the low channel byte before reading the
 high byte. LE reuses the handle byte that selected the path, stores both
 bytes including the flags and then masks the handle to twelve bits.
 The request record receives the original channel even if the current
-channel has changed. [Header tests](../tests/diff_host.py) change the packet
+channel has changed. [Header tests](../tests/diff/test_diff_host.py) change the packet
 and the shared fields between individual stores.
 
 ## Inbound ACL
@@ -155,10 +155,10 @@ all three pairing responses use the primary ATT area. The channel
 configuration request has a separate frame. Tests compare transport
 pointers and check that Classic and LE assign CIDs 1 and 5 respectively.
 
-The [ACL tests](../tests/diff_le_acl.py) prefill the 382-byte history
+The [ACL tests](../tests/diff/test_diff_le_acl.py) prefill the 382-byte history
 record at offset 78 from the local stack pointer in both builds.
 Short reads replace only the supplied prefix before the in-place update.
-The [GATT tests](../tests/diff_gatt.py) check the Main serial buffer at 60,
+The [GATT tests](../tests/diff/test_diff_gatt.py) check the Main serial buffer at 60,
 the Classic buffer at 460, the Flashplay command and selector at 560
 and 580, and the 255-byte ATT value at 617. The two Flashplay status IDs
 occupy offsets 584 and 588. Version and profile reads reuse a 20-byte
@@ -177,7 +177,7 @@ Neither copies the ATT header into the first three bytes of the ACL frame.
 The write tests seed those bytes with different markers and check that
 each marker survives requests, commands, reads and full declaration lists
 on the same stack. They compare the outgoing packets and the remaining
-73 bytes of the reply workspace. The [host task test](../tests/diff_host.py)
+73 bytes of the reply workspace. The [host task test](../tests/diff/test_diff_host.py)
 compares the full 78 bytes before the history record through the mailbox.
 
 ## Classic signaling and SDP
@@ -186,7 +186,7 @@ compares the full 78 bytes before the history record through the mailbox.
 SDP and HID channels. [Connection requests](../bluetooth/channels.c) stage
 a 17-byte H4 template in a 100-byte buffer, as in channel configuration.
 The host writes a new identifier, copies the template including its
-identifier of 2, then restores the new value. [Tests](../tests/diff_channels.py)
+identifier of 2, then restores the new value. [Tests](../tests/diff/test_diff_channels.py)
 observe all three writes and check the 16-byte ACL span and the unused
 83 bytes on the stack when the host sends the request. Changing the
 channel ID, identifier and handle just after the copy shows that only the
@@ -197,7 +197,7 @@ When configuring RFCOMM the host reads the two bytes at offset six of the
 constant table, between the HCI format strings
 and the device names. They are zero in the image. Changing only this pair
 in the emulator changes the outgoing channel ID in both builds.
-[Tests](../tests/diff_signaling.py) compare the
+[Tests](../tests/diff/test_diff_signaling.py) compare the
 signaling branch directly with the factory ACL entry on CID 1. They
 follow the control and interrupt channels through configuration and check
 that a peer disconnect requests the correct link or cable transition.
@@ -215,7 +215,7 @@ ID. A successful connection response installs the destination from the
 packet even if the shared argument has changed.
 
 The [Classic ACL dispatcher](../bluetooth/classic_acl.c) routes by local
-CID. [Tests](../tests/diff_classic_acl.py) submit complete ACL frames, check
+CID. [Tests](../tests/diff/test_diff_classic_acl.py) submit complete ACL frames, check
 SDP transactions and compare both HID channels. The dispatcher retains
 the request ID and the two argument bytes while publishing the header.
 In mode 19 the next Main exchange returns the Xbox rumble percentages
@@ -231,7 +231,7 @@ channel is read when building the reply. The tests replace each field
 after both transaction bytes have been published.
 
 The Classic [service database](../bluetooth/services.c) describes the HID
-and PnP records in modes 18 and 19. The [SDP tests](../tests/diff_sdp.py)
+and PnP records in modes 18 and 19. The [SDP tests](../tests/diff/test_diff_sdp.py)
 reassemble 64-byte fragments, parse the data elements and verify both
 report maps, channel numbers and device IDs. The host selects fixed HID
 and PnP extents even when the length encoded in a service record changes.
@@ -261,7 +261,7 @@ first report map fragment go into a 255-byte value buffer immediately
 below the saved registers. Tests check all three factory stack locations
 and require the source build to reuse distinct buffers without prescribing
 its private frame offsets.
-[Discovery tests](../tests/diff_gatt.py) exercise every nonempty subrange
+[Discovery tests](../tests/diff/test_diff_gatt.py) exercise every nonempty subrange
 of handles 1 through 53 and the open end 65535 for Find Information and
 characteristic discovery. The tests compare returned packets, silence,
 request identifiers, delays and the request for LE connection parameters.
@@ -269,7 +269,7 @@ request identifiers, delays and the request for LE connection parameters.
 The [ACL send API](../bluetooth/hci.h) takes a 16-bit byte count. Both
 Find Information responses pass their selected length through this
 interface. The [Read Blob response](../bluetooth/att.c) takes an 8-bit
-payload length. [Tests](../tests/diff_att.py) cover 0 through 244 bytes,
+payload length. [Tests](../tests/diff/test_diff_att.py) cover 0 through 244 bytes,
 leaving space for the headers and the extra byte copied by the host.
 
 The [attribute reader](../bluetooth/attributes.c) exposes Main's BCD version
@@ -289,14 +289,14 @@ adjacent Switch descriptor in the [report catalog](../reconstruction/report_cata
 ## Serial and attribute replies
 
 The [serial profile](../bluetooth/serial.c) carries product information,
-rumble settings and image downloads. [Serial tests](../tests/diff_serial.py)
+rumble settings and image downloads. [Serial tests](../tests/diff/test_diff_serial.py)
 compare partial and full fragment groups, rejected sums and timeouts.
 A synthetic 731-byte image travels through ATT writes, the task mailbox
 model, the actual update worker and the simulated NOR. Tests capture the
 notification payloads before HCI allocation. No device is involved.
 
 The [ATT replies](../bluetooth/att.c) carry the active handle and CID.
-[Packet tests](../tests/diff_att.py) check every transmitted byte, including
+[Packet tests](../tests/diff/test_diff_att.py) check every transmitted byte, including
 MTU exchange, discovery, errors and long reads. The two-byte read helper
 returns the high input octet followed by zero for both real callers
 and for synthetic values. The LE parameter request bypasses the host
@@ -312,17 +312,17 @@ The single-block [driver](../driver/crypto.c) and [CCM driver](../driver/ccm.c)
 move four words per block with the BR23 port at `0x1e4300`. Both use
 `-O2` and the same LTO link as the interrupt routines. The CCM entry
 retains both transfer directions and the full header interface, even
-though both LE callers supply a one-byte header. The [port tests](../tests/diff_ccm.py)
+though both LE callers supply a one-byte header. The [port tests](../tests/diff/test_diff_ccm.py)
 check the order and values of accesses to the peripheral registers.
 
 The six software AES functions occupy one 702-byte unit with local calls.
-[Transfer tests](../tests/diff_aes128.py) check the 16-byte input copy, the
+[Transfer tests](../tests/diff/test_diff_aes128.py) check the 16-byte input copy, the
 ten ShiftRows and nine MixColumns copies, the output copy and the final
 clear. They check the same sequence with separate and in-place buffers.
 The [SMP block routines](../bluetooth/smp_block.c) share the byte-order
 conversion used by both operations. The tests cover every byte alignment,
 in-place reversal and an XOR destination shared with either input.
-[LE ACL tests](../tests/diff_le_acl.py) compare signaling and SMP traffic,
+[LE ACL tests](../tests/diff/test_diff_le_acl.py) compare signaling and SMP traffic,
 including the update and reload of the ten-slot peer record. The incoming
 address is compared against the first slot even when the saved index
 points elsewhere. The test supplies both matching and distinct addresses.

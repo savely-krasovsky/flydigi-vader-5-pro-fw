@@ -172,7 +172,7 @@ In [clock_target](../driver/clock_plan.c) the requested rate is at most
 the selected source limit. The clamped target is therefore at least the
 request. The factory still predicates both division directions at
 `0x1e2edb6`. The 64-byte `ordered-inputs` probe has the right length but
-uses different operations. The [tests](../tests/diff_clock.py) include a
+uses different operations. The [tests](../tests/diff/test_diff_clock.py) include a
 stopped clock. Removing the guard from ordinary C would leave a zero
 divisor undefined.
 
@@ -188,11 +188,11 @@ auxiliary switch, so its default at `0x1e0b0de` cannot run through
 this entry. Numbers 56–60 or 65–255 reach the USB default at
 `0x1e0b102`. Neither board profile supplies those values. Record 123
 chooses a table at `0x1e15258` or `0x1e15288`. Both tables route PA15
-and D+ to channels 1 and 2. The [charger](../tests/diff_charge.py)
+and D+ to channels 1 and 2. The [charger](../tests/diff/test_diff_charge.py)
 configures AUX0 (63) on channel 7 and masks it again. The
-[shutdown path](../tests/diff_power_cycle.py) reuses the active table.
+[shutdown path](../tests/diff/test_diff_power_cycle.py) reuses the active table.
 
-[Board startup](../tests/diff_board_start.py) distinguishes a missing
+[Board startup](../tests/diff/test_diff_board_start.py) distinguishes a missing
 `vm` directory entry from an erased partition. A missing entry causes
 `sd_start` to request a P33 reset before SPI0 identification or wake
 setup. With power held on in the emulator the scheduler reaches idle.

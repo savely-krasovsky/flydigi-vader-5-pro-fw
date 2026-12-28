@@ -1,16 +1,16 @@
 """Timer 0 drives one comparator sample per millisecond during charger startup."""
 
-from board import CONTROLLER
+from addresses import at
+from board import controller
 from charging import DETECT, LDO5V, LVCMP
-from context import RATE
 from flash import TIMER0
 from kernel import seed_scheduler
 from machine import require
 from power_cycle import PowerCycle
 
-BOARD_CHARGER = 0x2920
-TRIM = 0x69DE
-ONLINE = CONTROLLER + 760
+BOARD_CHARGER = at("charger_config")
+TRIM = at("boot_info", "trim")
+ONLINE = controller("charger_online")
 
 
 class ChargerStart(PowerCycle):
@@ -45,6 +45,6 @@ class ChargerStart(PowerCycle):
         if write and address == TIMER0 and value == 9:
             self.periods.append(self.regs[TIMER0 + 8])
             if len(self.periods) == 10 and self.next_rate is not None:
-                self.write(RATE + 8, "I", self.next_rate)
+                self.write(at("timer_rate"), "I", self.next_rate)
             self.sample(next(self.samples, 0))
         return super().mmio(address, width, write, value)

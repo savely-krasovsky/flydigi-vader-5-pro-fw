@@ -66,7 +66,7 @@ The [update storage path](../storage/update_flash.c) processes 32-byte
 directory entries and continues the image CRC across successive chunks.
 The SDK header loop consumes one entry per call. Tests cover unaligned
 buffers and word offsets on both sides of the 16-bit seed boundary.
-The [update tests](../tests/diff_update.py) compare erase addresses and sizes,
+The [update tests](../tests/diff/test_diff_update.py) compare erase addresses and sizes,
 watchdog strobes and scheduler delays on a synthetic NOR device. They cover
 page and sector prefixes, multiple full blocks and a partial last page.
 An aligning sector yields if another complete sector remains, including
@@ -109,7 +109,7 @@ same RAM entry points as the BR23 `cpu.a` SPI driver. In the AC63 SDK
 2.0.0 `vm.c` object, `load_spi_code2cache` returns immediately and
 `sfc_nop_delay` only stores its volatile argument. SI has both hooks.
 Chip select also writes the inlined delay value of 10 on each edge.
-The [port tests](../tests/diff_nor.py) check the stack writes and bus activity.
+The [port tests](../tests/diff/test_diff_nor.py) check the stack writes and bus activity.
 
 The [SPI0 path](../driver/nor_spi.c) reads the mode from the SFC while
 the port is suspended. Its [byte transfers](../driver/nor_transfer.c) run in
@@ -144,7 +144,7 @@ by an erased header. A dirty tail or more than 80 percent occupancy
 triggers [compaction](../storage/vm_collect.c). The collector copies live
 records to the other bank in key order through a 256-byte stack buffer.
 It leaves a pending spare untouched. If a record no longer fits after
-indexing, it formats both banks. The [recovery tests](../tests/diff_vm.py)
+indexing, it formats both banks. The [recovery tests](../tests/diff/test_diff_vm.py)
 compare the index, bank contents, erase and programming sequence for
 different combinations of bank marks and partial transfers.
 The [writer](../storage/vm_write.c) tests for a duplicate using a read of the
@@ -170,7 +170,7 @@ callbacks, including indexed reads. User keys 1 through 49 and SDK keys
 For other keys the first backend to return exactly one wins. Reads check
 that choice again and fall back to the file on a nonpositive result,
 even if the first lookup also used that file. Key 102 first checks the six-byte
-bootloader address and its big-endian CRC. The [routing tests](../tests/diff_storage.py)
+bootloader address and its big-endian CRC. The [routing tests](../tests/diff/test_diff_storage.py)
 replace each backend separately and compare the calls and CRC register
 traffic. They assume CRC-16/XMODEM for the peripheral. Higher-level
 [record tests](../tests/records.py) supply individual record bodies directly.
@@ -187,7 +187,7 @@ The first slot stores the Bluetooth address (102). The second stores the
 signed 32-bit value in its own little-endian CRC16. The radio checks all
 four bytes and uses the low half as a signed correction. Values outside
 −200 through 200 become zero, but a valid CRC still sets the calibrated
-flag and blocks later adjustments. [Calibration tests](../tests/diff_radio.py)
+flag and blocks later adjustments. [Calibration tests](../tests/diff/test_diff_radio.py)
 compare the inline restore path, adjustment, record writes and register
 tables shared by Classic and LE.
 

@@ -86,11 +86,13 @@ peripherals modeled. They need Linux.
 
 - **`verify`** boots the flat image from reset.
 - **`check`** runs the unit tests on each link of the sources, and Main in Unicorn
-  against the SI at the GPIO and SPI registers.
+  against the SI at the GPIO and SPI registers. The tests find code and data by
+  symbol and field, as those of the main MCU do.
 - **`diff`** builds the factory image from the tag `si-reconstruction-v1` and
   compares cold boots, exchanges with Main, timing and single functions with it.
   While the layout link still reproduces the factory image, it also compares
-  every byte.
+  every byte. `T=vm` with `TARGET=si` runs one file of
+  [si/tests/diff/](../si/tests/diff) or [scenario/](../si/tests/scenario).
 
 The [verification notes](../si/docs/verification.md) list what is observed and what
 is not. The image has never run on a controller.

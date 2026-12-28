@@ -1,8 +1,8 @@
 """Check section ownership and both edges of fixed RAM reservations."""
 
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.lto_link import native_link
@@ -48,7 +48,8 @@ def check(lto_object, command):
               "BR23 report table offset")
         probe("short application", 'int partial __attribute__((section(".app")));',
               "Invalid BR23 application registry")
-        probe("gap before application", 'int record[8] __attribute__((section(".app"), aligned(64)));',
+        probe("gap before application",
+              'int record[8] __attribute__((section(".app"), aligned(64)));',
               "Invalid BR23 application registry")
         probe("short timer", 'int partial __attribute__((section(".hi_timer")));',
               "Invalid BR23 high-priority timer registry")

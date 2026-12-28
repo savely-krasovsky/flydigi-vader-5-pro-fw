@@ -1,27 +1,29 @@
 """Invoke the scheduler's low-power callbacks through its registered client."""
 
+from addresses import at
 from app_stages import BOARD_POWER, SLEEP_TIMERS, call_stage
+from board import controller
 from context import Contexts
+from machine import VECTORS, require
 from memory import BASE
-from machine import require
 
-POWER = 0x11520
-SYSTEM = POWER + 12
-CLIENT = 0x1196C
-TIMERS = 0x2970
-USB_IDLE = 0x7310 + 236
+POWER = at("power")
+SYSTEM = at("power", "system")
+CLIENT = at("tick_client")
+TIMERS = at("runtime", "timers")
+USB_IDLE = controller("usb_idle")
 
 
 class Sleep(Contexts):
     def register(self):
         self.start_stacks()
         self.write(SYSTEM, "2I", SYSTEM, SYSTEM)
-        self.call(self.symbols.get("sleep_register", 0x1E2ECD4))
+        self.call("sleep_register")
         task, = self.read(CLIENT, "I")
         require(task and self.read(SYSTEM, "2I") == (task, task), "Low power client")
         nxt, prev, arg, ops = self.read(task, "4I")
-        require((nxt, prev, arg) == (SYSTEM, SYSTEM, 0), "Low power client links")
-        require(ops == self.symbols.get("tick_ops", 0x1E2ED08), "Low power callback table")
+        require((nxt, prev, arg) == (self.at(SYSTEM), self.at(SYSTEM), 0), "Low power client links")
+        require(ops == self.symbols["tick_ops"], "Low power callback table")
         return ops
 
 
@@ -36,16 +38,15 @@ class LowPower(Sleep):
         self.status = None
 
     def start_timers(self, enabled=True):
-        from machine import VECTORS
         self.start_stacks()
-        self.write(POWER + 48, "B", 4 if enabled else 0)
-        self.write(POWER + 328, "I", 32768)
+        self.write(at("power", "flags"), "B", 4 if enabled else 0)
+        self.write(at("power", "frequency"), "I", 32768)
         self.cpu.set_reg(4, PMU_CONTROL)
-        self.cpu.set_reg(8, POWER)
+        self.cpu.set_reg(8, self.at(POWER))
         call_stage(self, SLEEP_TIMERS, BOARD_POWER)
-        for line, name, target in ((IRQ_CLIENTS, "sleep_clients_irq", 0x1E0D938),
-                                   (IRQ_SYSTEM, "sleep_system_irq", 0x1E0D992)):
-            require(self.read(VECTORS + 4 * line, "I") == (self.symbols.get(name, target),),
+        for line, name in ((IRQ_CLIENTS, "sleep_clients_irq"),
+                           (IRQ_SYSTEM, "sleep_system_irq")):
+            require(self.read(VECTORS + 4 * line, "I") == (self.symbols[name],),
                     "PMU vector")
         require(bool(self.read(CLIENT, "I")[0]) == enabled, "System client registration")
 

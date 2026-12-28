@@ -1,6 +1,6 @@
 """The BR23 input adapter must change only signed, non-wrapping count tests."""
 
-import unittest
+import pytest
 
 from sdk.counts import restore
 
@@ -13,17 +13,17 @@ def example(name, *, restored=False):
             "  ret i1 %3\n", "}\n"]
 
 
-class CountTests(unittest.TestCase):
-    def test_restore_only_the_two_functions(self):
-        source = example("bi_free") + example("other") + example("comp_right_shift")
-        expected = (example("bi_free", restored=True) + example("other")
-                    + example("comp_right_shift", restored=True))
-        self.assertEqual(list(restore(source)), expected)
+def test_restore_only_the_two_functions():
+    source = example("bi_free") + example("other") + example("comp_right_shift")
+    expected = (example("bi_free", restored=True) + example("other")
+                + example("comp_right_shift", restored=True))
+    assert list(restore(source)) == expected
 
-    def test_reject_changed_input(self):
-        for altered in ([], example("bi_free") * 2,
-                        [line.replace("add nsw", "add") for line in example("bi_free")],
-                        [line.replace("sgt", "ugt") for line in example("bi_free")],
-                        [line.replace("%2, 0", "%0, 0") for line in example("bi_free")]):
-            with self.subTest(altered=altered), self.assertRaises(ValueError):
-                list(restore(altered + example("comp_right_shift")))
+
+def test_reject_changed_input(subtests):
+    for altered in ([], example("bi_free") * 2,
+                    [line.replace("add nsw", "add") for line in example("bi_free")],
+                    [line.replace("sgt", "ugt") for line in example("bi_free")],
+                    [line.replace("%2, 0", "%0, 0") for line in example("bi_free")]):
+        with subtests.test(altered=altered), pytest.raises(ValueError):
+            list(restore(altered + example("comp_right_shift")))

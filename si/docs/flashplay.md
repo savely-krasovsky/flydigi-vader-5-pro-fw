@@ -15,7 +15,7 @@ many bytes into the mailbox. It then stages commands of up to 20 bytes,
 including the empty write. The remainder of the local command is untouched.
 The [Main exchange test](../tests/interop.py) checks both identity notifications
 against the serial number and version exchanged over SPI.
-The [write tests](../tests/diff_gatt.py) check all 64 blocks in both directions,
+The [write tests](../tests/diff/test_diff_gatt.py) check all 64 blocks in both directions,
 feedback, checksums, subscriptions and the subsequent parameter request.
 Both serial Write Requests and Flashplay Write Commands copy the incoming
 value one byte at a time. Tests replace the next byte at each boundary of
@@ -23,7 +23,7 @@ a 20-byte write and trace an updated motor request through to the Main
 feedback fields. The frame loop consumes the length before resuming input
 reports.
 
-The [running LE host test](../tests/diff_hci_host.py) requests Main SPI DMA
+The [running LE host test](../tests/diff/test_diff_hci_host.py) requests Main SPI DMA
 completion between the two byte stores of a short motor command. The PI32v2
 model leaves the interrupt pending until the end of the conditional block.
 The handler samples both new levels and the next SPI transaction sees the
@@ -44,7 +44,7 @@ stages 257 bytes but copies just one of them to the packet. The ACL and
 L2CAP lengths wrap separately after adding seven and three respectively.
 The direct input path checks the subscription after reserving two
 512-byte buffers. With the interrupt channel enabled and no subscription,
-only the first buffer is freed. [Tests](../tests/diff_flashplay.py) also run
+only the first buffer is freed. [Tests](../tests/diff/test_diff_flashplay.py) also run
 the real PI32v2 heap. In that state both builds retain 520 bytes including
 overhead for each of the first five attempts, then stop at the credit
 limit. This measurement uses synthetic state and does not establish how
@@ -100,7 +100,7 @@ the output change. The 29 HID reports at handle 23 exclude the UART notification
 
 ## Using a profile from Main
 
-The [ARM and SI test](../tests/arm_flashplay.py) boots Flashplay from
+The [ARM and SI test](../tests/scenario/test_arm_flashplay.py) boots Flashplay from
 erased storage. The Central enables HID and UART notifications, writes
 an A+B binding with `0x51` and reads it back with `0x5f`. Upload offset
 144 maps to native offset 193. The test reads from offset 192 and checks
@@ -133,7 +133,7 @@ uses separate ramps for continuous movement and triggered movement.
 A [stick sequence step](../profile/sequence.c) samples the coordinates and
 magnitude before marking the track engaged. Any nonzero engagement byte
 survives the step, including values inherited from the activation word.
-[Tests](../tests/diff_controls.py) change the magnitude at first engagement
+[Tests](../tests/diff/test_diff_controls.py) change the magnitude at first engagement
 and verify the coordinates for all six normal and reversed stick steps.
 The [tick handler](../profile/tick.c) selects the sequence before checking
 for cancellation. If a binding changes during that check, the current
@@ -141,7 +141,7 @@ tick retains the original sequence type and uses the new source. A fresh
 release activates its slot, resets the age and then records tick one.
 The tests watch this transition on each of the six slots and compare the
 order of controller and profile accesses throughout the tick.
-`make -C si diff-axis` compares [normalization](../profile/axis.c) for all
+`make -C si diff-sweeps` compares [normalization](../profile/axis.c) for all
 65,536 signed stick pairs on one axis binding. This checks both the raw
 and filtered coordinates. At a radius of 115, the second pass uses the
 intermediate level of 128 even though the stored magnitude is 127.
@@ -213,12 +213,12 @@ binding has a one-byte button index. Both modes skip `0xff`. A press tests
 the low five bits of the index. A held binding uses a PI32v2 register shift
 that yields zero for every index above 31. The explicit shift keeps the
 poll timing and avoids shifting a C word by its width or more. The
-[full input loop tests](../tests/diff_gamepad.py) compare all 256 indices
+[full input loop tests](../tests/diff/test_diff_gamepad.py) compare all 256 indices
 in each mode against the original.
 
 During [output](../profile/output.c) a contact packet carries three five-byte
 records and a count. The builder overwrites only the selected slots.
-[Tests](../tests/diff_controls.py) compare all 17 workspace bytes when the
+[Tests](../tests/diff/test_diff_controls.py) compare all 17 workspace bytes when the
 initial contents are identical. Across whole frames they compare the
 count and populated records because unused bytes depend on stack history.
 A direct report always has 20 defined bytes.

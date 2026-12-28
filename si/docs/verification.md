@@ -15,13 +15,27 @@ This selects the SDK build. It runs the unit, Main interoperation and
 development tests, compares the factory layout, boots the layout and
 application images and runs both differential suites with ordered RAM
 observations. It also compares the ordinary application and development
-images byte for byte and boots a separate expanded development image. Set
-`DIFF_JOBS` to the number of emulator workers to run in parallel.
+images byte for byte and boots a separate expanded development image.
 
-Both links also run the [stick sweep](../tests/diff_axis.py) on all
-65,536 signed byte pairs and the [rumble sweep](../tests/diff_rumble.py)
+[pytest](../tests/pytest.ini) runs all of them. `T=` names a file and `K=`
+selects tests by name. This compares the records and nothing else:
+
+```sh
+make diff TARGET=si T=vm K=writes
+```
+
+Tests name the code and data of the SI by symbol and field, such as
+`at("controller_memory", "state.vm.next")`. [addresses.py](../tests/addresses.py)
+reads the fields from the debug information of each ELF, and each emulator
+finds the address in its own image. In the factory image these names come from
+the ELF of the tag `si-reconstruction-v1`, whose code and data have the
+addresses of the factory image. A number stands for a register, a
+mask ROM function, memory that the test itself fills, or a claim about the layout.
+
+Both links also run the [stick sweep](../tests/diff/test_diff_axis.py) on all
+65,536 signed byte pairs and the [rumble sweep](../tests/diff/test_diff_rumble.py)
 on each 16-bit field separately for both transports. The independent
-application runs [Classic startup](../tests/diff_classic_start.py)
+application runs [Classic startup](../tests/diff/test_diff_classic_start.py)
 through the RX and clock interrupts in sequence. These extra checks
 do not contribute to the differential case counts or execution map.
 
@@ -58,8 +72,8 @@ counters and the report count at 27 arrivals across the first two active
 ticks. These timing checks run separately from the differential case count.
 The suite also exercises direction and normalization for all 65,536 signed byte
 pairs and runs the differential suite with ordered RAM checks enabled.
-The [runner](../tests/diff.py) omits the eleven component probes that call
-internal stages of the gamepad loop. The complete loop runs as linked.
+It omits the eleven component probes that call internal stages of the gamepad
+loop, marked `stage`. The complete loop runs as linked.
 
 `si/out/sdk/application-execution.json` records the input hashes, call
 counts by comparison and the union of factory instruction bytes visited
@@ -145,24 +159,23 @@ host CPU model only. The installed package and firmware stay unchanged.
 
 ## Parallel workers and RAM observations
 
-The differential suite runs comparisons in four separate emulator
-processes. `DIFF_JOBS` sets another number, and 1 runs them serially.
-Both modes report results in the same order and merge
-coverage before counting distinct bytes.
+Each suite runs its comparisons in four separate processes. `TEST_JOBS` sets
+another number. The [report](../tests/diff/execution.py) merges their coverage
+before counting distinct bytes. Only the complete suite writes it.
 
 Run `SI_RAM_ORDER=1 make -C si SDK=1 diff` to compare each processor
 read and write in selected RAM windows during the same runs. The
 [observer](../tests/ram_order.py) checks address, width, direction and value
-in order. [Switch subcommands](../tests/diff_subcommand.py) cover the input
+in order. [Switch subcommands](../tests/diff/test_diff_subcommand.py) cover the input
 packet, rumble history, controller and local reply. The SPI address race
 checks both byte sampling points and the accesses for each resulting
-page. The [user task](../tests/diff_user_task.py)
-covers the controller, inbox and page workspace. [Main link](../tests/diff_link.py)
+page. The [user task](../tests/diff/test_diff_user_task.py)
+covers the controller, inbox and page workspace. [Main link](../tests/diff/test_diff_link.py)
 checks the board, frame buffers, mode, controller state, incoming command
-and upload destination. [Rumble sweeps](../tests/diff_rumble.py) check the
+and upload destination. [Rumble sweeps](../tests/diff/test_diff_rumble.py) check the
 input and history for both transports. Packet, level and tick tests
 also check the controller and board during SPI feedback.
-[Flashplay output](../tests/diff_controls.py) covers the controller,
+[Flashplay output](../tests/diff/test_diff_controls.py) covers the controller,
 mapping and notification delay. Compare the contact scratch buffer
 at the send and return boundaries, as the stores to private stack
 slots can move relative to the shared state reads. The separate
@@ -183,7 +196,7 @@ or individual memory operations inside the mask ROM.
 
 ## Stack bytes in controller events
 
-The [synchronous link tests](../tests/diff_lmp_voice.py) check the complete
+The [synchronous link tests](../tests/diff/test_diff_lmp_voice.py) check the complete
 20-byte controller notification on both enqueue and dequeue. The producer
 writes the type, source and first payload byte. With identical starting
 stack contents all 20 bytes agree. During negotiation the SDK layout
@@ -194,7 +207,7 @@ corresponding CPU's stack on entry and the six assigned bytes. It compares
 the position, size and order of each checked transfer between CPUs.
 The test reports how many full records differ in the remaining 14 bytes.
 
-The [dispatch test](../tests/diff_application.py) fills the producer's
+The [dispatch test](../tests/diff/test_diff_application.py) fills the producer's
 stack with zeroes, ones and a byte sequence before posting through the
 real controller entry. The event task clears the consumption flag before
 either listener runs. Both the USB and application handlers receive the
@@ -310,18 +323,18 @@ functions.
 
 The [ACL dispatcher](../bluetooth/host_acl.c) matches in all 9,630 bytes.
 Its seven inline switch tables occupy 216 bytes. The
-[serial tests](../tests/diff_serial.py) cover full and partial blocks,
+[serial tests](../tests/diff/test_diff_serial.py) cover full and partial blocks,
 saved errors, checksums and the completion deadline at the 101st delay.
-The [GATT tests](../tests/diff_gatt.py) exercise descriptor lookup and
+The [GATT tests](../tests/diff/test_diff_gatt.py) exercise descriptor lookup and
 the characteristic responses. See the [LTO scheduling notes](building.md#acl-dispatch)
 for how the compiler output is arranged.
 
 The [Classic receive loop](../bluetooth/radio_rx.c) matches in all
-1,454 bytes. It has 30 direct calls. The [RX tests](../tests/diff_radio_rx.py)
+1,454 bytes. It has 30 direct calls. The [RX tests](../tests/diff/test_diff_radio_rx.py)
 exercise both bank orders, partial ACL packets and power requests at all
 four retry intervals, including changes of direction.
 
-The [gamepad loop](../tests/diff_gamepad.py) matches in all 8,400
+The [gamepad loop](../tests/diff/test_diff_gamepad.py) matches in all 8,400
 bytes, including 162 bytes of inline tables. All 102 direct calls and
 seven tables agree. The feedback tests check all 256 source bytes,
 both modes and all four button transitions. Press tests use the low
@@ -329,14 +342,14 @@ five bits of the index. Held shifts above 31 produce zero.
 
 The [Classic RX interrupt](../bluetooth/classic_rx.c) matches in all
 5,998 bytes, including 20 bytes of tables and 185 direct calls. The
-[interrupt tests](../tests/diff_classic_irq.py) exercise both banks,
+[interrupt tests](../tests/diff/test_diff_classic_irq.py) exercise both banks,
 synchronization, role changes, test packets, inquiry and timeouts.
 The [LTO build](building.md#build-and-test-the-recovered-code) checks
 the generated sections and their references before linking.
 
 The [Bluetooth main task](../link/bluetooth.c) matches in all 3,288
 bytes. This includes 3,230 instruction bytes and 58 bytes of inline
-tables. The [task tests](../tests/diff_bt_main.py) compare the event
+tables. The [task tests](../tests/diff/test_diff_bt_main.py) compare the event
 loop, connection state, report pacing and ordered RAM accesses in the
 two layouts. The [build](building.md#build-and-test-the-recovered-code)
 also checks register use across USB detach.
@@ -345,7 +358,7 @@ All 2,272 bytes of the [HCI host task](../bluetooth/host.c) match,
 including 28 bytes of inline tables. Its 59 direct calls have the same
 targets and offsets. The [host scheduling pass](building.md#build-and-test-the-recovered-code)
 keeps the mailbox case order and the stack slots for the reply pointers.
-[Host tests](../tests/diff_host.py) exercise startup, stop, ACL ownership
+[Host tests](../tests/diff/test_diff_host.py) exercise startup, stop, ACL ownership
 and event delivery from a waiting task.
 
 Both Classic link dispatchers match in full. The
@@ -369,7 +382,7 @@ in [the output loop](../profile/output.c) restores the full 8,400 bytes.
 
 All 144 bytes of [track_load_step](../profile/step.c) match. The
 [predicated drag block](building.md#build-and-test-the-recovered-code)
-contains two shifts and two signed divisions. The [track tests](../tests/diff_track.py)
+contains two shifts and two signed divisions. The [track tests](../tests/diff/test_diff_track.py)
 exercise all 256 duration values and trace both hardware divisions for a
 zero-duration drag. Other step types skip the entire block.
 
@@ -378,7 +391,7 @@ rumble decoders match in full. The wireless decoder tests the history
 preset before the packet rewrite. Volatile reads preserve the
 sampling order. Empty register constraints keep the sampled values live
 without emitting instructions.
-Run `make -C si SDK=1 diff-rumble` to sweep the wire fields.
+`make -C si SDK=1 diff-sweeps` sweeps the wire fields.
 
 ## Static comparisons
 

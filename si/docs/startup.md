@@ -6,7 +6,7 @@
 
 The [reset entry](../system/reset.S) switches from the loader stack to the
 interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
-image. The [reset test](../tests/diff_reset.py) starts each CPU with dirty RAM,
+image. The [reset test](../tests/diff/test_diff_reset.py) starts each CPU with dirty RAM,
 checks both ends of the cleared area and stops on entry to the kernel.
 For the layout link, the RAM image comes from the ELF load segments
 at their physical flash addresses. The [flat image](building.md#layout-image)
@@ -51,7 +51,7 @@ release. Analog settling time and physical voltage accuracy remain untested.
 
 ## Cold boot and board services
 
-The [cold boot test](../tests/diff_startup.py) continues through page and
+The [cold boot test](../tests/diff/test_diff_startup.py) continues through page and
 stack allocation, the [clock tree](../driver/clock_plan.c), hardware debug
 bounds and both timer sources. It follows the first RTI into `systimer`
 and the context switch to `app_core`. It checks the scheduler and page
@@ -82,14 +82,14 @@ and [fdc018de](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e2
 both emit those bytes for `sdfile_version` and register it in `.lib_version`.
 With logging disabled, both flag values return `0x020000` (SDFILE 2.0.0).
 
-[Board startup](../tests/diff_board_start.py) continues on the task stack with
+[Board startup](../tests/diff/test_diff_board_start.py) continues on the task stack with
 a synthetic SDFILE volume and SPI0 device. At the entry to `app_core` the
 test runs the recovered initialization sequence through wake pin setup.
 It checks five debug port configurations, including the extra PB1/PB2
 write, and the system event task blocking on its first message.
 
 The [SDFILE setup](../storage/sd_mount.c) reuses the bootloader flash mapping.
-The [directory tests](../tests/diff_boot.py) vary the app size and VM record
+The [directory tests](../tests/diff/test_diff_boot.py) vary the app size and VM record
 position. A terminal entry named `vm` still requests a reset. The test
 stops on the P33 write and checks that the VM partition is untouched.
 All three service pointers and the full startup function now match.
@@ -97,7 +97,7 @@ The first case-insensitive match wins when the directory repeats a name.
 The [path parser](../storage/sd_path.c) counts only invalid CRCs against its
 32-entry retry budget. The [write path](../storage/sdfile.c) checks every
 requested byte against the mapped NOR contents before issuing any write.
-The [tests](../tests/diff_vfs.py) include a zero-length request and a prefilled
+The [tests](../tests/diff/test_diff_vfs.py) include a zero-length request and a prefilled
 mount descriptor. SDFILE writes just the three letters and terminator of
 each volume label. The resource volume starts in zeroed heap storage.
 
@@ -115,7 +115,7 @@ registers from the preceding stage.
 Both versions of `app_core` reserve 320 bytes on entry. The application
 task in the SDK's `system.a(init.o)` uses a 32-word inbox. The remaining
 space holds the configuration parser's 128-byte name buffer and separate
-record temporaries. The [configuration test](../tests/diff_user_config.py)
+record temporaries. The [configuration test](../tests/diff/test_diff_user_config.py)
 checks their offsets at the record reader. A short positive read of the
 AEC or LRC record leaves bytes beyond the returned length untouched.
 The test varies the previous stack contents to expose these bytes.
@@ -123,12 +123,12 @@ It also overwrites the RF power byte after the first store of level 10.
 When record 601 is missing the board writes the default and then the
 fixed limit. An empty or present record only triggers the fixed limit.
 
-The [board test](../tests/diff_board_start.py) checks each saved stack
+The [board test](../tests/diff/test_diff_board_start.py) checks each saved stack
 pointer against its reservation. It compares all four pointers, the page
 tags in place and every allocated heap page. The first 480 virtual pages
 hold task stacks and can contain return addresses specific to each link.
 The test compares their mappings, leaving stack contents to the
-[context tests](../tests/diff_context.py).
+[context tests](../tests/diff/test_diff_context.py).
 
 The [dongle and idle applications](../system/apps.c) each register a writable
 32-byte record using [`REGISTER_APPLICATION`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/app_core.h#L35-L54).
@@ -138,7 +138,7 @@ the list node in each record and requests `dongle` by name. The [SDK idle
 example](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/app_idle.c#L62-L72)
 also starts in the destroyed state and supplies both transition and event handlers.
 
-The [application test](../tests/diff_application.py) runs the boot path through
+The [application test](../tests/diff/test_diff_application.py) runs the boot path through
 `app_core` to the first `dongle` transition. The core initializes the
 [ADC](../driver/adc_start.c), loads the [user records](../storage/user_config.c),
 starts the charger and registers a system event listener. A separate
@@ -157,7 +157,7 @@ and verifies that retries and cancellation use the updated value.
 
 ## Dongle transition and user task
 
-The [dongle boot test](../tests/diff_dongle.py) continues from reset to the
+The [dongle boot test](../tests/diff/test_diff_dongle.py) continues from reset to the
 first gamepad service call on tick eight. It runs the scheduler, record
 stores, radio setup, controller mailbox handshake, SPI1 initialization
 and [mapping index](../profile/mapping.c). The emulator supplies peripheral
@@ -181,7 +181,7 @@ This path uses synthetic records. The RF trim lives in VM record 93.
 The oscillator offset belongs to the second fixed slot in `btif`, beside
 the Bluetooth address. The tests check the calibrated flag as well as the
 offset because the default offset is also zero. When both records are
-missing, the [measurement model](../tests/diff_radio_measure.py) supplies
+missing, the [measurement model](../tests/diff/test_diff_radio_measure.py) supplies
 I/Q readings and sample DMA on the scheduled task's stack. The test checks
 the trim checksum and the full record appended to the emulated flash
 before comparing host startup and input frames.
@@ -199,7 +199,7 @@ setup independently.
 
 The boot test reaches the first mailbox wait and delay in
 [user_main](../link/user.c) before dispatching
-the host. The [message tests](../tests/diff_user_task.py) separately observe
+the host. The [message tests](../tests/diff/test_diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.
 They exercise battery hysteresis, charge debounce, indicator timing,
 update pauses and Switch reconnects. During a Switch search the mask
@@ -225,7 +225,7 @@ configured. The user task treats any nonzero pause byte as active, while
 state is separate. A write request on the LE serial profile resets the
 pause counter. Each paused iteration waits one scheduler tick, checks
 the flag and waits two more ticks before incrementing the counter.
-The [scheduled test](../tests/diff_input_loop.py) starts with input paused
+The [scheduled test](../tests/diff/test_diff_input_loop.py) starts with input paused
 and no transfer in progress. After 101 iterations with no new writes
 the flag clears. This takes 303 interrupts at 100 Hz. A Main sample arriving
 during the last iteration still gets its SPI reply. Its controls appear
@@ -240,16 +240,16 @@ those samples blocks the call. Tests count instructions from the
 the 600-tick boundary and timer wraparound. The Bluetooth callback is
 hooked. The branch after rendering can still delay the next mailbox
 post by one instruction.
-The [battery tests](../tests/diff_battery.py) run each task from its entry
+The [battery tests](../tests/diff/test_diff_battery.py) run each task from its entry
 to the motion sampler. A missing ADC reference
-makes the BR23 divider return zero. The [scan tests](../tests/diff_adc.py)
+makes the BR23 divider return zero. The [scan tests](../tests/diff/test_diff_adc.py)
 check the eight-sample history and 16-bit sum for every channel.
 
 ## First boot and persisted state
 
 On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for
-peer history and host selection. The [peer history test](../tests/diff_profiles.py)
+peer history and host selection. The [peer history test](../tests/diff/test_diff_profiles.py)
 seeds both stacks identically at entry and checks all 383 read lengths.
 The routine copies all ten slots even on a zero-length read. The settings
 test also observes the stored startup option and rumble profile before SI
@@ -260,7 +260,7 @@ check truncated records with three stack fill patterns.
 
 The [address writer](../storage/address.c) uses 56 bytes of task stack,
 including the saved registers. File lookup runs below this frame.
-[Storage tests](../tests/diff_storage.py) check the depth at file open and
+[Storage tests](../tests/diff/test_diff_storage.py) check the depth at file open and
 the encoded header at write time. SI later copies saved return addresses
 and pointers from this stack as peer data. The [application
 linker](../reconstruction/application.ld) preserves the corresponding RTC,

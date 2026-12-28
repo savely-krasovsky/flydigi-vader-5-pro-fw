@@ -1,12 +1,14 @@
 """Trace every instruction while the serial flash controller is disabled."""
 
+from addresses import at
+from board import controller
 from sleep import Peripherals
 
 CACHE = 0x101000
 SFC = 0x1F0200
 ROUTE = 0x1E5118
 PORT_D = 0x1E50C8
-PINS = 0x7310 + 71
+PINS = controller("flash_pins")
 
 
 class Flash(Peripherals):
@@ -49,7 +51,7 @@ DIVIDER = 0x1E0008
 CLOCK = 0x1E000C
 TIMER0 = 0x1E0400
 PLED = 0x1E5200
-CHARGER = 0x2934
+CHARGER = at("charger_control")
 
 
 class Standby(Flash):

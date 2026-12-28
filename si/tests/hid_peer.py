@@ -3,8 +3,8 @@
 from struct import iter_unpack, pack, unpack_from
 from uuid import UUID
 
-from diff_hid import report_widths
 from machine import require
+from test_diff_hid import report_widths
 
 
 def discover_hid(request):

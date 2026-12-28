@@ -192,9 +192,10 @@ class OrderedCore(Core):
                 label = f"{name} RAM access {index}"
                 if (expected and actual and expected[:3] == actual[:3] and
                         isinstance(expected[3], bytes)):
-                    for offset, (left, right) in enumerate(zip(expected[3], actual[3], strict=True)):
+                    pairs = zip(expected[3], actual[3], strict=True)
+                    for address, (left, right) in enumerate(pairs, expected[1]):
                         if left != right:
-                            raise AssertionError(f"{label} {expected[0]} at {expected[1]+offset:#x}")
+                            raise AssertionError(f"{label} {expected[0]} at {address:#x}")
                 raise AssertionError(f"{label}: {describe(expected)} != {describe(actual)}")
 
 

@@ -9,7 +9,7 @@ indicators and motion history. Report 30 checks the IMU setting before
 the first template byte is copied. The tests toggle that setting during
 the copy and compare the three motion samples. [Report 31](../switch/extended.c)
 also carries a 312-byte
-[MCU response](../switch/mcu.c) and its CRC-8. The [tests](../tests/diff_switch_report.py)
+[MCU response](../switch/mcu.c) and its CRC-8. The [tests](../tests/diff/test_diff_switch_report.py)
 check USB and wireless packets, simulate polling and reassemble a synthetic
 540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
 selector requests a single four-byte page, starting at page one.
@@ -32,7 +32,7 @@ copy. The handler keeps that byte and the original length, then copies
 the remaining bytes from the updated mailbox.
 
 The full input loop sends the extended report before acknowledging the
-NFC request. The [ACL callback tests](../tests/diff_switch_report.py) replace
+NFC request. The [ACL callback tests](../tests/diff/test_diff_switch_report.py) replace
 the request, status counter and read phase during transmission. A read
 has already advanced its phase at this point. The handler clears only
 the request byte on return. A status query outside scan mode increments
@@ -70,7 +70,7 @@ report flag before sending the reply. The two command tables span
 [the dispatcher and both tables](verification.md#factory-image-identity)
 match the original byte for byte.
 
-[Tests](../tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
+[Tests](../tests/diff/test_diff_subcommand.py) sweep all 256 command IDs on both routes,
 compare the controller state at length publication, input sampling and
 handoff to each transport, then exercise pairing, LED and IMU controls
 and in-range transfers on the factory and user calibration pages.

@@ -2,10 +2,11 @@
 
 from struct import pack_into
 
-from board import CONTROLLER
-from diff_track import BUTTONS, MAPPING, MOTION, STATE, STEPS, TRACKS
+from addresses import at, size
+from board import controller
 from machine import require
-from rumble import LEVELS, RUMBLE
+from rumble import LEVELS
+from test_diff_track import BUTTONS, MAPPING, MOTION, STATE, STEPS
 
 DIRECT, TAP, DELAYED, REPLACE, CANCEL_MOTION, RELEASE, CHORD = 1, 2, 3, 4, 5, 7, 8
 FOLLOW, AIM, EASE, DIRECTION, TOGGLE = 10, 11, 13, 14, 15
@@ -16,6 +17,19 @@ NEUTRAL = (128,) * 4
 DEFLECTED = (180, 45, 230, 70)
 
 
+# The countdown of a feedback binding and the two levels it gives to Main.
+FEEDBACK = at("feedback_ticks"), at("feedback_left"), at("feedback_right")
+
+
+def set_feedback(cpu, ticks, left, right):
+    for address, value in zip(FEEDBACK, (ticks, left, right)):
+        cpu.write(address, "B", value)
+
+
+def feedback(cpu):
+    return tuple(cpu.read(address, "B")[0] for address in FEEDBACK)
+
+
 def play_profiles(pair, prepare, service):
     cpu = pair.factory
 
@@ -23,25 +37,28 @@ def play_profiles(pair, prepare, service):
         sample = bytearray(24)
         pack_into("<4BIxhh", sample, 1, *axes, buttons, *gyro)
         for device in pair.both:
-            device.store(CONTROLLER+944, sample)
+            device.store(controller("sample"), sample)
         service()
-        tracks = (cpu.read(TRACKS+i*36, "B2xB") for i in range(6))
+        tracks = (cpu.read(controller(f"tracks[{i}]"), "B2xB") for i in range(6))
         return [(active, kind) for active, kind in tracks if kind != 0xff]
 
     def load(*, buttons=(), motion=(), axes=(), steps=(), mode=0, output=0):
         for device in pair.both:
             prepare(device)
-            device.write(STATE+134, "B", 1)  # Motion enabled at dongle startup
-            device.store(CONTROLLER+724, b"\xff"*16)
+            device.write(controller("mapping.motion_enabled"), "B", 1)  # As at dongle startup
+            device.store(controller("feedback"), b"\xff"*size("FeedbackProfile"))
             device.write(MAPPING, "BB13xB", 0xfd, 0xcc, mode)
-            for start, size, rows in ((MAPPING+16, 9, axes), (MOTION, 8, motion),
-                                      (BUTTONS, 4, buttons), (STEPS, 8, steps)):
+            for start, record, rows in ((at("mapping", "axes"), "AxisBinding", axes),
+                                        (MOTION, "MotionBinding", motion),
+                                        (BUTTONS, "ButtonBinding", buttons),
+                                        (STEPS, "MotionStep", steps)):
+                length = size(record)
                 for index, row in enumerate(rows):
-                    device.write(start+size*index, f"{size}B", *row)
-        pair.call("mapping_validate", 0x1E031B2, MAPPING)
-        pair.call("mapping_index", 0x1E031C8, budget=28000)
+                    device.write(start+length*index, f"{length}B", *row)
+        pair.call("mapping_validate", MAPPING)
+        pair.call("mapping_index", budget=28000)
         for device in pair.both:
-            device.write(STATE+38, "B", output)
+            device.write(controller("mapping.output"), "B", output)
         # Drain releases from the empty contacts before pressing a button.
         frame()
         frame()
@@ -65,7 +82,8 @@ def play_profiles(pair, prepare, service):
             for mask, expected in ((key, key if keep else 0), (3, keep), (key, key), (0, 0)):
                 frame(mask)
                 require(cpu.read(STATE, "I") == (expected,), "Chord pass-through")
-                require(cpu.read(CONTROLLER+1250, "B") == (int(mask == 3),), "Chord active")
+                require(cpu.read(controller("chords[0].active"), "B") == (int(mask == 3),),
+                        "Chord active")
         for mask in (3, 3, 3, 3, 2, 0, 1, 1, 1, 1, 3, 0, 2, 2, 2, 2, 3, 1, 0):
             frame(mask)
 
@@ -124,7 +142,8 @@ def play_profiles(pair, prepare, service):
 
     for threshold in (0, 1):
         direction = (DIRECTION, 100, 120, 34, 34, 2, 0, 0, threshold)
-        load(axes=(direction, direction), buttons=tuple((i+64, DIRECT, 80+8*i, 90) for i in range(8)))
+        load(axes=(direction, direction),
+             buttons=tuple((i+64, DIRECT, 80+8*i, 90) for i in range(8)))
         for x, y in ((0, 128), (128, 255), (255, 128), (128, 0), (200, 200),
                      (200, 30), (30, 200), (30, 30), (128, 128)):
             for _ in range(2):
@@ -141,7 +160,8 @@ def play_profiles(pair, prepare, service):
         for mask in (1, 1, 3, 3, 3, 3, 2, 0):
             frame(mask)
     for output in range(4):
-        load(motion=((0, CENTER, 120, 110, 12, 12, 1, 0), (13, AIM, 60, 40, 8, 2, 2, 0)), output=output)
+        load(motion=((0, CENTER, 120, 110, 12, 12, 1, 0), (13, AIM, 60, 40, 8, 2, 2, 0)),
+             output=output)
         for mask in (1, 0, 1 << 13, 0, 1, 0, 1 << 13, 0):
             frame(mask)
 
@@ -151,12 +171,13 @@ def play_profiles(pair, prepare, service):
 
     # Both motor requests expire in the same HID frame.
     for device in pair.both:
-        device.write(CONTROLLER+440, "B", 1)
-        device.write(RUMBLE+2, "4B", 1, 1, 180, 90)
+        device.write(controller("disconnect_pending"), "B", 1)
+        device.write(controller("rumble.timeout"), "4B", 1, 1, 180, 90)
         device.write(LEVELS, "BB", 180, 90)
     frame()
-    for start, size in ((RUMBLE+2, 4), (RUMBLE+11, 2), (LEVELS, 2)):
-        require(cpu.load(start, size) == bytes(size), "Expired rumble state")
+    for start, length in ((controller("rumble.timeout"), 4), (controller("rumble.quiet"), 2),
+                          (LEVELS, 2)):
+        require(cpu.load(start, length) == bytes(length), "Expired rumble state")
 
     # A right stick override blocks the right follower immediately. The
     # switch binding blocks both and also arms a seven-frame left hold.
@@ -164,7 +185,8 @@ def play_profiles(pair, prepare, service):
         load(motion=((0, kind, 103, 154, 8, 9, 2, 1),), axes=(follow, follow))
         for mask in (0, 0, 1, 1, 1):
             frame(mask, DEFLECTED)
-            left, right, left_wait, right_wait, block = cpu.read(STATE+22, "BBxBBxB")
+            left, right, left_wait, right_wait, block = cpu.read(
+                controller("mapping.active_ticks"), "BBxBBxB")
             require((right, right_wait) == ((0, 0) if mask else (5, 3)), "Right follow inhibit")
             expected = (0, 0, 6) if mask and kind == SWITCH else (5, 3, 0)
             require((left, left_wait, block) == expected, "Left follow inhibit")
@@ -176,7 +198,8 @@ def play_profiles(pair, prepare, service):
     require(frame(3, DEFLECTED) == [(1, FOLLOW), (1, AIM), (1, CANCEL_MOTION)], "Cancel armed")
     for delay in (30, 29):
         require(not frame(3, DEFLECTED), "Cancel did not release both contacts")
-        require(cpu.read(STATE+25, "B4xB") == (delay, delay), "Cancel cooldowns")
+        require(cpu.read(controller("mapping.cooldown"), "B4xB") == (delay, delay),
+                "Cancel cooldowns")
 
     # Gyro motion away from the center prevents early release. Pressing
     # again replaces the contact and delays the new one by two ticks.
@@ -195,7 +218,7 @@ def play_profiles(pair, prepare, service):
         end = 255 if i < 46 else 0
         axes = NEUTRAL if i == 15 else (128, 128, end, end)
         frame(3 if 3 <= i <= 5 else 1, axes)
-        point = cpu.read(TRACKS+4, "hh")
+        point = cpu.read(controller("tracks[0].x"), "hh")
         if i == 3:
             paused = point
         if 3 < i <= 15:
@@ -207,7 +230,7 @@ def play_profiles(pair, prepare, service):
     load(motion=((0, CENTER, 110, 120, 3, 5, 0, 0),), output=2)
     for i in range(10):
         frame(int(i == 0))
-    require(cpu.read(STATE+70, "BB") == (1, 0), "Locked but untouched anchor")
+    require(cpu.read(controller("mapping.anchor"), "BB") == (1, 0), "Locked but untouched anchor")
 
     # No stick engages during the six stick steps of this sequence.
     load(buttons=((0, SEQUENCE, 0, 1),), steps=steps)
@@ -216,20 +239,22 @@ def play_profiles(pair, prepare, service):
 
     load()
     for device in pair.both:
-        device.write(CONTROLLER+132, "H", 600)
-        device.write(CONTROLLER+5, "B", 5)
+        device.write(controller("le_idle"), "H", 600)
+        device.write(controller("le_outstanding"), "B", 5)
     for elapsed, pending in ((600, 5),)*4 + ((601, 5), (0, 0), (1, 0)):
         frame()
-        require(cpu.read(CONTROLLER+132, "H") == (elapsed,), "Idle count with queued contacts")
-        require(cpu.read(CONTROLLER+5, "B") == (pending,), "Notification credit recovery")
+        require(cpu.read(controller("le_idle"), "H") == (elapsed,),
+                "Idle count with queued contacts")
+        require(cpu.read(controller("le_outstanding"), "B") == (pending,),
+                "Notification credit recovery")
 
     # A live profile can change from following to easing after the first
     # type check, but before allocation reads the current axis binding.
     def replace_follow(device):
-        if device.cpu.pc != device.symbols.get("track_start_axis", 0x1E07A68):
+        if device.cpu.pc != device.symbols["track_start_axis"]:
             return False
         require(device.cpu.r[0] == 0xf0, "Starting the left stick")
-        device.write(MAPPING+16, "B", EASE)
+        device.write(at("mapping", "axes[0].type"), "B", EASE)
         return True
 
     load(axes=(follow,))
@@ -245,10 +270,10 @@ def play_profiles(pair, prepare, service):
     # coordinates at a real direction call and let the firmware choose
     # between the physical and virtual sticks with its normal filters.
     def virtual_stick(device):
-        if device.cpu.pc != device.symbols.get("axis_direction", 0x1E07B46):
+        if device.cpu.pc != device.symbols["axis_direction"]:
             return False
-        for offset, value in ((15, -77), (18, 0), (21, 77)):
-            device.write(STATE+offset, "b", value)
+        for member, value in (("filtered_x", -77), ("filtered_y", 0), ("activity", 77)):
+            device.write(controller(f"mapping.{member}[2]"), "b", value)
         return True
 
     direction = (DIRECTION, 100, 120, 34, 34, 2, 0, 0, 0)
@@ -265,4 +290,5 @@ def play_profiles(pair, prepare, service):
             expected = AIM_HELD if kind == AIM_HELD else AIM
             require(contacts == [(1, expected)], "Virtual input contact")
             dx = 0 if source == DIRECTION and not threshold else -51
-            require(cpu.read(STATE+34, "hh") == (dx, 0), "Virtual input threshold")
+            require(cpu.read(controller("mapping.motion_dx"), "hh") == (dx, 0),
+                    "Virtual input threshold")

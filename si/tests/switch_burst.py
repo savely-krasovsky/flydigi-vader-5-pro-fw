@@ -2,15 +2,15 @@
 
 from struct import Struct
 
-from board import CONTROLLER, RX, TX, packet
+from addresses import field
+from board import RX, TX, controller, packet
 from bus import ADDRESS, COUNT, DMA_IRQ, PENDING, SPI
 from context import SWITCH, TICK
-from diff_le_rx import RX_IRQ
 from kernel import RUNNING, SELECTED
 from machine import IRQ_STACK, VECTORS, require
 from memory import PAGE, STACK_GUARD, TABLE
 from p33 import WRITE
-
+from test_diff_le_rx import RX_IRQ
 
 # RETI, RETS, PSR and all sixteen general registers in the context_irq frame.
 FRAME = Struct("<19I")
@@ -55,7 +55,8 @@ def pending_during_switch(machine, sample, early):
         return FRAME.unpack(machine.load(pointer, FRAME.size))
 
     machine.spi_select(True)
-    require(machine.regs[ADDRESS] == RX and machine.regs[COUNT] == 32, "SPI request armed")
+    require(machine.regs[ADDRESS] == machine.at(RX) and machine.regs[COUNT] == 32,
+            "SPI request armed")
     machine.store(RX, packet(0x24, sample))
     outgoing = arrive(SWITCH, 0)
     old, = machine.read(RUNNING, "I")
@@ -69,7 +70,7 @@ def pending_during_switch(machine, sample, early):
     # other half follow the USP save and precede the MMU page transfers.
     if early:
         assert_lines()
-    stop(machine, machine.symbols.get("stack_switch", 0x114A))
+    stop(machine, machine.symbols["stack_switch"])
     require(cpu.get_reg("icfg") == 1 and machine.read(old, "I") == (saved,) and
             frame(saved) == outgoing, "Register file on outgoing task stack")
     if not early:
@@ -84,12 +85,12 @@ def pending_during_switch(machine, sample, early):
                 "Controller wake requests the next switch")
         require(machine.read(RUNNING, "I") == (new,) and frame(saved) == outgoing,
                 "Active task and suspended frame")
-        base, = machine.read(new+64, "I")
+        base, = machine.read(new+field("Task.stack"), "I")
         require(machine.load(base+PAGE, 4) == b"\x5a"*4, "Incoming task stack guard")
 
     reply = machine.load(TX, 32)
-    require(machine.regs[ADDRESS] == TX and machine.regs[COUNT] == 32 and
-            reply == packet(0x24, reply[4:31]) and machine.load(CONTROLLER+944, 24) == sample,
+    require(machine.regs[ADDRESS] == machine.at(TX) and machine.regs[COUNT] == 32 and
+            reply == packet(0x24, reply[4:31]) and machine.load(controller("sample"), 24) == sample,
             "Interrupted SPI exchange")
     return old, new, reply
 
@@ -101,7 +102,7 @@ def guard_failure(machine):
 
     cpu, port = machine.cpu, machine.p33
     task, = machine.read(RUNNING, "I")
-    base, = machine.read(task+64, "I")
+    base, = machine.read(task+field("Task.stack"), "I")
     guard = base+PAGE
     require(machine.load(guard, 4) == b"\x5a"*4, "Outgoing stack guard")
     table = machine.load(TABLE, 3072)
@@ -113,7 +114,7 @@ def guard_failure(machine):
     # Model one lost sentinel byte. Leave SP, the scheduler and handlers
     # intact, then let the running task request its own next switch.
     machine.write(guard, "B", 0)
-    stop(machine, machine.symbols.get("stack_fault", 0x1E29A16))
+    stop(machine, machine.symbols["stack_fault"])
     selected, = machine.read(SELECTED, "I")
     saved, = machine.read(task, "I")
     require(task != selected and saved >= guard+4 and cpu.get_reg("sp") == IRQ_STACK and

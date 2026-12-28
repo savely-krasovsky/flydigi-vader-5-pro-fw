@@ -18,9 +18,9 @@ the [linker](../reconstruction/spi.ld) collects `.clock_critical_txt`
 immediately after the SPI overlay. The [link tests](../tests/test_layout.py)
 check both pointers in each entry in traversal order.
 
-[Clock tests](../tests/diff_clock.py) compare voltage and PLL selection, all
+[Clock tests](../tests/diff/test_diff_clock.py) compare voltage and PLL selection, all
 16 flash modes, the bus divider boundaries and both timer clients during
-system clock changes. [Flash tests](../tests/diff_flash.py) check all 256
+system clock changes. [Flash tests](../tests/diff/test_diff_flash.py) check all 256
 serial flash divider values and the order of the cache and bus polls.
 The divider routine must stay in RAM across the clock write. Inlining
 it into the PLL code would fetch instructions from the disabled flash.
@@ -39,7 +39,7 @@ section keeps the P33 bus in internal RAM when the compiler merges objects.
 The interrupt gates use their own RAM entries. Their compiler fences keep
 ordinary memory accesses in the masked interval and emit no instructions.
 The lock count is an unsigned word. An unmatched unlock wraps it to
-`UINT32_MAX` and skips STI. [Kernel tests](../tests/diff_kernel.py)
+`UINT32_MAX` and skips STI. [Kernel tests](../tests/diff/test_diff_kernel.py)
 check the enable bit and active priority bits across both wrap boundaries.
 A pending timer IRQ during a page transfer under two locks waits until
 the outer unlock has published a zero count.
@@ -58,7 +58,7 @@ deadline is two ticks away. [Power setup](../driver/power_setup.c)
 clears `power.flags`, so [timer setup](../driver/wake_timer.c) leaves the
 system client list empty. Neither image enters PMU standby in these boots.
 
-The [scheduled sleep test](../tests/diff_power_cycle.py) separately
+The [scheduled sleep test](../tests/diff/test_diff_power_cycle.py) separately
 exercises entry and wake. Its [timer fixture](../tests/sleep.py) sets
 the system sleep flag (`0x04`) before registering the scheduler client.
 This tests the callbacks under that condition. It does not establish
@@ -71,7 +71,7 @@ power-on and on a [client sleep request](../driver/client_sleep.c). The
 BR23 helper `__tcnt_us` in `cpu.a(power_hw.c.o)` rounds a 64-bit product
 up to whole cycles and returns a 32-bit interval. The PI32v2 addition
 also leaves the high word in the second register. The
-[tests](../tests/diff_sleep_timer.py) check both the return value used by
+[tests](../tests/diff/test_diff_sleep_timer.py) check both the return value used by
 the caller and that extra word at the overflow boundary.
 
 The [sleep clock](../driver/sleep_clock.c) can receive a zero rate while
@@ -79,9 +79,9 @@ changing sources. PI32v2 integer division returns zero on a zero divisor.
 Both `div.u.rrr` and `div.s.rrr` have this behavior in the
 [PI32v2 hardware measurements](https://github.com/jvitkauskas/pi32v2-isa/blob/252f224d3f35598d65120ec32558a6cc2166785e/isa/pi32v2.toml#L4497-L4541).
 The [divider wrappers](../system/arithmetic.h) use those operations because C
-leaves division by zero undefined. The [contact tests](../tests/diff_track.py)
+leaves division by zero undefined. The [contact tests](../tests/diff/test_diff_track.py)
 also check that zero-duration drag steps produce no motion on either axis.
-The [clock tests](../tests/diff_sleep_clock.py)
+The [clock tests](../tests/diff/test_diff_sleep_clock.py)
 check all seven stabilization delays and the RC measurement window.
 When averaging is disabled after a valid sample, the interrupt writes the
 preceding word. The TWS transmit queue pointer occupies that same word.
@@ -94,7 +94,7 @@ even with the log sink disabled. The memory and timer objects in
 also appear on the packet release paths and after a failed event enqueue.
 With bit 7 of the wake source set, [the driver](../driver/wake_source.c)
 samples the interrupt return address and stack pointers before halting.
-[The wake tests](../tests/diff_wakeup.py) check the last sampled pointer and
+[The wake tests](../tests/diff/test_diff_wakeup.py) check the last sampled pointer and
 the terminal loop in addition to the returning paths. On the pad event
 the interrupt reads the first byte of internal RAM. Address zero is RAM
 on this target. A volatile byte access with the pinned freestanding
@@ -111,7 +111,7 @@ the input timer even if the stored pointer names the full-charge handler.
 [Charger startup](../driver/charger_start.c) applies the eFuse trim and
 checks the supply over 20 nominal 1 ms intervals. Six positive samples are
 enough. Timer 0 reads its clock for every interval. The
-[startup tests](../tests/diff_charge.py) change that clock halfway through
+[startup tests](../tests/diff/test_diff_charge.py) change that clock halfway through
 the sample window and check the ROM lookup order.
 
 [The timer callbacks](../driver/charger_detect.c) distinguish a stable

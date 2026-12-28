@@ -4,17 +4,16 @@ from pathlib import Path
 from struct import pack
 from typing import NamedTuple
 
-from board import CONTROLLER, packet
+from board import controller, packet
 from boot_contract import check_board, prepare_loader
 from charging import DETECT, LDO5V, LVCMP
+from elf import field, sym
 from files import entry
 from first_boot import ADDRESS, FORMAT, TRIM
 from image_boot import load_flat
 from interop import ArmBus, ScheduledCompanion, init_identity
-from machine import reference, require
+from machine import require
 from nor import MAPPED, VM_DATA
-
-from elf import field, sym
 from test_command import BUFFER, Firmware, PACKET
 
 IDENTIFY = packet(0x23, b"\x28\x72\x82\x14\x20" + bytes(range(11)))
@@ -39,17 +38,14 @@ FLASHPLAY = Output(6, 2, 4, 4, 20)
 def images(elf, app):
     """Only the flat files supply instructions. The ELF names breakpoints."""
     path = Path(elf)
-    image, symbols, _ = load_flat(path, path.with_suffix(".bin"))
-    factory = reference(app)
-    require(len(image) == len(factory), "Independent application size")
-    return (factory, {}), (image, symbols)
+    image, _, _ = load_flat(path, path.with_suffix(".bin"))
+    require(len(image) == len(app), "Independent application size")
+    return (app, None), (image, path)
 
 
 def processor(source):
-    image, symbols = source
-    si = ScheduledCompanion(app=image)
-    si.symbols.update(symbols)
-    return si
+    application, names = source
+    return ScheduledCompanion(app=application, names=names)
 
 
 class MainLink:
@@ -86,7 +82,8 @@ class MainLink:
             waits.append(ms)
             if ms == 300:  # Main has restored board power.
                 if retained is None:
-                    si.launch_without_profile(None, FORMAT + ADDRESS + TRIM, trim_address=VM_DATA+4)
+                    si.launch_without_profile(None, FORMAT + ADDRESS + TRIM,
+                                              trim_address=VM_DATA+4)
                     si.checkpoints = None
                     si.peer_bytes()
                 else:
@@ -128,7 +125,7 @@ class MainLink:
         new.dispatch(True, None, oscillator_saved=False)
         hci = new.start_host(mode.si_mode, 1)
         require(new.load(VM_DATA+72, 8) == entry(121, bytes(4)), "Consume pairing request")
-        require(new.load(CONTROLLER+682, 13) == bytes(13), "Volatile serial after reset")
+        require(new.load(controller("serial"), 13) == bytes(13), "Volatile serial after reset")
         return hci
 
     def elapse(self):

@@ -1,13 +1,14 @@
 """Deliver Timer 1 on the real RTI path while PA14 is driven at startup."""
 
-from board import BOARD, CONTROLLER
-from led import Lights
+from addresses import at
+from board import controller
 from kernel import SCHEDULER
+from led import Lights
 from machine import IRQ_STACK, VECTORS, require
 from timers import COUNTERS, LINE, start_timer_clock
 
-WAKE_SAMPLES = 0x6A09
-DISPLAY = BOARD + 96
+WAKE_SAMPLES = at("wake_samples")
+DISPLAY = at("board", "display_enabled")
 
 
 class BoardIO(Lights):
@@ -42,11 +43,11 @@ class BoardIO(Lights):
 
     def start_board(self, pins):
         self.pins[0] = pins
-        self.write(CONTROLLER + 284, "B", 0)
+        self.write(controller("model_loaded"), "B", 0)
         self.pulses = 0
         self.io.clear()
         self.p33.accesses.clear()
         entries = self.cpu.get_reg("irq_entries")
-        self.call(self.symbols.get("board_io_start", 0x1E02E20), budget=12000)
+        self.call("board_io_start", budget=12000)
         count = 0 if pins & 0x8000 else 2
         require(self.pulses == self.cpu.get_reg("irq_entries") - entries == count, "PA14 timing")

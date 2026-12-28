@@ -11,7 +11,7 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from pi32v2_emu.encoding import TABLE
 
-from diff_reset import copied_zeros
+from test_diff_reset import copied_zeros
 from factory_code import branch_target, coverage_by_area, instructions, survey
 from machine import DATA, FLASH, Machine, reference, require
 from trace_slots import byte_ranges, parallel_slots
@@ -248,7 +248,6 @@ def verify_trace(execution, rows, areas, cpu):
 
 def verify_reports(app, output, areas, matches, execution):
     """Bind both differential runs to the same reference and current build products."""
-    from diff import GAMEPAD_STAGES, TWS_QUEUE_TESTS, comparisons_for, group_name
     from tools.image import build
     from tools.layout import ranges
 
@@ -264,14 +263,13 @@ def verify_reports(app, output, areas, matches, execution):
                 row["placed_bytes"] == span.size and row["different_bytes"] == 0,
                 f"Layout mismatch for {span.section}")
     standalone = json.loads((output / "application-execution.json").read_text())
-    stages = {group_name(test) for test in GAMEPAD_STAGES}
-    expected = {group_name(test) for test in comparisons_for(sdk=True, standalone=False)}
-    require(execution["groups"].keys() == expected, "Missing or unexpected comparison groups")
+    stages = execution["stages"]
     shared = {k: v for k, v in execution["groups"].items() if k not in stages}
     require(shared == standalone["groups"] and standalone["gamepad_stage_cases"] == 0 and
-            execution["gamepad_stage_cases"] == sum(execution["groups"][k] for k in stages),
+            execution["gamepad_stage_cases"] == sum(stages.values()),
             "Standalone and component test groups disagree")
-    queued = {group_name(test): shared[group_name(test)] for test in TWS_QUEUE_TESTS}
+    queued = execution["isolated_tws_queue"]["groups"]
+    require(queued and queued.items() <= shared.items(), "Isolated TWS comparisons")
 
     def digest(name):
         return hashlib.sha256((output / name).read_bytes()).hexdigest()

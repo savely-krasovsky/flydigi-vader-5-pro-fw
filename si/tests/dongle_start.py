@@ -2,17 +2,13 @@
 
 from functools import lru_cache
 
-from machine import Machine, RETURN, require
+from machine import RETURN, Machine, require
 
-SERVICES = {
-    "clock_set": 0x1E2F008, "radio_set_clock": 0x1E168E2,
-    "p33_or": 0x9C, "board_io_start": 0x1E02E20,
-    "gamepad_sample": 0x1E02E74, "switch_load_calibration": 0x1E02FE6,
-    "records_read": 0x1E29A7E, "channels_reset": 0x1E0310A,
-    "task_delay": 0x1908, "event_register": 0x1E2A152,
-    "controller_launch": 0x1E17E2A, "controller_wait_ready": 0x1E17E48,
-    "mapping_validate": 0x1E031B2,
-}
+SERVICES = (
+    "clock_set", "radio_set_clock", "p33_or", "board_io_start", "gamepad_sample",
+    "switch_load_calibration", "records_read", "channels_reset", "task_delay",
+    "event_register", "controller_launch", "controller_wait_ready", "mapping_validate",
+)
 FRAME = 188
 
 
@@ -28,9 +24,9 @@ class Transition(Machine):
 def checkpoint(name, *, elf=None, app=None):
     """Run the prefix once on a separate CPU, stopping before the named call."""
     cpu = Transition(elf=elf, app=app)
-    for symbol, address in SERVICES.items():
-        cpu.hook(cpu.symbols.get(symbol, address), lambda *_: 0)
-    stop = cpu.symbols.get(name, SERVICES[name])
+    for symbol in SERVICES:
+        cpu.hook(symbol, lambda *_: 0)
+    stop = cpu.symbols[name]
     intent = 0x18D00
     cpu.write(intent, "4I", 0, 1, 0, 0)
     c = cpu.cpu
@@ -38,7 +34,7 @@ def checkpoint(name, *, elf=None, app=None):
     c.set_reg("rets", RETURN)
     c.set_reg(1, 1)
     c.set_reg(2, intent)
-    c.pc = cpu.symbols.get("dongle_transition", 0x1E034D2)
+    c.pc = cpu.symbols["dongle_transition"]
     cpu.terminated = False
     cpu.resume(c.pc, 30000, (stop,))
     require(c.pc == stop, f"Transition did not reach {name}")
@@ -56,7 +52,7 @@ def run_stage(cpu, image, after, before, *, result=0):
     c.set_reg("sp", cpu.call_stack - FRAME)
     c.set_reg("rets", pc)
     c.pc = pc
-    stop = cpu.symbols.get(before, SERVICES[before])
+    stop = cpu.symbols[before]
     if stop < 0x200000:
         stop += 0x2000000
     if stop not in cpu.hooks:

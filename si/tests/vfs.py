@@ -1,8 +1,9 @@
 """Compare the mounted SDFILE registry in virtual and physical memory."""
 
+from addresses import at, field
 from machine import require
 
-MOUNTS = 0x2944
+MOUNTS = at("mounts")
 
 
 def bind_mounts(pair):
@@ -16,7 +17,7 @@ def bind_mounts(pair):
     current, tail = links(MOUNTS)
     previous = MOUNTS
     while current != MOUNTS:
-        mount = current - 64  # Mount.link
+        mount = current - field("Mount.link")
         following, prior = links(current)
         require(prior == previous and mount not in mounts, "Mount list order")
         mounts.append(mount)
@@ -24,10 +25,11 @@ def bind_mounts(pair):
     require(previous == tail, "Mount list tail")
 
     for mount in mounts:
-        field = mount + 8
-        physical = pair.factory.physical(field)
-        require(pair.rebuilt.physical(field) == physical, "Mount backing page")
-        target = pair.bind_pointer(field, 0x1E2CAB8, "sdfile_ops")
-        pair.bind_pointer(physical, *target)
-        require(tuple(cpu.read(field, "I")[0] for cpu in pair.both) == target, "SDFILE operations")
+        fs = mount + field("Mount.fs")
+        physical = pair.factory.physical(fs)
+        require(pair.rebuilt.physical(fs) == physical, "Mount backing page")
+        target = pair.bind_pointer(fs, "sdfile_ops")
+        pair.bind_pointer(physical, target)
+        require(tuple(cpu.read(fs, "I")[0] for cpu in pair.both) == target,
+                "SDFILE operations")
     return tuple(mounts)

@@ -32,9 +32,9 @@ and `0x11ee`. The map includes each two-byte slot in the denominator.
 The trace reaches every SDK code range. Nine of those ranges still have
 unvisited instructions.
 
-The [TWS transfer tests](../tests/diff_tws_data.py) include three groups
+The [TWS transfer tests](../tests/diff/test_diff_tws_data.py) include three groups
 that install a temporary queue over eight bytes of RAM code after startup.
-The [runner](../tests/diff.py) computes coverage twice, expanding parallel
+The [report](../tests/diff/execution.py) computes coverage twice, expanding parallel
 slots independently each time. Without the queue the trace reaches
 186,392 bytes (98.91%). The queue contributes only the four-byte call
 to `tws_resume_rx` at PC `0x1e29232` (file offset `0x29172`). The normal
@@ -44,49 +44,49 @@ groups and their additional file ranges. The firmware files stay
 unchanged. See the [peer model](../docs/classic.md) for the test boundary.
 
 Some comparisons supply states that the stock board does not normally
-create. For example, the [queue tests](../tests/diff_tasks.py) transfer a
-heap allocation to a queue before destroying it. The [memory tests](../tests/diff_memory.py)
+create. For example, the [queue tests](../tests/diff/test_diff_tasks.py) transfer a
+heap allocation to a queue before destroying it. The [memory tests](../tests/diff/test_diff_memory.py)
 delay the P33 reset on a damaged packet or pool header. The second
 reset request follows publication of the channel bit. At the third
 request the packet is already linked into the queue. Both sets of
 links are checked at each stop. These probes count only the original
 instructions that the emulator executes.
 
-The [discovery tests](../tests/diff_discovery.py) leave less than one
+The [discovery tests](../tests/diff/test_diff_discovery.py) leave less than one
 request free in the TX pool. Inquiry, paging and both scan routines
 release the frame they just reserved. A separate test supplies an
 exchange base above the inquiry response and stops at the assertion
 before the device can publish the invalid DMA offset. The [role change
-tests](../tests/diff_radio_switch.py) model another writer changing the
+tests](../tests/diff/test_diff_radio_switch.py) model another writer changing the
 scan window after publication. Widths 9 through 12 check both sides of
 the slot boundary. These are injected conditions.
 
-The [LE connection tests](../tests/diff_le_link.py) update an active
+The [LE connection tests](../tests/diff/test_diff_le_link.py) update an active
 supervision timer just before the tick counter wraps. A timeout of 321
 units stores 3,210 ms and sets the deadline 321 ticks ahead. The timer
 keeps its identifier and remains bound to the same link.
 
-The [TWS clock tests](../tests/diff_tws.py) supply a nonzero offset from
+The [TWS clock tests](../tests/diff/test_diff_tws.py) supply a nonzero offset from
 an incoming link state. This board has no second radio. The emulator
 answers the three halfword reads for the peer clock and phase, including
 the 625 µs slot boundary. The instruction bytes and the pointer read from
 RAM at `0xe4` are unchanged. This checks the arithmetic in the controller.
 Communication with a second device remains untested.
 
-The [SPI tests](../tests/diff_bus.py) first check that `spi_open(0)`
+The [SPI tests](../tests/diff/test_diff_bus.py) first check that `spi_open(0)`
 rejects the missing board route before touching any pins. A separate
 test supplies group A at the `spi_group` boundary for SPI0, as it does
 for group B on SPI2. It runs `spi_open` through the actual multiplexer
 table and checks that only bits 16 and 17 of `IO_MAP0` are cleared.
 
-The [Classic transmit tests](../tests/diff_radio_tx.py) switch DMA banks
+The [Classic transmit tests](../tests/diff/test_diff_radio_tx.py) switch DMA banks
 between the two toggle reads in both directions. Neither packet leaves
 its queue until a stable snapshot. A zero slot budget, a reserved LLID
 and a TWS control packet each reach the assertion at `0x1e003ac`.
 The two bytes at `0x1e2258a` after that call remain unvisited because
 the handler masks interrupts and loops.
 
-The [sleep clock tests](../tests/diff_sleep_clock.py) start after flash
+The [sleep clock tests](../tests/diff/test_diff_sleep_clock.py) start after flash
 routing in the inlined board initialization. The stock board selects the
 system crystal. The fixture also supplies the low-speed crystal and the
 internal RC oscillator. It checks the two P33 clock selectors and the
@@ -94,13 +94,13 @@ rounded wake margins. The RC branch installs IRQ 26 and its calibration
 callback, leaving a running timer untouched. These checks add 118 bytes
 at file offsets `0x2c030` to `0x2c0a5`.
 
-The [scheduler test](../tests/diff_tasks.py) queries the current name
+The [scheduler test](../tests/diff/test_diff_tasks.py) queries the current name
 before publishing the first task. The retry still finds an empty slot.
 Adding the name offset gives address `0x8`, where the initial RAM copy
 contains a zero byte. Both the direct call and the call under an outer
 interrupt lock return that address.
 
-The [pool tests](../tests/diff_buffer.py) also exercise the two debugger
+The [pool tests](../tests/diff/test_diff_buffer.py) also exercise the two debugger
 triggers on release. A bad successor and a block that spans the next
 allocation both leave the free list intact. The emulator treats
 `trigger` as a no-op and continues to the unlock. A debugger on hardware
@@ -140,7 +140,7 @@ The [queue sender](../system/queue.c) always passes zero ticks to the
 inlined wait routine. At RAM PC `0x1d7c` the prologue prepares that zero
 and stores it at `sp+8`. A full queue returns immediately. The two spans
 `[0x1dc0, 0x1e60)` and `[0x1eb0, 0x1eba)` account for 170 bytes of
-timeout and suspension logic. The [preemption tests](../tests/diff_context.py)
+timeout and suspension logic. The [preemption tests](../tests/diff/test_diff_context.py)
 can suspend a reader, but a blocked reader cannot change the sender's
 timeout.
 
@@ -178,7 +178,7 @@ at `0x1e14578`. The offsets in the second column are decimal.
 For [ADC startup](../driver/adc_start.c) only the gap at file offset
 `0x2c412` belongs to the clock lookup. The [dongle](../link/dongle.c)
 uses the same `sys` pointer for both arguments on its first comparison.
-The [missing charger descriptor test](../tests/diff_charge.py) reaches
+The [missing charger descriptor test](../tests/diff/test_diff_charge.py) reaches
 the call to `cpu_assert_debug` at file offset `0xc808`. The two-byte
 branch after it never executes because the assertion loops with
 interrupts masked. The **1,022 bytes** in the table cover
@@ -242,8 +242,8 @@ instruction.
 The checker decodes all direct and switch targets. All 109 calls of
 `cpu_assert_debug` are followed by two-byte return guards. The handler
 locks interrupts and branches to itself. Neither it nor the call to
-`context_start` returns to its guard. The [HCI](../tests/diff_hci.py) and
-[host](../tests/diff_host.py) tests decode their guards and trace the
+`context_start` returns to its guard. The [HCI](../tests/diff/test_diff_hci.py) and
+[host](../tests/diff/test_diff_host.py) tests decode their guards and trace the
 handler to the locked state. No PC is assigned to make a guard run.
 
 The first task starts at the address restored by RTI. The 26 bytes at
@@ -261,7 +261,7 @@ counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
   and `0x1e01412`.
 * [MMU initialization](../driver/mmu.c) sets `mmu_enabled` and disabling the
   hardware leaves the software flag set. Before initialization the
-  [empty-range tests](../tests/diff_memory.py) reach four physical base
+  [empty-range tests](../tests/diff/test_diff_memory.py) reach four physical base
   calculations in `mmu_unmap`, `mmu_extend`, `mmu_trim` and `mmu_move`.
   Only `mmu_map` still skips the two bytes at RAM PC `0xdbc`. It rejects
   empty requests before selecting a base and needs free pages for any
@@ -283,7 +283,7 @@ The guards following the calls are accounted for under control flow.
 
 * The [HCI command encoder](../bluetooth/hci.c) checks the packet length
   after writing the fields. A command that fits the 256-byte array cannot
-  reach the call at `0x1e17e24`. The [word-array test](../tests/diff_hci.py)
+  reach the call at `0x1e17e24`. The [word-array test](../tests/diff/test_diff_hci.py)
   checks all 63 words, the count byte and the three-byte header, filling
   the array exactly. The controller's receive limit is a separate check.
 * The sole caller of [send_response](../bluetooth/le_receive.c) uses
@@ -291,7 +291,7 @@ The guards following the calls are accounted for under control flow.
   packet with room for the opcode. This excludes the call at `0x1e1b4e8`.
 * [AFH](../bluetooth/afh.c) uses one bank per frame. Under serialized
   allocation and release, a frame without a bank always has one available.
-  The [ownership test](../tests/diff_afh.py) visits all 34 assignments of
+  The [ownership test](../tests/diff/test_diff_afh.py) visits all 34 assignments of
   zero to three frames to three banks and reapplies maps while all banks
   are occupied. The call at `0x1e22942` would require a fourth owner or
   stale assignments.
@@ -302,7 +302,7 @@ The guards following the calls are accounted for under control flow.
 * [Receive allocation](../bluetooth/bulk.c) clears `audio` and the
   [ACL receiver](../bluetooth/acl_receive.c) sets it to 1 for audio.
   The two-byte jump at `0x1e1f4fe` in [disconnect](../bluetooth/lmp_release.c)
-  requires a third value. The [release tests](../tests/diff_lmp_release.py)
+  requires a third value. The [release tests](../tests/diff/test_diff_lmp_release.py)
   also disconnect with one audio packet pending and one in the radio queue.
 
 ### Names and USB selectors
@@ -322,7 +322,7 @@ four on the high-band path. The remaining offsets from 136 are 0, 4,
 
 ## VM bank limits
 
-The [write tests](../tests/diff_vm.py) leave one byte or zero bytes free
+The [write tests](../tests/diff/test_diff_vm.py) leave one byte or zero bytes free
 in a 4 KiB bank. A second write requests a P33 reset only in the latter
 case. The model retains power to observe the return from the reset call
 at `0x1e0d7f0`. On restart from NOR, the original record survives and the
@@ -346,7 +346,7 @@ The two [board profiles](../driver/wakeup.c) select PA15 and D+.
 check, pass each byte value as the pin in a `WakePin` with pull and falling
 edge enabled, attributes 2 and channel 2. Use the [wake model](../tests/wakeup.py)
 and stop at the first P33 reset write (bit 4 at `0xa0`) as in the
-[fault tests](../tests/diff_memory.py). Of the 256 values, 45 configure a
+[fault tests](../tests/diff/test_diff_memory.py). Of the 256 values, 45 configure a
 pad, 15 request reset from the GPIO lookup at `0x1e0b068` and 196 from
 the USB fallback at `0x1e0b102`.
 
@@ -359,7 +359,7 @@ Three ranges in `wake_pin_configure` remain unvisited in this sweep.
 * At `0x1e0b0de` (6 bytes), an auxiliary pin differs from both 63 and 64.
   Only those two pins select this group at `0x1e0af6e`.
 * At `0x1e0b106` (2 bytes), routing resumes after an unsupported USB pad
-  requests reset. A separate [delayed reset test](../tests/diff_wakeup.py)
+  requests reset. A separate [delayed reset test](../tests/diff/test_diff_wakeup.py)
   reaches this instruction. With four unsupported pads and six initial
   register values, the original and rebuilt drivers both route the low
   byte of the caller's R4 and preserve the register on return.
@@ -383,6 +383,6 @@ shutdown path. The following bytes still have no observed execution.
   lost or the chip resets.
 
 The two-byte branch at RAM PC `0x396` begins another retry after
-the P33 reset request on attempt 101. The [delayed-supply test](../tests/diff_power_cycle.py)
+the P33 reset request on attempt 101. The [delayed-supply test](../tests/diff/test_diff_power_cycle.py)
 now resumes at the end of the first reset transaction. It executes
 that branch and checks a second reset request on attempt 102.

@@ -1,14 +1,20 @@
 """High and task timers share a pair of static slots, then use the heap."""
 
-from kernel import LOCK_DEPTH, seed_scheduler
-from machine import require
+from addresses import at, field
+from board import controller
+from kernel import LOCK_DEPTH, RUNNING, seed_scheduler
+from machine import VECTORS, require
 from memory import Stacks
 
-HIGH_TICKS, HIGH, NORMAL, USER = 0x296C, 0x2970, 0x2978, 0x2980
-POOL = 0x6E18
-SEQUENCE = 0x7310 + 172
+HIGH_TICKS = at("runtime", "high_ticks")
+HIGH = at("runtime", "timers.high")
+NORMAL = at("runtime", "timers.normal")
+USER = at("runtime", "timers.user")
+POOL = at("timer_pool")
+SEQUENCE = controller("timer_id")
 HANDLER = 0x1DF0102
-TIMER_RAM = ((HIGH_TICKS, 28), (POOL, 64), (SEQUENCE, 2), (0x4FB8, 12), (0x117A8, 8))
+TIMER_RAM = ((HIGH_TICKS, 28), (POOL, 64), (SEQUENCE, 2), (at("heap_end"), 12),
+             (at("free_list"), 8))
 WINDOWS = (*TIMER_RAM, (0x2F000, 0xF80))
 
 
@@ -33,21 +39,22 @@ def bind_timers(pair, *, callbacks, owners):
     """
     for head in (HIGH, NORMAL, USER):
         for timer in timers(pair.factory, head):
-            callback, = pair.factory.read(timer+8, "I")
-            action = pair.factory.physical(timer+8)
-            owner = pair.factory.physical(timer+16)
+            callback, = pair.factory.read(timer + field("Timer.callback"), "I")
+            action = pair.factory.physical(timer + field("Timer.callback"))
+            owner = pair.factory.physical(timer + field("Timer.task"))
             if head == USER:
-                pair.bind_pointer(action, 0x1E0C19E, "user_tick")
+                pair.bind_pointer(action, "user_tick")
             elif callback in callbacks:
-                pair.bind_pointer(action, callback, callbacks[callback])
+                pair.bind_pointer(action, callbacks[callback])
             for original, symbol in owners.items():
-                pair.bind_pointer(owner, original, symbol)
+                pair.bind_pointer(owner, symbol)
 
 
 def setup(device):
     device.start_stacks()
     seed_scheduler(device)
-    device.hook(HANDLER, lambda arg, *_: device.events.append((arg, device.read(LOCK_DEPTH, "I")[0])))
+    device.hook(HANDLER, lambda arg, *_: device.events.append(
+        (arg, device.read(LOCK_DEPTH, "I")[0])))
 
 
 class Timers(Stacks):
@@ -55,7 +62,7 @@ class Timers(Stacks):
         setup(self)
 
 
-READY = 0x7310 + 2364
+READY = controller("timer_ready")
 NAME = 0x7200
 MESSAGE = NAME + 32
 
@@ -63,27 +70,27 @@ MESSAGE = NAME + 32
 class TaskTimers(Stacks):
     def prepare(self):
         self.start_stacks()
-        self.call(self.symbols.get("mailbox_init", 0x279C))
-        self.call(self.symbols.get("semaphore_create", 0x2424), READY, 0)
+        self.call("mailbox_init")
+        self.call("semaphore_create", READY, 0)
         self.launch(b"app_core")
         self.hook(HANDLER, lambda arg, *_: self.events.append(arg))
 
     def launch(self, name):
         self.write(NAME, "16s", name)
-        self.call(self.symbols.get("task_launch", 0x1E29986), 0x1DF0700, NAME)
+        self.call("task_launch", 0x1DF0700, NAME)
 
     def process(self):
         # Observe one full pass at the blocking boundary of the timer task.
         c = self.cpu
-        wait = self.symbols.get("semaphore_wait", 0x2442)
+        wait = self.symbols["semaphore_wait"]
         stops = (wait, wait + 0x2000000) if wait < 0x200000 else (wait,)
         for stop in stops:
             c.add_breakpoint(stop)
         try:
             c.set_reg("sp", self.call_stack)
-            c.pc = self.symbols.get("timer_task", 0x1E2A9D4)
+            c.pc = self.symbols["timer_task"]
             self.resume(c.pc, 80000, stops)
-            require(c.pc in stops and c.r[0] == READY, "Timer service wait")
+            require(c.pc in stops and c.r[0] == self.at(READY), "Timer service wait")
             return c.r[1]
         finally:
             for stop in stops:
@@ -91,25 +98,21 @@ class TaskTimers(Stacks):
 
 
 TIMER1 = 0x1E0500
-PRESCALER = 0x7310 + 972
-COUNTERS = 0x7310 + 388
+PRESCALER = controller("timer_prescaler")
+COUNTERS = controller("countdown")
 LINE = 5
 
 
 def start_timer_clock(device, rate):
-    from context import RATE
-    from kernel import RUNNING
-    from machine import VECTORS
-
     device.regs.update(dict.fromkeys(range(TIMER1, TIMER1 + 12, 4), 0))
     device.start_stacks()
-    device.call(device.symbols.get("mailbox_init", 0x279C))
-    device.write(RATE + 8, "I", rate)
-    device.call(device.symbols.get("timer_clock_start", 0x1E2A85A), budget=30000)
+    device.call("mailbox_init")
+    device.write(at("timer_rate"), "I", rate)
+    device.call("timer_clock_start", budget=30000)
     task, = device.read(RUNNING, "I")
     frame, = device.read(task, "I")
-    require(device.read(frame, "I") == (device.symbols.get("timer_task", 0x1E2A9D4),),
+    require(device.read(frame, "I") == (device.symbols["timer_task"],),
             "Wrong task entry point")
-    require(device.read(VECTORS + LINE * 4, "I") == (device.symbols.get("timer_clock_irq", 0x1E0CAAC),),
+    require(device.read(VECTORS + LINE * 4, "I") == (device.symbols["timer_clock_irq"],),
             "Wrong Timer 1 vector")
     device.hook(HANDLER, lambda arg, *_: device.events.append(arg))

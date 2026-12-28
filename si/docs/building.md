@@ -24,9 +24,9 @@ build.
 
 | Scope | What fixes the placement | How to check it |
 | --- | --- | --- |
-| BR23 ROM and SDK | Mask ROM entry points, interrupt vectors, the aligned MMU table and the update area | [Link limits](../tests/layout_sections.py) and [MMU tests](../tests/diff_memory.py) |
-| SI 3.6.0.5 startup | Reset saves the loader parameters, clears the main BSS and copies the RAM image. The BSS clear excludes the stack and its guards, the saved handoff and the USB DMA buffers. | [Boot contract](../tests/boot_contract.py) and [reset comparison](../tests/diff_reset.py) |
-| Compatibility with 3.6.0.5 | Listener IDs include addresses. A search timeout includes six bytes of RAM code in an HCI event. A missing peer record can expose saved return addresses and a pointer to the file mode string. | [Classic IRQ tests](../tests/diff_classic_irq.py) and [restart](../tests/first_boot.py) with only NOR retained |
+| BR23 ROM and SDK | Mask ROM entry points, interrupt vectors, the aligned MMU table and the update area | [Link limits](../tests/layout_sections.py) and [MMU tests](../tests/diff/test_diff_memory.py) |
+| SI 3.6.0.5 startup | Reset saves the loader parameters, clears the main BSS and copies the RAM image. The BSS clear excludes the stack and its guards, the saved handoff and the USB DMA buffers. | [Boot contract](../tests/boot_contract.py) and [reset comparison](../tests/diff/test_diff_reset.py) |
+| Compatibility with 3.6.0.5 | Listener IDs include addresses. A search timeout includes six bytes of RAM code in an HCI event. A missing peer record can expose saved return addresses and a pointer to the file mode string. | [Classic IRQ tests](../tests/diff/test_diff_classic_irq.py) and [restart](../tests/first_boot.py) with only NOR retained |
 | Byte identity | The [layout link](../reconstruction/layout.ld) also preserves the order of unrelated functions, string pools and alignment gaps. | `make -C si SDK=1 match` |
 
 For a new module, use the [independent application](#independent-application)
@@ -61,7 +61,7 @@ The [RAM copy](../reconstruction/data.ld) includes 128 bytes of
 zero-initialized scheduler and radio state. The scheduler provides 56 bytes
 in `.os_data`. Radio state uses 41 bytes in `.ble_ll_data`, `.classic_lmp_data`
 and `.classic_rf_data`. The image builder supplies the remaining 31 bytes
-for radio objects in `SHT_NOBITS` sections. [Reset tests](../tests/diff_reset.py)
+for radio objects in `SHT_NOBITS` sections. [Reset tests](../tests/diff/test_diff_reset.py)
 start with dirty RAM and verify each object against the original at the
 kernel handoff. The boot test checks the corresponding bytes in each flat
 image. The 128 bytes exclude alignment padding and remain outside the
@@ -74,7 +74,7 @@ four Main transactions and forty gamepad frames. Run `make -C si compare-image`
 after `reference` to compare with a second CPU running the original. The test
 checks peripheral activity, HCI and SPI traffic, input and LED frames, and
 selected RAM windows. It checks relocated pointers against the expected
-symbols on both CPUs. See the [startup tests](../tests/diff_dongle.py) and
+symbols on both CPUs. See the [startup tests](../tests/diff/test_diff_dongle.py) and
 limitations below.
 
 `compare-image` also counts equal byte positions in the two flat files,
@@ -116,7 +116,7 @@ data can move. Use [`practical`](verification.md#test-the-independent-applicatio
 to check cold boots, ARM interoperation and observable behaviour.
 
 Run `make -C si IMAGE=application compare-image` for the boot
-comparison and [HCI checks](../tests/diff_hci.py)
+comparison and [HCI checks](../tests/diff/test_diff_hci.py)
 on the independently linked ELF. They compare all 40 command descriptors,
 including padding and the terminating bytes of their format strings, and
 check the H4 callback table before exercising the transport. Pointer fields
@@ -124,10 +124,10 @@ are compared against the corresponding linked symbols. The layout tests
 also require the original addresses.
 
 The same target checks the controller worker list and the registered
-[Classic RX and clock interrupts](../tests/diff_classic_start.py) after
+[Classic RX and clock interrupts](../tests/diff/test_diff_classic_start.py) after
 controller startup with RF calibration skipped. It also compares
-[LE reservations](../tests/diff_le_schedule.py), [radio commands](../tests/diff_le.py)
-and [worker dispatch](../tests/diff_le_worker.py).
+[LE reservations](../tests/diff/test_diff_le_schedule.py), [radio commands](../tests/diff/test_diff_le.py)
+and [worker dispatch](../tests/diff/test_diff_le_worker.py).
 One connection test replaces the LLData record at the scheduling callback.
 The access address and CRC have already been copied at that point. The radio
 uses the updated window, interval, hop and channel map.
@@ -451,7 +451,7 @@ from double subtraction to addition. The runtime subtotal is part of the
 exact code count. It measures library reuse, separate from both the vendor
 Bluetooth SDK and locally reconstructed C.
 
-[Runtime tests](../tests/diff_runtime.py) enter these flash functions
+[Runtime tests](../tests/diff/test_diff_runtime.py) enter these flash functions
 directly in both CPUs. Python supplies independent results for overlap,
 unaligned memory, string boundaries, binary64 arithmetic and conversions.
 The tests also check the R3 result for invalid arithmetic and signed
@@ -488,7 +488,7 @@ interfaces in `component.elf`. Resolving their imports during LTO keeps
 the BR23 archive functions in order. Both firmware links [drop the eight
 test entries](../reconstruction/startup.ld) after LTO. Their callers use
 the SDK functions directly or inline the C adapters. The linker rejects
-any live reference to a discarded entry. [ABI tests](../tests/diff_bluetooth.py)
+any live reference to a discarded entry. [ABI tests](../tests/diff/test_diff_bluetooth.py)
 compare both forms with the same SDK calls in the original.
 
 Secure Simple Pairing selects the association
@@ -538,7 +538,7 @@ the remaining functions at their original addresses and restores the
 call displacements in `function_E3`. All [SDK ranges](../tests/factory/sdk.map)
 match, including 6,922 bytes of code and 1,761 bytes of data. The same
 toolbox appears in thirteen releases so these results cannot identify
-the SDK version. The [SDK tests](../tests/diff_bluetooth.py) check shifts,
+the SDK version. The [SDK tests](../tests/diff/test_diff_bluetooth.py) check shifts,
 serialization, shared references and block reuse against the original.
 They also verify shifted values with Python integers and check two small
 binary polynomial products and remainders.
@@ -594,7 +594,7 @@ The [divider declarations](../driver/clock.c) retain word alignment for
 the byte and halfword fields. Two LTO variables remain separate. The
 voltage scaling flag sits between the dividers and the selected profile,
 and the last requested rate follows the published rates. The
-[clock tests](../tests/diff_clock.py) compare accesses to the entire 56-byte
+[clock tests](../tests/diff/test_diff_clock.py) compare accesses to the entire 56-byte
 block against SI 3.6.0.5.
 
 The [SDK system script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_text.ld#L5-L117)
@@ -649,7 +649,7 @@ freestanding C headers omit that information, so the ROM declaration in
 the clock interface uses the C compiler's `pure` attribute. It can read
 memory, including both strings, but does not change the clock registers
 or write memory. Even a constant query runs ROM comparisons. The
-[component tests](../tests/component_clock.py) exercise the [variable-name
+[component tests](../tests/test_clock.py) exercise the [variable-name
 entry](../driver/clock_name.c) and check the order and address of every
 name in the [literal pool](../reconstruction/literals.h). The firmware
 only needs constant queries. [SPI tests](../tests/test_bus.py) check

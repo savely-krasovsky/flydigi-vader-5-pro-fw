@@ -3,14 +3,15 @@
 from copy import deepcopy
 from struct import pack
 
-from board import CONTROLLER, packet
-from diff_dongle import check_hci, compare_state
-from diff_flashplay import DELAY
-from diff_le import RADIOS, SLOTS
-from diff_le_adv import PEER
+from addresses import at
+from board import controller, packet
 from host_radio import ATT, TX, input_notification
 from le_callbacks import CALLBACKS
 from machine import require
+from test_diff_dongle import check_hci, compare_state
+from test_diff_flashplay import DELAY
+from test_diff_le import RADIOS, SLOTS
+from test_diff_le_adv import PEER
 
 HID_HEADER = pack("<HHBH", 19, ATT, 0x1B, 23)
 
@@ -37,7 +38,8 @@ def compare_flashplay(original, rebuilt, pointers):
     regular = overlapping = hid_reports = 0
     pointers = deepcopy(pointers)
     if pointers.fields:
-        pointers.bind(RADIOS+476, CALLBACKS, rebuilt.symbols["le_link_callbacks"])
+        pointers.bind(at("le_controller", "exchange.radios[0].callbacks"), CALLBACKS,
+                      rebuilt.symbols["le_link_callbacks"])
 
     def step(poll=None):
         nonlocal overlapping
@@ -48,7 +50,8 @@ def compare_flashplay(original, rebuilt, pointers):
             overlapping += 1
             sample, steps, levels = poll
             trace, reply, delay = original.timed_transaction(sample, steps)
-            require(delay == 0 and (trace, reply, delay) == rebuilt.timed_transaction(sample, steps),
+            require(delay == 0 and
+                    (trace, reply, delay) == rebuilt.timed_transaction(sample, steps),
                     "Flashplay HCI, LEDs, DMA timing and overlapping SPI reply")
             require(reply == packet(0x24, reply[4:31]) and reply[12:14] == levels,
                     "Main sampled a single changed motor")
@@ -78,12 +81,12 @@ def compare_flashplay(original, rebuilt, pointers):
         return [(4, pack("<BBBHH", 0x13, 5, 1, 0x50, count))]
 
     for cpu in pair:
-        require(cpu.read(CONTROLLER+508, "I") == (0,), "Host started before SELECT")
+        require(cpu.read(controller("host"), "I") == (0,), "Host started before SELECT")
         require(cpu.transaction(packet(0x20, b"\x04\x01")) == packet(0x20, b"\x01"),
                 "Main SELECT Flashplay")
     compare_state(*pair, pointers)
     check_hci(step(), 20, 1)
-    require(original.read(SLOTS, "I") == (RADIOS,), "Active advertiser")
+    require(original.read(SLOTS, "I") == (original.at(RADIOS),), "Active advertiser")
     for cpu in pair:
         cpu.prepare_connect(PEER, 1)
     interrupt()
@@ -116,7 +119,7 @@ def compare_flashplay(original, rebuilt, pointers):
 
     def consume(length):
         def pending(cpu):
-            return cpu.read(CONTROLLER+57, "B")[0]
+            return cpu.read(controller("flashplay_length"), "B")[0]
 
         require(pending(original) == pending(rebuilt) == length, "Flashplay command pending")
         require(not step(), "Consume the pending command without moving contacts")
@@ -149,7 +152,8 @@ def compare_flashplay(original, rebuilt, pointers):
         pending = 28 <= frame <= 48
         bank, spare = original.read(TX, "2I")
         require(bool(bank) == pending and not spare and
-                original.read(CONTROLLER+5, "B") == (pending,), "Outstanding HID report")
+                original.read(controller("le_outstanding"), "B") == (pending,),
+                "Outstanding HID report")
         if pending:
             data = original.tx_payload(0)
             require(data == rebuilt.tx_payload(0), "Complete report including unused contacts")
@@ -196,7 +200,8 @@ def compare_flashplay(original, rebuilt, pointers):
         for cpu in pair:
             banks = cpu.read(TX, "II")
             require(tuple(map(bool, banks)) == (len(expected) >= 1, len(expected) == 2) and
-                    cpu.read(CONTROLLER+5, "B") == (len(expected),), "Output banks and credits")
+                    cpu.read(controller("le_outstanding"), "B") == (len(expected),),
+                    "Output banks and credits")
             actual = tuple(cpu.tx_payload(i) for i in range(len(expected)))
             require(actual == expected, f"Profile output {actual!r} != {expected!r}")
 
@@ -219,9 +224,11 @@ def compare_flashplay(original, rebuilt, pointers):
         receive(bank, b"\x52\x27\0" + command + bytes([checksum]))
         require(step() == completed, "Profile output command")
         notifications(*prior, input_notification(bytes((0xaa, 0xcc, 0, checksum))))
-        require(original.read(CONTROLLER+57, "B") == (20,) and
-                original.read(CONTROLLER+3026, "B") == (mode,), "Published profile output")
-        require(complete(len(prior)+1) == step() and original.read(CONTROLLER+57, "B") == (0,),
+        require(original.read(controller("flashplay_length"), "B") == (20,) and
+                original.read(controller("mapping.output"), "B") == (mode,),
+                "Published profile output")
+        require(complete(len(prior)+1) == step() and
+                original.read(controller("flashplay_length"), "B") == (0,),
                 "Consume profile command without sending another report")
         notifications()
         require(not step(), "First service in the new output mode")

@@ -2,12 +2,13 @@
 
 from binascii import crc_hqx
 
+from addresses import at
 from kernel import seed_scheduler
 from memory import Stacks
 
 CRC = 0x1E3500
-CRC_LOCK = 0x6D3C
-ADDRESS = 0x69E0
+CRC_LOCK = at("crc_lock")
+ADDRESS = at("boot_info", "address")
 BUFFER = 0x1D000
 
 
@@ -19,7 +20,7 @@ class Storage(Stacks):
             return
         if seed:
             seed_scheduler(self)
-        self.call(self.symbols.get("mutex_create", 0x21C2), CRC_LOCK)
+        self.call(self.symbols["mutex_create"], CRC_LOCK)
 
     def mmio(self, address, width, write, value):
         if write and address == CRC:
@@ -31,16 +32,12 @@ class Routing(Storage):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.response = 0
-        for name, start, read, write in (("address", 0x1E29C86, 0x1E29D2C, 0x1E29D7C),
-                                         ("vm", 0x1E0D322, 0x1E0D5C4, 0x1E0D8EA),
-                                         ("config", 0x1E29E6E, 0x1E2A066, None)):
-            self.hook(self.symbols.get(name + "_start", start), self.observe(name, "start"))
-            self.hook(self.symbols.get(name + "_read", read), self.observe(name, "read"))
-            if write:
-                self.hook(self.symbols.get(name + "_write", write), self.observe(name, "write"))
+        for name, actions in (("address", ("start", "read", "write")),
+                              ("vm", ("start", "read", "write")), ("config", ("start", "read"))):
+            for action in actions:
+                self.hook(self.symbols[f"{name}_{action}"], self.observe(name, action))
 
     def script_accept(self, name, responses):
-        entries = {"address": 0x1E29D14, "vm": 0x1E0D574, "config": 0x1E29F34}
         replies = iter(responses)
 
         def accept(key, *_):
@@ -48,7 +45,7 @@ class Routing(Storage):
             self.events.append((name, "accept", key, result))
             return result
 
-        self.hook(self.symbols.get(name + "_accept", entries[name]), accept)
+        self.hook(self.symbols[name + "_accept"], accept)
 
     def observe(self, name, action):
         def record(key, data, size, _):

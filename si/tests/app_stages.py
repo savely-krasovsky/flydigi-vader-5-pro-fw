@@ -7,19 +7,20 @@ skip the task prologue when starting at the service tables.
 
 from machine import RETURN
 
-ENTRY = 0x1E2BFA4
-PORTS = 0x1E2BFD6
-SLEEP_SOURCE = 0x1E2C08C
-SLEEP_TIMERS = 0x1E2C254
-BOARD_POWER = 0x1E2C2B8
-ADC_SETUP = 0x1E2C316
-CONFIGURATION = 0x1E2C562
-DEVICES = 0x1E2C744
+# Offsets into app_core.
+ENTRY = 0
+PORTS = 0x32
+SLEEP_SOURCE = 0xe8
+SLEEP_TIMERS = 0x2b0
+BOARD_POWER = 0x314
+ADC_SETUP = 0x372
+CONFIGURATION = 0x5be
+DEVICES = 0x7a0
 FRAME = 320
 
 
-def stage(machine, address):
-    return machine.symbols.get("app_core", ENTRY) + address - ENTRY
+def stage(machine, offset):
+    return machine.symbols["app_core"] + offset
 
 
 def call_stage(machine, start, end):

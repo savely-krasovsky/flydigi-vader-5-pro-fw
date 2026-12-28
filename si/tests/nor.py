@@ -1,11 +1,11 @@
 """Page-level NOR model for the flash and virtual memory record drivers."""
 
-from board import CONTROLLER
+from board import controller
 from machine import require
 from storage import Storage
 
-STATE = CONTROLLER + 1288
-LOCK = CONTROLLER + 2204
+STATE = controller("flash")
+LOCK = controller("flash_lock")
 BASE = 0x20000
 MAPPED = 0x1F80000
 LIMIT = 0x80000
@@ -31,17 +31,15 @@ class Nor(Storage):
         self.map_nor()
         self.regs.update(dict.fromkeys((WINDOW, WINDOW + 8, WINDOW + 12), 0))
         if self.split_startup:
-            self.call(self.symbols.get("mutex_create", 0x21C2), LOCK)
+            self.call(self.symbols["mutex_create"], LOCK)
         self.write(STATE, "9I", LIMIT, LIMIT, 0, 0, PARTITION, 0, 0x2000,
                    self.physical_base, self.mapped_base)
         self.jedec = 0xC84013
         self.erase_status = 0
         if not mock_port:
             return
-        for name, address in (("nor_read", 0x7E6), ("nor_program", 0x938),
-                              ("nor_invalidate", 0x9BC), ("nor_erase", 0xA06),
-                              ("nor_read_id", 0xB04)):
-            self.hook(self.symbols.get(name, address), getattr(self, name))
+        for name in ("nor_read", "nor_program", "nor_invalidate", "nor_erase", "nor_read_id"):
+            self.hook(self.symbols[name], getattr(self, name))
 
     def nor_read(self, output, address, size, _):
         require(address < self.physical_base, "Unexpected direct port")
@@ -74,5 +72,5 @@ class Nor(Storage):
 
     def nor_read_id(self, *_):
         self.events.append(("read ID",))
-        self.write(STATE + 8, "I", self.jedec)
+        self.write(controller("flash.jedec_id"), "I", self.jedec)
         return 0

@@ -1,20 +1,20 @@
 """Provide typed record bodies at the SI nonvolatile storage boundary."""
 
-from board import CONTROLLER
-from memory import Stacks
+from board import controller
 from machine import require
+from memory import Stacks
 
-COLORS = CONTROLLER + 695
-USER = CONTROLLER + 1756
-FACTORY = CONTROLLER + 3444
+COLORS = controller("colors")
+USER = controller("switch_user")
+FACTORY = controller("switch_factory")
 
 
 class Records(Stacks):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.records = {}
-        self.hook(self.symbols.get("records_read", 0x1E29A7E), self.read_record)
-        self.hook(self.symbols.get("records_write", 0x1E29B48), self.write_record)
+        self.hook("records_read", self.read_record)
+        self.hook("records_write", self.write_record)
 
     def read_record(self, key, dst, size, _):
         self.events.append(("read", key, size))

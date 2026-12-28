@@ -1,29 +1,29 @@
 """BR23 pin edges and one-byte SPI clocks. All handlers run on the target CPU."""
 
-from board import CONTROLLER, DISPATCH, PORTS, REPORT, RX, Board
+from addresses import at
+from board import PORTS, RX, Board, controller
 from dongle_start import run_stage
 from machine import IRQ_CONTROL, VECTORS, require
 
 PORT_IRQ, DMA_IRQ = 13, 15
-PORT_HANDLER, DMA_HANDLER = 0x1E0C8D4, 0x1E046A0
 BUS_POINTERS = (
-    (VECTORS + 4 * PORT_IRQ, "bus_port_irq", PORT_HANDLER),
-    (VECTORS + 4 * DMA_IRQ, "bus_dma_irq", DMA_HANDLER),
-    (CONTROLLER + 260, "exchange_report", REPORT),
-    (CONTROLLER + 264, "command_receive", DISPATCH),
-    (CONTROLLER + 268, "mapping_validate", 0x1E031B2),
-    (CONTROLLER + 272, "dongle_random", 0x1E03DBC),
-    (CONTROLLER + 276, "frame_stage", 0x1E03EE6),
-    (CONTROLLER + 372, "bus_select", 0x1E0413A),
+    (VECTORS + 4 * PORT_IRQ, "bus_port_irq"),
+    (VECTORS + 4 * DMA_IRQ, "bus_dma_irq"),
+    (controller("report"), "exchange_report"),
+    (controller("receive"), "command_receive"),
+    (controller("validate"), "mapping_validate"),
+    (controller("random_bytes"), "dongle_random"),
+    (controller("stage"), "frame_stage"),
+    (controller("on_select"), "bus_select"),
 )
-CLOCKS = 0x119A4
+CLOCKS = at("system_rate")
 SPI = 0x1E1D00
 LED_SPI = SPI + 0x100
 ADDRESS, COUNT = SPI + 12, SPI + 16
 RECEIVE, ENABLE_IRQ, CLEAR, PENDING = 0x1000, 0x2000, 0x4000, 0x8000
 DIRECTION = 0x1E5088
 WAKE, EDGE, ACK, STATUS, MUX = 0x1E5108, 0x1E510C, 0x1E5110, 0x1E5114, 0x1E5120
-PHASE = CONTROLLER + 256
+PHASE = controller("transfer")
 REGISTERS = (set(range(0x1E5000, 0x1E5108, 4)) - set(PORTS)
              | {base + offset for base in (SPI - 0x100, SPI, LED_SPI) for offset in range(0, 20, 4)}
              | {0x1E5118, 0x1E511C}
@@ -52,7 +52,7 @@ class SpiClock:
         self.remaining -= 1
         if not self.remaining:
             if control & RECEIVE:
-                self.requests.append(self.cpu.peek(RX, 32))
+                self.requests.append(self.load(RX, 32))
             self.irq(DMA_IRQ)
         return result
 
@@ -70,9 +70,8 @@ class Bus(SpiClock, Board):
 
     def start(self):
         run_stage(self, self.startup_image, "controller_wait_ready", "mapping_validate", result=1)
-        for field, symbol, address in BUS_POINTERS:
-            require(self.read(field, "I") == (self.symbols.get(symbol, address),),
-                    f"Wrong callback {symbol}")
+        for field, symbol in BUS_POINTERS:
+            require(self.read(field, "I") == (self.symbols[symbol],), f"Wrong callback {symbol}")
         for line in (PORT_IRQ, DMA_IRQ):
             slot = self.regs[IRQ_CONTROL + 4 * (line // 8)] >> (4 * (line % 8))
             require(slot & 15 == 7, f"Wrong enable or priority for IRQ {line}")

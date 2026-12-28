@@ -8,7 +8,7 @@ The [PLL tables](../bluetooth/radio_pll.c) use a 48 MHz reference.
 The compiler evaluates the divider for each 1 MHz channel, including
 rounding to 24 fractional bits. Both constant arrays have 83 entries.
 The radio consumes 81 triples of control, divider and settling time in
-RAM. [Differential tests](../tests/diff_radio_pll.py) vary the analog trim
+RAM. [Differential tests](../tests/diff/test_diff_radio_pll.py) vary the analog trim
 record and bank thresholds and restore all channels after carrier mode.
 The [bank scan](../bluetooth/radio_scan.c) samples the center, low and high
 banks of each group three times apiece. It uses the high bank of the first
@@ -47,7 +47,7 @@ adjusts each channel until convergence or the 2,002-attempt limit.
 ten conversions at each amplitude. The phase sweep uses the signed
 mean of ten samples, with the sum wrapping to 32 bits.
 
-[Cold-start tests](../tests/diff_radio_measure.py) provide synthetic data,
+[Cold-start tests](../tests/diff/test_diff_radio_measure.py) provide synthetic data,
 exercise the timeout and compare the DMA destination, trim record and
 CRC. They check the PI32 instruction counts between conversions inside
 each sweep and between ADC captures. The transition from transmit
@@ -60,7 +60,7 @@ The [packet allocator](../system/buffer.c) stores a pool header and the
 free list in the supplied memory. It scans forward from the last allocation
 and keeps the best fit on wrap. Reading a queued packet clears its channel
 bit. Only the last release unlinks it and coalesces the adjacent free blocks.
-The [differential test](../tests/diff_buffer.py) compares all pool memory,
+The [differential test](../tests/diff/test_diff_buffer.py) compares all pool memory,
 including the headers and bytes left over from previous allocations.
 
 The controller's [packet formatter](../bluetooth/format.c) packs little-endian
@@ -74,7 +74,7 @@ All controller descriptors are firmware constants. A block (`B`) requires
 a length from `L` or `l`. The latter also emits the low length byte.
 The CSR Harmony reply uses `LB` to echo its payload. The host command
 encoder in [hci.c](../bluetooth/hci.c) has a separate format in which `B`
-denotes a Bluetooth address. [Formatter tests](../tests/diff_bluetooth.py)
+denotes a Bluetooth address. [Formatter tests](../tests/diff/test_diff_bluetooth.py)
 check length and payload separately, including intervening fields.
 
 The [controller packet pool](../bluetooth/packet_pool.c) has two circular
@@ -90,7 +90,7 @@ words on both sides of each header, making a free header 20 bytes and a
 live header 24 bytes. Detaching a block leaves its own links intact so a
 coalescing walk can continue from the removed block. As in BR23
 `hw_dma.o`, only the selected direction needs an initialized pool. The
-[DMA queue tests](../tests/diff_le.py) check both missing-pool assertions
+[DMA queue tests](../tests/diff/test_diff_le.py) check both missing-pool assertions
 and successful allocation in the opposite direction.
 
 ## Controller queues and startup
@@ -99,7 +99,7 @@ In the [BR23 archive](building.md#include-the-br23-bluetooth-libraries),
 `hci_controller.o` reserves 2,560 bytes for `pHci_buffer_static` and passes
 512 to `lbuf_init_btctrler`. The same allocation in the [SI controller](../bluetooth/controller.c)
 places the LE layer immediately after the buffer at `0xefac`. The
-[HCI tests](../tests/diff_hci.py) fill the remaining 2,048 bytes with a
+[HCI tests](../tests/diff/test_diff_hci.py) fill the remaining 2,048 bytes with a
 pattern and check that startup and command traffic leave it intact in both
 the factory and reconstructed images.
 
@@ -107,20 +107,20 @@ The [controller mailbox](../bluetooth/controller_mail.c) stages a
 [link event](../bluetooth/link_event.c)
 48 bytes below the caller's stack pointer. The link and three arguments
 precede a copy of the PI32v2 argument cursor. A fourth argument reuses that
-slot once the cursor has been closed. [Mailbox tests](../tests/diff_hci.py)
+slot once the cursor has been closed. [Mailbox tests](../tests/diff/test_diff_hci.py)
 prefill all five words and verify the payload and unused slots. They also
 block a sender on the full 512-byte mailbox, compare both complete task
 control blocks and follow all three attempts to post the same message.
 Each failed attempt delays the sender by two ticks. Interrupts and the
 controller itself return immediately when a link event cannot be queued.
 
-[Controller startup](../tests/diff_classic_start.py) runs from transport
+[Controller startup](../tests/diff/test_diff_classic_start.py) runs from transport
 initialization through the first mailbox wait. It compares the HCI and LE
 workers, Classic and LE packet pools, voice bank offsets, timer reset and
 power registration. It also delivers IRQ 28 using the installed vector.
-The [receive tests](../tests/diff_classic_irq.py) deliver IRQ 27 separately.
+The [receive tests](../tests/diff/test_diff_classic_irq.py) deliver IRQ 27 separately.
 A second startup test enters the [controller task](../bluetooth/controller_task.c)
-before radio calibration, then [delivers queued messages](../tests/diff_controller_task.py)
+before radio calibration, then [delivers queued messages](../tests/diff/test_diff_controller_task.py)
 to acknowledge startup, run both workers and start and stop LE advertising.
 The two update requests reach the same empty board callback. The test
 also sends a scan command and opens an incoming Classic link through the
@@ -128,7 +128,7 @@ mailbox. The [radio event handler](../bluetooth/lmp_event.c) assigns handles
 starting at 48. Each open publishes the selected handler before writing
 the stage and step together at offset 40. This happens after any delay
 to limit an existing peer. A name query uses a separate handler from the
-two regular roles. [Event tests](../tests/diff_lmp_event.py) cover slot limits,
+two regular roles. [Event tests](../tests/diff/test_diff_lmp_event.py) cover slot limits,
 role changes, power requests and the order of synchronous link events.
 Classic and LE report completed packets using the same `1H2` descriptor.
 The middle field is a connection handle. The tests check the descriptor
@@ -144,7 +144,7 @@ save flag afterwards. With the flag set, the controller writes the old offset
 to record 110 before applying the delta.
 The [word reader](../driver/random.c) copies up to four low bytes per
 hardware sample and delays for ten iterations even after the last word.
-[Port tests](../tests/diff_bluetooth.py) vary the sample after each delay,
+[Port tests](../tests/diff/test_diff_bluetooth.py) vary the sample after each delay,
 check the corresponding output prefix and verify the adjacent bytes for
 every eight-bit length, including zero.
 
@@ -156,5 +156,5 @@ controller to the kernel timers, packet pool and power manager. A short
 call from registration to the sleep hook places both ends of this group
 in one code section. Registration rearms the sleep timer with interrupts
 masked, then restores the caller's mask before allocating a client. The
-[power test](../tests/diff_sleep.py) checks both nested and ordinary calls
+[power test](../tests/diff/test_diff_sleep.py) checks both nested and ordinary calls
 when allocation fails.

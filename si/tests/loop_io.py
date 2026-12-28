@@ -1,8 +1,9 @@
 """Hardware events delivered between two consecutive user task iterations."""
 
-from board import CONTROLLER, PORTS, RX, TX
+from addresses import field
+from board import PORTS, RX, TX, controller
 from bus import ACK, ADDRESS, CLEAR, COUNT, DMA_IRQ, EDGE, LED_SPI, PENDING, PORT_IRQ, SPI, STATUS
-from kernel import RUNNING, SCHEDULER
+from kernel import RUNNING, SELECTED
 from led import LED_DMA, LED_IRQ
 from machine import IDLE, VECTORS, require
 from memory import MMU, PAGE, SWI_CLEAR
@@ -71,7 +72,7 @@ class FrameLoop(TimedFrame):
         if address == LED_SPI + 8:
             self.regs[LED_SPI] |= PENDING
         elif address == LED_SPI + 16:
-            require(value == 241 and self.regs[LED_SPI+12] == LED_DMA, "LED DMA range")
+            require(value == 241 and self.regs[LED_SPI+12] == self.at(LED_DMA), "LED DMA range")
             self.waveform = self.load(LED_DMA, value)
         elif address in (LED_SPI, SPI) and value & CLEAR:
             self.regs[address] &= ~(PENDING | CLEAR)
@@ -85,13 +86,13 @@ class FrameLoop(TimedFrame):
         if self.reschedule is not None:
             return
         old, = self.read(RUNNING, "I")
-        new, = self.read(SCHEDULER+48, "I")
+        new, = self.read(SELECTED, "I")
         if old == new:
             return
 
         def spare(task):
             pointer, words = self.read(task, "II")
-            base, = self.read(task+64, "I")
+            base, = self.read(task+field("Task.stack"), "I")
             require(base+PAGE <= pointer < base+words*4, "Task stack bounds")
             return (pointer-base)//PAGE - 1
 
@@ -137,15 +138,16 @@ class FrameLoop(TimedFrame):
 
     def begin_request(self, frame):
         self.spi_select(True)
-        require(self.regs[ADDRESS] == RX and self.regs[COUNT] == len(frame), "Main request DMA")
+        require(self.regs[ADDRESS] == self.at(RX) and self.regs[COUNT] == len(frame),
+                "Main request DMA")
         self.store(RX, frame)
 
     def finish_reply(self):
-        require(self.regs[ADDRESS] == TX and self.regs[COUNT] == 32, "SI response DMA")
+        require(self.regs[ADDRESS] == self.at(TX) and self.regs[COUNT] == 32, "SI response DMA")
         reply = self.load(TX, 32)
         self.spi_edge(DMA_IRQ)
         self.spi_select(False)
-        require(self.read(CONTROLLER+256, "I") == (0,), "SPI did not become idle")
+        require(self.read(controller("transfer"), "I") == (0,), "SPI did not become idle")
         return reply
 
     def transaction(self, frame):
@@ -173,9 +175,9 @@ class FrameLoop(TimedFrame):
     def _resume_input(self, expected_ticks):
         c = self.cpu
         self.tracking = True
-        gamepad = self.symbols.get("gamepad_service", 0x1E084B8)
-        port = self.symbols.get("controller_receive", 0x1E181D8)
-        reply = self.symbols.get("transport_send", 0x1E17EA4)
+        gamepad = self.symbols["gamepad_service"]
+        port = self.symbols["controller_receive"]
+        reply = self.symbols["transport_send"]
         packets = []
         ticks = 0
         for _ in range(64):

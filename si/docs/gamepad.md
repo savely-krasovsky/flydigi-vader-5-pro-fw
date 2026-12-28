@@ -19,7 +19,7 @@ motor checks. The two reports stay separate.
 The local stick filter rotates through four samples per axis. After 32
 warmup scans SI still learns local endpoints, then replaces the normalized
 values with the four Main axes. The SPI interrupt can replace the frame
-between any two reads. The [stick tests](../tests/diff_stick.py) exercise the
+between any two reads. The [stick tests](../tests/diff/test_diff_stick.py) exercise the
 dead zone, travel limits and these mixed samples at the getter boundaries.
 The three stick routines share one input section under LTO to preserve six
 short calls. The axis getters remain separate and read the live SPI frame.
@@ -36,14 +36,14 @@ byte, then samples each trigger just before writing it. The six reserved
 bytes are cleared individually. The packet writer sees the workspace
 through the address of the incomplete storage type, so the compiler keeps
 byte accesses even at an even offset in the shared buffer.
-[Endpoint tests](../tests/diff_endpoint.py) replace the inputs after each
+[Endpoint tests](../tests/diff/test_diff_endpoint.py) replace the inputs after each
 axis read and each of the 20 byte stores in turn. They check both the
 intermediate and published reports. The shared hat byte first
 holds a four-bit direction mask in clockwise order. It then takes the
 corresponding eight-way value or 15 for neutral. The Switch and Bluetooth
 Xbox reports use the buttons sampled by activity tracking. The latter also
 keeps both trigger readings across hat conversion and maps the entire upper
-half of the hat nibble to neutral. [Loop tests](../tests/diff_gamepad.py) replace
+half of the hat nibble to neutral. [Loop tests](../tests/diff/test_diff_gamepad.py) replace
 the live inputs during conversion and verify which sample is sent. They
 also change all four axes after each wireless report byte. Xbox samples
 right X after sending both left coordinates to the work buffer. Switch
@@ -110,7 +110,7 @@ The [motor profiles](../feedback/profile.c) give the left motor a ten-tick
 kick and the right one five ticks before scaling the requested amplitudes.
 The [level selector](../feedback/level.c) samples the profile once. It writes
 the minimum and maximum in that order before sampling the kick counter
-and, if needed, the active flag. [Motor tests](../tests/diff_rumble.py) change
+and, if needed, the active flag. [Motor tests](../tests/diff/test_diff_rumble.py) change
 the profile after the minimum and replace both controls after the maximum.
 The [motor tick](../feedback/rumble.c) updates the latched levels. Main reads
 them through the next Switch exchange. This SI
@@ -127,6 +127,6 @@ ordinary low expansion but still allows a preset to update history.
 For ordinary expansion SI stores the raw low amplitude, removes its
 offset of 64 and then doubles that value.
 The history test checks each write, including presets and the silent
-value 96. `make -C si diff-rumble` sweeps all 65,536
+value 96. `make -C si diff-sweeps` sweeps all 65,536
 bit patterns for each two-byte field in isolation. This does not cover
 all four-byte combinations.

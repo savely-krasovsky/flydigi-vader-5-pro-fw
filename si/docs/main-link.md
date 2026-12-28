@@ -50,7 +50,7 @@ priority, independently of the cable state and pairing transport.
 
 ## Wireless startup
 
-The [wireless](../tests/arm_wireless.py) and [cable](../tests/arm_switch.py)
+The [wireless](../tests/scenario/test_arm_wireless.py) and [cable](../tests/scenario/test_arm_switch.py)
 tests in `practical` run the same ARM routines twice. First the
 [register model](../tests/arm_link.py) connects them to the original SI
 application. Then it uses `application.bin`. Both processors start SI
@@ -86,7 +86,7 @@ and simple Switch reports. Neither bit appears in Xbox report 1.
 
 ## Classic HID and reconnection
 
-The [Classic test](../tests/arm_classic.py) supplies a simulated peer after
+The [Classic test](../tests/scenario/test_arm_classic.py) supplies a simulated peer after
 the wireless startup sequence. Both modes start with empty stores. The
 peer waits for SI to arm the inquiry and page scans. It completes the
 inquiry window on IRQ 27, lets the radio slot timer switch to page scan
@@ -126,7 +126,7 @@ physical host.
 
 ## Switch over the cable
 
-The [joint boot test](../tests/arm_switch.py) runs the linked Main with
+The [joint boot test](../tests/scenario/test_arm_switch.py) runs the linked Main with
 the original SI, then repeats the session with the independent SI build.
 It enters [Main's output transition](../../main/control/transitions.c)
 in Switch mode with a cable present. Main selects the Switch output
@@ -193,7 +193,7 @@ during power-off.
 The [board routes](../driver/spi_route.c) put SPI1 in slave mode on group B
 for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
 in this driver. Opening it hits the assertion before any pad writes.
-[Driver tests](../tests/diff_bus.py) also supply group B at the SPI2 route
+[Driver tests](../tests/diff/test_diff_bus.py) also supply group B at the SPI2 route
 lookup in both emulators. This exercises the alternate D+/D− output path
 without changing the firmware's selection.
 
@@ -201,13 +201,13 @@ The [Main chip-select interrupt](../link/bus_select.c) tail-branches from
 `0x1e0418e` to [transfer cleanup](../link/bus_idle.c) at `0x1e03dfa`. The
 input sampler, SPI DMA operations and frame builder share that short-branch
 code section. When preparing the [reply](../link/exchange.c), the interrupt
-samples the right motor before the left. [Link tests](../tests/diff_link.py)
+samples the right motor before the left. [Link tests](../tests/diff/test_diff_link.py)
 advance both levels together once per emulator step. Both implementations
 read the left level three steps after the right, including with PA8 and
 PA9 pressed together. The times from report entry and the full report
 duration agree both with and without input power.
 
-The [SPI sampling test](../tests/spi_sampling.py) changes each input one
+The [SPI sampling test](../tests/scenario/test_spi_sampling.py) changes each input one
 guest step before, at and after its sampling point. It checks 216 complete
 replies, including the checksum, for command 0x24 and a direct poll.
 With both power contacts released, PA8 and PA9 are sampled at steps 243
@@ -221,7 +221,7 @@ reads but cannot establish which updates can overlap on the board.
 
 ## Scheduled input and USB interrupts
 
-The [scheduled input test](../tests/diff_input_loop.py) starts `user_main`
+The [scheduled input test](../tests/diff/test_diff_input_loop.py) starts `user_main`
 and idle on the PI32v2 scheduler. USB interrupts carry the bus reset,
 address and configuration requests. The test clocks 31 bytes of a Main
 request, lets the user task finish another tick and clocks the final byte
@@ -244,14 +244,14 @@ command 0x24 and a poll follow this sequence under the modeled priorities.
 
 The timing tests start the user task with mode 10 selected. That is a
 test input. On the cable path [startup](../link/bluetooth.c) selects
-Switch. [Profile restoration](../tests/diff_dongle.py) accepts modes 15,
+Switch. [Profile restoration](../tests/diff/test_diff_dongle.py) accepts modes 15,
 18, 19 and 20 in record 120 and falls back to Switch for other values,
 including 10. When one-shot record 121 starts with `0x53`, the
-[Bluetooth task](../tests/diff_bt_main.py) accepts the mode byte as
+[Bluetooth task](../tests/diff/test_diff_bt_main.py) accepts the mode byte as
 written. Both tests cover all 256 byte values. Supplying mode 10 in
 the emulator does not show that Main requests it during normal operation.
 
-The [XInput timing diagnostic](../tests/xinput_sampling.py) clocks the last
+The [XInput timing diagnostic](../tests/scenario/test_xinput_sampling.py) clocks the last
 Main byte at fixed instruction counts from the first active timer interrupt.
 The first XInput packet reaches `usb_send` after 2,097 guest steps.
 The next two reports take A or B at step 6,226, LT at 6,284 and RT at 6,290.
@@ -269,14 +269,13 @@ unconfigured, both return in nine steps. All three users of the
 Keeping the inversion separate lets the compiler predicate the call
 to `usb_send` instead of branching around it.
 
-Run this check on its own from the repository root or as part of `make -C si practical`.
+Run this check on its own, or as part of `make -C si practical`.
 
 ```sh
-PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
-  work/venv/bin/python si/tests/xinput_sampling.py si/out/sdk/application.elf work/si-reconstruction-v1.bin
+make diff TARGET=si T=xinput_sampling
 ```
 
-The [configuration test](../tests/xinput_configuration.py) sends
+The [configuration test](../tests/scenario/test_xinput_configuration.py) sends
 SET_CONFIGURATION via IRQ 9 during the first or second active XInput
 tick. The task reads USB_HOST separately for feedback and the periodic
 report. The first tick can also send a changed report. Main has already
@@ -292,14 +291,9 @@ All 27 comparisons agree. At step 2272 both processors defer IRQ entry
 by one step inside the conditional call. At step 2275 both still send the
 periodic report. One step later both wait until the next tick. The test
 checks the next report and both idle counters at every arrival.
-Run this test separately or as part of `practical`.
+Run it with `T=xinput_configuration`.
 
-```sh
-PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
-  work/venv/bin/python si/tests/xinput_configuration.py si/out/sdk/application.elf work/si-reconstruction-v1.bin
-```
-
-The [XInput output test](../tests/xinput_output.py) raises IRQ 9 with
+The [XInput output test](../tests/scenario/test_xinput_output.py) raises IRQ 9 with
 a vibration command in the EP2 DMA buffer. It checks the selected HID
 bank, both motor requests, the kick levels and the current and following
 EP1 reports. The last arrival serviced on the current tick is at step
@@ -331,7 +325,7 @@ returns the previous motor levels. The next full Main exchange publishes
 the new levels. Interrupting the six motion getters checks how each new
 accelerometer and gyroscope reading enters the three-sample USB history.
 
-The [Switch timing test](../tests/switch_timing.py) checks 22 SPI arrivals
+The [Switch timing test](../tests/scenario/test_switch_timing.py) checks 22 SPI arrivals
 during a scheduled tick. It clocks the last byte on both sides of all six
 IMU reads and the two button bytes. At step 1621 the new B key reaches
 the report while LB still has its old value. The following tick has both

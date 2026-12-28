@@ -8,7 +8,7 @@ The [radio](../bluetooth/le_radio.c) addresses its 17 anchor words through
 a command port. A PI32v2 `csync` separates the write data from its
 command or the read command from its result. Each [frame](../bluetooth/le_radio.h)
 holds two transmit banks in field order. Empty packets update the header
-and retain the previous DMA offset. The [radio tests](../tests/diff_le.py)
+and retain the previous DMA offset. The [radio tests](../tests/diff/test_diff_le.py)
 compare both slots, port access order, held priorities and bank selection
 against the factory image. They exercise the register interface without
 simulating over-the-air timing.
@@ -20,18 +20,18 @@ pools reserve 2,492 and 4,756 bytes, including the two list heads and
 the free block header. Their byte budgets fit eight and sixteen packets
 before the allocator rounds each block up to a word. This leaves room
 for seven 255-byte RX buffers plus a 248-byte tail, and fifteen 251-byte
-TX payloads plus a 236-byte tail. The [slot tests](../tests/diff_le.py)
+TX payloads plus a 236-byte tail. The [slot tests](../tests/diff/test_diff_le.py)
 fill both pools together and check that release restores both capacities.
 
 [Slot setup](../bluetooth/le_slot.c)
 writes advertising defaults to the two DMA banks in halfword order.
 Classic and LE use the same [transmit tables](../bluetooth/radio_frame.c)
-and Q20 oscillator correction. The [slot comparison](../tests/diff_le.py)
+and Q20 oscillator correction. The [slot comparison](../tests/diff/test_diff_le.py)
 checks both banks and the upper limit on the transmit index.
 The [scheduler](../bluetooth/le_scheduler.c) reserves the earliest deadline
 using the highest priority across both slots. A held slot needs a lead
 of 3 through 13 slots after the guard interval. The
-[scheduling tests](../tests/diff_le_schedule.py) check those bounds, a clock
+[scheduling tests](../tests/diff/test_diff_le_schedule.py) check those bounds, a clock
 reload during sampling and the alternation of scanning and initiating.
 [Slot teardown](../bluetooth/le_slot_release.c) resumes a suspended scan
 or initiator after releasing its peer. The [event IRQ](../bluetooth/le_event_irq.c)
@@ -39,12 +39,12 @@ shares a receive window adjustment between slots. A missed peripheral
 event advances the window by 100 µs and extends it on both sides.
 Tests cover the signed phase boundaries and the refusal to advance
 when the carry would consume the remaining clock. The 920-byte handler
-matches the factory image. The [IRQ test](../tests/diff_le_schedule.py)
+matches the factory image. The [IRQ test](../tests/diff/test_diff_le_schedule.py)
 checks that an extended slot skips legacy completion and that a callback
 can rebind a slot before the new priority is applied. The [link
-test](../tests/diff_le_link.py) changes the live counter at wraparound. Both
+test](../tests/diff/test_diff_le_link.py) changes the live counter at wraparound. Both
 the immediate and deferred queues use the event number passed to the callback.
-[Shutdown](../tests/diff_le_worker.py) requires both DMA pools. It clears
+[Shutdown](../tests/diff/test_diff_le_worker.py) requires both DMA pools. It clears
 transmit first and reloads the receive pointer after that call.
 
 ## Radio commands and channels
@@ -52,7 +52,7 @@ transmit first and reloads the receive pointer after that call.
 The [radio command handler](../bluetooth/le_control.c) updates the live
 connection options in four writes. For an initiating slot it programs the
 instant before clearing the software flag, then checks the radio state
-again. The [control tests](../tests/diff_le.py) trace the writes, rebind the
+again. The [control tests](../tests/diff/test_diff_le.py) trace the writes, rebind the
 slot during the last parameter read, and change the state at the instant
 call. Commands 12 and 14 return without consuming arguments because the
 controller does not enable LE privacy. BR23's `le_hw_ioctrl` identifies
@@ -65,19 +65,19 @@ narrow it to 16 bits when the trigger is enabled.
 The [channel tables](../bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels
 skip 2426 MHz, which belongs to advertising channel 38. The [timing
-tests](../tests/diff_le.py) compare both tables, the peer address comparator
+tests](../tests/diff/test_diff_le.py) compare both tables, the peer address comparator
 and signed 625 µs periods. The [connection scheduler](../bluetooth/le_period.c)
 chooses the window after the 11-bit advertising clock rolls over.
 At clock 2047 the unsigned remaining count wraps and the scheduler
 skips a window. Tests exercise that case and the 424-bit reload threshold.
-[Receive tests](../tests/diff_le_adv.py) exhaust
+[Receive tests](../tests/diff/test_diff_le_adv.py) exhaust
 the packet pool and retry each bank. For a connected slot a free bank
 still needs service when allocation fails. It keeps the old DMA offset
 and the processor retains ownership until a buffer is available.
 The [receive IRQ](../bluetooth/le_rx.c) handles advertising differently.
 It processes the bank opposite the current toggle and clears its DMA
 offset on allocation failure. The completed packet still reaches the
-receive queue. [IRQ tests](../tests/diff_le_rx.py) exhaust each bank and
+receive queue. [IRQ tests](../tests/diff/test_diff_le_rx.py) exhaust each bank and
 verify this handoff. Both TX and RX tests compare the complete DMA
 register sequence including the temporary buffer addresses.
 
@@ -90,7 +90,7 @@ full, the firmware still writes the callback, header and length to RAM
 offsets 8 through 14 before asserting. The SDK's `RF_ble.o` LLVM IR
 contains the Jieli `allow-nullptr-deref` attribute. The corresponding
 `-fallow-pointer-null` option on the two submitters preserves this
-address-zero access on the BR23. An isolated [emulator test](../tests/diff_le.py)
+address-zero access on the BR23. An isolated [emulator test](../tests/diff/test_diff_le.py)
 exhausts the pool and checks the seven bytes at assertion entry.
 
 The [TX service](../bluetooth/le_tx.c) reads the bank toggle and both empty
@@ -104,7 +104,7 @@ section produces a separate lookup table.
 
 The radio and link layer use different entry points to [allocate](../bluetooth/le_alloc.c)
 and [release](../bluetooth/le_release.c) objects on the same system heap.
-[Link tests](../tests/diff_le_link.py) write a pattern through the radio
+[Link tests](../tests/diff/test_diff_le_link.py) write a pattern through the radio
 interface, return the block, then check that the link layer reuses the
 address and clears the payload. Both emulated CPUs reach the controller
 assertion loop when the heap rejects a marked size.
@@ -124,11 +124,11 @@ during the first command and inspect all eight channel masks at the radio
 boundary.
 All five defined modes feed the same [radio scheduler](../bluetooth/le_adv_radio.c).
 The PDU builder writes the low bit of the address kind into TxAdd.
-Only directed packets also replace RxAdd. The [packet tests](../tests/diff_le_adv.py)
+Only directed packets also replace RxAdd. The [packet tests](../tests/diff/test_diff_le_adv.py)
 start with a nonzero header and exercise all four local and peer address
 kinds, including both identity variants. Two transmit banks carry either
 an advertisement and a scan response or two directed advertisements.
-[Tests](../tests/diff_le_adv.py) follow high duty cycle directed advertising
+[Tests](../tests/diff/test_diff_le_adv.py) follow high duty cycle directed advertising
 through the timer task, cancellation, slot release and LE Connection
 Complete with status 0x3c after 128 ticks. Tests use valid HCI modes and
 payload lengths.
@@ -143,10 +143,10 @@ callback skips filtering for those types. A matching connection keeps
 the advertising slot, switches to link callbacks and schedules a six-event
 deadline. During the
 [handoff](../bluetooth/le_connection.c) the controller releases the sender
-before claiming the lowest free handle. The [link tests](../tests/diff_le_link.py)
+before claiming the lowest free handle. The [link tests](../tests/diff/test_diff_le_link.py)
 exercise the filter policies, all eight sleep clock accuracy classes,
 all 16 handles, exhaustion, data length negotiation and release. A separate
-[advertising test](../tests/diff_le_adv.py) clears the context in a release
+[advertising test](../tests/diff/test_diff_le_adv.py) clears the context in a release
 hook and checks the resulting stores to PI32 RAM at zero. This isolates
 the order of the pointer check without requiring a live race.
 
@@ -157,7 +157,7 @@ link layer and delivering the request through IRQ 38.
 
 The [receive interrupt](../bluetooth/le_rx.c) replaces each completed DMA
 buffer before delivering the old packet to the active radio callbacks.
-It returns the unused portion to the packet pool. [IRQ 38 tests](../tests/diff_le_rx.py)
+It returns the unused portion to the packet pool. [IRQ 38 tests](../tests/diff/test_diff_le_rx.py)
 drive scan requests, connection setup and both receive banks through RTI.
 The BR23 frame counter goes to offset 12 of the receive descriptor. The
 payload starts at offset 25. These differ from the public SDK layout.
@@ -173,14 +173,14 @@ The [Central receive path](../bluetooth/le_link.c) delivers ACL packets with
 LLID 1 or 2. The BR23 SDK gates LLID 3 on Central control support. SI omits
 that handler, represented by a disabled delivery callback in the controller
 configuration. The [Peripheral handler](../bluetooth/le_receive.c) processes
-control PDUs independently. The [receive tests](../tests/diff_le.py) exercise
+control PDUs independently. The [receive tests](../tests/diff/test_diff_le.py) exercise
 all four LLIDs with the other header bits both clear and set.
 
 [One-shot callbacks](../bluetooth/le_watchdog.c) run at a radio event or wait
 for the worker. [Link teardown](../bluetooth/le_close.c) discards pending
 receive callbacks, both event queues and outstanding ACL records in that
 order. The controller saves each successor before detaching and freeing
-the current entry. The [link tests](../tests/diff_le_link.py) close a link
+the current entry. The [link tests](../tests/diff/test_diff_le_link.py) close a link
 with three pending entries in each queue.
 
 ## Link-layer worker
@@ -203,14 +203,14 @@ Only distances 1 through `0x7ffe` modulo 65536 are still in the future.
 
 A host ACL write can span multiple radio fragments. The worker reports a
 completed packet only after the last fragment has been acknowledged.
-In the [worker tests](../tests/diff_le_worker.py),
+In the [worker tests](../tests/diff/test_diff_le_worker.py),
 a 62-byte write and a 9-byte write occupy four fragments at the initial
 27-byte limit. The first two acknowledgements produce no HCI event. The
 next two produce a single event with a count of two.
 
 ## Host and radio on the scheduler
 
-The [scheduled host test](../tests/diff_hci_host.py) boots mode 20, raises
+The [scheduled host test](../tests/diff/test_diff_hci_host.py) boots mode 20, raises
 IRQ 38 with a `CONNECT_IND` and follows ATT requests through the real
 `btctrler` and `btstack` queues. Both images advertise an ATT MTU of 23
 for this profile. A Read By Type request for handles 22–40 still returns
@@ -256,7 +256,7 @@ that the remaining TX buffer is released exactly once.
 [LE completion events](../bluetooth/le_event.c) take the peer status from
 different bytes for ordinary and extended rejections. A missing response
 maps to status `0x22` for encryption and key refresh. The connection update
-and remote feature handlers assert on that result. [Event tests](../tests/diff_le.py)
+and remote feature handlers assert on that result. [Event tests](../tests/diff/test_diff_le.py)
 exercise both event masks, the assertion paths and the six-address local
 array on connection failure. BR23 writes only the first address.
 
@@ -268,13 +268,13 @@ with `bt_read16`, keeping the status live over channel and handle reads.
 A controller task message of type `0x400006` contains word arguments and
 sometimes a pointer. Advertising changes on this route use independent
 15-, 32- and 32-byte copies and produce no HCI completion. The [mailbox
-tests](../tests/diff_le_worker.py) observe the packed arguments before link
+tests](../tests/diff/test_diff_le_worker.py) observe the packed arguments before link
 control. A key reply carries an 18-byte record, a rejection just the two-byte
 handle. Both completions reload that handle after the call.
 The [link command tables](../bluetooth/le_link_command.c) describe procedures
 as a sequence of outgoing packets, peer responses and transmit notifications.
 HCI sends packed handles, while the mailbox supplies two aligned halfwords
-for the hold command. The [procedure tests](../tests/diff_le_procedure.py) check
+for the hold command. The [procedure tests](../tests/diff/test_diff_le_procedure.py) check
 both layouts, the five-slot queue, 40-second response timer, role and state
 assertions and completion events. [Host reset](../bluetooth/le_host.c) closes
 active links before removing the worker and restarting the link layer.
@@ -314,7 +314,7 @@ the connection parameters and channel map for the event preceding the instant.
 An instant of zero must therefore match event 65535. The handler reads the
 current event after decoding the instant. It retains the previous interval
 before parsing a connection update but samples the old receive window after
-the last parameter. The [packet tests](../tests/diff_le_packet.py) change these
+the last parameter. The [packet tests](../tests/diff/test_diff_le_packet.py) change these
 fields at the read boundaries and verify both peripheral role checks around
 the incoming request copies.
 
@@ -328,7 +328,7 @@ the deadline again after the radio stops. On resume the
 [shared radio clock](../bluetooth/radio_sleep.c)
 corrects the elapsed time using the RC calibration and the 12 MHz phase
 counter. The LE port takes a signed slot adjustment and a separate
-fractional remainder. The [sleep comparison](../tests/diff_le_sleep.py) calls
+fractional remainder. The [sleep comparison](../tests/diff/test_diff_le_sleep.py) calls
 the operations through a registered client and compares the complete
 register trace, including countdown rollover, latency, channel hopping
 and the 16-bit event counter. Hardware acknowledgements come from the test.

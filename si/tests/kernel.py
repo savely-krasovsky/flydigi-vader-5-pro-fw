@@ -1,10 +1,12 @@
 """Working RAM for tasks, queues and their wired-in scheduler globals."""
 
+from addresses import at, field, size
+
 LIST = 0x18200
 ITEMS = LIST + 20
 QUEUE = 0x18400
 STORAGE = 0x18500
-LOCK_DEPTH = 0x11964
+LOCK_DEPTH = at("lock_depth")
 
 
 def check_assert_halt(machine):
@@ -33,7 +35,7 @@ def check_assert_halt(machine):
 def members(machine, address):
     """Check both directions and membership before yielding the owners."""
     count, cursor, key, first, last = machine.read(address, "5I")
-    end = address + 8
+    end = address + field("TaskList.end")
     if count > 64 or key != 0xFFFFFFFF:
         raise AssertionError("Invalid list header")
     links = [end]
@@ -49,22 +51,22 @@ def members(machine, address):
         raise AssertionError("List did not end at sentinel")
 
 
-SCHEDULER = 0x28E4
-RUNNING = 0x28E8
-MASK = 0x28F4
-DEPTH = 0x28FC
-DEADLINE = 0x2900
-TICKS = 0x2904
-YIELD = 0x2908
-DEFERRED = 0x290C
-WRAPS = 0x2910
-SELECTED = 0x2914
+SCHEDULER = at("task_count")
+RUNNING = at("running_tasks")
+MASK = at("ready_mask")
+DEPTH = at("suspend_depth")
+DEADLINE = at("next_deadline")
+TICKS = at("scheduler_ticks")
+YIELD = at("yield_pending")
+DEFERRED = at("deferred_ticks")
+WRAPS = at("tick_wraps")
+SELECTED = at("selected_tasks")
 
-READY = 0x1169C
-DELAYS = READY + 8 * 20
-PENDING_READY = DELAYS + 40
-SUSPENDED = 0x1178C
-DELAYED = 0x117A0
+READY = at("ready_lists")
+DELAYS = at("delay_bank_a")
+PENDING_READY = at("pending_ready")
+SUSPENDED = at("suspended_tasks")
+DELAYED = at("delayed_tasks")
 TASKS = 0x18800
 TIMER = 0x18C00
 MAX = 0xFFFFFFFF
@@ -73,7 +75,7 @@ SCHEDULER_WINDOWS = ((SCHEDULER, 52), (READY, 268), (TASKS, 1024), (TIMER, 32))
 
 
 def empty(machine, address):
-    end = address + 8
+    end = address + field("TaskList.end")
     machine.write(address, "5I", 0, end, MAX, end, end)
 
 
@@ -82,27 +84,28 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
     machine.cpu.set_reg("icfg", 0x300)
     machine.cpu.set_reg("swi_pending", 0)
     machine.write(LOCK_DEPTH, "I", 0)
-    machine.cpu.poke(SCHEDULER, bytes(52))
-    for addr in range(READY, DELAYED, 20):
+    machine.store(SCHEDULER, bytes(52))
+    for addr in range(READY, DELAYED, size("TaskList")):
         empty(machine, addr)
-    machine.write(DELAYED, "II", DELAYS, DELAYS + 20)
+    machine.write(DELAYED, "II", DELAYS, at("delay_bank_b"))
     mask = 0
     tasks = []
     for i, priority in enumerate(priorities):
-        task = TASKS + 92 * i
+        task = TASKS + size("Task") * i
         tasks.append(task)
-        machine.cpu.poke(task, bytes(92))
-        machine.write(task + 8, "12s", f"thread{i}".encode())
-        machine.write(task + 60, "I", priority)
-        machine.write(task + 76, "I", priority)
-        machine.write(task + 40, "I8xI", 8 - priority, task)
+        machine.cpu.poke(task, bytes(size("Task")))
+        machine.write(task + field("Task.name"), "12s", f"thread{i}".encode())
+        machine.write(task + field("Task.priority"), "I", priority)
+        machine.write(task + field("Task.base_priority"), "I", priority)
+        machine.write(task + field("Task.event"), "I8xI", 8 - priority, task)
         mask |= 1 << priority
-        queue = READY + 20 * priority
+        queue = READY + size("TaskList") * priority
+        end = queue + field("TaskList.end")
         count, _, _, _, last = machine.read(queue, "5I")
-        node = task + 20
-        machine.write(node, "5I", 0, queue + 8, last, task, queue)
-        machine.write(last + 4, "I", node)
-        machine.write(queue + 16, "I", node)
+        node = task + field("Task.state")
+        machine.write(node, "5I", 0, end, last, task, queue)
+        machine.write(last + field("ListLink.next"), "I", node)
+        machine.write(end + field("ListLink.previous"), "I", node)
         machine.write(queue, "I", count + 1)
     machine.write(SCHEDULER, "3I", len(tasks), tasks[-1], 1)
     machine.write(MASK, "I", mask)

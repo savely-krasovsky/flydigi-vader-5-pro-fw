@@ -4,10 +4,11 @@ from copy import deepcopy
 
 from elftools.elf.constants import SH_FLAGS
 
+from addresses import at
 from context import RATE, TIMER
-from diff_adc import TIMER3
 from machine import (DATA, DATA_SIZE, FLASH, IRQ_CONTROL, IRQ_STACK, MEMCMP, MEMCPY, MEMSET,
                      STRCMP, STRLEN, VECTORS, require)
+from test_diff_adc import TIMER3
 from timers import TIMER1
 
 # Reset clears [0x6a00, 0x119b4). The USB DMA buffers occupy the gap
@@ -76,8 +77,9 @@ def compare_initial_data(stock, image, symbols, pointers):
     # covered by boot_pointers. Include both lighting upload callbacks.
     pointers = deepcopy(pointers)
     if pointers.fields:
-        pointers.bind(0x29A8, 0x1E04824, symbols["patterns_upload"])
-        pointers.bind(0x29B8, 0x1E04910, symbols["led_upload"])
+        pointers.bind(at("board", "animation.complete"), at("patterns_upload"),
+                      symbols["patterns_upload"])
+        pointers.bind(at("board", "colors.complete"), at("led_upload"), symbols["led_upload"])
     original = stock[DATA - FLASH + INITIAL_DATA:]
     linked = image[symbols["__ram_load"] - FLASH + INITIAL_DATA:]
     require(pointers.expected(INITIAL_DATA, original) == linked,
@@ -100,24 +102,20 @@ def interrupt(cpu, line):
 
 
 def check_board(cpu, *, usb=False):
-    require(cpu.regs[0x101074] == FLASH and cpu.regs[0x101070] == cpu.symbols.get("__ram_load", DATA),
+    require(cpu.regs[0x101074] == FLASH and cpu.regs[0x101070] == cpu.symbols["__ram_load"],
             "Flash execution bounds after reset")
     vectors = [UNUSED]*64
     controls = [0]*8
-    # Line, priority, original entry and linked handler.
-    for line, priority, entry, name in (
-            (1, 2, 0xD4C, "fault_entry"), (3, 1, 0x1E2E96C, "tick_irq"),
-            (5, 3, 0x1E0CAAC, "timer_clock_irq"), (7, 3, 0x398, "adc_timer_irq"),
-            (9, 3, 0x1E0210E, "usb_irq"), (10, 1, 0x1E0CB10, "wake_irq"),
-            (13, 3, 0x1E0C8D4, "bus_port_irq"), (15, 3, 0x1E046A0, "bus_dma_irq"),
-            (23, 0, 0x1E0C2C6, "adc_irq"), (27, 2, 0x1E2432A, "classic_rx_irq"),
-            (28, 2, 0x1E26480, "classic_clock_irq"), (34, 3, 0x1E0D938, "sleep_clients_irq"),
-            (35, 3, 0x1E0D992, "sleep_system_irq"), (38, 2, 0x1E1927A, "le_rx_irq"),
-            (39, 2, 0x1E18916, "le_event_irq"), (44, 3, 0x1E0492A, "led_irq"),
-            (60, 0, 0xF52, "context_irq")):
+    for line, priority, name in (
+            (1, 2, "fault_entry"), (3, 1, "tick_irq"), (5, 3, "timer_clock_irq"),
+            (7, 3, "adc_timer_irq"), (9, 3, "usb_irq"), (10, 1, "wake_irq"),
+            (13, 3, "bus_port_irq"), (15, 3, "bus_dma_irq"), (23, 0, "adc_irq"),
+            (27, 2, "classic_rx_irq"), (28, 2, "classic_clock_irq"), (34, 3, "sleep_clients_irq"),
+            (35, 3, "sleep_system_irq"), (38, 2, "le_rx_irq"), (39, 2, "le_event_irq"),
+            (44, 3, "led_irq"), (60, 0, "context_irq")):
         if line == 9 and not usb:
             continue
-        vectors[line] = cpu.symbols[name] if cpu.symbols else entry
+        vectors[line] = cpu.symbols[name]
         controls[line // 8] |= (2*priority+1) << (4*(line % 8))
     require(cpu.read(VECTORS, "64I") == tuple(vectors), "Installed interrupt vectors")
     require([cpu.regs[IRQ_CONTROL+4*i] for i in range(8)] == controls, "IRQ enables and priorities")

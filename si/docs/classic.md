@@ -12,14 +12,14 @@ radio transitions use the same release code without cancelling the retry.
 Both timer cancellation entries [wait for a pending post](../system/timer_cancel.c)
 and remove the callback from the current task's queue. The timer task
 reclaims the record on its next pass.
-[Reset](../tests/diff_discovery.py) cancels a pending page, both scans and
+[Reset](../tests/diff/test_diff_discovery.py) cancels a pending page, both scans and
 the supervision timer. The controller sends the cancellation event before
 Command Complete. The [scheduler](../bluetooth/activity.c) shares three frames
 between discovery and established links. The [idle activity](../bluetooth/radio_idle.c)
 uses a separate deadline when an upcoming radio event limits sleep.
 
 [Inquiry](../bluetooth/inquiry.c) uses 1.28 second units at the HCI boundary.
-The [result tests](../tests/diff_inquiry.py) check the short and extended
+The [result tests](../tests/diff/test_diff_inquiry.py) check the short and extended
 forms separately. In the short form an extra zero before the class of
 device shifts the subsequent arguments. The low clock-offset byte reaches
 the RSSI field. The extended event reports the signed RSSI and the 48 bytes
@@ -99,7 +99,7 @@ role at entry SP minus 40. After a mailbox wait, the word at SP minus 104
 holds the return PC `0x1c7e` from `queue_receive`. The slave handler reads
 the word for `0x042e` and `0x0c60`. Only the first of these reaches the
 handler through HCI. The baseband dispatcher rejects `0x0c60` as an
-unknown command. The [role listener](../tests/diff_link_control.py) checks
+unknown command. The [role listener](../tests/diff/test_diff_link_control.py) checks
 both callers with synthetic inputs and compares the command events.
 These values depend on frame reuse by the tested compiler. C does not
 specify the contents of an unwritten local field.
@@ -114,7 +114,7 @@ The controller carries a borrow from the bit offset into the slot clock.
 The [common decoder](../bluetooth/lmp_receive.c) reads the transaction bit
 before dispatching a packet to any of the role handlers. The primary
 opcode is still shifted at this boundary. The argument of an Accepted
-packet uses the unshifted number. The [decoder tests](../tests/diff_lmp_receive.py)
+packet uses the unshifted number. The [decoder tests](../tests/diff/test_diff_lmp_receive.py)
 exercise both transaction IDs, vendor commands, feature pages and the
 outgoing connection sequence up to the link key request. For Test Control,
 the allocation result belongs to the link current at allocation return.
@@ -135,16 +135,16 @@ They advance through multiple steps for one input. The initiator reloads
 the stage on a negative host key reply before reading the next step.
 A connected link can enter a role switch directly. Both paths are
 checked against ordered reads and writes in the emulator. A role change
-can pass the same input to the newly installed handler. The [role tests](../tests/diff_lmp_role.py)
+can pass the same input to the newly installed handler. The [role tests](../tests/diff/test_diff_lmp_role.py)
 drive the slot timers through IRQ 28. The [sniff scheduler](../bluetooth/sniff_schedule.c)
 works in both native and link clocks and accounts for a second link.
 
-The [incoming tests](../tests/diff_lmp_slave.py) start at a radio link event,
+The [incoming tests](../tests/diff/test_diff_lmp_slave.py) start at a radio link event,
 wait for the HCI host to accept, then submit a peer challenge. The
 controller defers its answer until the host supplies the key. A negative
 reply rejects the challenge and allows the peer to initiate PIN pairing
 on the same link. The SDK profile follows both paths to the encryption
-change event. It also exercises the [outgoing paths](../tests/diff_lmp_legacy.py)
+change event. It also exercises the [outgoing paths](../tests/diff/test_diff_lmp_legacy.py)
 through encryption with a stored key, a link key notification after PIN
 pairing and a detach on an incorrect response. Both CPUs receive synthetic
 addresses, challenges and keys. The tests compare the protocol, timer and
@@ -160,10 +160,10 @@ written to the connection. They do not claim that these paths complete.
 The [responder](../bluetooth/lmp_pair_role.c) processes the remote confirmation
 before consulting the local one. A peer decline still waits for a host
 decision before reporting failure. A host decline sends a rejection only
-after the peer confirms. The [confirmation tests](../tests/diff_lmp_pair.py)
+after the peer confirms. The [confirmation tests](../tests/diff/test_diff_lmp_pair.py)
 check the pending states and failure notifications in both directions.
 
-The [numeric comparison test](../tests/diff_lmp_association.py) connects an
+The [numeric comparison test](../tests/diff/test_diff_lmp_association.py) connects an
 initiator and a responder with different addresses and random inputs.
 Each endpoint runs in two emulators. Before each transfer the test compares
 the outgoing LMP packet byte for byte and forwards the rebuilt packet.
@@ -213,7 +213,7 @@ mailbox. For ordinary ACL input it can keep a partial L2CAP frame on the
 radio link. [Slot tracking](../bluetooth/radio_tracking.c) runs at most once
 per drain, even if both banks report synchronization. The receiver samples
 the two RSSI words high first and uses the low sample to request a change
-in peer power. [Radio tests](../tests/diff_radio_rx.py) split a packet at every
+in peer power. [Radio tests](../tests/diff/test_diff_radio_rx.py) split a packet at every
 byte after its header, observe its delivery through the link manager and
 retry blocked banks after releasing memory. They check the 96-byte stack
 frame on the ROM copy of both a start and a continuation. The receive
@@ -228,11 +228,11 @@ feedback and power requests.
 [ACL reception](../bluetooth/acl_receive.c) retains the first fragment until
 the L2CAP length is met. A new start replaces it. An oversized continuation
 discards both buffers. Ready packets carry an HCI header in the last four
-bytes of the receive descriptor. [Tests](../tests/diff_acl_receive.py) check
+bytes of the receive descriptor. [Tests](../tests/diff/test_diff_acl_receive.py) check
 the packet pointer, payload, queue links and the separate audio owner.
 [Disconnect](../bluetooth/lmp_release.c) can release timers and synchronous
 resources while a host packet still holds up the final radio release.
-[Two-link tests](../tests/diff_radio_link.py) check both shared and independent
+[Two-link tests](../tests/diff/test_diff_radio_link.py) check both shared and independent
 transmit descriptors and restore the remaining link's receive quota.
 
 The [synchronous request decoder](../bluetooth/lmp_voice.c) checks the
@@ -242,12 +242,12 @@ Only the receive rate is checked here. After sending a rejection the
 decoder looks up the voice record again before marking the failure. The
 [responder](../bluetooth/lmp_slave.c) limits the eSCO retransmission window
 to two slots for EV3. Other receive types allow six slots on one link
-and four on multiple active non-TWS links. [Negotiation tests](../tests/diff_lmp_voice.py)
+and four on multiple active non-TWS links. [Negotiation tests](../tests/diff/test_diff_lmp_voice.py)
 check both counteroffers, their replies and the controller mailbox.
 
 [Voice setup](../bluetooth/voice.c) allocates two pairs of DMA buffers,
 programs packet types and lengths, and arms the first anchor. The
-[emulated timer](../tests/diff_voice.py) drives the [periodic handler](../bluetooth/voice_packet.c)
+[emulated timer](../tests/diff/test_diff_voice.py) drives the [periodic handler](../bluetooth/voice_packet.c)
 through the clock interrupt. Tests compare packet lengths, the receive
 status, CVSD and mSBC silence, alternating DMA banks, queue trimming and
 [retry scheduling](../bluetooth/voice_schedule.c) with one and two links.
@@ -257,7 +257,7 @@ Presence of these routines does not establish a product audio feature.
 The lookup falls back to the last entry of the selected group. The
 [factory command](../bluetooth/radio_fcc.c) reads all six parameter bytes
 before updating the test link. The
-[factory command tests](../tests/diff_radio_test.py) compare both DMA banks,
+[factory command tests](../tests/diff/test_diff_radio_test.py) compare both DMA banks,
 the synthesizer configuration and the register sequence for all nine
 packet choices. All radio ports are simulated.
 
@@ -270,14 +270,14 @@ are offsets from the programmed exchange base. The first limit check in
 `radio_frame_select` samples the live base. Only an offset of 2048 or more
 triggers a second read before the assertion. The stock branches at
 `0x1e241d0` and `0x1e241da` distinguish a transient offset from a persistent
-fault. Each of the 16 slot writes takes a fresh sample. The [exchange tests](../tests/diff_exchange.py)
+fault. Each of the 16 slot writes takes a fresh sample. The [exchange tests](../tests/diff/test_diff_exchange.py)
 check frame ownership through release, frequency order, gain limits, and
 the slot mask the controller restores after an LE reservation.
 
 [Adaptive frequency hopping](../bluetooth/afh.c) maps up to three active
 frames to hardware channel banks. The remapping table lists enabled even
 channels first, followed by odd channels. The mask registers retain the
-original bit order. [Tests](../tests/diff_afh.py) compare register writes,
+original bit order. [Tests](../tests/diff/test_diff_afh.py) compare register writes,
 sniff timing, clock rollover and the slot interrupt that installs the map.
 The [receiver](../bluetooth/radio_sync.c) adjusts the slot offset when a
 packet moves across a slot boundary.
@@ -285,14 +285,14 @@ packet moves across a slot boundary.
 The [Classic clock interrupt](../bluetooth/classic_clock.c) checks link
 supervision before dispatching the eight hardware timers. The radio raises
 transmit power after 1,000 clock ticks without a packet. Sniff mode adds
-6,400 ticks of grace to the timeout. [IRQ 28 tests](../tests/diff_classic_clock.py)
+6,400 ticks of grace to the timeout. [IRQ 28 tests](../tests/diff/test_diff_classic_clock.py)
 follow delivery to the controller task and check the low bit of the callback
 pointer that marks a timer for release.
 
 The [Classic sleep client](../bluetooth/classic_sleep.c) uses wrap-aware
 ordering but an absolute difference for the sleep budget. Wakeup backs
 the fractional clock off by one microsecond at phases 311 and 624.
-[Power tests](../tests/diff_classic_sleep.py) cover each phase boundary,
+[Power tests](../tests/diff/test_diff_classic_sleep.py) cover each phase boundary,
 the interrupt handshake and overdue timers on both sides of a 16-bit wrap.
 The linker merges the file mode `"r"` with the suffix of the sleep
 client name `"edr"`. The match report counts the four bytes only once.
@@ -310,7 +310,7 @@ This explains why local media precedes ID 10 in SI. The key handler
 in `tws_event.c.o` registers for event type 1 in `.sys_event.4.handler`. Tests resolve the
 original pointers to symbols and check all six callback slots per channel.
 The layout link reproduces the entire 280-byte table, including null
-entries and shared callbacks. The [audio tests](../tests/diff_tws.py) also
+entries and shared callbacks. The [audio tests](../tests/diff/test_diff_tws.py) also
 check the arguments passed between callbacks. Media events 51 and 52
 forward a pointer to the packet sequence byte, while event 53 acknowledges
 the queue with an empty request.
@@ -318,7 +318,7 @@ The [key channel](../bluetooth/tws_keys.c) alternates two 16-byte banks and
 suppresses repeated sequence numbers. With interrupts masked, it copies
 the selected bank using the count sampled before marking the sequence
 as sent. After unlocking it reads the length of that same bank again.
-The [tests](../tests/diff_tws.py) switch banks immediately on return from
+The [tests](../tests/diff/test_diff_tws.py) switch banks immediately on return from
 unlock and check the copied bytes and reported length separately.
 On receive, the original advances by two bytes for every eight bytes
 counted. The test checks the resulting actions in the system event queue. The
@@ -330,7 +330,7 @@ that this gamepad uses a TWS peer.
 It suppresses unchanged state until a refresh and uses a separate countdown
 for eSCO. Tests check both repetition rules, the map and exchange-memory
 updates, and handling of power and slot requests. The sender always clears
-the optional clock offset. The [clock tests](../tests/diff_tws.py) also
+the optional clock offset. The [clock tests](../tests/diff/test_diff_tws.py) also
 supply a nonzero offset on receive. The handler reads a frame pointer at
 the offset of `RadioLink.frame` from zero, inside RAM code at `0xe4`.
 The emulator supplies three halfwords at that pointer to check clock and
@@ -359,7 +359,7 @@ The [reply handler](../bluetooth/tws_transfer.c) records missing clocks before
 up to 679 bytes including headers. A single clock takes eight bytes from
 the first fragment, reducing its payload from 647 to 639 bytes. The two
 reserved bytes in the clock list keep their previous values when the pool
-reuses a packet. The [tests](../tests/diff_tws_data.py) reassemble 1,540 bytes,
+reuses a packet. The [tests](../tests/diff/test_diff_tws_data.py) reassemble 1,540 bytes,
 check a one-byte continuation and [completion order](../bluetooth/tws_complete.c),
 and exercise exhaustion of the transmit pool.
 

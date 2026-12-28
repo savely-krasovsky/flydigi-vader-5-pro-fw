@@ -1,20 +1,21 @@
 """Cold boot and restart with SDFILE and the running image on one simulated NOR."""
 
-from board import CONTROLLER
+from addresses import at
+from board import controller
 from boot_contract import (APP_OFFSET, CONFIG_SIZE, PROTECTED_END, SDFILE_ROOT as ROOT,
                            check_board, prepare_loader)
-from diff_adc import ADC, LAST, READY, RESULT
-from diff_boot import BOOT, PARAMETERS
-from diff_dongle import boot_model, compare_state
-from diff_user_config import BT, SETTINGS
-from diff_vfs import IMAGE, header
 from files import entry
 from flash import SFC
 from flash_port import ACTIVE
 from kernel import DEADLINE, LOCK_DEPTH, TICKS
 from machine import DATA, DATA_SIZE, FLASH, VECTORS, require
 from nor import LIMIT, STATE, WINDOW
-from sleep import CLIENT, POWER, SYSTEM
+from sleep import CLIENT, SYSTEM
+from test_diff_adc import ADC, LAST, READY, RESULT
+from test_diff_boot import BOOT, PARAMETERS
+from test_diff_dongle import boot_model, compare_state
+from test_diff_user_config import BT
+from test_diff_vfs import IMAGE, header
 from timers import HIGH_TICKS, LINE as TIMER1_IRQ
 from vm import CURRENT
 
@@ -22,7 +23,7 @@ from vm import CURRENT
 # 0x1e00000. Its six entries end at the BR23 reset vector. Only synthetic
 # configuration data follow the flat program. No loader is executed.
 SECTOR = 4096
-ADDRESS_BOOK, CONFIG_REGIONS = 0x6D98, 0x6E58
+ADDRESS_BOOK, CONFIG_REGIONS = at("addresses"), at("config_regions")
 VM_OFFSET, BTIF_OFFSET = 0x7C000, 0x7E000
 VM = ROOT + VM_OFFSET - APP_OFFSET
 BTIF = ROOT + BTIF_OFFSET - APP_OFFSET
@@ -42,12 +43,12 @@ class VolumeBoot(boot_model()):
     physical_base = APP_OFFSET
     mapped_base = ROOT
 
-    def __init__(self, *, app):
+    def __init__(self, *, app, **options):
         self.config = FLASH + len(app)
         self.resources = self.config + CONFIG_SIZE
         require(DATA + DATA_SIZE <= self.config and self.resources-ROOT+APP_OFFSET <= PROTECTED_END,
                 "Program and defaults must fit within PRCT")
-        super().__init__(app=app)
+        super().__init__(app=app, **options)
 
     def map_nor(self):
         # Machine already maps the application code and RAM load image.
@@ -87,7 +88,7 @@ class VolumeBoot(boot_model()):
             require(not self.nor_pending and self.regs[SFC] & 1 and
                     self.read(ACTIVE, "B") == (0,), "Flash fetch before port release")
             # The next PC following STI is the RAM alias of the final RTS.
-            unlock = self.symbols.get("interrupt_unlock", 0xD70)
+            unlock = self.symbols["interrupt_unlock"]
             require(core.get_reg("irq_entries") == entries+1 and
                     self.read(LOCK_DEPTH, "I") == (0,) and
                     core.get_reg("reti") == 0x2000000 + unlock + 18, "Deferred NOR IRQ")
@@ -132,14 +133,15 @@ class VolumeBoot(boot_model()):
             deadline, = self.read(DEADLINE, "I")
             now, = self.read(TICKS, "I")
             intervals.append(deadline - now)
-            require(self.read(POWER+48, "B") == (0,) and self.read(CLIENT, "I") == (0,) and
+            require(self.read(at("power", "flags"), "B") == (0,) and
+                    self.read(CLIENT, "I") == (0,) and
                     self.read(SYSTEM, "2I") == (SYSTEM, SYSTEM), "Boot sleep policy")
 
         def standby(*_):
             raise AssertionError("Unexpected PMU standby during boot")
 
-        self.observe_call(self.symbols.get("power_sleep", 0x1E2E720), request)
-        self.observe_call(self.symbols.get("standby_enter", 0xBEA), standby)
+        self.observe_call("power_sleep", request)
+        self.observe_call("standby_enter", standby)
         return intervals
 
     def protected_bytes(self):
@@ -160,7 +162,8 @@ class VolumeBoot(boot_model()):
         require(self.read(ADDRESS_BOOK, "I") == (BTIF,), "Absolute address sector")
         require(self.read(CONFIG_REGIONS, "B3xIIB3xII") ==
                 (1, self.config+4, CONFIG_SIZE-4, 0, BTIF+512, 0), "Defaults and override regions")
-        require(self.load(BT, len(NAME)+1) == NAME+b"\0" and self.read(SETTINGS+4, "BB") == (17, 5),
+        require(self.load(BT, len(NAME)+1) == NAME+b"\0" and
+                self.read(controller("settings.dac_gain"), "BB") == (17, 5),
                 "Indexed name and gain defaults")
 
     def launch_volume(self, retained):
@@ -178,7 +181,8 @@ class VolumeBoot(boot_model()):
         expected = [(VM_OFFSET, SECTOR), (VM_OFFSET+SECTOR, SECTOR), (VM_OFFSET, 4),
                     (BTIF_OFFSET, 10), (VM_OFFSET+4, 4), (VM_OFFSET+8, 20)]
         require(self.nor_commands == (expected if retained is None else []), "NOR changes")
-        require(self.delivered == ([TIMER1_IRQ, READY] if retained is None else []), "NOR IRQ order")
+        require(self.delivered == ([TIMER1_IRQ, READY] if retained is None else []),
+                "NOR IRQ order")
         if retained is None:
             require(self.read(HIGH_TICKS, "I") == (11,) and self.read(LAST, "H") == (482,) and
                     not self.regs[ADC], "Timer and ADC results after flash operations")
@@ -188,20 +192,19 @@ class VolumeBoot(boot_model()):
         require(polls == [[(1, True, status)] for status in expected_status], "NOR busy polling")
         require(self.protected_bytes() == protected, "Write outside storage")
         require(self.read(VM, "I") == (CURRENT,), "Formatted VM bank")
-        require(self.load(BTIF, 10) == entry(102, self.load(CONTROLLER+644, 6)), "Saved address")
+        require(self.load(BTIF, 10) == entry(102, self.load(controller("local_address"), 6)),
+                "Saved address")
         records = self.load(VM, BTIF+SECTOR-VM)
         require(retained is None or records == retained, "Restart changed storage")
         return records
 
 
-def compare_volume(app, image, symbols, pointers):
+def compare_volume(app, image, names, pointers):
     saved = (None, None)
     for _ in range(2):
-        pair = VolumeBoot(app=app), VolumeBoot(app=image)
-        pair[1].symbols.update(symbols)
+        pair = VolumeBoot(app=app), VolumeBoot(app=image, names=names)
         result = tuple(cpu.launch_volume(data) for cpu, data in zip(pair, saved, strict=True))
         compare_state(*pair, pointers)
         require(result[0] == result[1], "NOR contents")
         require(pair[0].traffic == pair[1].traffic, "HCI exchange on NOR startup")
         saved = result
-    print("Shared NOR map, delayed writes, pending IRQs and read-only restart match")

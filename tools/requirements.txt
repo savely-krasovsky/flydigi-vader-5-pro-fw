@@ -1,5 +1,6 @@
 capstone==5.0.9
 pytest==9.2.0
+pytest-xdist==3.9.0
 unicorn==2.1.4
 # The build and the tests of si/, which run on Linux only.
 pyelftools==0.33; sys_platform == "linux"

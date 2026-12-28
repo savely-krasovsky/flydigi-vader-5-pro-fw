@@ -1,12 +1,13 @@
 """Exercise the RAM-resident NOR driver below the flash controller."""
 
+from addresses import at
 from flash import CACHE, SFC
 from machine import require
 from nor import LIMIT, Nor
 
 TAGS = 0xFC000
-CLOCK = 0x2938
-ACTIVE = 0x6D94
+CLOCK = at("nor_clock")
+ACTIVE = at("nor_active")
 TICKS = 0x10F0F0
 HZ = 96000000
 
@@ -16,7 +17,7 @@ class FlashPort(Nor):
         super().__init__(mock_port=False, **kwargs)
         self.cpu.map(TAGS, 2048)
         self.regs.update({CACHE: 0x3720, SFC: 1, TICKS: 0, TICKS + 4: HZ//100})
-        self.write(0x119A4, "III", HZ, HZ//2, HZ//4)
+        self.write(at("system_rate"), "III", HZ, HZ//2, HZ//4)
         self.hook(0x1127D4, self.suspend)
         self.hook(0x1127D8, self.resume_sfc)
 

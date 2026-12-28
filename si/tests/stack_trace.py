@@ -2,10 +2,11 @@
 
 from struct import unpack, unpack_from
 
-from diff_tasks import TASK_NAMES
+from addresses import at
 from kernel import DELAYED, READY, RUNNING, SELECTED, members
 from machine import IRQ_STACK, MEMCMP, MEMCPY, MEMSET, STRCMP, STRLEN, require
-from memory import BASE, PAGE, POOL, STACK_GUARD, STACKS, TABLE, VALID
+from memory import BASE, PAGE, POOL, STACK_GUARD, TABLE, VALID
+from test_diff_tasks import TASK_NAMES
 
 # These services are the only mask ROM hooks on the measured paths.
 # The two serial flash controller calls take the bus mode.
@@ -16,10 +17,10 @@ CONTEXT_BYTES = 19 * 4
 
 def reservations(machine):
     """Join every live task to one virtual stack slot by its base address."""
-    slots = dict(machine.read(STACKS+80+8*i, "II") for i in range(15))
+    slots = dict(machine.read(at("stacks", "slots")+8*i, "II") for i in range(15))
     slots.pop(0, None)
-    require(machine.read(STACKS+200, "B") == (len(slots),), "Stack reservation count")
-    previous, end = machine.read(STACKS+60, "II")
+    require(machine.read(at("stacks", "used"), "B") == (len(slots),), "Stack reservation count")
+    previous, end = machine.read(at("stacks", "begin"), "II")
     for base, size in sorted(slots.items()):
         require(previous <= base < base+size <= end and base % PAGE == size % PAGE == 0,
                 "Overlapping or unaligned stack reservation")
@@ -62,7 +63,7 @@ class StackTrace:
 
         active, = machine.read(RUNNING, "I")
         require(machine.read(SELECTED, "I") == (active,), "Stack owner before SWI clear")
-        begin, end = machine.read(STACKS+60, "II")
+        begin, end = machine.read(at("stacks", "begin"), "II")
         expected = set()
         saved = {}
         for task, name, base, top, sp in reservations(machine):

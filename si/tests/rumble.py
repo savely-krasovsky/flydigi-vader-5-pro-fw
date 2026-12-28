@@ -1,13 +1,15 @@
 """Single pass of the motor update inside the SI application loop."""
 
-from board import Board, CONTROLLER
+from addresses import at
+from board import CONTROLLER, Board, controller
 from machine import RETURN
 
-RUMBLE = CONTROLLER + 28
-LEVELS = CONTROLLER + 58
-LATCHES = CONTROLLER + 304
-PROFILE = RUMBLE + 6
-ADVANCE, END = 0x1E086EE, 0x1E08804
+RUMBLE = controller("rumble")
+LEVELS = controller("motors")
+LATCHES = controller("motor[0].active"), controller("motor[1].active")
+PROFILE = controller("rumble.profile")
+# The factory code has rumble_tick within gamepad_service.
+ADVANCE, END = at("gamepad_service") + 0x236, at("gamepad_service") + 0x34C
 
 
 class Feedback(Board):

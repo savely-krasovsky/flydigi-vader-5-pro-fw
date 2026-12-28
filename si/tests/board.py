@@ -1,22 +1,27 @@
 """Memory and observable service calls of the Main/SI link."""
 
+from addresses import at
 from machine import require
 from memory import Stacks
 from p33 import MASK, READ, WRITE
 
-BOARD = 0x2960
-RX = 0x6A0C
-TX = 0x6A2C
-MODE = 0x6D38
-CONTROLLER = 0x7310
+
+def controller(path):
+    """A field of the Controller, which holds most of the state."""
+    return at("controller_memory", f"state.{path}")
+
+
+CONTROLLER = at("controller_memory", "state")
+BOARD = at("runtime")
+RX = at("main_rx")
+TX = at("main_tx")
+MODE = at("next_mode")
 INPUT = 0x18000
 BUFFER = 0x18100
 COMPLETE = 0x1DFF000
 HCI_SEND = 0x1DFF010
 PORTS = (0x1E5004, 0x1E5044, 0x1E5084)
 POWER_CONTROL = 0x1E0000
-DISPATCH = 0x1E0436E
-REPORT = 0x1E03F2A
 
 
 def packet(command, payload=b""):
@@ -28,19 +33,19 @@ def packet(command, payload=b""):
 class Board(Stacks):
     def __init__(self, *, queue_events=False, mock_records=True, mock_delays=True, **kwargs):
         super().__init__(**kwargs)
-        self.dispatch = self.symbols.get("command_receive", DISPATCH)
-        self.report = self.symbols.get("exchange_report", REPORT)
+        self.dispatch = self.symbols["command_receive"]
+        self.report = self.symbols["exchange_report"]
         if mock_records:
-            self.hook(self.symbols.get("records_read", 0x1E29A7E), self.record_read)
-            self.hook(self.symbols.get("records_write", 0x1E29B48), self.record_write)
+            self.hook(self.symbols["records_read"], self.record_read)
+            self.hook(self.symbols["records_write"], self.record_write)
         self.hook(HCI_SEND, self.hci_send)
-        self.write(0xE578, "I", HCI_SEND)
+        self.write(at("send_packet"), "I", HCI_SEND)
         if mock_delays:
-            self.hook(self.symbols.get("task_delay", 0x1908),
+            self.hook(self.symbols["task_delay"],
                       lambda ticks, *_: self.event("delay", ticks))
         self.queue_events = queue_events
         if not queue_events:
-            self.hook(self.symbols.get("task_post", 0x259E), self.post)
+            self.hook(self.symbols["task_post"], self.post)
         self.hook(0x1127F0, lambda state, *_: self.event("boot", state))
         self.hook(COMPLETE, self.complete)
         self.pins = [0xFFFFFFFF] * 3
@@ -49,7 +54,7 @@ class Board(Stacks):
         self.model_record = bytes(32)
         self.read_size = 32
         self.write_result = None
-        self.write(CONTROLLER + 276, "I", 1)
+        self.write(controller("stage"), "I", 1)
 
     def event(self, *fields):
         self.events.append(fields)
@@ -70,11 +75,11 @@ class Board(Stacks):
         return self.read_size
 
     def record_write(self, key, src, size, _):
-        self.event("write", key, self.cpu.peek(src, size), self.cpu.peek(TX, 32))
+        self.event("write", key, self.cpu.peek(src, size), self.load(TX, 32))
         return size if self.write_result is None else self.write_result
 
     def complete(self, src, size, *_):
-        self.event("complete", self.cpu.peek(src, size), self.cpu.peek(BOARD + 60, 32))
+        self.event("complete", self.cpu.peek(src, size), self.load(at("board"), 32))
 
     @property
     def trigger(self):
@@ -103,7 +108,7 @@ class Board(Stacks):
         if address == POWER_CONTROL and width == 4:
             if not write:
                 return 0xA500
-            self.event("power", value, self.cpu.peek(TX, 32))
+            self.event("power", value, self.load(TX, 32))
             self.terminated = True
             self.cpu.set_limit(self.cpu.steps + 4)
             return None
@@ -113,4 +118,4 @@ class Board(Stacks):
         if frame is not None:
             self.cpu.poke(INPUT, frame)
         self.call(self.dispatch, INPUT if frame is not None else 0, length)
-        return self.cpu.peek(TX, 32)
+        return self.load(TX, 32)

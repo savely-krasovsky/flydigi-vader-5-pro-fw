@@ -1,18 +1,19 @@
 """Boot from an erased store and restart with only the NOR contents retained."""
 
-from board import BOARD, CONTROLLER, packet
+from addresses import at
+from board import controller, packet
 from boot_contract import check_board, prepare_loader
 from charge_cycle import compare_charge
-from diff_boot import BTIF, CONFIG
-from diff_dongle import compare_state
-from diff_usb_irq import UsbControl
 from files import entry
 from flashplay_boot import compare_flashplay
 from host_radio import Peripheral
 from machine import require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
-from power_cycle import ShutdownHardware
 from power_button import compare_button
+from power_cycle import ShutdownHardware
+from test_diff_boot import BTIF, CONFIG
+from test_diff_dongle import compare_state
+from test_diff_usb_irq import UsbControl
 from usb import UsbRegisters
 from usb_start import compare_usb
 
@@ -49,10 +50,11 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
         prepare_loader(self)
         self.checkpoints = [self.contents()] if retained is None else None
         self.unwritten = {}
-        self.read_entry = self.symbols.get("records_read", 0x1E29A7E)
+        self.read_entry = self.symbols["records_read"]
         self.cpu.add_breakpoint(self.read_entry)
         # Recovery can move a complete record to a new bank without measuring again.
-        self.dispatch(has_trim=trim_address is None, trim_address=trim_address, oscillator_saved=False)
+        self.dispatch(has_trim=trim_address is None, trim_address=trim_address,
+                      oscillator_saved=False)
         self.cpu.del_breakpoint(self.read_entry)
         self.read_entry = None
 
@@ -105,13 +107,12 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
         peers = self.unwritten[119]
         require(self.unwritten[116] == peers[:22] and self.unwritten[120] == peers[:4],
                 "Reuse of last peer and profile buffer")
-        require(self.read(CONTROLLER+92, "B") == (18,), "Default Switch profile")
+        require(self.read(controller("mode"), "B") == (18,), "Default Switch profile")
         # Slot one supplies both the selected peer's address and link key.
-        fields = ((626, peers[38:44]), (772, peers[22:38]), (2444, peers),
-                  (5368, self.unwritten[104][2:]))
-        for offset, data in fields:
-            where = CONTROLLER+offset
-            require(self.load(where, len(data)) == data, f"Stale peer bytes at {where:#x}")
+        copies = (("peer_address", peers[38:44]), ("link_key", peers[22:38]), ("peers", peers),
+                  ("le_peers", self.unwritten[104][2:]))
+        for name, data in copies:
+            require(self.load(controller(name), len(data)) == data, f"Stale bytes in {name}")
 
 
 def compare_unwritten(original, rebuilt, phase):
@@ -129,10 +130,9 @@ def exchange_banks(nor):
     return nor[:i] + nor[i+BANK:i+2*BANK] + nor[i:i+BANK] + nor[i+2*BANK:]
 
 
-def compare_empty(app, image, symbols, pointers):
+def compare_empty(app, image, names, pointers):
     def boot(phase, retained, writes, *, trim_address=None):
-        original, rebuilt = FirstBoot(app=app), FirstBoot(app=image)
-        rebuilt.symbols.update(symbols)
+        original, rebuilt = FirstBoot(app=app), FirstBoot(app=image, names=names)
         pair = original, rebuilt
         for cpu, flash in zip(pair, retained, strict=True):
             cpu.launch_without_profile(flash, writes, trim_address=trim_address)
@@ -156,8 +156,6 @@ def compare_empty(app, image, symbols, pointers):
     require(saved[0] == saved[1], "Cold boot NOR")
     restart = boot("Restart", saved, ())
     require(input_frames("Restart", *restart) == saved, "Restart changed NOR contents")
-    print("Cold boot and restart: all four unwritten buffers match on each boot, "
-          "8 SPI transfers, 80 frames, no NOR changes on restart")
 
     # The first two erases leave the blank store unchanged. At the
     # other extreme the last page program is the complete restart above.
@@ -179,7 +177,6 @@ def compare_empty(app, image, symbols, pointers):
     moved = tuple((address + BANK, size) for address, size in TRIM)
     after_header = boot("After trim header", header, copying + finish + moved, trim_address=spare+4)
     require(after_header[0].contents() == exchange_banks(saved[0]), "Trim header recovery")
-    print("Three restarts between completed NOR operations match through the first input service")
     compare_button(*restart, pointers)
 
     # Use the cold pair for a separate Main handshake. The 4-byte bank
@@ -190,7 +187,6 @@ def compare_empty(app, image, symbols, pointers):
     compare_flashplay(*cold, pointers)
     restored = boot("After IDENTIFY", updated, ())
     require(identify(restored, pointers, first=False) == updated, "Repeated IDENTIFY changed NOR")
-    print("Main model saved in VM 21, restored on restart and unchanged by a second probe")
     compare_usb(*restored, pointers)
 
     # If the model header was the last completed write, only record 93
@@ -204,7 +200,6 @@ def compare_empty(app, image, symbols, pointers):
     require(retried[0] == exchange_banks(updated[0]), "Model retry in spare bank")
     restored = boot("After model retry", retried, ())
     require(identify(restored, pointers, first=False, bank=spare) == retried, "Model in spare bank")
-    print("Model header recovery retains the measured trim and accepts the next Main probe")
     compare_charge(*restored, pointers)
 
 
@@ -221,19 +216,21 @@ def identify(pair, pointers, *, first, bank=VM_DATA):
     old = pair[0].contents()
     expected = old[:offset] + record + old[offset+len(record):]
     for cpu in pair:
-        require(cpu.read(CONTROLLER+284, "B") == (1,) and cpu.load(CONTROLLER+1120, 32) == prior,
+        require(cpu.read(controller("model_loaded"), "B") == (1,) and
+                cpu.load(controller("identity"), 32) == prior,
                 "Board startup model cache")
-        require(cpu.load(CONTROLLER+682, 13) == bytes(13), "Serial retained across reset")
+        require(cpu.load(controller("serial"), 13) == bytes(13), "Serial retained across reset")
         written = []
-        cpu.observe_call(cpu.symbols.get("records_write", 0x1E29B48),
+        cpu.observe_call("records_write",
                          lambda key, src, size, _, log=written: log.append((key, src, size)))
         start = len(cpu.events)
         cycles = len(cpu.cycles)
         require(cpu.transaction(request) == reply, "SI version reply")
-        require(cpu.read(BOARD+4, "H") == (0x7228,), "Main version")
-        require(cpu.load(CONTROLLER+682, 13) == serial, "Main serial")
-        require(cpu.load(CONTROLLER+1120, 32) == model, "Updated model cache")
-        require(written == ([(21, CONTROLLER+1120, 32)] if first else []), "Model store requests")
+        require(cpu.read(at("runtime", "main_version"), "H") == (0x7228,), "Main version")
+        require(cpu.load(controller("serial"), 13) == serial, "Main serial")
+        require(cpu.load(controller("identity"), 32) == model, "Updated model cache")
+        require(written == ([(21, cpu.at(controller("identity")), 32)] if first else []),
+                "Model store requests")
         cpu.check_writes(start, ((address, 4), (address+4, 32)) if first else ())
         require(first or len(cpu.cycles) == cycles, "Repeated IDENTIFY touched SPI0")
         require(cpu.contents() == expected, "Only the model record may change")

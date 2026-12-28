@@ -6,14 +6,14 @@
 
 [Control transfers](../usb/control.c) stage the smaller of the request length
 and the available data. A shorter reply schedules a final status write
-after the data packets. [Tests](../tests/diff_usb.py) check EP0 status,
+after the data packets. [Tests](../tests/diff/test_diff_usb.py) check EP0 status,
 busy retries, DMA counts and the registration boundary for the five
 interface slots. [HID report descriptors](../usb/reports.c) are exposed
 at indices zero and three. The report tests compare both byte streams
 and parse the HID items to check the 112-bit XInput payload and seven
 Switch report IDs with 63 bytes of payload each.
 
-[USB IRQ tests](../tests/diff_usb_irq.py) deliver IRQ 9 through the PI32v2
+[USB IRQ tests](../tests/diff/test_diff_usb_irq.py) deliver IRQ 9 through the PI32v2
 interrupt controller, including register saves and RTI. A host model
 enumerates each of modes 10, 11, 12 and 18 using the control DMA buffer.
 It verifies the VID/PID and UTF-16 product string, deferred address,
@@ -49,7 +49,7 @@ checks this transition as well as failure to allocate the port block.
 [Device events](../usb/events.c) select SD slots and handle OTG slave
 insertion and removal. Even the HID-only configuration starts the
 [storage worker](../usb/mass_service.c). The wake callback is installed
-only if the storage interface exists. The [event tests](../tests/diff_usb_events.py)
+only if the storage interface exists. The [event tests](../tests/diff/test_diff_usb_events.py)
 check both a fresh HID connection and one that retains a storage interface.
 On a fresh connection the tests post messages, run the worker on a
 separate stack at the semaphore wait and verify the task is removed.
@@ -62,7 +62,7 @@ second stop. The clock change is recorded at the driver boundary.
 
 The [mass storage task](../usb/scsi.c) has a 16-word inbox and uses a
 [pair of 2 KiB banks](../usb/transfer.c).
-[Tests](../tests/diff_scsi.py) supply messages at the task wait boundary and
+[Tests](../tests/diff/test_diff_scsi.py) supply messages at the task wait boundary and
 feed bulk packets through the EP1 DMA registers. The backing store is a
 32-sector memory disk. Tests compare command status, contents, buffer
 selection and media calls, including a final zero-length read. They
@@ -82,7 +82,7 @@ task name published until the status and media error are visible.
 An exhausted residue changes the status alone. A bulk timeout, offline
 medium or short write also records a media error. If the
 [sector buffer allocation](../usb/memory.c) fails, the storage context
-can still exist. A [test](../tests/diff_scsi.py) submits WRITE(10) in
+can still exist. A [test](../tests/diff/test_diff_scsi.py) submits WRITE(10) in
 that state with no medium. The worker consumes all eight OUT packets,
 leaves low RAM and the previous buffer untouched, then reports failure.
 
@@ -105,7 +105,7 @@ The [board setup filter](../usb/standard.c) shares a short call to the
 [power register reader](../usb/power.c) during SET_CONFIGURATION. Requests
 for EP0 pass through to the generic handler. Once configured, GET_STATUS
 returns a zero word for EP1 IN or either direction of EP2. Both endpoint
-feature requests stall. [Tests](../tests/diff_setup.py) compare the phase,
+feature requests stall. [Tests](../tests/diff/test_diff_setup.py) compare the phase,
 payload and return value across endpoint numbers and enumeration states,
 including setup indices with unrelated bits set.
 
@@ -114,7 +114,7 @@ The primary and secondary interfaces specialize the same
 code. Only the primary interface treats a 187-byte report request in
 mode 12 as a probe and clears the mode hold. Its calls to the
 [report selectors](../usb/report_select.c) use short branches.
-[Tests](../tests/diff_setup.py) cover standard, class and vendor requests
+[Tests](../tests/diff/test_diff_setup.py) cover standard, class and vendor requests
 on both interfaces, including overlapping EP0 request and reply storage.
 They check which fields are read again after the copy and resolve
 registered callbacks by symbol. [SET_REPORT](../usb/features.c)
@@ -123,7 +123,7 @@ through the control DMA buffer.
 
 The [EP2 OUT handler](../usb/receive.c) publishes two receive banks. The
 first bank takes priority. A short transfer retains the old tail, and
-even an empty transfer marks a bank ready. [Endpoint tests](../tests/diff_hid.py)
+even an empty transfer marks a bank ready. [Endpoint tests](../tests/diff/test_diff_hid.py)
 supply OUT data in DMA memory, compare register accesses and capture
 the IN packets for the Switch handshake, subcommands and color readback.
 They also compare rumble requests in modes 10 and 11. The caller saves five

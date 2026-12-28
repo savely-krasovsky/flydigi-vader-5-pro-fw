@@ -10,6 +10,8 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from pi32v2_emu import BREAK, IDLE, OK, Core
 
+from addresses import image, reference_image, resolve
+
 ELF = os.environ.get("SI_ELF", "out/component.elf")
 FLASH = 0x1E000C0
 DATA = 0x1E2F288
@@ -34,21 +36,26 @@ def require(condition, message):
 
 def reference(path):
     data = Path(path).read_bytes()
-    require(hashlib.sha256(data).hexdigest() == APPLICATION_SHA, "Wrong SI application")
+    require(is_factory(data), "Wrong SI application")
     return data
+
+
+@lru_cache(maxsize=4)
+def is_factory(data):
+    return hashlib.sha256(data).hexdigest() == APPLICATION_SHA
 
 
 @lru_cache(maxsize=2)
 def load_elf(data):
     """Decode each build once. Only immutable load bytes enter a new CPU."""
-    image = ELFFile(BytesIO(data))
-    sections = [s for s in image.iter_sections() if s["sh_flags"] & 2 and s["sh_size"]]
+    program = ELFFile(BytesIO(data))
+    sections = [s for s in program.iter_sections() if s["sh_flags"] & 2 and s["sh_size"]]
     high = max(s["sh_addr"] + s["sh_size"] for s in sections)
     require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
     contents = tuple((s["sh_addr"], s.data()) for s in sections if s["sh_type"] != "SHT_NOBITS")
     symbols = {}
     absolute = {}
-    for symbol in image.get_section_by_name(".symtab").iter_symbols():
+    for symbol in program.get_section_by_name(".symtab").iter_symbols():
         if not symbol.name or symbol["st_shndx"] == "SHN_UNDEF":
             continue
         address = symbol["st_value"]
@@ -73,11 +80,18 @@ class Machine:
     ram_order = None
     stack_trace = None
 
-    def __init__(self, *, elf=None, app=None):
+    def __init__(self, *, elf=None, app=None, names=None):
+        """Run the code of an ELF or of a flat application. The ELF names has
+        the symbols of the latter, unless it is the factory application."""
         require((elf is None) != (app is None), "Select exactly one code provider")
+        self.factory = app is not None and names is None and is_factory(app)
+        names = elf or names
+        self.image = reference_image() if self.factory else image(names) if names else None
+        self.symbols = dict(self.image.symbols) if self.image else {}
         if self.ordered_windows and os.environ.get("SI_RAM_ORDER") == "1":
             from ram_order import OrderedCore
-            c = self.cpu = self.ram_order = OrderedCore(self.ordered_windows)
+            windows = [(self.at(start), length) for start, length in self.ordered_windows]
+            c = self.cpu = self.ram_order = OrderedCore(windows)
         else:
             c = self.cpu = Core()
             c.map(0, 0x30000)
@@ -87,7 +101,6 @@ class Machine:
         c.code_alias(0xFFE00000, 0x200000, 0x1E00000)
         if self.ram_order is None:
             c.alias(0x2000000, 0)
-        self.symbols = {}
         self.flash_code_end = DATA
         self.imports = {}
         self.hooks = {}
@@ -106,11 +119,11 @@ class Machine:
             c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
             for address, data in contents:
                 c.poke(address, data)
-            self.symbols.update(symbols)
             self.flash_code_end = symbols["__ram_load"] or high
         # The independent links carry the cfg_tool relocation switch.
         # The component link has a separate code area and no reset copy.
-        self.relocated = "__relocate_cfg" in self.symbols or self.symbols.get("__ram_load") == 0
+        self.relocated = not self.factory and ("__relocate_cfg" in self.symbols or
+                                               self.symbols.get("__ram_load") == 0)
         c.add_breakpoint(RETURN)
         c.set_mmio(self.mmio)
         self.hook(MEMCPY, self.copy)
@@ -119,22 +132,30 @@ class Machine:
         self.hook(STRCMP, self.strcmp)
         self.hook(STRLEN, self.strlen)
 
+    def at(self, address):
+        """What an Address, or the name of a symbol, is in this image."""
+        if isinstance(address, str):
+            return self.symbols[address]
+        return resolve(address, self.image)
+
     def missing_import(self, address):
         raise AssertionError(f"Unimplemented service {self.imports[address]} at {address:#x}")
 
     def observe_call(self, address, callback):
         """Sample the four argument registers before executing the real entry."""
+        address = self.at(address)
         if 0x2000000 <= address < 0x2200000:
             address -= 0x2000000
         entries = (address, address+0x2000000) if address < 0x200000 else (address,)
         for entry in entries:
-            require(entry != RETURN and entry not in self.hooks and entry not in self.call_observers,
-                    f"Conflicting call observer at {entry:#x}")
+            require(entry != RETURN and entry not in self.hooks and
+                    entry not in self.call_observers, f"Conflicting call observer at {entry:#x}")
         for entry in entries:
             self.call_observers[entry] = callback
             self.cpu.add_breakpoint(entry)
 
     def hook(self, address, callback):
+        address = self.at(address)
         require(address not in self.call_observers, f"Conflicting hook at {address:#x}")
         self.hooks[address] = callback
         self.cpu.add_breakpoint(address)
@@ -146,10 +167,10 @@ class Machine:
         raise AssertionError(f"Unexpected I/O at {address:#x} width {width} write {write}")
 
     def load(self, address, size):
-        return self.cpu.peek(address, size)
+        return self.cpu.peek(resolve(address, self.image), size)
 
     def store(self, address, data):
-        self.cpu.poke(address, data)
+        self.cpu.poke(resolve(address, self.image), data)
 
     def copy(self, dst, src, size, _):
         require(size <= 0x30000, "Unbounded copy")
@@ -194,6 +215,7 @@ class Machine:
         raise AssertionError("Unterminated name at strcmp")
 
     def write(self, address, fmt, *values):
+        values = (resolve(value, self.image) for value in values)
         self.store(address, struct.pack("<" + fmt, *values))
 
     def read(self, address, fmt):
@@ -270,7 +292,8 @@ class Machine:
 
     def call(self, function, *args, budget=5000):
         c = self.cpu
-        start = self.symbols[function] if isinstance(function, str) else function
+        start = self.at(function)
+        args = [resolve(value, self.image) for value in args]
         c.pc = start
         if start in self.imports:
             self.missing_import(start)

@@ -144,8 +144,8 @@ from the controller archive's analog module. The copies in both directions
 carry 20 bytes of RF trim and nine bytes of LDO trim.
 
 SI 3.6.0.5 requests **20 bytes** at `0x1e17050` and writes the same length
-at `0x1e1793c`. The [warm start](../../tests/diff_radio_pll.py) and
-[cold start](../../tests/diff_radio_measure.py) tests observe these calls
+at `0x1e1793c`. The [warm start](../../tests/diff/test_diff_radio_pll.py) and
+[cold start](../../tests/diff/test_diff_radio_measure.py) tests observe these calls
 in the factory image and the C build. Substituting the SDK routine would
 change the stored format.
 
@@ -279,7 +279,7 @@ Only `2f205d842`, `67aafb8b5` (BD29) and `8f3e1ac53` (BR25) have
 a two-record pool. Both SI allocation loops at `0x1e2a576` and
 `0x1e2a64c` stride by 32 bytes from `0x6e18` and fall back to the
 heap after two busy slots. The high timer path at `0x1e2a6d8` inserts
-the timer into a list serviced on a fixed tick. The [heap comparison](../../tests/diff_memory.py)
+the timer into a list serviced on a fixed tick. The [heap comparison](../../tests/diff/test_diff_memory.py)
 checks the address and size returned by the zero-length request.
 These differences rule out a direct replacement of the two kernel
 modules. They do not identify the revision of any other SDK component.

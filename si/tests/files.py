@@ -6,6 +6,7 @@ from struct import pack
 from machine import require
 from storage import Storage
 
+MAPPING = 0x1E00000
 BTIF = 0x1FC0000
 CONFIG = 0x1FC2000
 FILES = {b"mnt/sdfile/app/btif": BTIF, b"mnt/sdfile/app/cfg_tool.bin": CONFIG}
@@ -28,11 +29,9 @@ class Files(Storage):
         self.short = False
         self.opened = None
         self.size = {BTIF: len(ERASED), CONFIG: len(ERASED)}
-        for name, address in (("file_open", 0x1E2B43A), ("file_attributes", 0x1E2B51A),
-                              ("file_close", 0x1E2B54E), ("file_flash_offset", 0x1E2B5D4),
-                              ("file_seek", 0x1E2B5E4), ("file_write", 0x1E2B630),
-                              ("flash_control", 0x1E0CE2C)):
-            self.hook(self.symbols.get(name, address), getattr(self, name))
+        for name in ("file_open", "file_attributes", "file_close", "file_flash_offset",
+                     "file_seek", "file_write", "flash_control"):
+            self.hook(name, getattr(self, name))
 
     def file_open(self, path, mode, *_):
         require(self.opened is None and self.load(mode, 2) == b"r\0", "Record file open")
@@ -64,7 +63,7 @@ class Files(Storage):
 
     def file_flash_offset(self, address, *_):
         require(address == BTIF, "Address partition")
-        return address - 0x1E00000
+        return address - MAPPING
 
     def file_seek(self, handle, offset, origin, _):
         require(handle == HANDLE and self.opened and origin == 0, "File seek")
@@ -84,5 +83,5 @@ class Files(Storage):
     def flash_control(self, command, offset, *_):
         require(command in (200, 204), "Unexpected erase command")
         self.events.append(("erase", command, offset))
-        self.store(offset + 0x1E00000, ERASED[:256 if command == 204 else 4096])
+        self.store(offset + MAPPING, ERASED[:256 if command == 204 else 4096])
         return 0

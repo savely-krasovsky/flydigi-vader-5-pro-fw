@@ -1,19 +1,16 @@
 """Run Main's linked ARM client against the linked PI32v2 server."""
 
-import sys
 from pathlib import Path
 from struct import pack
 
 import unicorn as uc
 
-from board import BOARD, CONTROLLER, TX, packet
+from addresses import at, field as si_field, size
+from board import TX, controller, packet
 from bus import COUNT, DIRECTION, EDGE, WAKE, SpiClock
 from charging import CONFIG, DETECT, LVCMP, Charging
 from controller_start import prepare_controller
-from diff_dongle import check_hci
-from diff_le import RADIOS, SLOTS
-from diff_le_adv import PEER
-from diff_reset import load_image
+from elf import field, sym
 from files import entry
 from first_boot import ADDRESS, FORMAT, TRIM, FirstBoot
 from flash_port import SpiFlash
@@ -21,10 +18,11 @@ from host_radio import ATT, direct_report, input_notification, main_sample
 from led import Lights
 from machine import require
 from nor import VM_DATA
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/tests"))
-from elf import field, sym
 from test_command import BUFFER, PACKET, Firmware
+from test_diff_dongle import check_hci
+from test_diff_le import RADIOS, SLOTS
+from test_diff_le_adv import PEER
+from test_diff_reset import load_image
 
 
 class Companion(SpiFlash, Lights, Charging):
@@ -99,7 +97,7 @@ def identify(arm, si):
     require(arm.call(sym("board_version"), version, BUFFER, model, limit=10000000) == 1,
             "Main rejected SI")
     require(si.requests[-1] == packet(0x23, b"\x28\x72\x82"+serial), "Main IDENTIFY frame")
-    require(si.load(CONTROLLER+682, 13) == serial, "Main serial on SI")
+    require(si.load(controller("serial"), 13) == serial, "Main serial on SI")
     board = bytes(arm.cpu.mem_read(BUFFER, 2))
     require(board == b"\x05\x36", "SI version")
     return serial, board
@@ -115,8 +113,8 @@ def identity_queries(serial, version):
 class ScheduledCompanion(SpiClock, FirstBoot):
     """Clock one byte at a time while SI tasks keep their live contexts."""
 
-    def __init__(self, elf=None, *, app=None):
-        super().__init__(elf=elf, app=app)
+    def __init__(self, elf=None, *, app=None, names=None):
+        super().__init__(elf=elf, app=app, names=names)
         if elf is not None:
             load_image(self, elf)
         self.requests = []
@@ -144,7 +142,7 @@ def check_scheduled_exchange(main, component, *, cold):
         si.launch_without_profile(None, FORMAT + ADDRESS + TRIM, trim_address=VM_DATA+4)
         si.peer_bytes()
         si.checkpoints = None
-        require(si.read(CONTROLLER+508, "I") == (0,), "Unexpected wireless host")
+        require(si.read(controller("host"), "I") == (0,), "Unexpected wireless host")
     else:
         si.advertise()
 
@@ -185,10 +183,12 @@ def check_scheduled_exchange(main, component, *, cold):
         before = si.cpu.get_reg("irq_entries")
         require(arm.call(sym("board_exchange"), output, BUFFER, 0, limit=10000000) == 1,
                 "Scheduled board exchange")
-        require(si.requests[-1] == packet(0x24, sample) and si.load(CONTROLLER+944, 24) == sample,
+        require(si.requests[-1] == packet(0x24, sample) and
+                si.load(controller("sample"), 24) == sample,
                 "ARM sample and scheduled SI reception")
         report = arm.cpu.mem_read(BUFFER, 10)
-        require(report == si.load(TX+4, 10) and report[8:] == b"\x29\x8a", "LE motors to ARM")
+        require(report == si.load(at("main_tx", "payload"), 10) and report[8:] == b"\x29\x8a",
+                "LE motors to ARM")
         require(si.cpu.get_reg("irq_entries") == before+4 and si.regs[DIRECTION] & 32,
                 "SPI interrupts and MISO release")
 
@@ -243,18 +243,15 @@ def check_scheduled_exchange(main, component, *, cold):
     requests = 5 if cold else 4
     require(bridge.clocks == 64 * requests + 2 * 32 and len(si.requests) == requests,
             "Scheduled exchange size")
-    startup = "cold boot" if cold else "saved profile"
-    print(f"Main ARM and scheduled SI exchanged {bridge.clocks} SPI bytes with LE identity "
-          f"and input ({startup})")
 
 
 def flashplay_identity(si, request, serial, version):
     """Observe the host notification before passing control to the LE radio."""
-    si.hook(si.symbols["att_notify_input"], lambda address, size, *_:
-            si.event("notify", si.load(address, size)))
-    si.write(CONTROLLER+1326, "B", 1)  # HID profile
-    si.write(CONTROLLER+91, "B", 1)  # Input notifications enabled
-    si.write(CONTROLLER+5, "B", 0)  # No outstanding replies
+    si.hook("att_notify_input", lambda address, length, *_:
+            si.event("notify", si.load(address, length)))
+    si.write(controller("flashplay.pair"), "B", 1)  # HID profile
+    si.write(controller("interrupt_state"), "B", 1)  # Input notifications enabled
+    si.write(controller("le_outstanding"), "B", 0)  # No outstanding replies
 
     exchanges = identity_queries(serial, version)
     for value, data in exchanges:
@@ -267,8 +264,8 @@ def flashplay_identity(si, request, serial, version):
 
 
 def check_uploads(arm, si, bridge, call, gradient):
-    # Upload.next and Upload.used start at offsets 6 and 8.
-    animation_progress, color_progress = BOARD + 60 + 6, BOARD + 76 + 6
+    # The next chunk and the number of bytes received so far.
+    animation_progress, color_progress = at("board", "animation.next"), at("board", "colors.next")
 
     # Main rejects empty transfers before touching chip select.
     clocks = bridge.clocks
@@ -291,7 +288,7 @@ def check_uploads(arm, si, bridge, call, gradient):
     pattern = gradient[:6] + bytes([55]) + gradient[7:]
     arm.cpu.mem_write(PACKET, pattern)
     require(call("upload_animation", PACKET, len(pattern)) == 1, "Profile chunks")
-    require(si.cpu.peek(si.symbols["patterns"], len(pattern)) == pattern, "Stored profile")
+    require(si.load(at("patterns"), len(pattern)) == pattern, "Stored profile")
     require(si.read(color_progress, "BxH") == (1, 24), "Independent upload cursors")
     require(si.read(animation_progress, "BxH") == (0, 0), "Animation cursor released")
 
@@ -308,7 +305,7 @@ def check_uploads(arm, si, bridge, call, gradient):
     last = packet(0x33, bytes([1, 2, 6]) + colors[24:])
     require(si.requests[start + 1:] == [first, last], "Retry both chunks and pad the last")
     require(si.read(color_progress, "BxH") == (0, 0), "Colour cursor released")
-    require(si.cpu.peek(CONTROLLER + 1928, 30) == colors, "Strip data")
+    require(si.load(controller("leds"), 30) == colors, "Strip data")
     expected = bytes(0xFC if b == "1" else 0xC0 for x in colors for b in f"{x:08b}")
     require(si.waveform == expected + b"\0", "SPI2 waveform")
 
@@ -323,11 +320,11 @@ def check(main, component):
     bridge = ArmBus(arm.cpu, si)
 
     record = arm.call(sym("default_lighting"), 130, BUFFER)
-    size = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
-    require(arm.call(sym("decode_lighting"), record, size, BUFFER, limit=50000) == 1,
+    length = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
+    require(arm.call(sym("decode_lighting"), record, length, BUFFER, limit=50000) == 1,
             "Main failed to decode the default profile")
     gradient = bytes(arm.cpu.mem_read(BUFFER, 320))
-    require(gradient == si.cpu.peek(si.symbols["patterns"], 320),
+    require(gradient == si.load(at("patterns"), 320),
             "SI's power-on gradient differs from Main's default")
 
     def call(name, *args):
@@ -342,13 +339,13 @@ def check(main, component):
     # Read Firmware Revision from a synthetic LE peer after Main has
     # sent its BCD version to SI through the physical SPI register model.
     request = 0x18c00
-    profile, = si.read(CONTROLLER+1326, "B")
-    si.write(CONTROLLER+1326, "B", 1)
+    profile, = si.read(controller("flashplay.pair"), "B")
+    si.write(controller("flashplay.pair"), "B", 1)
     si.write(request, "4HBH", 0x2050, 7, 3, 4, 10, 14)
     si.call("host_acl", request, 11)
     require(si.events == [("hci", 2, bytes.fromhex("50 00 0c 00 08 00 04 00 0b")+b"7.2.2.8")],
             "GATT firmware revision differs from the version provided by Main")
-    si.write(CONTROLLER+1326, "B", profile)
+    si.write(controller("flashplay.pair"), "B", profile)
 
     clocks = bridge.clocks
     require(call("board_select", 1, 1, serial, 14) == 0 and bridge.clocks == clocks,
@@ -356,25 +353,27 @@ def check(main, component):
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
     require(si.requests[-1] == packet(0x20, b"\x01\x01"), "SELECT sends only group and action")
     require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
-    si.call("task_launch", 0x1DF0210, si.symbols["stack_name"])
-    si.call("task_launch", 0x1DF0200, si.symbols["controller_name"])
+    si.call("task_launch", 0x1DF0210, at("stack_name"))
+    si.call("task_launch", 0x1DF0200, at("controller_name"))
     host, event_pool = 0x18600, 0x18700
     si.call("buffer_init", event_pool, 512)
-    si.write(CONTROLLER+508, "I", host)
+    si.write(controller("host"), "I", host)
     si.write(host, "III", event_pool, event_pool, 1)
-    si.write(0xE570, "I", si.symbols["h4_controller"])
+    si.write(at("hci_transport"), "I", at("h4_controller"))
     prepare_controller(si)
-    si.write(CONTROLLER+88, "B", 0x2A)
-    si.write(CONTROLLER+440, "B", 1)
+    si.write(controller("connection_handle"), "B", 0x2A)
+    si.write(controller("disconnect_pending"), "B", 1)
     require(call("board_pair", 2) == 1 and si.events[-1] == ("reset",), "Pairing")
-    require(si.read(0xE574, "B") == (1,), "Controller task was not notified")
+    require(si.read(at("controller_pending"), "B") == (1,), "Controller task was not notified")
     require(si.call("task_wait", 0x7200) == 13 and si.read(0x7200, "I") == (255,),
             "Controller worker message")
-    pool, = si.read(si.symbols["hci_controller"]+8, "I")
+    pool, = si.read(at("hci_controller", "commands"), "I")
     first, = si.read(pool, "I")
-    require(si.load(first+20, 8) == bytes.fromhex("06000604032a0013"), "Queued HCI disconnect")
-    si.call("workers_run", si.symbols["controller_workers"], budget=15000)
-    require(si.read(0xE574, "B") == (0,) and si.call("packet_pool_empty", pool), "HCI worker idle")
+    data = first + size("Packet") - si_field("Packet.entry")
+    require(si.load(data, 8) == bytes.fromhex("06000604032a0013"), "Queued HCI disconnect")
+    si.call("workers_run", at("controller_workers"), budget=15000)
+    require(si.read(at("controller_pending"), "B") == (0,) and si.call("packet_pool_empty", pool),
+            "HCI worker idle")
     event = si.call("buffer_pop", event_pool)
     # This simulated connection has no live radio link. HCI reports status 2.
     require(event and si.load(event, 7) == bytes.fromhex("06 0f 04 02 01 0604"),
@@ -386,29 +385,29 @@ def check(main, component):
     require(si.load(VM_DATA + 4, len(model + mode)) == model + mode, "Persistent model and pairing")
     arm.cpu.mem_write(PACKET, b"\x33\x02\x01\x04\x03")
     require(call("board_display", PACKET) == 1, "Indicator")
-    require(si.read(CONTROLLER + 9, "B") == (4,), "Switch pairing indicator")
-    require(si.read(CONTROLLER + 1960, "II") == (0, 0), "Looping indicator")
+    require(si.read(controller("bank"), "B") == (4,), "Switch pairing indicator")
+    require(si.read(controller("animation_mode"), "II") == (0, 0), "Looping indicator")
     output = bytes(range(24))
     arm.cpu.mem_write(PACKET, output)
-    si.write(CONTROLLER + 34, "B", 184)
-    si.write(CONTROLLER + 444, "B", 1)  # HID ready
+    si.write(controller("rumble.profile"), "B", 184)
+    si.write(controller("hid_ready"), "B", 1)  # HID ready
     si.call("rumble_update", 47, 6)
     for tick in range(1, 11):
         si.call("gamepad_service", budget=180000)
-        left, right = si.read(CONTROLLER+58, "BB")
+        left, right = si.read(controller("motors"), "BB")
         require(left == (204 if tick < 10 else 88) and right == (204 if tick < 5 else 55),
                 f"Motor startup at frame {tick}")
     si.pins[1] &= ~(1 << 11)
     for tx, slow in ((PACKET, 0), (0, 0), (0, 1)):
         require(call("board_exchange", tx, BUFFER, slow) == 1, "Exchange")
-        require(si.cpu.peek(CONTROLLER + 944, 24) == output, "Main sample")
+        require(si.load(controller("sample"), 24) == output, "Main sample")
         report = bytes([0x33, 16, 0, 0, 0, 0, 0, 0, 88, 55])
         require(arm.cpu.mem_read(BUFFER, 10) == report, "Board report")
 
     si.call("gamepad_sample")
-    require(si.read(CONTROLLER + 12, "BB") == (22, 23), "Mapped analog triggers")
+    require(si.read(controller("lt"), "BB") == (22, 23), "Mapped analog triggers")
     # Main sends 05 06 07 08. Up, Down, Start, LB and Home reach the SI state.
-    require(si.read(CONTROLLER + 288, "I") == (0x1A210,), "Mapped Main buttons")
+    require(si.read(controller("buttons"), "I") == (0x1A210,), "Mapped Main buttons")
 
     check_uploads(arm, si, bridge, call, gradient)
 
@@ -420,7 +419,7 @@ def check(main, component):
         require((contact, link) == (power, expected), "Power contact and cable state")
 
     si.write(CONFIG, "6BH", 1, 0, 8, 2, 3, 0, 0)
-    si.write(CONTROLLER + 756, "I", CONFIG)
+    si.write(controller("charger"), "I", CONFIG)
     si.p33.regs[LVCMP] = DETECT
     si.call("charger_input_wake")
     for _ in range(50):
@@ -428,19 +427,19 @@ def check(main, component):
     check_link(0)
     si.poll()
     check_link(1)
-    si.write(CONTROLLER + 328, "I", 128)
+    si.write(controller("flags"), "I", 128)
     # USB host mode changes the pairing nibble first. Its link value
     # becomes visible once the link bit is set. The two active-low power
     # contacts travel in a separate byte, with PA8 taking precedence.
     check_link(1, 0x10)
-    si.write(CONTROLLER + 224, "B", 1)
+    si.write(controller("link_state"), "B", 1)
     port = si.pins[0]
     for contacts, power in ((0, 0), (2, 2), (3, 1), (1, 1)):
         si.pins[0] = port & ~(contacts << 8)
         check_link(2, 0x10, power)
     si.pins[0] = port
-    si.write(CONTROLLER + 224, "B", 0)
-    si.write(CONTROLLER + 328, "I", 0)
+    si.write(controller("link_state"), "B", 0)
+    si.write(controller("flags"), "I", 0)
     si.p33.regs[LVCMP] = 0
     si.call("charger_input_wake")
     si.poll()
@@ -457,13 +456,3 @@ def check(main, component):
     require(si.tokens == 2, "LED completion")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
     replies = flashplay_identity(si, request, main_serial, si_version)
-    print(f"Main ARM to SI PI32v2 ({component}): {len(seen)} requests, {si.polls} polls, "
-          f"{bridge.clocks} bytes clocked, {si.cpu.get_reg('irq_entries')} IRQs, "
-          f"{len(si.cycles)} SPI0 register accesses, {replies} Flashplay replies")
-
-
-if __name__ == "__main__":
-    check(*sys.argv[1:])
-    if Path(sys.argv[2]).name == "application.elf":
-        for cold in (False, True):
-            check_scheduled_exchange(*sys.argv[1:], cold=cold)
