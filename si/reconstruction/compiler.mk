@@ -29,15 +29,15 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
 
 # Most modules use -Oz. -Os inlines the transport dispatch paths,
 # request and report builders, and the Flashplay position updates.
-OPT_SIZE := bluetooth/attributes.o bluetooth/classic_acl.o bluetooth/classic_radio.o \
-        bluetooth/discovery_irq.o bluetooth/gatt.o bluetooth/host_acl.o bluetooth/le_acl.o \
+OPT_SIZE := bluetooth/classic_radio.o \
+        bluetooth/discovery_irq.o bluetooth/host_acl.o bluetooth/le_acl.o \
         bluetooth/le_event.o bluetooth/le_watchdog.o bluetooth/lmp_authentication.o \
         bluetooth/lmp_cipher.o bluetooth/lmp_encryption.o bluetooth/lmp_forward.o \
         bluetooth/lmp_io.o bluetooth/lmp_legacy.o \
         bluetooth/lmp_pair_number.o bluetooth/lmp_pair_role.o bluetooth/lmp_role_request.o \
         bluetooth/lmp_slave.o bluetooth/lmp_tx.o bluetooth/radio_rx.o bluetooth/radio_test_rx.o \
         bluetooth/radio_tracking.o bluetooth/random_page.o bluetooth/role_rx.o \
-        bluetooth/signaling.o bluetooth/smp.o driver/board_off.o feedback/profile.o \
+        driver/board_off.o feedback/profile.o \
         feedback/request.o input/feedback.o input/hid_reports.o link/bluetooth.o \
         link/identity.o link/mode.o profile/command.o profile/follow.o profile/frame.o \
         profile/output.o profile/sequence.o switch/motion.o \
@@ -45,7 +45,7 @@ OPT_SIZE := bluetooth/attributes.o bluetooth/classic_acl.o bluetooth/classic_rad
         usb/report_select.o usb/standard.o
 
 # Unroll fixed-size register transfers, record copies and the two motors.
-OPT_SPEED := bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o driver/ccm.o \
+OPT_SPEED := bluetooth/smp.o bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o driver/ccm.o \
          driver/crypto.o driver/power_io.o driver/power_restore.o driver/rtc_gpio.o \
          feedback/rumble.o storage/profiles.o switch/rumble.o
 
@@ -82,6 +82,8 @@ $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-
 # Give USB and SPI branches a slight preference so the ACL reply tails
 # stay within range of the short conditional jumps.
 $(OUT)/switch/subcommand.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
+# Expand two-byte H4 handles and six-byte fields. Larger transfers stay in loops.
+$(OUT)/bluetooth/smp.o: CFLAGS += -mllvm -unroll-full-max-count=6
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Preserve the host inbox and four saved reply pointers in the BR23 task frame.
