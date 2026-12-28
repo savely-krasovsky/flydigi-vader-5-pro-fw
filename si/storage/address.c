@@ -11,6 +11,9 @@
 #include <stdbool.h>
 #include <string.h>
 
+const char address_path[] = "mnt/sdfile/app/btif";
+const AddressSlot address_slots[] = {{RECORD_ADDRESS, 6}, {RECORD_OSCILLATOR, 6}, {0, 0}};
+
 enum {
     NO_MEMORY = -240,
     TOO_SMALL = -241,

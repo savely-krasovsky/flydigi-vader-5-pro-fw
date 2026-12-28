@@ -71,7 +71,6 @@ SECTIONS
         services_end = .;
     }
     .vm 0x1e0d574 : {
-        */storage/backend.o(.text.vm_accept)
         *(.text.vm.access)
         */storage/records.o(.text .text.*)
         vm_end = .;

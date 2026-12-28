@@ -9,6 +9,11 @@
 #include "storage/vm_write.h"
 #include "system/interrupt.h"
 
+int vm_accept(RecordKey key)
+{
+    return key >= 1 && key < VM_KEYS;
+}
+
 void vm_enter(void)
 {
     interrupt_lock();
