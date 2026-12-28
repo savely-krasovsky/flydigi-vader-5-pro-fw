@@ -372,6 +372,7 @@ def compare_faults(elf, app):
         ("heap_allocate", 0x1E2E342, (960 * PAGE,), "page_map_fault", 0x1E299C6),
         ("stack_allocate", 0x1E2E54A, (481 * PAGE,), "allocation_fault", 0x1E299CE),
         ("stack_fault", 0x1E29A16, (), "stack_fault", 0x1E29A16),
+        ("update_restart", 0x1E03B68, (0,), "p33_reset", 0x198),
     )
 
     def start(*windows):
@@ -456,6 +457,30 @@ def compare_faults(elf, app):
                     "MMU requested reset before allocator")
             require(sum(bool(tag & VALID) for tag in cpu.read(TABLE, "1536H")) == mapped,
                     "Mapped pages at allocation failure")
+
+    # A failed charger initialization requests reset before the next
+    # device. Keep the board registry and check its node and config.
+    pair = start()
+    for cpu in pair.both:
+        node = cpu.symbols.get("devices", 0x1E29874)
+        ops, = cpu.read(node+4, "I")
+        init, = cpu.read(ops+4, "I")
+        cpu.hook(init, lambda n, arg, *_, m=cpu: m.events.append((n, arg)) or -1)
+    check(pair, "devices_start", 0x1E29934, (), "p33_reset", 0x198)
+    for cpu in pair.both:
+        node = cpu.symbols.get("devices", 0x1E29874)
+        require(cpu.events == [(node, cpu.read(node+8, "I")[0])], "Device init arguments")
+
+    # Remote application submission needs an 80-byte completion
+    # semaphore even when the event registration has succeeded.
+    pair = start()
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("event_register", 0x1E2A152), lambda *_: 1)
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E),
+                 lambda size, *_, m=cpu: m.events.append(size) or 0)
+    check(pair, "application_start", 0x1E2B32E, (), "p33_reset", 0x198)
+    for cpu in pair.both:
+        require(cpu.events == [80], "Completion semaphore allocation")
 
     # A missing configuration must bypass the scheduler. A configured
     # worker can also fail in task_spawn. Both paths request a warm reset.

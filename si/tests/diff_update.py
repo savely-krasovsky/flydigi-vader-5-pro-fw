@@ -277,9 +277,16 @@ class UpdatePair(KernelPair):
     def begin(self, length, crc, capacity=512, expected=0):
         self.submit(1, pack("<IIH", length, crc, capacity), expected)
 
-    def finish(self):
+    def finish(self, *, notify=False):
         self.submit(3, b"")
         for cpu in self.both:
+            if notify:
+                # An alternate client can supply the optional callback
+                # after the normal submission has cleared this field.
+                begin_check = 0x1DF0402
+                require(cpu.read(SESSION+180, "I") == (0,), "No callback by default")
+                cpu.hook(begin_check, lambda *_, m=cpu: m.events.append(("begin_check",)))
+                cpu.write(SESSION+180, "I", begin_check)
             cpu.dispatch()
         self.check("update_task")
         require(self.factory.events == self.rebuilt.events, "Verification and activation")
@@ -350,8 +357,10 @@ def compare_worker(elf, app):
             pair.submit(2, data[offset:offset+size])
             require(pair.call("update_wait", 0x1E10608, result=True) == 0, "Chunk acknowledgement")
         require(pair.factory.load(MAPPED+TARGET-BASE+32, length) == data, "Image contents")
-        pair.finish()
+        pair.finish(notify=length == 4134)
         verification = [("post", 2, 0)]
+        if length == 4134:
+            verification.append(("begin_check",))
         for count, offset in enumerate(range(0, length, size), 1):
             verification.append(("feed",))
             verification.append(("read", TARGET+32+offset, min(length-offset, size)))
