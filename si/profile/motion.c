@@ -65,6 +65,9 @@ static void held_motion(int16_t *dx, int16_t *dy, Movement gyro, const MotionTra
     if (read_stick(dx, dy, true)) {
         *dx = stick_delta(*dx, track->curve_x);
         *dy = stick_delta(*dy, track->curve_y);
+    } else {
+        *dx = 0;
+        *dy = 0;
     }
     *dx += gyro_delta(gyro.x, track->scale_x);
     *dy += gyro_delta(gyro.y, track->scale_y);
@@ -84,6 +87,8 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, Movement gyro,
     /* A priority binding adds its curve bytes as offsets. An ordinary
      * binding uses them as gains on the selected stick. */
     if (binding->type == MAP_MOTION_PRIORITY) {
+        *dx = 0;
+        *dy = 0;
         const MappingState *state = &controller.mapping;
         if (startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION &&
             state->activity[STICK_RIGHT] > 0)
@@ -106,7 +111,9 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, Movement gyr
     bool locked = state->anchor.locked == 1;
     bool toggle = state->toggle == 1;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        unsigned index = state->priority[i];
+        /* Preserve the sampled priority index through the source check. */
+        register unsigned index __asm__("r15") = state->priority[i];
+        __asm__("" : : "r"(index));
         if (index >= MOTION_BINDINGS)
             continue;
         if (locked && startup.mapping.motion[index].source == 13)
@@ -216,21 +223,26 @@ consume_held:
     /* The ordinary bindings reuse the held movement's scratch pair. */
     dx = 0;
     dy = 0;
+    /* Only an accepted sample replaces the published movement. */
+    Movement movement = {0, 0};
     unsigned x = 0, y = 0;
     const MotionBinding *binding = select_motion(&dx, &dy, gyro);
     bool active = binding != NULL;
     if (binding) {
         x = binding->x;
         y = binding->y;
+        movement = (Movement){dx, dy};
     }
     /* Recheck right-stick ownership after the selected binding runs. */
     if (!stick_suppressed(active)) {
+        active = false;
         if (startup.mapping.axes[STICK_LEFT].type == MAP_MOTION &&
             state->activity[STICK_LEFT] > 0) {
             axis_movement(&dx, &dy, STICK_LEFT, state->activity[STICK_LEFT]);
             x = startup.mapping.axes[STICK_LEFT].x;
             y = startup.mapping.axes[STICK_LEFT].y;
             active = true;
+            movement = (Movement){dx, dy};
         }
         if (startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION &&
             state->activity[STICK_RIGHT] > 0) {
@@ -238,11 +250,12 @@ consume_held:
             x = startup.mapping.axes[STICK_RIGHT].x;
             y = startup.mapping.axes[STICK_RIGHT].y;
             active = true;
+            movement = (Movement){dx, dy};
         }
     }
     /* The delta is visible before contact allocation and timer updates. */
-    state->motion_dx = dx;
-    state->motion_dy = dy;
+    state->motion_dx = movement.x;
+    state->motion_dy = movement.y;
     if (active)
         open_motion(x, y);
     else if (state->motion_ticks)
