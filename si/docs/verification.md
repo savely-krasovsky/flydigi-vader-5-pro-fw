@@ -17,10 +17,9 @@ including [ten ARM output transitions](main-link.md#wireless-startup),
 [four Classic HID and reconnect sessions](main-link.md#classic-hid-and-reconnection)
 and [an LE profile update with live touches](flashplay.md#using-a-profile-from-main).
 It checks [SPI replies](main-link.md) and [XInput timing](main-link.md#sampling-on-xinput-ticks).
-The XInput configuration diagnostic reports two known differences on
-the first active tick. A successful run requires all other arrivals to
-agree and rejects any change to the two differing outcomes except a
-match. The diagnostic is separate from the differential case count.
+The XInput configuration test checks the IRQ delay, both motor idle
+counters and the report count at 27 arrivals across the first two active
+ticks. These timing checks run separately from the differential case count.
 The suite also exercises direction and normalization for all 65,536 signed byte
 pairs and runs the differential suite with ordered RAM checks enabled.
 The [runner](../tests/diff.py) omits the eleven component probes that call
@@ -43,9 +42,25 @@ They do not measure functional completeness or hardware safety.
 The address, length and every byte must agree. Function lengths come from
 the linked symbol table, excluding any space between bodies. The target fails if an
 `exact` entry regresses. `open` marks a known boundary still under study.
-`si/out/matches.json` reports code and data separately. The ranges cover
-only part of the program. The research inventory below describes a
-separate set of inputs.
+`si/out/matches.json` reports code and data separately.
+
+With `SDK=1`, `match` also flattens the layout ELF by load address and
+compares all 217,948 positions, including gaps and zero-filled storage.
+The `flat_image` record in `si/out/sdk/matches.json` reports the number
+of equal and different positions. It includes matching bytes inside
+otherwise different functions. The check fails if **any** of the 24,980
+bytes copied into RAM at reset differ, beginning at file offset `0x2f1c8`.
+These checks use the factory layout. The independent application has its
+own section order.
+
+To require complete file identity, including flash, run the following
+after fetching the reference. `cmp` exits with status 1 while differences
+remain.
+
+```sh
+make -C si SDK=1 image match
+cmp si/out/sdk/layout.bin work/si/app.bin
+```
 
 `diff` compares the layout link and factory PI32v2
 implementations in separate memories with identical initial conditions.
@@ -155,8 +170,10 @@ outside that column. The execution report stores half-open file offsets.
 The `C spans` column sums the mapped instruction bytes in original function
 ranges with a corresponding compiled C function in this link. A misplaced
 function still counts. An import, an absent symbol and an inlined helper
-without a separate body do not. Reset, exception, context and MMU
-assembly, SDK objects and compiler runtime have separate totals. A C span
+without a separate body do not. Reset, exception, context, interrupt
+masking, MMU and clock divider routines with assembly are counted
+separately, as are SDK objects and compiler runtime. C code can use
+register constraints and inline operations for the target CPU. A C span
 can include paths that no test exercises or code that still differs in
 behavior.
 These counts measure the extent of the mapping. They cannot certify the
@@ -180,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 136,010 |
-| Inline switch tables | 2,398 | 1,216 |
+| Instructions within function ranges | 188,444 | 150,268 |
+| Inline switch tables | 2,398 | 1,604 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 159,535 |
+| Total | 217,948 | 174,181 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -199,6 +216,36 @@ or make it available for other uses.
 Without the SDK, 6,922 more instruction bytes and 1,761 more data bytes
 fall outside comparison ranges. The file size and instruction denominator
 stay the same across both profiles.
+
+## Remaining byte differences
+
+The SDK layout has **1,685 exact ranges out of 1,697**. At fixed file
+offsets, 183,353 bytes agree (84.13%). Of the 34,595 differences, 34,564
+are inside the twelve open factory spans. The last column compares the
+original span with the same offsets in `layout.bin`, including any bytes
+after a shorter compiled function. A different length still disqualifies
+the complete range in `match`.
+
+| Factory function | Original size | Built size | Different positions |
+| --- | ---: | ---: | ---: |
+| `host_acl` | 9,630 | 9,260 | 9,281 |
+| `gamepad_service` | 8,400 | 8,066 | 8,114 |
+| `classic_rx_irq` | 5,998 | 5,998 | 5,412 |
+| `bluetooth_task` | 3,288 | 3,288 | 3,000 |
+| `switch_subcommand` | 4,346 | 4,346 | 2,147 |
+| `host_task` | 2,272 | 2,212 | 2,070 |
+| `lmp_slave` | 1,948 | 1,922 | 1,874 |
+| `radio_drain_rx` | 1,454 | 1,454 | 1,262 |
+| `lmp_master` | 1,120 | 1,090 | 1,054 |
+| `switch_rumble_wireless` | 258 | 252 | 208 |
+| `track_load_step` | 144 | 142 | 121 |
+| `controller_post_link` | 112 | 112 | 21 |
+
+The other 31 differences are in five gaps. The linker places helpers
+there for `ssp_compare`, `classic_combination_key`, `rumble_expire_override`,
+`clock_rate` and `classic_authenticate`. See the `.relocated` sections in
+`si/out/sdk/layout.map`. All 24,980 bytes copied to RAM match, including
+the bytes excluded from the range count.
 
 ## Static comparisons
 

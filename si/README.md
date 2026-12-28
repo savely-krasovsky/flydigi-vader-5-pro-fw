@@ -59,6 +59,16 @@ to `audit`, `diff`, `practical` or `match`.
 
 ## What the results mean
 
+With the factory layout and SDK, **1,685 of 1,697 ranges** match in full
+(174,181 bytes, 79.92% of the application). A separate comparison at all
+file offsets finds 183,353 equal bytes (84.13%), including the entire
+24,980-byte RAM load image. See [the remaining twelve functions and five
+gaps](docs/verification.md#remaining-byte-differences).
+
+The independently linked application reaches [184,928 of 188,452 mapped
+instruction bytes](research/coverage.md#standalone-application) in the
+emulator (98.13%). Its functions use different addresses.
+
 | Target | Evidence |
 | --- | --- |
 | `practical` | Tests the independent ELF and flat image, including ARM interoperation, cold boots and differential runs with ordered RAM observations. |
@@ -67,9 +77,8 @@ to `audit`, `diff`, `practical` or `match`.
 | `SDK=1 regions` | Maps exact and executed instruction bytes to code areas and reports gaps. |
 | `audit` | Checks [AltMugen's published experiments](docs/verification.md#published-experiments) separately. |
 
-The practical suite currently reports [two known timing differences](docs/main-link.md#sampling-on-xinput-ticks)
-during the first unconfigured XInput tick. The strict diagnostic there
-fails on either one. Neither contributes a passing case.
+The [XInput configuration test](docs/main-link.md#sampling-on-xinput-ticks)
+requires agreement at all 27 interrupt arrival times on the first two active ticks.
 During a [Flashplay profile update](docs/flashplay.md#using-a-profile-from-main),
 two release notifications carry saved instruction addresses in unused
 contact slots. The suite verifies their origin and reports differing bytes
