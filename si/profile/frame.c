@@ -61,9 +61,11 @@ static void feedback(void)
                 uint32_t mask = 1u << (binding->source & 31);
                 if ((buttons & mask) && !(previous & mask))
                     start_feedback(binding);
-                else if (feedback_ticks)
-                    feedback_ticks--;
-                else
+                else if (feedback_ticks) {
+                    register unsigned ticks __asm__("r2") = feedback_ticks - 1;
+                    __asm__("" : : "r"(ticks));
+                    feedback_ticks = ticks;
+                } else
                     clear_feedback();
                 break;
             }
