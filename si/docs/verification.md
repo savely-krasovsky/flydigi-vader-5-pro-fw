@@ -260,6 +260,23 @@ All 1,697 SDK layout ranges match. The entire `layout.bin` matches the
 [reference SHA-256](../README.md#tools-and-reference), including the 4,797
 bytes outside those ranges. The `differences_by_section` object and
 `differences_outside_sections` list in `flat_image` are both empty.
+
+To check the file geometry independently, run
+`readelf -lW si/out/sdk/layout.elf` and order the three nonempty
+`PT_LOAD` segments by physical address. Subtract the flash base
+`0x1e000c0` from each address to obtain the file offsets.
+
+| Offset in the application | Bytes from ELF | Zero bytes to the next segment |
+| --- | ---: | ---: |
+| `0x0` | 192,966 | 66 |
+| `0x2f208` | 20,356 | 4,480 |
+| `0x3530c` | 80 | 0 |
+
+The three segments supply 213,402 bytes. The two gaps account for
+4,546 of the 4,661 zero bytes outside the instruction map and the
+named RAM objects. The other 115 are already in the segments.
+This split by segment is independent of the split by named range.
+
 The variable-name clock query and eight out-of-line SDK adapters run in
 the [component link](building.md), preserving the original fill between
 functions.
