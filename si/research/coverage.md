@@ -18,7 +18,7 @@ to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,568 | 12 |
+| C | 2,570 | 10 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -94,7 +94,7 @@ may halt at that instruction.
 
 ### C code outside exact ranges
 
-The following accounts for all 12 bytes. These observations explain why a
+The following accounts for all 10 bytes. These observations explain why a
 test can miss a path. None grant additional execution or matching credit.
 
 * For a [channel configuration request](../bluetooth/signaling.c),
@@ -102,13 +102,11 @@ test can miss a path. None grant additional execution or matching credit.
   interrupt and 0 otherwise. At `0x1e11368` a selector of 1 would load
   the RFCOMM channel at `0x1e11cf4` (10 bytes). None of those assignments
   can select it. RFCOMM is a valid choice in the separate outgoing path.
-* In `radio_drain_rx`, a two-byte self-branch at `0x1e22f96` follows
-  `cpu_assert_debug`. The callee masks interrupts and loops at `0x1e003b0`.
 
 ### Matched C code with unvisited paths
 
-Two more functions match completely while still containing the
-following 18 unvisited bytes.
+Three more functions match completely while still containing the
+following 20 unvisited bytes.
 
 * [Flashplay direction handling](../docs/flashplay.md) has two four-byte
   defaults at `0x1e09340` and `0x1e094c8`. All 65,536 input pairs give
@@ -118,6 +116,8 @@ following 18 unvisited bytes.
   `0x1e24f86` (10 bytes). The path through `0x1e24f16` carries 0 or 3.
   The other predecessor assigns 1 at `0x1e24f72`. Retries go straight
   to `0x1e2533a` or `0x1e25330` and skip the reload.
+* In `radio_drain_rx`, a two-byte self-branch at `0x1e22f96` follows
+  `cpu_assert_debug`. The callee masks interrupts and loops at `0x1e003b0`.
 
 The same self-branches in `lmp_decode`, `lmp_slave`, `lmp_master` and
 `classic_link_control` at `0x1e1dc16`, `0x1e1e8ec`, `0x1e1ec98` and

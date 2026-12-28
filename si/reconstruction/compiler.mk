@@ -82,8 +82,9 @@ $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-
 # Keep the USB and SPI reply tails within short-jump range. The same
 # bias makes both invalid chord keys join at the common loop advance.
 $(OUT)/switch/subcommand.o $(OUT)/profile/controls.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
-# Check the initial bank before advancing the pending RX snapshot.
-$(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0
+# Check the initial RX bank before advancing the snapshot. Keep one
+# sync test for both paths past the optional TX refill.
+$(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0 -mllvm -jump-threading-threshold=0
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Keep the verification wait ahead of the descriptor and fragment callbacks.

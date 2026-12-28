@@ -7,7 +7,7 @@ import unittest
 
 from pi32v2_emu.encoding import enc
 from tools.lto_assembly import Function, Op, encode
-from tools.lto_link import native_link, prepare, schedule
+from tools.lto_link import expected_size, native_link, prepare, schedule
 
 
 def sample(number=7, end=30):
@@ -44,6 +44,24 @@ class LTOLinkTests(unittest.TestCase):
         shifted = source.replace(".Ltmp30:\n", "").replace("r7 = r4", "r7 = r4\n.Ltmp30:")
         self.assertNotEqual(signature(source), signature(shifted))
         self.assertEqual(schedule(source), (source, {}))
+
+    def test_trap_targets_are_local_to_the_function(self):
+        def signature(first, second, jump):
+            traps = (f".Ltrap_loop_start{first}:\ngoto .Ltrap_loop_start{jump}\n"
+                     f".Ltrap_loop_start{second}:\ngoto .Ltrap_loop_start{second}")
+            return Function(sample().replace("rti", traps), "classic_rx_irq").fingerprint()
+
+        self.assertEqual(signature(4, 5, 4), signature(75, 76, 75))
+        self.assertNotEqual(signature(4, 5, 4), signature(4, 5, 5))
+
+    def test_only_the_known_receive_loop_may_grow(self):
+        section = ".text.radio_drain_rx"
+        plan = {section: "radio_drain_rx"}
+        self.assertEqual(expected_size(section, 1450, plan, True), 1454)
+        self.assertEqual(expected_size(section, 1450, plan, False), 1450)
+        self.assertEqual(expected_size(section, 1450, {}, True), 1450)
+        self.assertEqual(expected_size(section, 1448, plan, True), 1448)
+        self.assertEqual(expected_size(".text.other", 1450, plan, True), 1450)
 
     def test_locations_follow_operations(self):
         f = Function(sample(), "classic_rx_irq")

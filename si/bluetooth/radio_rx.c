@@ -62,7 +62,7 @@ static inline void queue_received(RadioLink *link, ReceivePacket *packet)
     register RadioLink *owner __asm__("r12") = link;
     __asm__("" : "+r"(owner));
     receive_enqueue(&owner->received, packet);
-    controller_post_link(link, 1, LINK_PACKET_RECEIVED);
+    controller_post_link(owner, 1, LINK_PACKET_RECEIVED);
 }
 
 /* A completed ACL bank and a saved partial packet both start with
@@ -206,8 +206,8 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
             radio_fill_tx(link);
         /* The TX callback can replace the live descriptor. Keep the slot
          * and the sampled status in separate registers across the sync test. */
-        __asm__ volatile("" : "+r"(slot) : "r"(status));
-        if (slot == 1 && (flags & RX_SYNC) && !updated) {
+        __asm__ volatile("" : : "r"(slot), "r"(status));
+        if ((flags & RX_SYNC) && !updated && slot == 1) {
             radio_track_rx(link);
             updated = 1;
         }
