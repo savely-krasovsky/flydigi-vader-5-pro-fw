@@ -2,10 +2,7 @@
 #define SI_LE_QUEUE_H
 
 #include "base/list.h"
-#include <stdbool.h>
 
-void *le_dma_alloc(bool transmit, unsigned size);
-void le_dma_release(void *data);
 void le_queue_push(ListHead *queue, ListHead *entry);
 void le_unlink(ListHead *entry);
 ListHead *le_queue_pop(ListHead *queue);

@@ -2,8 +2,11 @@
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/att_packet.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/capabilities.h"
 #include "bluetooth/classic_acl.h"
-#include "bluetooth/host.h"
+#include "bluetooth/gatt.h"
+#include "bluetooth/le_acl.h"
+#include "bluetooth/le_packet.h"
 #include "bluetooth/le_session.h"
 #include "bluetooth/smp.h"
 #include "system/connection.h"
@@ -27,29 +30,26 @@ void host_acl(uint8_t *packet, uint16_t length)
         return;
     }
 
-    /* The two channel bytes are reused in the request record. The low
-     * handle byte is the one the host already used to choose this path. */
     uint8_t *channel = (uint8_t *)&le_session.channel;
-    uint8_t low = packet[6];
+    uint8_t low = packet[RX_CHANNEL];
     channel[0] = low;
-    uint8_t high = packet[7];
+    uint8_t high = packet[RX_CHANNEL + 1];
     channel[1] = high;
-    uint16_t connection = (handle_low | (packet[1] << 8)) & 0xfff;
+    uint16_t connection = (handle_low | (packet[1] << 8)) & HANDLE_MASK;
     connection_set_le_handle((LeHandle){connection});
 
-    /* The host reads the type and first two payload bytes before
-     * publishing the CID. Signaling reuses the first as its identifier.
-     * Even requests without a handle range update the shared record. */
+    /* Every request fills the record, also one that has no range of handles.
+     * In a signal, the first byte of the start is the identifier. */
     LeRequest *request = &le_session.request;
-    uint16_t type = bt_load16(packet + 13);
-    uint8_t first = packet[9], second = packet[10];
+    uint16_t type = bt_load16(packet + RX_ATT_TYPE);
+    uint8_t first = packet[RX_ATT_START], second = packet[RX_ATT_START + 1];
     uint8_t *cid = (uint8_t *)&request->channel;
     cid[0] = low;
     cid[1] = high;
     uint8_t *start = (uint8_t *)&request->start;
     start[0] = first;
     start[1] = second;
-    bt_copy16(&request->end, packet + 11);
+    bt_copy16(&request->end, packet + RX_ATT_END);
     uint16_t channel_id = request->channel;
     if (channel_id == SMP_CID) {
         smp_receive(packet + RX_L2CAP_PAYLOAD, &replies);

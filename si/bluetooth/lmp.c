@@ -10,9 +10,6 @@
 #include "kernel/task.h"
 #include <string.h>
 
-enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };
-enum { SETUP_SENT = 1 << 2 };
-
 LmpConnection connections[BR_EDR_LINKS];
 
 void lmp_reset_connections(void)
@@ -27,8 +24,8 @@ void lmp_detach(LmpConnection *connection, uint8_t reason)
         return;
     connection->state |= DETACH_SENT;
     connection->error = reason;
-    lmp_request(connection, "11", DETACH << 1, reason);
-    task_delay(20);
+    lmp_request(connection, "11", LMP_DETACH, reason);
+    task_delay(LMP_DETACH_TICKS);
 }
 
 void lmp_setup_complete(LmpConnection *connection)
@@ -36,7 +33,7 @@ void lmp_setup_complete(LmpConnection *connection)
     if (connection->state & SETUP_SENT)
         return;
     connection->state |= SETUP_SENT;
-    lmp_request(connection, opcode_only, SETUP_COMPLETE << 1);
+    lmp_request(connection, opcode_only, LMP_SETUP_COMPLETE);
 }
 
 LmpConnection *lmp_find(RadioLink *link)
@@ -57,15 +54,13 @@ void lmp_request_features(LmpConnection *connection)
 
 void lmp_request_version(LmpConnection *connection)
 {
-    enum { VERSION_REQ = 37 };
-    lmp_request(connection, "1122", VERSION_REQ << 1, hci_info.lmp_version, hci_info.manufacturer,
-                hci_info.lmp_subversion);
+    lmp_request(connection, "1122", LMP_VERSION_REQUEST, hci_info.lmp_version,
+                hci_info.manufacturer, hci_info.lmp_subversion);
 }
 
 void lmp_request_extended_features(LmpConnection *connection)
 {
-    enum { FEATURES_REQ_EXT = 3 };
-    lmp_request(connection, extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
+    lmp_request(connection, extended_fields, LMP_ESCAPE_EXTENDED, LMP_EXT_FEATURES_REQUEST, 1, 1,
                 hci_info.features[1]);
 }
 
@@ -131,6 +126,7 @@ bool lmp_active_esco(void)
     return false;
 }
 
+/* The longest PDU: an opcode and a block of 16 bytes. */
 enum { LMP_PAYLOAD = 17 };
 
 static inline TransmitPacket *lmp_packet(void)

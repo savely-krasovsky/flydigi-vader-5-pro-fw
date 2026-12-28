@@ -4,8 +4,8 @@
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/controller_log.h"
 #include "bluetooth/dispatch.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/le_link.h"
-#include "bluetooth/le_worker.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_handle.h"
 #include "bluetooth/transport.h"
@@ -14,21 +14,19 @@
 #include "kernel/task_config.h"
 #include <string.h>
 
-/* BR23's HCI link manager information channel is disabled on this board. */
+/* The SDK reads this to see whether its channel of the log is on. */
 const uint8_t log_tag_const_i_HCI_LMP = 0;
 
 volatile uint8_t controller_pending = 0;
 
 #pragma bss_seg(".hci_controller_bss")
 HciController hci_controller;
-/* BR23 hci_controller.o reserves 2560 bytes for pHci_buffer_static.
- * Only its first 512 bytes are passed to the command queue. */
+/* Only the first part of the buffer is in use. */
 enum { HCI_BUFFER_BYTES = 2560, HCI_COMMAND_BYTES = 512 };
 static uint8_t command_memory[HCI_BUFFER_BYTES];
 static const char hci_worker_name[] = "hci_controller";
 
-/* These workers share the existing btctrler task. The first registration
- * and last removal therefore require no RTOS task creation or deletion. */
+/* The workers run in the task of the controller, which is there already. */
 static int controller_start(WorkerDispatch run, unsigned id)
 {
     (void)run;
@@ -50,10 +48,12 @@ static int controller_wait(unsigned id, uint8_t delay)
     return 0;
 }
 
+/* The task ignores the message itself and looks at controller_pending. */
 static int controller_wake(void)
 {
+    enum { WAKE = 255 };
     controller_pending = 1;
-    task_post(controller_name, 255, 0, NULL);
+    task_post(controller_name, WAKE, 0, NULL);
     return 0;
 }
 
@@ -96,8 +96,9 @@ void controller_start_layers(void)
 
 void controller_receive(int type, const uint8_t *packet, int size)
 {
+    enum { COMMAND_LIMIT = 255 };
     if (type == HCI_COMMAND) {
-        BR23_ASSERT(size < 255);
+        BR23_ASSERT(size < COMMAND_LIMIT);
         HciRequest *request = packet_alloc(hci_controller.commands, sizeof *request + size);
         if (request) {
             request->length = size;
@@ -114,8 +115,8 @@ void controller_receive(int type, const uint8_t *packet, int size)
     }
 }
 
-/* The secondary ACL entry point queries both handle spaces. The direct
- * transport callback above stops after the first LE match. */
+/* Unlike controller_receive, this looks for a Classic link also when there is an
+ * LE link with the handle. */
 void controller_route_acl(const uint8_t *packet, unsigned size)
 {
     unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;

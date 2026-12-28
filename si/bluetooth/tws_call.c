@@ -1,10 +1,18 @@
 #include "bluetooth/tws_call.h"
 #include "bluetooth/classic_clock.h"
+#include "bluetooth/radio_sleep.h"
 #include "bluetooth/tws.h"
 #include "kernel/task_timer.h"
 #include "kernel/timer.h"
 
-enum { CALL_HISTORY = 8, MAX_DELAY = 0x41eb000, SLOT_US = 625 };
+/* A call less than this far behind the newest one is a repeat. */
+enum { CALL_HISTORY = 8 };
+
+/* A call due in less than MIN_DELAY_SLOTS, or in the past, runs after LATE_CALL_MS. */
+enum { MIN_DELAY_SLOTS = 4, LATE_CALL_MS = 2, US_PER_MS = 1000 };
+
+/* The position in a slot below which the clock is read a second time. */
+enum { SLOT_START_US = 55 };
 
 typedef struct {
     uint8_t sequence;
@@ -25,7 +33,7 @@ _Static_assert(sizeof(CallRequest) == 16 && offsetof(CallRequest, id) == 4 &&
 extern const SyncCall tws_calls_begin[], tws_calls_end[];
 static uint8_t tws_call_sequence;
 
-int tws_call_build(LmpConnection *link, uint8_t *output, int option)
+int tws_call_build(LmpConnection *link, void *output, int option)
 {
     (void)link;
     (void)output;
@@ -38,10 +46,10 @@ void tws_call_sent(LmpConnection *link)
     (void)link;
 }
 
-void tws_call_receive(LmpConnection *link, uint8_t *data, int length)
+void tws_call_receive(LmpConnection *link, void *data, int length)
 {
     (void)link;
-    const CallRequest *request = (const CallRequest *)data;
+    const CallRequest *request = data;
     for (int pos = 0; pos < length; pos += sizeof *request, ++request) {
         if (request->sequence <= tws_call_sequence &&
             tws_call_sequence - request->sequence < CALL_HISTORY)
@@ -53,13 +61,13 @@ void tws_call_receive(LmpConnection *link, uint8_t *data, int length)
             if (call->id != id)
                 continue;
             if (call->callback) {
-                int32_t us = (uint32_t)slots * SLOT_US;
-                uint32_t ms = us / 1000;
-                if (slots < 4 || slots > MAX_DELAY)
-                    ms = 2;
+                int32_t us = (int32_t)((uint32_t)slots * BT_SLOT_US);
+                uint32_t ms = us / US_PER_MS;
+                if (slots < MIN_DELAY_SLOTS || slots > CLASSIC_CLOCK_HORIZON)
+                    ms = LATE_CALL_MS;
                 timer_high_once(request->argument, call->callback, ms);
                 radio_native_clock();
-                if (classic_bit_clock() <= 55)
+                if (classic_bit_clock() <= SLOT_START_US)
                     radio_native_clock();
             }
             break;
@@ -67,7 +75,7 @@ void tws_call_receive(LmpConnection *link, uint8_t *data, int length)
     }
 }
 
-int tws_call_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+int tws_call_exchange(LmpConnection *link, void *data, int length, void *reply)
 {
     (void)reply;
     if (length)
@@ -84,7 +92,7 @@ void tws_call_event(LmpConnection *link, int event, void *context)
 }
 
 REGISTER_TWS_CHANNEL(tws_call_channel, 9) = {
-    .id = 9,
+    .id = TWS_CALL_CHANNEL,
     .group = 1,
     .build = tws_call_build,
     .sent = tws_call_sent,

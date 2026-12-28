@@ -2,7 +2,7 @@
 #include "driver/br23.h"
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
-#include "driver/sfc_bus.h"
+#include "driver/sfc.h"
 #include "kernel/interrupt.h"
 
 enum {
@@ -13,27 +13,13 @@ enum {
     PLL_OUTPUT_480 = 1u << 24
 };
 
-void clock_select_profile(unsigned hz)
-{
-    if (!scale_voltage) {
-        clock_profile = CLOCK_PROFILES - 1;
-        return;
-    }
-    int profile;
-    for (profile = 0; profile < CLOCK_PROFILES; ++profile) {
-        if (clock_limits[profile].system >= hz)
-            break;
-    }
-    clock_profile = profile == CLOCK_PROFILES ? CLOCK_PROFILES - 1 : profile;
-}
-
 void pll_voltage(void)
 {
     if (scale_voltage)
-        p33_update(P3_ANA_CON9, 0, 4, system_voltage[clock_profile]);
+        p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), system_voltage[clock_profile]);
     else
-        p33_update(P3_ANA_CON9, 0, 4, 0);
-    p33_update(P3_ANA_CON6, 0, 3, 5);
+        p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_840_MV);
+    p33_update(P3_ANA_CON6, P33_FIELD(VDC13_LEVEL), VDC13_1300_MV);
 }
 
 void pll_select(void)

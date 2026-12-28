@@ -5,24 +5,80 @@
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_encryption.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/lmp_feature.h"
+#include "bluetooth/lmp_legacy.h"
 #include "bluetooth/lmp_machine.h"
+#include "bluetooth/lmp_master_pair.h"
 #include "bluetooth/lmp_opcode.h"
-#include "bluetooth/lmp_pair_role.h"
 #include "bluetooth/lmp_pin.h"
+#include "bluetooth/lmp_receive.h"
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_slave_key.h"
 #include "kernel/fault.h"
 #include <string.h>
 
-enum {
-    EXT_FEATURES_RESPONSE = 4,
-    EXT_PACKET_TABLE = 11,
-};
-enum {
-    CONNECTING = 1,
-    TIMING_SENT = 1 << 8,
-    CONNECTION_ACCEPTED = 1 << 14,
-};
+/* Asks the host for the link key if it wants this connection authenticated. */
+static void request_key(LmpConnection *connection)
+{
+    if (connection->encryption_status & AUTHENTICATE_ON_CONNECT) {
+        lmp_key_request(connection->link);
+        connection->step = WAIT_LINK_KEY;
+    }
+}
+
+static void switch_or_request_key(LmpConnection *connection)
+{
+    if (!connection->switch_role) {
+        request_key(connection);
+        return;
+    }
+    connection->switch_role = 0;
+    if (!connection->role_switch) {
+        lmp_role_request(connection);
+        connection->step = WAIT_SWITCH_COMPLETE;
+    }
+}
+
+static void request_timing(LmpConnection *connection)
+{
+    if (!(connection->state & TIMING_SENT)) {
+        connection->state |= TIMING_SENT;
+        lmp_request(connection, "111", LMP_TIMING_REQUEST, classic_device.drift,
+                    classic_device.jitter);
+    }
+    connection->step = WAIT_TIMING;
+    connection->accuracy_retries = 2;
+}
+
+static void send_max_slots(LmpConnection *connection)
+{
+    uint8_t supported = connection->features[0];
+    RadioLink *link = connection->link;
+    uint8_t slots = (supported & FEATURE_5_SLOTS) ? 5 : (supported & FEATURE_3_SLOTS) ? 3 : 1;
+    link->max_slots = slots;
+    lmp_request(connection, "11", LMP_MAX_SLOTS, slots);
+}
+
+/* Returns true once the host has answered. */
+static bool link_key_answered(LmpConnection *connection, const uint32_t *command)
+{
+    if (*command == HCI_LINK_KEY_REPLY) {
+        connection->step = SEND_CHALLENGE;
+        connection->stage = LMP_LOCAL_KEY;
+        memcpy(connection->link_key, lmp_host_request(command)->key, sizeof connection->link_key);
+        return true;
+    }
+    if (*command != HCI_LINK_KEY_NEGATIVE_REPLY)
+        return false;
+    if (lmp_supports_ssp(connection)) {
+        connection->step = SEND_IO_CAPABILITY;
+        connection->stage = LMP_LOCAL_SSP;
+    } else {
+        connection->step = REQUEST_PIN;
+        connection->stage = LMP_LOCAL_PIN;
+    }
+    return true;
+}
 
 /* The dispatcher repeats immediately on a transition which needs no new
  * host command or packet. All other steps wait for the next event. */
@@ -30,7 +86,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
                       const uint32_t *command)
 {
     if (*command == HCI_AUTHENTICATION_REQUESTED)
-        connection->encryption_status |= AUTHENTICATE_ON_CONNECT << 8;
+        connection->encryption_status |= AUTHENTICATE_ON_CONNECT;
     switch (connection->step) {
         case SEND_FEATURES:
             lmp_request_features(connection);
@@ -44,21 +100,20 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             lmp_request_version(connection);
             connection->step = WAIT_VERSION;
             break;
-        case WAIT_VERSION: {
+        case WAIT_VERSION:
             if (opcode != LMP_VERSION_RESPONSE)
                 break;
-            if (!(connection->features[7] & 0x80)) {
+            if (!(connection->features[7] & FEATURE_EXTENDED)) {
                 connection->step = SEND_CONNECTION;
                 return true;
             }
             /* fall through */
-        }
         case SEND_EXTENDED_FEATURES:
             lmp_request_extended_features(connection);
             connection->step = WAIT_EXTENDED_FEATURES;
             break;
         case WAIT_EXTENDED_FEATURES:
-            if (extended != EXT_FEATURES_RESPONSE)
+            if (extended != LMP_EXT_FEATURES_RESPONSE)
                 break;
             /* fall through */
         case SEND_CONNECTION:
@@ -74,22 +129,16 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->state |= CONNECTION_ACCEPTED;
             /* fall through */
         case SEND_PACKET_TABLE:
-            lmp_request(connection, "111", LMP_ESCAPE_EXTENDED, EXT_PACKET_TABLE, 1);
+            lmp_request(connection, "111", LMP_ESCAPE_EXTENDED, LMP_EXT_PACKET_TABLE, 1);
             connection->step = WAIT_PACKET_TABLE;
             break;
         case WAIT_PACKET_TABLE:
-            if (reason != EXT_PACKET_TABLE)
+            if (reason != LMP_EXT_PACKET_TABLE)
                 break;
             /* fall through */
         case SEND_SUPERVISION_TIMEOUT:
         case SEND_TIMING:
-            if (!(connection->state & TIMING_SENT)) {
-                connection->state |= TIMING_SENT;
-                lmp_request(connection, "111", LMP_TIMING_REQUEST, classic_device.drift,
-                            classic_device.jitter);
-            }
-            connection->step = WAIT_TIMING;
-            connection->accuracy_retries = 2;
+            request_timing(connection);
             break;
         case WAIT_TIMING:
             if (opcode != LMP_TIMING_RESPONSE && connection->accuracy_retries) {
@@ -97,14 +146,9 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
                 break;
             }
             /* fall through */
-        case SEND_MAX_SLOTS: {
-            uint8_t supported = connection->features[0];
-            RadioLink *link = connection->link;
-            uint8_t slots = (supported & 2) ? 5 : (supported & 1) ? 3 : 1;
-            link->max_slots = slots;
-            lmp_request(connection, "11", LMP_MAX_SLOTS, slots);
+        case SEND_MAX_SLOTS:
+            send_max_slots(connection);
             /* fall through */
-        }
         case REQUEST_MAX_SLOTS:
             lmp_request(connection, "11", LMP_MAX_SLOTS_REQUEST, connection->link->max_slots);
             connection->step = WAIT_MAX_SLOTS;
@@ -115,42 +159,16 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->step = REQUEST_LINK_KEY;
             /* fall through */
         case REQUEST_LINK_KEY:
-            if (connection->switch_role) {
-                connection->switch_role = 0;
-                if (!connection->role_switch) {
-                    lmp_role_request(connection);
-                    connection->step = WAIT_SWITCH_COMPLETE;
-                }
-                break;
-            }
-            goto request_key;
+            switch_or_request_key(connection);
+            break;
         case WAIT_SWITCH_COMPLETE:
-            if (opcode != LMP_REJECTED || extended != LMP_SWITCH_REQUEST)
-                break;
-        request_key:
-            if (connection->encryption_status & (AUTHENTICATE_ON_CONNECT << 8)) {
-                lmp_key_request(connection->link);
-                connection->step = WAIT_LINK_KEY;
-            }
+            if (opcode == LMP_REJECTED && extended == LMP_SWITCH_REQUEST)
+                request_key(connection);
             break;
         case WAIT_LINK_KEY:
-            if (*command == HCI_LINK_KEY_REPLY) {
-                connection->step = SEND_CHALLENGE;
-                connection->stage = LMP_LOCAL_KEY;
-                memcpy(connection->link_key, lmp_host_request(command)->key,
-                       sizeof connection->link_key);
-            } else if (*command == HCI_LINK_KEY_NEGATIVE_REPLY) {
-                if (lmp_supports_ssp(connection)) {
-                    connection->step = SEND_IO_CAPABILITY;
-                    connection->stage = LMP_LOCAL_SSP;
-                } else {
-                    connection->step = REQUEST_PIN;
-                    connection->stage = LMP_LOCAL_PIN;
-                }
-            } else {
-                break;
-            }
-            return true;
+            return link_key_answered(connection, command);
+        default:
+            break;
     }
     return false;
 }
@@ -170,12 +188,11 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
         case SEND_START_ENCRYPTION:
             lmp_start_encryption(connection);
             break;
-        case WAIT_START_ACCEPTED: {
+        case WAIT_START_ACCEPTED:
             if (opcode == LMP_REJECTED || extended != LMP_START_ENCRYPTION)
                 break;
             lmp_finish_switch(connection, false);
             break;
-        }
         case SEND_PAUSE_ENCRYPTION:
             connection->encryption_status |= RESTART_AFTER_SWITCH;
             lmp_pause_encryption(connection);
@@ -203,6 +220,8 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
                 connection->step = WAIT_START_ACCEPTED;
             else if (opcode == LMP_REJECTED && extended == LMP_SWITCH_REQUEST)
                 connection->step = SEND_START_ENCRYPTION;
+            break;
+        default:
             break;
     }
 }
@@ -242,6 +261,8 @@ static bool connected(LmpConnection *connection, uint8_t opcode, uint8_t extende
                 connection->step = LMP_IDLE;
             }
             break;
+        default:
+            break;
     }
     return false;
 }
@@ -276,6 +297,8 @@ int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t 
                 if (!connected(connection, opcode, extended))
                     return 0;
                 repeat = 1;
+                break;
+            default:
                 break;
         }
     } while (repeat == 1);

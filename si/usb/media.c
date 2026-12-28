@@ -1,5 +1,6 @@
 #include "usb/media.h"
 #include "kernel/mutex.h"
+#include "usb/controller.h"
 #include "usb/endpoint.h"
 #include "usb/mass_state.h"
 
@@ -40,9 +41,13 @@ void mass_stage(uint16_t sector, uint16_t count, uint8_t *data)
 MassResult mass_stall_tx(void)
 {
     enum { SEND_STALL = 1u << 4 };
-    usb_write_tx_csr(1, SEND_STALL);
-    MassResult status = MASS_COMMAND_FAILED;
-    return status;
+    usb_write_tx_csr(USB_MASS_ENDPOINT, SEND_STALL);
+    return MASS_COMMAND_FAILED;
+}
+
+unsigned mass_send(const uint8_t *data, unsigned length)
+{
+    return usb_send(data, length);
 }
 
 uint32_t mass_read_be32(const uint8_t *bytes)
@@ -58,7 +63,7 @@ void mass_error(bool out, uint8_t error)
     MassResult status = MASS_COMMAND_FAILED;
     mass_state.storage->reply.status = status;
     if (out)
-        usb_write_rx_csr(1, SEND_STALL);
+        usb_write_rx_csr(USB_MASS_ENDPOINT, SEND_STALL);
     else
         status = mass_stall_tx();
     mass_state.storage->reply.residue = 0;

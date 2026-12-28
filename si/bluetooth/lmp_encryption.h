@@ -2,13 +2,12 @@
 #define SI_LMP_ENCRYPTION_H
 
 #include "bluetooth/exchange.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_slave.h"
 #include "bluetooth/radio_frame.h"
 #include "sdk/classic.h"
-
-extern const char lmp_start_fields[];
 
 static inline void lmp_set_frame_key(LmpConnection *connection, uint8_t *random)
 {
@@ -28,7 +27,6 @@ static inline void lmp_wait_mode(LmpConnection *connection)
  * encryption. The slave path publishes its connected state first. */
 static inline void lmp_finish_switch(LmpConnection *connection, bool change_handler)
 {
-    enum { ROLE_SWITCH_FAILED = 53 };
     lmp_encryption_enabled(connection->handle);
     uint8_t role = connection->role;
     connection->step = LMP_IDLE;
@@ -38,10 +36,10 @@ static inline void lmp_finish_switch(LmpConnection *connection, bool change_hand
     RoleSwitch *change = connection->role_switch;
     if (change && change->changed) {
         change->changed = 0;
-        if (change->state == 2)
+        if (change->state == SWITCH_SUCCEEDED)
             lmp_role_changed(connection->role, connection->link, 0);
         else
-            lmp_role_changed(connection->role, connection->link, ROLE_SWITCH_FAILED);
+            lmp_role_changed(connection->role, connection->link, HCI_ROLE_SWITCH_FAILED);
         lmp_role_close(connection);
     }
 }
@@ -52,5 +50,9 @@ static inline void lmp_slave_encryption_enabled(LmpConnection *connection)
     connection->stage = LMP_CONNECTED;
     lmp_encryption_enabled(connection->handle);
 }
+
+void lmp_start_encryption(LmpConnection *connection);
+int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
+                       const uint32_t *command);
 
 #endif

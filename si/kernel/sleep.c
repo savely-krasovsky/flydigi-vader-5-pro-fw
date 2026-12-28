@@ -14,14 +14,12 @@ static uint8_t otg_idle(void)
 static const char otg_name[] = "otg";
 static const char high_timer_name[] = "hi_systimer";
 
-extern const IdleTarget targets[], idle_targets_end[];
-
 uint32_t sleep_timeout(void *context)
 {
     (void)context;
     uint8_t idle = 1;
     for (const IdleTarget *target = targets; target < idle_targets_end; ++target) {
-        /* SI polls each target twice and uses only the second result. */
+        /* Only the second answer counts. */
         target->idle();
         idle &= target->idle();
     }
@@ -36,7 +34,7 @@ uint32_t sleep_timeout(void *context)
         watchdog_set(0);
         return POWER_FOREVER;
     }
-    return ticks * (1000000 / TICKS_PER_SECOND);
+    return ticks * TICK_US;
 }
 
 static const PowerOps tick_ops = {

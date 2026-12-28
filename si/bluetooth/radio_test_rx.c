@@ -2,12 +2,11 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/packet_type.h"
 #include "bluetooth/radio_link.h"
 #include "bluetooth/radio_test_tx.h"
 #include "bluetooth/rx_banks.h"
 #include <string.h>
-
-enum { DM1 = 3 };
 
 typedef struct {
     uint16_t type, length;
@@ -21,10 +20,10 @@ static inline RadioRxHeader test_rx_header(const RadioFrame *frame, unsigned ban
     uint16_t status = frame->rx_status[bank];
     uint16_t header = frame->rx_header[bank];
     return (RadioRxHeader){
-        .type = status & 15,
-        .llid = header & 3,
-        .length = (header >> 3) & 1023,
-        .flags = status >> 8,
+        .type = frame_packet_type(status),
+        .llid = frame_payload_llid(header),
+        .length = frame_payload_length(header),
+        .flags = frame_flags(status),
     };
 }
 
@@ -47,7 +46,7 @@ static bool receive_data(RadioLink *link, unsigned bank, RadioRxHeader packet_he
     if (!length)
         return false;
     if (llid == ACL_CONTROL) {
-        if (type != DM1 || !valid)
+        if (type != PACKET_DM1 || !valid)
             return false;
         ReceivePacket *packet = copy_rx(link, bank, length, llid);
         radio_enable_rx(link->frame, bank);
@@ -69,6 +68,8 @@ static bool receive_data(RadioLink *link, unsigned bank, RadioRxHeader packet_he
                 queue_test_payload(link, count, packet->data);
                 break;
             }
+            default:
+                break;
         }
     }
     receive_release(packet);
@@ -84,20 +85,21 @@ void radio_test_receive(RadioLink *link)
      * for the remainder of this interrupt. Both banks still drain. */
     uint8_t rearm = true;
     for (;;) {
-        unsigned bank = radio_rx_select(ready, first, UINT8_MAX);
-        if (bank == UINT8_MAX)
+        unsigned bank = radio_rx_select(ready, first, NO_BANK);
+        if (bank == NO_BANK)
             return;
         radio_link_enable(frame, bank, false);
         RadioRxHeader header = test_rx_header(frame, bank);
         uint8_t flags = header.flags;
-        if ((link->mode_flags & 1) && (link->link_flags & LINK_SLAVE) && (flags & RX_SYNC))
+        if ((link->mode_flags & MODE_AWAKE) && (link->link_flags & LINK_SLAVE) &&
+            (flags & FRAME_RX_SYNC))
             radio_sync_rx(link);
-        bool valid = flags == RX_GOOD;
-        if (valid || ((flags & RX_SYNC) && link->test->started)) {
-            if (header.type >= DM1 && receive_data(link, bank, header, valid))
+        bool valid = flags == FRAME_RX_GOOD;
+        if (valid || ((flags & FRAME_RX_SYNC) && link->test->started)) {
+            if (header.type >= PACKET_DM1 && receive_data(link, bank, header, valid))
                 rearm = false;
             radio_refresh_supervision(link);
-        } else if ((flags & 0x12) == RX_SYNC) {
+        } else if ((flags & (FRAME_RX_SYNC | FRAME_RX_BIT_4)) == FRAME_RX_SYNC) {
             radio_refresh_supervision(link);
         }
         if (rearm)

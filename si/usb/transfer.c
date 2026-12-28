@@ -92,7 +92,7 @@ void mass_write(uint32_t sector, uint16_t remaining)
         if (transfer->flags & MASS_READY) {
             transfer->flags &= ~MASS_READY;
             transfer->transferred =
-                usb_read_blocks(1, transfer->data, transfer->count * SECTOR_SIZE);
+                usb_read_blocks(USB_MASS_ENDPOINT, transfer->data, transfer->count * SECTOR_SIZE);
         }
         if (!transfer->transferred) {
             mass_error(true, MASS_IO_ERROR);

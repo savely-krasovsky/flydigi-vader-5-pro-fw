@@ -5,7 +5,8 @@
 
 typedef enum { POWER_KEEP, POWER_LDO33, POWER_LDO15, POWER_DCDC15 } RegulatorMode;
 
-enum { LDO13_ENABLE = 1u << 2, KEEP_CLOCKS = 0x8400 };
+/* The clocks that PMU_CONTROL keeps running in standby. */
+enum { KEEP_CLOCKS = 1u << 10 | 1u << 15 };
 
 void regulator_select(RegulatorMode mode);
 

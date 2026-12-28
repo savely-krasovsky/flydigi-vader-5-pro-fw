@@ -1,25 +1,32 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/capabilities.h"
 #include "bluetooth/le_callbacks.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/le_connection.h"
-#include "bluetooth/le_queue.h"
-#include "bluetooth/le_rx.h"
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_tx.h"
-#include "bluetooth/le_worker.h"
 #include "bluetooth/transport.h"
 #include "kernel/assert.h"
 #include "kernel/interrupt.h"
 
-#pragma bss_seg(".ble_ll_bss")
-uint8_t le_accept_count;
-
-enum { HANDLE_BITS = 0xfff };
+LeLink *le_find(unsigned handle)
+{
+    if (le_layer.count) {
+        ListHead *head = &le_layer.links;
+        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+            LeLink *link = le_link_from_entry(entry);
+            if (link->handle == handle)
+                return link;
+        }
+    }
+    return NULL;
+}
 
 void le_push_acl(const uint8_t *packet)
 {
-    unsigned handle = bt_read16(packet, 0) & HANDLE_BITS;
+    unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;
     le_send_acl(handle, packet, bt_read16(packet, 2));
 }
 
@@ -33,9 +40,9 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet)
     uint8_t *acl = packet->acl_header;
     acl[0] = link->handle;
     if (packet->llid == LE_ACL_CONTINUATION)
-        acl[1] = (link->handle >> 8) | (LE_ACL_CONTINUATION << 4);
+        acl[1] = (link->handle >> 8) | (LE_ACL_CONTINUATION << LE_ACL_FLAGS_SHIFT);
     else if (packet->llid == LE_ACL_FIRST)
-        acl[1] = (link->handle >> 8) | (LE_ACL_FIRST << 4);
+        acl[1] = (link->handle >> 8) | (LE_ACL_FIRST << LE_ACL_FLAGS_SHIFT);
     acl[2] = length;
     acl[3] = 0;
     hci_transport->write(HCI_ACL, acl, length + LE_ACL_HEADER);
@@ -44,8 +51,6 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet)
 void le_receive_data(LeLink *link, struct LeReceive *packet)
 {
     switch (packet->llid) {
-        case 0:
-            break;
         case LE_ACL_CONTINUATION:
         case LE_ACL_FIRST:
             le_deliver_acl(link, packet);
@@ -53,6 +58,8 @@ void le_receive_data(LeLink *link, struct LeReceive *packet)
         case LE_CONTROL_LLID:
             if (le_central_control)
                 le_central_control(link, packet);
+            break;
+        default:
             break;
     }
 }
@@ -72,7 +79,7 @@ void le_send_acl(unsigned handle, const uint8_t *packet, int length)
     LeLink *link = le_find(handle);
     if (!link)
         return;
-    unsigned continuation = packet[1] & 0x10;
+    unsigned continuation = packet[1] & LE_ACL_CONTINUATION << LE_ACL_FLAGS_SHIFT;
     LeTransfer *transfer = le_alloc_checked(sizeof *transfer);
     BR23_ASSERT(transfer);
     transfer->fragments = 0;

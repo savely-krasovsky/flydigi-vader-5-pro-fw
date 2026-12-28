@@ -61,6 +61,9 @@ static inline const LmpRequest *lmp_host_request(const uint32_t *command)
     return (const LmpRequest *)command;
 }
 
+/* Bits of PairingState.state. Nothing reads them. */
+enum { PAIRING_REMOTE = 1 << 2, PAIRING_COMMITTED = 1 << 4 };
+
 struct PairingState {
     uint8_t local_capability, local_oob, local_authentication, local_key_size;
     uint8_t local_key[48], local_random[16], local_commitment[16], shared_key[24];
@@ -102,7 +105,7 @@ struct LmpConnection {
                 uint8_t stage, step;
             };
         };
-        uint8_t role, switch_role, suspend, policy;
+        uint8_t role /* 0 is the master, 1 the slave */, switch_role, suspend, policy;
         uint8_t cipher_offset[12], link_key[16];
         uint8_t key_size, mode, mode_sync, esco_state;
         /* Role changes and completion update both bytes together. */
@@ -144,13 +147,36 @@ _Static_assert(
         offsetof(LmpConnection, pairing) == 136 && offsetof(LmpConnection, role_handler) == 140,
     "Link manager connection");
 
-enum { DETACH_SENT = 1 << 3 };
+/* Bits of LmpConnection.state. The controller sets SETUP_RECEIVED and never
+ * reads it. */
+enum {
+    CONNECTING = 1 << 0,
+    CONNECTED = 1 << 1,
+    SETUP_SENT = 1 << 2,
+    DETACH_SENT = 1 << 3,
+    AUTHENTICATED = 1 << 4,
+    ROLE_SWITCH_PENDING = 1 << 5,
+    SETUP_RECEIVED = 1 << 6,
+    TIMING_SENT = 1 << 8,
+    ROLE_SWITCH_DONE = 1 << 13,
+    CONNECTION_ACCEPTED = 1 << 14,
+    NAME_ONLY = 1 << 21,
+};
+
+/* Bits of LmpConnection.policy, as in the HCI link policy settings. */
+enum { POLICY_ROLE_SWITCH = 1 << 0, POLICY_SNIFF = 1 << 2 };
+
+/* Bits of RadioLink.acl_enabled. User packets wait while ACL_PAUSED is set. */
+enum { ACL_ENABLED = 1 << 0, ACL_PAUSED = 1 << 1 };
+
+/* The time that a detach gets to go out before the link is released. */
+enum { LMP_DETACH_TICKS = 20 };
+
 extern LmpConnection connections[BR_EDR_LINKS];
 
 void lmp_reset_connections(void);
 void lmp_request(LmpConnection *connection, const char *format, ...);
 void lmp_response(LmpConnection *connection, const char *format, ...);
-void lmp_process(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 void lmp_request_features(LmpConnection *connection);
 void lmp_request_version(LmpConnection *connection);
 void lmp_request_extended_features(LmpConnection *connection);
@@ -160,7 +186,6 @@ void lmp_setup_complete(LmpConnection *connection);
 LmpConnection *lmp_find(RadioLink *link);
 uint8_t lmp_has_esco(void);
 bool lmp_active_esco(void);
-bool lmp_detach_idle(void);
 
 void lmp_dump(void);
 void *lmp_malloc(unsigned size);

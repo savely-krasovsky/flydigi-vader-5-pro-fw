@@ -9,7 +9,15 @@
 #include "profile/start.h"
 #include "profile/track.h"
 
-enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
+enum {
+    CHORD_WINDOW = 3,
+    DIRECTION_ACTIVITY = 81,
+    DIRECT_TICKS = 2,
+    LEFT_BLOCK_TICKS = 7,
+    FOLLOW_COOLDOWN = 3,
+    FOLLOW_TICKS = 5,
+    AXIS_MIDDLE = 128
+};
 
 static inline void release_chord(Chord *chord, unsigned held)
 {
@@ -36,8 +44,8 @@ static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *ch
     if (first >= BUTTON_SOURCES)
         return buttons;
     /* The pass-through flag is the sign of the second byte. */
-    int8_t second_key = chord->second;
-    unsigned second = second_key & 0x7f;
+    int8_t second_key = (int8_t)chord->second;
+    unsigned second = (unsigned)second_key & (KEEP_BUTTON - 1);
     if (second >= BUTTON_SOURCES)
         return buttons;
 
@@ -109,7 +117,7 @@ static inline void buttons_update(uint32_t buttons)
         if (key == RT && state->anchor.locked == 1)
             continue;
         if (source == SELECT_BUTTON || source == LS)
-            state->direct_ticks = 2;
+            state->direct_ticks = DIRECT_TICKS;
         mapping_press(source);
     }
     state->buttons = buttons;
@@ -122,7 +130,7 @@ static inline bool blocks_follow(unsigned axis)
         uint8_t type = track->type;
         if (((axis == STICK_LEFT && type == MAP_LEFT_AXIS) ||
              (axis == STICK_RIGHT && type == MAP_RIGHT_AXIS) || type == MAP_AXIS_SWITCH) &&
-            (track->duration & 2))
+            (track->duration & AXIS_EXCLUSIVE))
             return true;
         if (axis == STICK_LEFT && type >= MAP_SEQUENCE && type <= MAP_SEQUENCE_HELD) {
             unsigned step = track->step;
@@ -146,7 +154,7 @@ static inline bool follow_axis(unsigned axis)
     bool blocked = blocks_follow(axis);
     /* The frame which arms the hold also consumes its first tick. */
     if (!axis && blocked)
-        state->left_block = 7;
+        state->left_block = LEFT_BLOCK_TICKS;
     if ((!axis && state->left_block) || (axis && blocked)) {
         if (!axis)
             state->left_block--;
@@ -159,12 +167,12 @@ static inline bool follow_axis(unsigned axis)
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper.tracks[i];
         if (track->source == AXIS_SOURCE + axis && track->type == MAP_FOLLOW)
-            *cooldown = 3;
+            *cooldown = FOLLOW_COOLDOWN;
     }
     if (state->activity[axis] > 0) {
         if (!*cooldown)
             track_start_axis(AXIS_SOURCE + axis);
-        *ticks = 5;
+        *ticks = FOLLOW_TICKS;
         return false;
     }
     return true;
@@ -174,7 +182,7 @@ static inline uint8_t press_direction(uint8_t previous, unsigned bit)
 {
     uint8_t mask = 1u << bit;
     if (previous != mask)
-        mapping_press(RIGHT_DIRECTIONS + bit);
+        mapping_press((int)(RIGHT_DIRECTIONS + bit));
     return mask;
 }
 
@@ -184,7 +192,7 @@ static inline void direction_buttons(unsigned axis)
     /* The right stick owns sources 64..67, the left 68..71. */
     unsigned group = 1 - axis;
     uint8_t *last = &mapper.axis_directions[group];
-    if (state->activity[axis] < 81) {
+    if (state->activity[axis] < DIRECTION_ACTIVITY) {
         *(volatile uint8_t *)last = 0;
         return;
     }
@@ -205,6 +213,7 @@ static inline void direction_buttons(unsigned axis)
             break;
         default:
             mask = 0;
+            break;
     }
     *last = mask;
 }
@@ -220,10 +229,10 @@ static inline bool ease_right(uint8_t moving)
         if (type >= MAP_RIGHT_AXIS && type <= MAP_PAN)
             active = 1;
     }
-    if (!(moving | active) && state->activity[1] > 0)
-        track_start_axis(AXIS_SOURCE + 1);
-    if (state->activity[1] > 0) {
-        state->active_ticks[1] = 1;
+    if (!(moving | active) && state->activity[STICK_RIGHT] > 0)
+        track_start_axis(AXIS_SOURCE + STICK_RIGHT);
+    if (state->activity[STICK_RIGHT] > 0) {
+        state->active_ticks[STICK_RIGHT] = 1;
         return false;
     }
     return true;
@@ -240,45 +249,48 @@ void mapping_controls(void)
 
     /* Both sticks belong to the same sample. Capture all four coordinates
      * before either normalization overwrites the raw axis values. */
-    uint8_t moving = state->activity[1];
-    state->x[0] = input->axes[0] - 128;
-    state->y[0] = input->axes[1] - 128;
-    state->x[1] = input->axes[2] - 128;
-    state->y[1] = input->axes[3] - 128;
-    axis_normalize(0);
-    axis_normalize(1);
+    uint8_t moving = state->activity[STICK_RIGHT];
+    state->x[STICK_LEFT] = (int8_t)(input->axes[0] - AXIS_MIDDLE);
+    state->y[STICK_LEFT] = (int8_t)(input->axes[1] - AXIS_MIDDLE);
+    state->x[STICK_RIGHT] = (int8_t)(input->axes[2] - AXIS_MIDDLE);
+    state->y[STICK_RIGHT] = (int8_t)(input->axes[3] - AXIS_MIDDLE);
+    axis_normalize(STICK_LEFT);
+    axis_normalize(STICK_RIGHT);
 
-    state->x[2] = 0;
-    state->y[2] = 0;
-    state->magnitude[2] = 0;
-    state->filtered_x[2] = 0;
-    state->filtered_y[2] = 0;
-    state->activity[2] = 0;
+    state->x[STICK_VIRTUAL] = 0;
+    state->y[STICK_VIRTUAL] = 0;
+    state->magnitude[STICK_VIRTUAL] = 0;
+    state->filtered_x[STICK_VIRTUAL] = 0;
+    state->filtered_y[STICK_VIRTUAL] = 0;
+    state->activity[STICK_VIRTUAL] = 0;
     /* The left stick can follow or emit direction buttons. Only the
      * right stick uses the previous sample to start an easing track. */
-    switch (mapping.axes[0].type) {
+    switch (mapping.axes[STICK_LEFT].type) {
         case MAP_DIRECTION:
-            direction_buttons(0);
+            direction_buttons(STICK_LEFT);
             break;
         case MAP_FOLLOW:
-            if (follow_axis(0) && state->active_ticks[0])
-                state->active_ticks[0]--;
+            if (follow_axis(STICK_LEFT) && state->active_ticks[STICK_LEFT])
+                state->active_ticks[STICK_LEFT]--;
+            break;
+        default:
             break;
     }
     /* The right stick has a single countdown for follow and ease. */
     bool decay = false;
-    switch (mapping.axes[1].type) {
+    switch (mapping.axes[STICK_RIGHT].type) {
         case MAP_DIRECTION:
-            direction_buttons(1);
+            direction_buttons(STICK_RIGHT);
             break;
         case MAP_EASE:
             decay = ease_right(moving);
             break;
         case MAP_FOLLOW:
-            decay = follow_axis(1);
+            decay = follow_axis(STICK_RIGHT);
+            break;
+        default:
             break;
     }
-    if (decay && state->active_ticks[1]) {
-        state->active_ticks[1]--;
-    }
+    if (decay && state->active_ticks[STICK_RIGHT])
+        state->active_ticks[STICK_RIGHT]--;
 }

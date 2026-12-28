@@ -1,6 +1,7 @@
 #include "bluetooth/bulk.h"
 #include "bluetooth/bulk_pool.h"
 #include "bluetooth/format.h"
+#include "bluetooth/packet_type.h"
 #include "kernel/buffer_geometry.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
@@ -16,7 +17,7 @@ TransmitPacket *transmit_front(ListHead *queue)
 
 void transmit_shrink(TransmitPacket *packet, unsigned length)
 {
-    buffer_shrink(packet, length + sizeof *packet);
+    buffer_shrink(packet, (int)(length + sizeof *packet));
 }
 
 void receive_limit(int link, uint8_t percent)
@@ -39,7 +40,7 @@ ReceivePacket *receive_alloc(unsigned link, unsigned size)
         return NULL;
     memset(packet, 0, sizeof *packet);
     packet->link = link;
-    quota->used += buffer_size(packet);
+    quota->used = (int16_t)(quota->used + buffer_size(packet));
     return packet;
 }
 
@@ -48,7 +49,7 @@ void receive_release(ReceivePacket *packet)
     LinkQuota *quota = &acl_rx_quotas[packet->link];
     trace_caller();
     buffer_check(packet);
-    quota->used -= buffer_size(packet);
+    quota->used = (int16_t)(quota->used - buffer_size(packet));
     if (quota->used <= 0)
         quota->used = 0;
     buffer_release(packet);
@@ -70,27 +71,17 @@ unsigned receive_available(unsigned link, unsigned size)
 {
     LinkQuota *quota = &acl_rx_quotas[link];
     int space = 0;
-    int packet = size + sizeof(ReceivePacket);
+    int packet = (int)(size + sizeof(ReceivePacket));
     if (quota->percent) {
         space = rx_bytes() * quota->percent / 100 - quota->used;
         if (space <= packet + packet / 2)
             return 0;
     }
-    int available = receive_capacity(packet) * size;
+    int available = (int)(receive_capacity(packet) * size);
     if (space && available >= space)
         available = (space / packet) * packet;
     return available;
 }
-
-enum {
-    LMP_POWER = 1 << 0,
-    LMP_TEST = 1 << 1,
-    LMP_UNSNIFF = 1 << 2,
-    LMP_PAUSE = 1 << 3,
-    LMP_AFH = 1 << 4,
-    LMP_ENCRYPTION_CHANGE = 1 << 2,
-    DM1 = 3,
-};
 
 TransmitPacket *transmit_alloc(unsigned size)
 {
@@ -104,7 +95,7 @@ TransmitPacket *transmit_alloc(unsigned size)
     packet->event_after = 0;
     uint8_t actions = packet->actions;
     packet->max_slots_after = 0;
-    packet->actions = actions & 0xe0;
+    packet->actions = actions & ~LMP_ACTIONS;
     packet->queue.next = &packet->queue;
     packet->queue.previous = &packet->queue;
     return packet;
@@ -117,10 +108,10 @@ void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args)
     for (;; ++format) {
         switch ((uint8_t)*format) {
             case 'e':
-                packet->encryption_before = va_arg(args, int) | LMP_ENCRYPTION_CHANGE;
+                packet->encryption_before = va_arg(args, int) | ENCRYPT_CHANGE;
                 break;
             case 'E':
-                packet->encryption_after = va_arg(args, int) | LMP_ENCRYPTION_CHANGE;
+                packet->encryption_after = va_arg(args, int) | ENCRYPT_CHANGE;
                 break;
             case 'v':
                 packet->event_before = va_arg(args, int);
@@ -148,7 +139,7 @@ void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args)
                 break;
             default:
                 packet->llid = ACL_CONTROL;
-                packet->packet_type = DM1;
+                packet->packet_type = PACKET_DM1;
                 packet->length = packet_encode(packet->data, format, args);
                 return;
         }

@@ -3,14 +3,12 @@
 #include "bluetooth/classic_port.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/inquiry.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/random_page.h"
 #include "bluetooth/slots.h"
 #include "driver/br23.h"
 #include "kernel/interrupt.h"
-
-/* Discovery shutdown and the first ACL receive banks share a Classic RF
- * region. Inquiry stop uses a local call to the alarm helper. */
 
 void discovery_cancel_alarm(void)
 {
@@ -23,12 +21,10 @@ void radio_stop_random_page(void)
     interrupt_lock();
     if (random_page) {
         radio_release_address(random_page->lt_address);
-        BT_TEST_PATTERN &= ~4u;
-        BT_CONTROL &= ~(1u << 19);
-        BT_CONTROL &= ~(1u << 16);
+        radio_search_leave();
         activity_remove(&random_page->activity);
         radio_idle_enable();
-        baseband.state &= ~0x80u;
+        baseband.state &= ~BASEBAND_SEARCH;
         if (random_page->frame)
             radio_frame_release(random_page->frame);
         bt_free(random_page);

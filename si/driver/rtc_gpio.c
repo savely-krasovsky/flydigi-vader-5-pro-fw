@@ -1,9 +1,12 @@
 #include "driver/rtc_gpio.h"
 #include "driver/p33.h"
 
+/* PR0 and PR1 are bonded out. */
+enum { LAST_PIN = 1 };
+
 static void update(uint16_t reg, unsigned pin, bool enable)
 {
-    if (pin > 1)
+    if (pin > LAST_PIN)
         return;
     uint8_t value = p33_read(reg);
     unsigned mask = 1u << pin;
@@ -26,13 +29,13 @@ void rtc_pullup(unsigned pin, bool enable)
 
 void rtc_pulldown_disable(unsigned pin)
 {
-    if (pin <= 1)
+    if (pin <= LAST_PIN)
         p33_write(R3_PR_PD, p33_read(R3_PR_PD) & ~(1u << pin));
 }
 
 void rtc_input(unsigned pin)
 {
-    if (pin <= 1)
+    if (pin <= LAST_PIN)
         p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) | (1u << pin));
 }
 

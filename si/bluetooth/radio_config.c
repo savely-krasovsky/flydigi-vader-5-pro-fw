@@ -1,6 +1,7 @@
 #include "bluetooth/radio_config.h"
 #include "bluetooth/controller_task.h"
 #include "bluetooth/le_scheduler.h"
+#include "bluetooth/radio_analog.h"
 #include "driver/br23.h"
 #include "driver/crc.h"
 #include "storage/router.h"
@@ -13,16 +14,21 @@ RadioConfig radio_config = {
     .divider_50 = 0x55,
 };
 
+enum { HZ_PER_MHZ = 1000000 };
+
+/* The powers are indices into the tables of radio_frame.c, not dBm. */
+enum { FIXED_POWER = 4 };
+
 void radio_set_clock(unsigned frequency)
 {
-    radio_config.cycles_per_us = frequency / 1000000;
+    radio_config.cycles_per_us = frequency / HZ_PER_MHZ;
     radio_config.pll_parameter = 10;
 }
 
 void radio_set_fixed_power(void)
 {
-    radio_config.classic_power = 4;
-    radio_config.le_power = 4;
+    radio_config.classic_power = FIXED_POWER;
+    radio_config.le_power = FIXED_POWER;
 }
 
 void radio_set_max_power(void)
@@ -41,15 +47,14 @@ uint8_t radio_pll_bank(uint8_t frequency)
 
 unsigned radio_read_trim(void)
 {
-    return (WIRELESS_ANALOG[8] >> 13) & 63;
+    return (WIRELESS_ANALOG[ANALOG_POWER] >> ANALOG_TRIM_SHIFT) & 63;
 }
 
 unsigned radio_next_slot(void)
 {
     /* Classic tests availability against zero. The RF interface returns
      * the full lead time, including the held and inactive sentinels. */
-    unsigned available = le_next_slot();
-    return available;
+    return le_next_slot();
 }
 
 /* The LE and Classic vendor commands share this RF calibration group. */
@@ -71,5 +76,5 @@ void radio_save_offset(void)
 void radio_adjust_offset(int delta)
 {
     if (!radio_config.calibrated)
-        radio_config.oscillator_offset += delta;
+        radio_config.oscillator_offset = (int16_t)(radio_config.oscillator_offset + delta);
 }

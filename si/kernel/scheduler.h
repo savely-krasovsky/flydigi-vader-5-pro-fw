@@ -4,8 +4,6 @@
 #include "kernel/task.h"
 #include <stdbool.h>
 
-/* The BR23 port keeps separate running and selected slots for each core.
- * The context switch publishes a selection after switching task stacks. */
 enum { CORE_COUNT = 1 };
 
 typedef struct {
@@ -21,6 +19,9 @@ bool scheduler_resume(void);
 unsigned scheduler_tick(void);
 bool scheduler_select(void);
 void scheduler_switched(void);
+/* Take the time of the next delay to end from the list. */
+void update_deadline(void);
+void delay_current(uint32_t duration, bool allow_forever);
 void scheduler_wait(TaskList *events, uint32_t ticks);
 void scheduler_inherit(Task *owner);
 bool scheduler_release(Task *owner);

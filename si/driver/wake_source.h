@@ -1,13 +1,18 @@
 #ifndef SI_WAKE_SOURCE_H
 #define SI_WAKE_SOURCE_H
 
-#include "driver/wakeup.h"
+/* The charger sets these when it is ready to take its wake events. */
+typedef struct {
+    void (*volatile input)(void);
+    void (*volatile full)(void);
+} WakeHandlers;
 
-extern WakePin wake_pins[8];
-extern uint8_t charge_attributes, input_attributes;
-extern const WakeConfig *active_wake;
-/* The pads that may wake the chip, a bit for each. */
-extern uint8_t wake_mask;
+extern WakeHandlers wake_handlers;
+
+void charger_input_wake(void);
+void charger_full_wake(void);
+
+/* Acknowledge every pending source. Returns the attributes of all of them. */
 unsigned collect_sources(void);
 
 #endif

@@ -2,14 +2,14 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/radio_config.h"
 #include "bluetooth/radio_frame.h"
+#include "bluetooth/radio_link.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/br23.h"
 
-/* Synchronization and power updates run once per receive slot. */
-
-enum { CLOCK_SAMPLES = 60, POWER_FAST_INTERVAL = 10 };
-
+/* Received packets between two power requests, for each step of the backoff. */
+enum { POWER_FAST_INTERVAL = 10, REQUESTS_PER_STEP = 6 };
 static const uint16_t power_intervals[] = {POWER_FAST_INTERVAL, 100, 1000, 5000};
 
 static void track_clock(RadioLink *link)
@@ -17,11 +17,10 @@ static void track_clock(RadioLink *link)
     /* Apply the correction to the descriptor that owned the sample.
      * The subsequent RSSI decision observes the current descriptor. */
     RadioFrame *frame = link->frame;
-    link->frequency_error += BT_FREQUENCY_ERROR;
-    if (link->frequency_samples <= CLOCK_SAMPLES && !--link->frequency_samples) {
-        link->frequency_error /= CLOCK_SAMPLES;
-        int32_t scaled = (0u - (uint16_t)link->frequency_error) << 20;
-        frame->primary.pll = scaled / 24000;
+    link->frequency_error = (int16_t)(link->frequency_error + BT_FREQUENCY_ERROR);
+    if (link->frequency_samples <= FREQUENCY_SAMPLES && !--link->frequency_samples) {
+        link->frequency_error /= FREQUENCY_SAMPLES;
+        frame->primary.pll = RADIO_PLL_CORRECTION(link->frequency_error);
     }
 }
 
@@ -37,22 +36,21 @@ static inline void request_power(RadioLink *link, enum LinkPowerAdjustment direc
     power->flags = flags;
     uint8_t *count = direction == POWER_DECREASE ? &power->decreases : &power->increases;
     uint8_t attempts = direction == POWER_DECREASE ? decreases : power->increases;
-    /* The first three retry intervals last six requests each. */
-    if (attempts < 6) {
+    if (attempts < REQUESTS_PER_STEP) {
         *count = attempts + 1;
         power->flags = flags & ~LINK_POWER_INTERVAL;
     } else {
         unsigned interval;
-        if (attempts < 12) {
+        if (attempts < 2 * REQUESTS_PER_STEP) {
             interval = 1;
             *count = attempts + 1;
-        } else if (attempts < 18) {
+        } else if (attempts < 3 * REQUESTS_PER_STEP) {
             interval = 2;
             *count = attempts + 1;
         } else {
             interval = 3;
         }
-        power->flags = (flags & ~LINK_POWER_INTERVAL) | interval << 3;
+        power->flags = (flags & ~LINK_POWER_INTERVAL) | interval << LINK_POWER_INTERVAL_SHIFT;
     }
     controller_post_link(link, 2, LINK_POWER_REQUEST, direction);
     if (direction == POWER_DECREASE) {
@@ -71,9 +69,10 @@ static void power_control(RadioLink *link)
     uint8_t decreases = power->decreases;
     bool reversed = (decreases && direction == POWER_INCREASE) ||
                     (power->increases && direction == POWER_DECREASE);
-    unsigned interval = reversed
-                            ? POWER_FAST_INTERVAL
-                            : power_intervals[(power->flags >> 3) & (LINK_POWER_INTERVAL >> 3)];
+    unsigned interval =
+        reversed
+            ? POWER_FAST_INTERVAL
+            : power_intervals[(power->flags & LINK_POWER_INTERVAL) >> LINK_POWER_INTERVAL_SHIFT];
     if (++power->samples > interval) {
         power->samples = 0;
         /* The AGC result is a two-bit choice: hold, decrease or increase. */
@@ -96,8 +95,8 @@ void radio_track_rx(RadioLink *link)
      * Recheck the role before taking a power sample as master. */
     const volatile RadioLink *active = link;
     uint8_t mode = link->mode_flags;
-    if ((mode & 1) && (active->link_flags & LINK_SLAVE)) {
-        if (mode & 8)
+    if ((mode & MODE_AWAKE) && (active->link_flags & LINK_SLAVE)) {
+        if (mode & MODE_EXTEND_WINDOW)
             link->extra_window = baseband.window->normal.initial;
         link->window_count = 0;
         radio_sync_rx(link);
@@ -106,5 +105,5 @@ void radio_track_rx(RadioLink *link)
         track_clock(link);
     if (!active->test_connection && !active->test && !(active->link_flags & LINK_SLAVE))
         power_control(link);
-    link->mode_flags &= ~8u;
+    link->mode_flags &= ~MODE_EXTEND_WINDOW;
 }

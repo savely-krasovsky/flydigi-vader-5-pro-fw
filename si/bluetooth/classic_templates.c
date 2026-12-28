@@ -1,10 +1,13 @@
+#include "bluetooth/classic_templates.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/services.h"
-#include "bluetooth/classic_templates.h"
+
+/* The low byte of the only connection handle. */
+enum { ACL_HANDLE = 0x32 };
 
 #define SIGNAL(code, id, size)                                                                     \
-    HCI_ACL, 0x32, HCI_ACL_FIRST, (size) + 8, 0, (size) + 4, 0, SIGNALING_CHANNEL, 0, code, id,    \
-        size, 0
+    HCI_ACL, ACL_HANDLE, HCI_ACL_FIRST, (size) + 8, 0, (size) + 4, 0, SIGNALING_CHANNEL, 0, code,  \
+        id, size, 0
 
 /* RFCOMM has no negotiated CID. The host reads a zero word from
  * the same table as the configuration request. */
@@ -28,11 +31,11 @@ const uint8_t disconnect_response[] = {SIGNAL(SIGNAL_DISCONNECT_RESPONSE, 1, 4),
 const uint8_t both_handles[] = {SEARCH_HEADER(0, 2, 17), RECORD(0), RECORD(1), 0};
 const uint8_t hid_handle[] = {SEARCH_HEADER(0, 1, 9), RECORD(0), 0};
 const uint8_t pnp_handle[] = {SEARCH_HEADER(19, 1, 9), RECORD(1), 0};
-const uint8_t empty_search[] = {HCI_ACL, 0x32, HCI_ACL_FIRST,          14, 0, 10, 0,
-                                70,      0,    SEARCH_HEADER(0, 0, 5), 0};
+const uint8_t empty_search[] = {HCI_ACL, ACL_HANDLE, HCI_ACL_FIRST,          14, 0, 10, 0,
+                                70,      0,          SEARCH_HEADER(0, 0, 5), 0};
 const uint8_t empty_attributes[] = {
-    HCI_ACL, 0x32, HCI_ACL_FIRST, 15, 0, 11, 0, 67, 0, SDP_SEARCH_ATTRIBUTE_REPLY, 0, 0, 0, 6,
-    0,       3,    0x36,          0,  0, 0};
+    HCI_ACL, ACL_HANDLE, HCI_ACL_FIRST, 15, 0, 11, 0, 67, 0, SDP_SEARCH_ATTRIBUTE_REPLY, 0, 0, 0, 6,
+    0,       3,          0x36,          0,  0, 0};
 
 _Static_assert(sizeof fixed_response == sizeof(SignalPacket) &&
                    sizeof pnp_handle == sizeof hid_handle &&

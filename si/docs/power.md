@@ -39,10 +39,9 @@ check the enable bit and active priority bits across both wrap boundaries.
 A pending timer IRQ during a page transfer under two locks waits until
 the outer unlock has published a zero count.
 PMU timer reads and writes use the same [bus protocol](../driver/p33_bus.h).
-The [sleep timer](../driver/sleep_timer.c) notifies clients of the planned
+The [wake timer](../driver/wake_timer.c) notifies clients of the planned
 duration before the board saves its peripherals. After the regulators
-and [peripherals](../driver/power_io.c) are back, the [wake timer](../driver/wake_timer.c)
-reads the elapsed cycles on early wake. Both paths share the conversion
+and [peripherals](../driver/power_io.c) are back, it reads the elapsed cycles on early wake. Both paths share the conversion
 to microseconds. The scheduler advances by the elapsed time in that case.
 
 ## Sleep at startup

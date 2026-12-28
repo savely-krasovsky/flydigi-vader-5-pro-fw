@@ -1,19 +1,14 @@
 #include "bluetooth/transport.h"
 #include "bluetooth/format.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/host_state.h"
-#include "bluetooth/sniff.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include <string.h>
 
 const HciTransport *hci_transport;
 
-HciSend send_packet;
-
-void hci_send_acl(const uint8_t *data, uint16_t size)
-{
-    send_packet(HCI_ACL, data, size);
-}
 static void h4_init(const void *config)
 {
     (void)config;
@@ -29,19 +24,14 @@ static int h4_close(void)
     return 0;
 }
 
-void hci_set_sender(HciSend send)
-{
-    send_packet = send;
-}
-
 static int h4_can_send(uint8_t type)
 {
     (void)type;
     return 0;
 }
 
-/* Both ends run on the same CPU. Events often come from a stack frame
- * and need a copy. ACL messages pass ownership of the original buffer. */
+/* Host and controller are tasks on the same CPU. An event is often on the stack
+ * of its sender, so it is copied. An ACL packet changes its owner. */
 static int h4_write(unsigned type, const uint8_t *packet, unsigned size)
 {
     uint16_t length = size;
@@ -55,12 +45,12 @@ static int h4_write(unsigned type, const uint8_t *packet, unsigned size)
             break;
         }
         case HCI_ACL: {
-            /* The H4 callback also accepts const event data. Only the ACL
-             * path hands the host a mutable packet from the receive pool. */
             HostAcl acl = {(uint8_t *)packet, length};
-            task_post(stack_name, HOST_ACL, 2, &acl);
+            task_post(stack_name, HOST_ACL, sizeof acl / sizeof(uint32_t), &acl);
             break;
         }
+        default:
+            break;
     }
     return 0;
 }
@@ -78,10 +68,10 @@ const HciTransport h4_controller = {
 
 void hci_command_complete(unsigned opcode, const char *format, ...)
 {
-    enum { COMMAND_COMPLETE = 14, COMMAND_CREDITS = 1, PREFIX = 3 };
+    enum { COMMAND_CREDITS = 1, PREFIX = 3 };
     HciEvent packet;
     va_list args;
-    packet.event = COMMAND_COMPLETE;
+    packet.event = HCI_EVENT_COMMAND_COMPLETE;
     va_start(args, format);
     packet.length = packet_encode(packet.parameters + PREFIX, format, args) + PREFIX;
     va_end(args);
@@ -92,8 +82,6 @@ void hci_command_complete(unsigned opcode, const char *format, ...)
                    packet.length + offsetof(HciEvent, parameters));
 }
 
-/* Classic reserves 256 bytes for the whole event. The command and
- * LE paths reserve a larger HCI buffer. */
 typedef struct {
     uint8_t event, length;
     uint8_t parameters[254];
@@ -117,7 +105,7 @@ void lmp_emit_event(unsigned event, const char *format, ...)
 
 void mode_change(unsigned mode, unsigned handle, unsigned interval)
 {
-    lmp_emit_event(HCI_MODE_CHANGE, "1212", 0, (uint16_t)handle, (uint8_t)mode, interval);
+    lmp_emit_event(HCI_EVENT_MODE_CHANGE, "1212", 0, (uint16_t)handle, (uint8_t)mode, interval);
 }
 
 void transport_send(unsigned type, const uint8_t *data, unsigned size)

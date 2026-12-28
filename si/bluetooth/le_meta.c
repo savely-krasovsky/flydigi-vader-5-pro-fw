@@ -1,16 +1,19 @@
 #include "bluetooth/le_meta.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/format.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/le_config.h"
 #include "kernel/assert.h"
-
-enum { LE_META = 62, CONNECTION_UPDATE = 3 };
 
 static const char update_fields[] = "1H222";
 
 int le_meta_event(int subevent, const char *format, ...)
 {
-    if (!(hci_info.event_mask[7] & (1 << 5)))
+    /* The code, the length and the subevent. */
+    enum { HEADER = 3 };
+    /* The mask of the events that LE has as a whole. */
+    enum { LE_META_BYTE = 7, LE_META_BIT = 1 << 5 };
+    if (!(hci_info.event_mask[LE_META_BYTE] & LE_META_BIT))
         return 0;
     int bit = subevent - 1;
     if (!(le_info.event_mask[bit / 8] & (1 << (bit & 7))))
@@ -20,13 +23,13 @@ int le_meta_event(int subevent, const char *format, ...)
     va_start(args, format);
     unsigned length = packet_size(format, args);
     va_end(args);
-    uint8_t *event = packet_alloc(le_layer.events, length + 3);
+    uint8_t *event = packet_alloc(le_layer.events, length + HEADER);
     BR23_ASSERT(event);
     event[1] = length + 1;
-    event[0] = LE_META;
+    event[0] = HCI_EVENT_LE_META;
     event[2] = subevent;
     va_start(args, format);
-    packet_encode(event + 3, format, args);
+    packet_encode(event + HEADER, format, args);
     va_end(args);
     packet_push(event);
     worker_wake(&le_layer.worker);
@@ -36,7 +39,7 @@ int le_meta_event(int subevent, const char *format, ...)
 void le_update_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
     const LeParameters *parameters = &link->parameters;
-    le_meta_event(CONNECTION_UPDATE, update_fields, le_peer_status(packet, result, false),
+    le_meta_event(LE_META_CONNECTION_UPDATE, update_fields, le_peer_status(packet, result, false),
                   link->handle, parameters->interval, parameters->latency, parameters->timeout);
 }
 

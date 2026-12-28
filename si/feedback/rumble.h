@@ -53,7 +53,8 @@ uint8_t rumble_motor(Motor side);
 void rumble_set_motor(Motor side, uint8_t level);
 uint8_t rumble_overridden(void);
 void rumble_set_timeout(Motor side, uint8_t ticks);
-void rumble_extend(Motor side);
+/* Keep a motor of the console running while its packets arrive. */
+void rumble_extend(Motor motor);
 void rumble_reset(void);
 
 #endif

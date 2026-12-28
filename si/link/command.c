@@ -63,5 +63,7 @@ void command_receive(const Frame *frame, unsigned length)
             else
                 command_ack(COLORS, REJECTED_INDEX);
             break;
+        default:
+            break;
     }
 }

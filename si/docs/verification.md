@@ -86,6 +86,7 @@ about interrupt timing on hardware or the code behind a modelled call.
 | Fifth USB interface callback | Written over the reference count of the flash device | Has a slot of its own | Two objects of the factory share the word |
 | RC clock without averaging | Its measurement overwrites the pointer to the TWS transmit pool | Has a word of its own | The same |
 | Order of the low-power checks | USB, then the USB port and the high timer | The USB port, the high timer, then USB | The order of the linker. All of them have to agree |
+| Pages of a task stack | The queue sender saves ten registers | It saves four, so a waiting task can keep a page less | Its wait routine is gone, because no caller waits |
 | LE handle on connection | Stored as received, then without its flags | Stored once, without its flags | Another task could see the first value |
 | Peer address from the console | Bytes arrive one by one from the report | The same, through one function | A change of the report in between shows at another step |
 
@@ -95,6 +96,18 @@ Both images share these faults of the factory firmware:
   addresses, and can write them to flash.
 * A Flashplay notification carries leftovers of the stack in unused contact
   slots, and sends them over the air.
+
+These look like faults too, but only from reading the code. No test reproduces
+them, and this image keeps them:
+
+* A read of a file copies before it limits the length, so it can run past the
+  end of [the file](../storage/sdfile.c).
+* An SDP reply hangs the Bluetooth task when one octet of
+  [the record](../bluetooth/sdp.c) is left for the last fragment.
+* A peer that does not answer the LE version request in time makes
+  [the controller](../bluetooth/le_procedure.c) read a packet it does not have.
+* The radio test has the longest 3-EV3 and 2-EV5 packets
+  [the wrong way round](../bluetooth/radio_test.c).
 
 ## Coverage
 

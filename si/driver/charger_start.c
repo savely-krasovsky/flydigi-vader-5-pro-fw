@@ -6,18 +6,16 @@
 #include "driver/charger_state.h"
 #include "driver/clock_lookup.h"
 #include "driver/p33.h"
-#include "driver/wake_handlers.h"
+#include "driver/wake_source.h"
 #include "driver/wakeup.h"
 #include "kernel/fault.h"
 #include "kernel/timer.h"
 
-enum { DETECT = 1u << 5, LDO_INPUT = 63, CHARGER_WAKE = 7 };
-
-/* Level 8 selects the 4.2 V reference. The reserved eFuse value
- * 15 selects the nominal level instead of a calibrated one. */
+/* The eFuse holds the code at which this chip gives 4.2 V. The reserved value
+ * MAX_CODE selects the nominal code instead of a calibrated one. */
 static uint8_t voltage_code(void)
 {
-    enum { NOMINAL = 8, MAX_CODE = 15 };
+    enum { NOMINAL = CHARGE_4202_MV, MAX_CODE = 15 };
     unsigned trim = battery_trim();
     if (trim == MAX_CODE)
         trim = NOMINAL;
@@ -42,22 +40,47 @@ static uint8_t voltage_code(void)
 
 static bool detect_input(void)
 {
-    enum { CLEAR = 1u << 14, PENDING = 1u << 15, SAMPLES = 20, THRESHOLD = 6 };
+    enum { SAMPLES = 20, THRESHOLD = 6, SAMPLE_US = 1000 };
     uint8_t present = 0;
     for (uint8_t i = 0; i < SAMPLES; i++) {
-        if ((p33_read(P3_LVCMP_CON) & DETECT) || (p33_read(P3_LDO5V_CON) & DETECT))
+        if ((p33_read(P3_LVCMP_CON) & SUPPLY_DETECTED) ||
+            (p33_read(P3_LDO5V_CON) & SUPPLY_DETECTED))
             present++;
 
         /* Timer 0 supplies the 1 ms interval before the scheduler starts. */
-        TIMER0->control = CLEAR;
+        TIMER0->control = TIMER_CLEAR;
         TIMER0->count = 0;
-        TIMER0->period = clock_lookup("timer") / 1000000 * 1000;
-        TIMER0->control = 9;
-        while (!(TIMER0->control & PENDING)) {
+        TIMER0->period = clock_lookup("timer") / 1000000 * SAMPLE_US;
+        TIMER0->control = TIMER_COUNT | TIMER_FROM_CRYSTAL;
+        while (!(TIMER0->control & TIMER_ELAPSED)) {
         }
-        TIMER0->control = CLEAR;
+        TIMER0->control = TIMER_CLEAR;
     }
     return present >= THRESHOLD;
+}
+
+static void write_shadows(void)
+{
+    p33_write(P3_CHG_CON0, charger_control);
+    p33_write(P3_CHG_CON1, charger_state.control1);
+    p33_write(P3_CHG_CON2, charger_state.control2);
+    p33_write(P3_CHG_WKUP, charger_state.wakeup);
+}
+
+static void start_comparators(void)
+{
+    p33_update(P3_L5V_CON0, P33_FIELD(SUPPLY_LOAD_ENABLE), charger_state.config->pulldown);
+    /* Enable the two rising-edge sources and clear pending edges before
+     * arming wakeup. LVCMP uses the VDD50 reference. */
+    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_ENABLE), 1);
+    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 0);
+    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_EDGE_WAKE), 1);
+    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_ENABLE), 1);
+    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
+    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_EDGE_WAKE), 1);
+    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_REFERENCE), 0);
 }
 
 int charger_start(const struct DeviceNode *node, const void *config)
@@ -68,38 +91,23 @@ int charger_start(const struct DeviceNode *node, const void *config)
     if (!config)
         cpu_assert_debug();
     charger_state.active = 0;
-    p33_write(P3_CHG_CON0, charger_control);
-    p33_write(P3_CHG_CON1, charger_state.control1);
-    p33_write(P3_CHG_CON2, charger_state.control2);
-    p33_write(P3_CHG_WKUP, charger_state.wakeup);
+    write_shadows();
     charger_state.ready = 0;
     charger_state.online = 0;
-    charger_update(P3_CHG_CON0, 1, 1, 0);
-    charger_update(P3_CHG_CON0, 0, 1, 0);
+    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
+    start_comparators();
 
-    p33_update(P3_L5V_CON0, 0, 1, charger_state.config->pulldown);
-    /* Enable the two rising-edge sources and clear pending edges before
-     * arming wakeup. LVCMP uses the VDD50 reference. */
-    p33_update(P3_LDO5V_CON, 0, 1, 1);
-    p33_update(P3_LDO5V_CON, 1, 1, 0);
-    p33_update(P3_LDO5V_CON, 6, 1, 1);
-    p33_update(P3_LDO5V_CON, 3, 1, 1);
-    p33_update(P3_LVCMP_CON, 0, 1, 1);
-    p33_update(P3_LVCMP_CON, 1, 1, 0);
-    p33_update(P3_LVCMP_CON, 6, 1, 1);
-    p33_update(P3_LVCMP_CON, 3, 1, 1);
-    p33_update(P3_LVCMP_CON, 4, 1, 0);
-
-    charger_update(P3_CHG_CON1, 0, 4, voltage_code());
-    charger_update(P3_CHG_CON2, 4, 3, charger_state.config->full_current);
-    charger_update(P3_CHG_CON1, 4, 4, charger_state.config->current);
+    charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_FULL_VOLTAGE), voltage_code());
+    charger_update(P3_CHG_CON2, P33_FIELD(CHARGE_FULL_CURRENT), charger_state.config->full_current);
+    charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_CURRENT), charger_state.config->current);
 
     WakePin input;
     input.pull = 0;
     input.falling = 0;
     input.attributes = 0;
-    input.pin = LDO_INPUT;
-    wake_pin_configure(CHARGER_WAKE, &input);
+    input.pin = WAKE_LDO_INPUT;
+    wake_pin_configure(WAKE_CHARGER, &input);
     wake_disable_charger();
     charger_state.online = 0;
     if (detect_input())
@@ -108,13 +116,13 @@ int charger_start(const struct DeviceNode *node, const void *config)
         if (!charger_state.input_timer)
             charger_state.input_timer = timer_high_poll(charger_sample_input);
     } else {
-        charger_update(P3_CHG_WKUP, 6, 1, 1);
+        charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
     }
 
     wake_handlers.full = charger_full_wake;
     wake_handlers.input = charger_input_wake;
-    charger_update(P3_CHG_CON0, 1, 1, 0);
-    charger_update(P3_CHG_CON0, 0, 1, 0);
+    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
     charger_state.ready = 1;
     return 0;
 }

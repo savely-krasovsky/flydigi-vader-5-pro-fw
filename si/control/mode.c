@@ -5,7 +5,7 @@
 #include "system/connection.h"
 #include "system/flags.h"
 
-static inline void select_action(Group group, Action action)
+static void select_action(Group group, Action action)
 {
     if (action == ACTION_CONNECT)
         select_wireless(group, PENDING_CONNECT);
@@ -32,6 +32,8 @@ void mode_select(Group group, Action action)
         case GROUP_WIRED:
             if (charger_input_present())
                 connection_set_wired_requested(1);
+            break;
+        default:
             break;
     }
 }

@@ -1,8 +1,8 @@
 #include "storage/vm_write.h"
-#include "kernel/heap.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
 #include "driver/flash_program.h"
+#include "kernel/heap.h"
 #include "storage/backend.h"
 #include "storage/header.h"
 #include "storage/vm.h"
@@ -30,8 +30,7 @@ static bool unchanged(RecordKey key, const void *data, uint16_t size)
     void *previous = malloc(size);
     if (!previous)
         return false;
-    /* A read can truncate an existing record. An identical prefix is
-     * therefore sufficient to suppress an otherwise shorter write. */
+    /* A longer record that starts with the same bytes counts as the same. */
     uint16_t length = vm_read(key, previous, size);
     if (length == size && !memcmp(previous, data, size)) {
         free(previous);
@@ -48,7 +47,7 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
         return VM_CLOSED;
     if (key >= VM_KEYS)
         return VM_BAD_KEY;
-    if (size > 0xfff)
+    if (size > RECORD_FIELD_MAX)
         return VM_TOO_LONG;
 
     prepare_write(vm);
@@ -66,8 +65,7 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
                        [VM_HEADER_KEY_LENGTH] = ((key >> 8) & 0xf) | (size << 4),
                        [VM_HEADER_LENGTH_HIGH] = size >> 4};
 
-    /* Collection can change banks. Recheck both limits against the
-     * current bank before publishing the new offset. */
+    /* The bank can be another one after vm_collect(). */
     if (vm->next <= vm->banks[vm->active].start)
         flash_reset();
     if (vm->next - vm->banks[vm->active].start >= vm->banks[vm->active].size)
@@ -110,8 +108,6 @@ REGISTER_SYSCFG(vm_store, 1) = {.start = vm_start,
 
 static void copy_record(uint32_t to, uint32_t from, unsigned length)
 {
-    /* The BR23 implementation keeps one page on the task stack.
-     * Re-read the header along with the body on the first transfer. */
     uint8_t buffer[FLASH_PAGE_BYTES];
     for (;;) {
         unsigned chunk = length;
@@ -149,7 +145,6 @@ void vm_collect(void)
             return;
         }
         unsigned length = sizeof header + body_size;
-        /* Use the current source and index again after the header read. */
         copy_record(vm->next, vm->banks[vm->active].start + vm->offsets[key], length);
         vm->offsets[key] = vm->next - vm->banks[!vm->active].start;
         vm->next += length;

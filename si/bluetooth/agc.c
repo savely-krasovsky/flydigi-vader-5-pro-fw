@@ -1,4 +1,6 @@
 #include "bluetooth/agc.h"
+#include "bluetooth/radio_analog.h"
+#include "bluetooth/radio_control.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
 
@@ -97,18 +99,18 @@ void radio_gain_start(uint8_t classic, uint8_t le)
 {
     /* Saturate the two power fields independently. The second register
      * update must present both nibbles to the analog block at once. */
-    if (classic > 15)
-        classic = 15;
-    if (le > 15)
-        le = 15;
-    unsigned power = (classic << 11) | (le << 15);
-    WIRELESS_ANALOG[8] &= ~(0xffu << 11);
-    WIRELESS_ANALOG[8] |= power;
+    enum { MAX_POWER = 15, POWER_FIELDS = 0xff };
+    if (classic > MAX_POWER)
+        classic = MAX_POWER;
+    if (le > MAX_POWER)
+        le = MAX_POWER;
+    unsigned power = (classic << ANALOG_CLASSIC_POWER_SHIFT) | (le << ANALOG_LE_POWER_SHIFT);
+    WIRELESS_ANALOG[ANALOG_POWER] &= ~(POWER_FIELDS << ANALOG_CLASSIC_POWER_SHIFT);
+    WIRELESS_ANALOG[ANALOG_POWER] |= power;
 
-    BT_RADIO_CONTROL |= 0x40;
+    BT_RADIO_CONTROL |= RADIO_SETUP;
     BT_AGC->address = 0;
-    /* Rows are streamed in descending order, each as two consecutive strobes
-     * with the low word first. */
+    /* The port takes the last row first, and the low word of a row first. */
     for (size_t i = GAIN_ENTRIES; i-- > 0;) {
         const GainEntry *row = (const GainEntry *)&gain_program + i;
         BT_AGC->data = row->low;
@@ -124,6 +126,6 @@ void radio_gain_start(uint8_t classic, uint8_t le)
     BT_AGC->offset = 0;
     delay(100);
     BT_AGC->control |= 1;
-    BT_RADIO_CONTROL &= ~0x40u;
-    BT_MODEM_ENABLE |= 1;
+    BT_RADIO_CONTROL &= ~RADIO_SETUP;
+    BT_MODEM_ENABLE |= MODEM_RUN;
 }

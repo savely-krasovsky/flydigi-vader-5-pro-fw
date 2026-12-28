@@ -8,7 +8,7 @@
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
-#include "kernel/tick_state.h"
+#include "kernel/timer_state.h"
 
 volatile uint32_t jiffies = 10;
 
@@ -50,22 +50,15 @@ void tick_pause(void *context, uint32_t usec)
     TICK_TIMER->control = TICK_CLEAR;
 }
 
-void idle_advance(uint32_t ticks)
-{
-    kernel_assert(scheduler_ticks + ticks <= next_deadline);
-    scheduler_ticks += ticks;
-}
-
 void tick_resume(void *context, uint32_t usec)
 {
     (void)context;
-    enum { SECOND_US = 1000000, TICK_US = SECOND_US / TICKS_PER_SECOND };
     if (usec != POWER_FOREVER) {
         uint32_t elapsed = usec / TICK_US;
         idle_advance(elapsed);
         jiffies += elapsed;
-        /* SI stores the remainder, then overwrites it using the full
-         * duration. The 32-bit product wraps before the division. */
+        /* The first value is lost. The product wraps at 32 bits before the
+         * division. */
         sleep_cycles = usec % TICK_US;
         sleep_cycles = clock_lookup("sys") * usec / SECOND_US;
     }

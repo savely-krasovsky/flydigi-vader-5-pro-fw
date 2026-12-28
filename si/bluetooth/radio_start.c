@@ -3,6 +3,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/radio_analog.h"
 #include "bluetooth/radio_config.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_dc.h"
 #include "bluetooth/radio_pll.h"
 #include "bluetooth/radio_rx_iq.h"
@@ -16,10 +17,7 @@
 #include "storage/router.h"
 #include <string.h>
 
-/* The power-up sequence, PLL sweep, calibration and AGC table loading form
- * one entry point on this board. */
-
-/* The BR23 analog debug channel is disabled on this board. */
+/* Zero turns the messages off. */
 const uint8_t log_tag_const_d_Analog = 0;
 
 static void radio_restore_offset(void)
@@ -34,11 +32,14 @@ static void radio_restore_offset(void)
 
     /* Validation covers both halves, but only the low half enters the
      * range check. An out-of-range value still marks the radio calibrated. */
-    radio_config.oscillator_offset = record.offset;
+    radio_config.oscillator_offset = (int16_t)record.offset;
     radio_config.calibrated = 1;
     if (radio_config.oscillator_offset < -LIMIT || radio_config.oscillator_offset > LIMIT)
         radio_config.oscillator_offset = 0;
 }
+
+/* The channel that the radio is calibrated on. */
+enum { CALIBRATION_MHZ = 2476 };
 
 static void radio_prepare(void)
 {
@@ -53,7 +54,7 @@ static void radio_prepare(void)
     BT_CLOCK_CONTROL |= 1;
     delay(10 * radio_config.cycles_per_us);
     BT_COMMON_CONTROL |= 1 << 10;
-    BT_CONTROL |= 0xc0000000;
+    BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
     delay(10 * radio_config.cycles_per_us);
     BT_COMMON_CONTROL = 0xffff;
     BT_COMMON_CONTROL &= ~0x302u;
@@ -61,16 +62,16 @@ static void radio_prepare(void)
     BT_CLOCK_ENABLE |= 0x1f0;
     radio_modem_start();
     radio_analog_enable(false);
-    BT_RADIO_CONTROL |= 0x40;
+    BT_RADIO_CONTROL |= RADIO_SETUP;
     radio_modem_start();
     radio_analog_start();
-    uint8_t bank = radio_scan_banks(2476);
-    WIRELESS_ANALOG[11] = 0x6526 | ((bank & 127u) << 22);
-    WIRELESS_ANALOG[12] = 0x019c0377;
+    uint8_t bank = radio_scan_banks(CALIBRATION_MHZ);
+    WIRELESS_ANALOG[ANALOG_BANK] = 0x6526 | (((unsigned)bank & BANK_MASK) << BANK_SHIFT);
+    WIRELESS_ANALOG[ANALOG_TUNE] = 0x019c0377;
     WIRELESS_ANALOG[13] = 0x255555;
-    WIRELESS_ANALOG[9] |= 0x20;
+    WIRELESS_ANALOG[ANALOG_DETECTOR] |= 0x20;
     delay(150 * radio_config.cycles_per_us);
-    WIRELESS_ANALOG[9] |= 0x80;
+    WIRELESS_ANALOG[ANALOG_DETECTOR] |= DETECTOR_ENABLE;
     radio_restore_offset();
 }
 
@@ -87,13 +88,12 @@ static bool radio_restore_trim(uint8_t *record)
 
 static void radio_run(void)
 {
-    WIRELESS_ANALOG[11] &= ~(1u << 10);
+    WIRELESS_ANALOG[ANALOG_BANK] &= ~(1u << 10);
     radio_analog_enable(true);
     radio_pll_start();
     radio_gain_start(radio_config.classic_power, radio_config.le_power);
-    /* Startup clears the gate again after the modem is enabled. */
-    BT_RADIO_CONTROL &= ~0x40u;
-    BT_CONTROL |= 0xc0000000;
+    BT_RADIO_CONTROL &= ~RADIO_SETUP;
+    BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
     delay(10 * radio_config.cycles_per_us);
     if (radio_config.tx_rx_status) {
         BT_CLOCK_CONTROL |= 8;

@@ -1,13 +1,14 @@
-/* Advertising RX immediately precedes the LE command handlers. */
-
 #include "bluetooth/le_peripheral.h"
+#include "bluetooth/bytes.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_callbacks.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
-#include "bluetooth/le_worker.h"
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_service.h"
+#include "bluetooth/le_watchdog.h"
+#include "bluetooth/le_worker.h"
 #include <string.h>
 
 const uint16_t sleep_accuracy_ppm[] = {500, 250, 150, 100, 75, 50, 30, 20};
@@ -15,17 +16,16 @@ const uint16_t sleep_accuracy_ppm[] = {500, 250, 150, 100, 75, 50, 30, 20};
 static LeLink *begin_connection(Advertiser *sender, const struct LeReceive *packet,
                                 unsigned address_kind)
 {
-    enum { ADDRESS_BYTES = 6, PERIPHERAL = 1, ESTABLISHMENT_EVENTS = 6 };
     LeSlot *slot = sender->slot;
     LeLink *link = le_alloc_checked(sizeof *link);
     link->slot = slot;
     memcpy(&link->local, &sender->local, sizeof link->local);
     link->peer.kind = address_kind;
-    memcpy(link->peer.address, packet->payload, ADDRESS_BYTES);
-    link->role = PERIPHERAL;
-    /* CONNECT_IND carries InitA, AdvA and the 22-byte LLData field.
-     * Widening is calculated locally, after the last byte on the wire. */
-    memcpy(&link->parameters, packet->payload + 2 * ADDRESS_BYTES,
+    memcpy(link->peer.address, packet->payload, BT_ADDRESS_BYTES);
+    link->role = LE_ROLE_PERIPHERAL;
+    /* CONNECT_IND has the addresses of both sides and then LLData, the part
+     * of LeParameters before the widening. */
+    memcpy(&link->parameters, packet->payload + 2 * BT_ADDRESS_BYTES,
            offsetof(LeParameters, widening));
     link->parameters.widening = le_window_widening(&link->parameters);
     le_control(link->slot, LE_ENTER_CONNECTION, &link->parameters);
@@ -35,7 +35,7 @@ static LeLink *begin_connection(Advertiser *sender, const struct LeReceive *pack
     link->after_event.previous = link->after_event.next = &link->after_event;
     link->state = LE_ESTABLISHING;
     le_set_callbacks(link->slot->radio, link, &le_link_callbacks);
-    le_after_event(link, le_connection_failed, ESTABLISHMENT_EVENTS);
+    le_after_event(link, le_connection_failed, LE_ESTABLISHMENT_EVENTS);
     return link;
 }
 
@@ -48,7 +48,7 @@ void le_adv_received(void *context, struct LeReceive *packet)
         if (!le_request_rejected)
             le_control(sender->slot, LE_ACCEPT_REQUEST, packet, 0u);
     } else if (kind == CONNECT_IND) {
-        LeLink *link = begin_connection(sender, packet, (packet->header >> 7) & 1);
+        LeLink *link = begin_connection(sender, packet, packet->tx_random);
         le_filter_request(packet);
         if (le_request_rejected) {
             le_destroy(link);
@@ -57,6 +57,6 @@ void le_adv_received(void *context, struct LeReceive *packet)
             le_control(sender->slot, LE_ACCEPT_REQUEST, packet, 0u);
         }
     }
-    if (((packet->header >> LE_LLID_SHIFT) & 3) != 1 || packet->length)
+    if (le_has_content(packet))
         le_wake();
 }

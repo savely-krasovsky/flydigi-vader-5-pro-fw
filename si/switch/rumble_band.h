@@ -3,6 +3,12 @@
 
 #include "switch/rumble.h"
 
+/* The high frequency has a ninth bit in the low bit of its amplitude. */
+enum { FREQUENCY_EXTENSION = 256, HIGH_AMPLITUDE_MAX = 200 };
+/* The low band: bit 7 of the frequency belongs to the amplitude, and only
+ * these amplitudes run a motor. */
+enum { LOW_FREQUENCY_TOP = 0x80, LOW_FREQUENCY_MAX = 127, LEVEL_FIRST = 65, LEVEL_LAST = 114 };
+
 static inline uint8_t expand_level(uint8_t value)
 {
     return (value << 1) ^ 0x80;
@@ -55,15 +61,15 @@ static inline bool low_preset(uint8_t frequency, uint8_t level, uint8_t *history
 {
     switch (frequency) {
         case 3:
-            return apply_level(history, level, 114, 100);
         case 51:
             return apply_level(history, level, 114, 100);
         case 64:
             return apply_level(history, level, 114, 100) || apply_level(history, level, 82, 36);
         case 90:
             return usb && apply_level(history, level, 87, 46);
+        default:
+            return false;
     }
-    return false;
 }
 
 #endif

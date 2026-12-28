@@ -1,189 +1,19 @@
 #include "bluetooth/activity.h"
-#include "kernel/interrupt.h"
+#include "bluetooth/activity_slots.h"
 #include "bluetooth/activity_state.h"
-#include "bluetooth/bulk.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/slots.h"
+#include "kernel/interrupt.h"
 
-RadioSchedule radio_schedule;
 ListHead radio_activities = {&radio_activities, &radio_activities};
 
 uint8_t activity_timer = UINT8_MAX;
 static RadioActivity *current_activity;
 
-enum { PAUSED = 2, PROFILE_IDLE = 1, PROFILE_SBC = 2 };
+/* The queue is empty, or everything in it is paused. */
+enum { IDLE_POLL_SLOTS = 8 };
 
-static void detach_activity(ListHead *entry)
-{
-    list_unlink(entry);
-}
-
-/* Inquiry and paging windows share the scheduler with up to two links.
- * The search count determines how many turns a link gets in each round. */
-void activity_adjust(RadioActivity *activity)
-{
-    enum {
-        INQUIRY_SCAN_SLOTS = 26,
-        SCAN_SLOTS = 32,
-        SHARED_SLOTS = 48,
-        TWS_PEER_SLOTS = 64,
-        FIRST_LINK_SLOTS = 72,
-        PAGE_SLOTS = 128,
-        LINK_SLOTS = 128,
-        TWS_SLOTS = 350
-    };
-    RadioActivity *links[BR_EDR_LINKS];
-    ListHead *entry;
-    int searches = 0, count = 0, tws = 0;
-
-    for (entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
-        RadioActivity *item = ACTIVITY_OWNER(entry);
-        switch (item->kind) {
-            case RADIO_CONNECTION:
-                links[count++] = item;
-                break;
-            case RADIO_TWS_SCAN:
-                links[count++] = item;
-                ++tws;
-                break;
-            case RADIO_IDLE:
-                break;
-            case RADIO_TWS_PAGE:
-                ++tws;
-                /* fall through */
-            default:
-                ++searches;
-                break;
-        }
-    }
-    if (activity->kind == RADIO_TWS_SCAN || activity->kind == RADIO_TWS_PAGE)
-        ++tws;
-
-    if (!count) {
-        switch (activity->kind) {
-            case RADIO_CONNECTION:
-            case RADIO_TWS_SCAN:
-                activity->slots = FIRST_LINK_SLOTS;
-                break;
-            case RADIO_PAGE:
-                activity->slots = PAGE_SLOTS;
-                break;
-            case RADIO_IDLE:
-                break;
-            default:
-                if (activity->kind == RADIO_INQUIRY_SCAN)
-                    activity->slots = INQUIRY_SCAN_SLOTS;
-                else
-                    activity->slots = SCAN_SLOTS;
-                break;
-        }
-        return;
-    }
-
-    /* TWS page scans count as links. A TWS page counts as a search
-     * but still changes the slot budget of the active link. */
-    if (tws) {
-        if (count != 1)
-            return;
-        switch (activity->kind) {
-            case RADIO_CONNECTION:
-            case RADIO_TWS_SCAN:
-                if (activity == links[0]) {
-                    if (activity->profile == PROFILE_SBC) {
-                        activity->default_slots = activity->slots = TWS_SLOTS;
-                    } else if (activity->profile == PROFILE_IDLE && activity->default_slots) {
-                        activity->slots = activity->default_slots;
-                    }
-                } else {
-                    RadioActivity *scan = links[0], *connection = activity;
-                    if (activity->kind == RADIO_TWS_SCAN) {
-                        scan = activity;
-                        connection = links[0];
-                    }
-                    scan->default_slots = scan->slots = SCAN_SLOTS;
-                    links[0]->quota = 1;
-                    connection->default_slots = connection->slots = TWS_PEER_SLOTS;
-                }
-                return;
-            case RADIO_PAGE:
-                activity->slots = PAGE_SLOTS;
-                break;
-            case RADIO_IDLE:
-                break;
-            default:
-                if (activity->kind == RADIO_INQUIRY_SCAN)
-                    activity->slots = INQUIRY_SCAN_SLOTS;
-                else
-                    activity->slots = SCAN_SLOTS;
-                break;
-        }
-        links[0]->quota = searches + 1;
-        if (activity->kind == RADIO_PAGE) {
-            if (links[0]->profile == PROFILE_SBC) {
-                links[0]->default_slots = TWS_SLOTS;
-                links[0]->slots = LINK_SLOTS;
-            } else {
-                links[0]->slots = links[0]->default_slots = SCAN_SLOTS;
-            }
-        } else {
-            links[0]->default_slots = links[0]->slots = TWS_SLOTS;
-        }
-        return;
-    }
-
-    /* With one regular link, adding a peer and restoring the active
-     * link have different effects on its next turn. */
-    if (count == 1) {
-        switch (activity->kind) {
-            case RADIO_CONNECTION:
-                if (activity == links[0]) {
-                    if (activity->profile == PROFILE_SBC) {
-                        activity->default_slots = activity->slots = LINK_SLOTS;
-                    } else if (activity->profile == PROFILE_IDLE && activity->default_slots) {
-                        activity->slots = activity->default_slots;
-                    }
-                } else {
-                    if (links[0]->profile == PROFILE_SBC) {
-                        links[0]->default_slots = SHARED_SLOTS;
-                        links[0]->slots = LINK_SLOTS;
-                    } else {
-                        links[0]->quota = 1;
-                        links[0]->slots = SHARED_SLOTS;
-                    }
-                    activity->slots = SHARED_SLOTS;
-                }
-                return;
-            case RADIO_PAGE:
-                activity->slots = PAGE_SLOTS;
-                if (links[0]->profile == PROFILE_SBC)
-                    links[0]->slots = LINK_SLOTS;
-                else
-                    links[0]->slots = SHARED_SLOTS;
-                break;
-            case RADIO_IDLE:
-                break;
-            case RADIO_INQUIRY_SCAN:
-                activity->slots = INQUIRY_SCAN_SLOTS;
-                break;
-            default:
-                links[0]->slots = LINK_SLOTS;
-                /* fall through */
-            case RADIO_TWS_PAGE:
-                activity->slots = SCAN_SLOTS;
-                break;
-        }
-        links[0]->quota = searches + 1;
-    } else if (count == BR_EDR_LINKS) {
-        if (activity->profile == PROFILE_SBC) {
-            activity->slots = LINK_SLOTS;
-            activity->default_slots = SHARED_SLOTS;
-        } else if (activity->profile == PROFILE_IDLE && activity->default_slots) {
-            activity->slots = activity->default_slots;
-        }
-    }
-}
-
-static uint8_t activate(RadioActivity *next)
+static bool activate(RadioActivity *next)
 {
     if (current_activity == next)
         return true;
@@ -209,64 +39,80 @@ static void append_activity(ListHead *entry)
     tail->next = entry;
 }
 
-/* On a timer tick, prefer the greatest credit and break ties in queue
- * order. Forcing the current owner only renews its window. A fresh round
- * begins once every unpaused activity has spent its quota. */
+/* The activity with the greatest credit that has turns left in this round. The
+ * order of the queue decides between equals. */
+static RadioActivity *next_activity(void)
+{
+    RadioActivity *next = NULL;
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
+        RadioActivity *item = ACTIVITY_OWNER(entry);
+        if (!(item->state & ACTIVITY_PAUSED) && item->runs < item->quota &&
+            (!next || next->credit < item->credit))
+            next = item;
+    }
+    return next;
+}
+
+/* Returns whether anything can run in the new round. */
+static bool start_round(void)
+{
+    bool ready = false;
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
+        RadioActivity *item = ACTIVITY_OWNER(entry);
+        item->runs = 0;
+        item->credit = item->priority;
+        if (!(item->state & ACTIVITY_PAUSED))
+            ready = true;
+    }
+    return ready;
+}
+
+/* The one that runs pays with credit. Those that wait earn it up to their priority. */
+static void run_activity(RadioActivity *next)
+{
+    if (!activate(next))
+        return;
+    list_unlink(&next->entry);
+    --next->credit;
+    ++next->runs;
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
+        RadioActivity *item = ACTIVITY_OWNER(entry);
+        if (item->credit < item->priority)
+            ++item->credit;
+    }
+    append_activity(&next->entry);
+    slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
+}
+
+/* The slot timer calls this without an activity to pick the next one. Forcing
+ * the activity that has the radio only renews its window. */
 void activity_schedule(void *forced)
 {
     RadioActivity *next = forced;
-    RadioActivity *item;
-retry:
-    if (!next) {
-        for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
-             item = ACTIVITY_OWNER(item->entry.next)) {
-            if (!(item->state & PAUSED) && item->runs < item->quota &&
-                (!next || next->credit < item->credit))
-                next = item;
-        }
-    } else if (current_activity == next) {
+    if (next && current_activity == next) {
         slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
         return;
     }
-    if (next) {
-        if (activate(next) != true)
+    while (!next) {
+        next = next_activity();
+        if (!next && !start_round()) {
+            activate(NULL);
+            slot_timer_reset(activity_timer, IDLE_POLL_SLOTS);
             return;
-        detach_activity(&next->entry);
-        --next->credit;
-        ++next->runs;
-        for (ListHead *entry = radio_activities.next; entry != &radio_activities;
-             entry = entry->next) {
-            item = ACTIVITY_OWNER(entry);
-            if (item->credit < item->priority)
-                ++item->credit;
         }
-        append_activity(&next->entry);
-        slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
-    } else {
-        uint8_t ready = 0;
-        for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
-             item = ACTIVITY_OWNER(item->entry.next)) {
-            item->runs = 0;
-            item->credit = item->priority;
-            if (!(item->state & PAUSED))
-                ready = 1;
-        }
-        if (ready)
-            goto retry;
-        activate(NULL);
-        slot_timer_reset(activity_timer, 8);
     }
+    run_activity(next);
 }
 
 void activity_dequeue(RadioActivity *activity)
 {
     interrupt_lock();
-    detach_activity(&activity->entry);
-    if (activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN) {
+    list_unlink(&activity->entry);
+    if (activity_is_link(activity)) {
         for (ListHead *entry = radio_activities.next; entry != &radio_activities;
              entry = entry->next) {
             RadioActivity *item = ACTIVITY_OWNER(entry);
-            if (item->kind == RADIO_CONNECTION || item->kind == RADIO_TWS_SCAN) {
+            if (activity_is_link(item)) {
                 activity_adjust(item);
                 break;
             }
@@ -274,9 +120,8 @@ void activity_dequeue(RadioActivity *activity)
     }
     if (activity == current_activity) {
         activity->ops->stop(activity);
-        ListHead *head = &radio_activities;
         current_activity = NULL;
-        if (head->next == head) {
+        if (radio_activities.next == &radio_activities) {
             slot_timer_release(activity_timer);
             activity_timer = UINT8_MAX;
         } else {
@@ -286,36 +131,32 @@ void activity_dequeue(RadioActivity *activity)
     interrupt_unlock();
 }
 
-void radio_idle_disable(void)
+static bool is_queued(const RadioActivity *activity)
 {
-    interrupt_lock();
-    if (radio_schedule.idle_active & 1) {
-        radio_schedule.idle_active = 0;
-        radio_schedule.idle_until = 0;
-        activity_dequeue(&radio_schedule.idle);
+    for (const ListHead *entry = radio_activities.next; entry != &radio_activities;
+         entry = entry->next) {
+        if (entry == &activity->entry)
+            return true;
     }
-    interrupt_unlock();
+    return false;
 }
 
 void activity_enqueue(RadioActivity *activity)
 {
     interrupt_lock();
-    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
-        if (ACTIVITY_OWNER(entry) == activity)
-            goto done;
+    if (!is_queued(activity)) {
+        activity->runs = 0;
+        activity->credit = activity->priority;
+        activity->state &= ~ACTIVITY_PAUSED;
+        activity_adjust(activity);
+        append_activity(&activity->entry);
+        if (activity_timer == UINT8_MAX) {
+            activity_timer = slot_timer_allocate();
+            activity_schedule(NULL);
+        } else if (activity_is_link(activity)) {
+            activity_schedule(activity);
+        }
     }
-    activity->runs = 0;
-    activity->credit = activity->priority;
-    activity->state &= ~PAUSED;
-    activity_adjust(activity);
-    append_activity(&activity->entry);
-    if (activity_timer == UINT8_MAX) {
-        activity_timer = slot_timer_allocate();
-        activity_schedule(NULL);
-    } else if (activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN) {
-        activity_schedule(activity);
-    }
-done:
     interrupt_unlock();
 }
 
@@ -337,9 +178,9 @@ void activity_enable(RadioActivity *activity, bool enable)
 {
     interrupt_lock();
     if (enable)
-        activity->state &= ~PAUSED;
+        activity->state &= ~ACTIVITY_PAUSED;
     else
-        activity->state |= PAUSED;
+        activity->state |= ACTIVITY_PAUSED;
     interrupt_unlock();
 }
 
@@ -378,7 +219,7 @@ void activity_close_all(void)
     for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
          item = next) {
         next = ACTIVITY_OWNER(item->entry.next);
-        detach_activity(&item->entry);
+        list_unlink(&item->entry);
         if (current_activity == item) {
             item->ops->stop(item);
             current_activity = NULL;

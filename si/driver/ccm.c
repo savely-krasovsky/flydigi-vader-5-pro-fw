@@ -13,18 +13,23 @@ enum {
     COMPLETE = 1u << 31,
 };
 
+enum { AES_BLOCK_BYTES = 16 };
+
 static uint32_t input_word(const uint8_t *p)
 {
     return (uint32_t)p[3] << 24 | p[2] << 16 | p[1] << 8 | p[0];
 }
 
+/* The unit writes plain or cipher by DMA. */
+/* NOLINTBEGIN(readability-non-const-parameter): the compiler sees only the address */
 void ccm_transfer(const uint8_t key[16], const uint8_t nonce[13], const uint8_t *header,
                   unsigned header_size, uint8_t *plain, unsigned length, uint8_t *cipher,
                   uint8_t result[16], unsigned mic_length, CcmDirection direction)
 {
+    enum { NONCE_WORDS_BYTES = 12 };
     critical_enter();
     AES->length = length;
-    for (unsigned i = 0; i < 16; i += 4)
+    for (unsigned i = 0; i < AES_BLOCK_BYTES; i += 4)
         AES->key = input_word(key + i);
     AES->control = LOAD_KEY;
     if (header_size == 1) {
@@ -39,12 +44,12 @@ void ccm_transfer(const uint8_t key[16], const uint8_t nonce[13], const uint8_t 
     while (AES->control & KEY_BUSY) {
     }
     AES->mic_length = mic_length;
-    for (unsigned i = 0; i < 12; i += 4)
+    for (unsigned i = 0; i < NONCE_WORDS_BYTES; i += 4)
         AES->nonce = input_word(nonce + i);
-    AES->nonce = nonce[12];
+    AES->nonce = nonce[NONCE_WORDS_BYTES];
     AES->header = *header;
 
-    if (direction) {
+    if (direction == CCM_RECEIVE) {
         AES->source = (uintptr_t)cipher;
         AES->destination = (uintptr_t)plain;
         AES->control |= DECRYPT;
@@ -64,3 +69,4 @@ void ccm_transfer(const uint8_t key[16], const uint8_t nonce[13], const uint8_t 
     }
     interrupt_unlock();
 }
+/* NOLINTEND(readability-non-const-parameter) */

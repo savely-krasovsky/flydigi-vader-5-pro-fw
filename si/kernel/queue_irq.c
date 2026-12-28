@@ -52,10 +52,10 @@ KERNEL_RAM(core) void queue_send_irq(Queue *queue, const void *item, unsigned *p
 {
     critical_enter();
     if (queue->count < queue->capacity) {
-        int lock = queue->write_lock;
+        int8_t lock = queue->write_lock;
         enqueue(queue, item);
         if (lock != QUEUE_UNLOCKED)
-            queue->write_lock = lock + 1;
+            queue->write_lock = (int8_t)(lock + 1);
         else if (queue->receivers.count && scheduler_wake(&queue->receivers) && preempt)
             *preempt = 1;
     }

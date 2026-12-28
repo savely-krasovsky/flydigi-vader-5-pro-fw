@@ -2,7 +2,6 @@
 #define SI_TIMER_LIST_H
 
 #include "base/list.h"
-#include "kernel/interrupt.h"
 #include "kernel/timer.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,29 +26,23 @@ _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
                    offsetof(Timer, posting) == 30 && offsetof(Timer, allocated) == 31,
                "timer allocation");
 
-#define FOR_EACH_TASK_TIMER(link)                                                                  \
-    for (ListHead *link = timer_queues.normal.next; link != &timer_queues.normal; link = link->next)
-
-uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
-Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
-void timer_assign_id(Timer *timer, ListHead *head);
+/* Get a record from the pool or the heap. The caller sets the deadline, then
+ * calls timer_assign_owner() and timer_enqueue(). */
+Timer *timer_new(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
+void timer_assign_owner(Timer *timer);
+/* Returns the id, which is unique in the queue. */
+uint16_t timer_enqueue(Timer *timer, ListHead *head);
+/* Returns false if the record is from the heap and the caller has to free it. */
 bool timer_release_slot(Timer *timer);
 void timer_remove(Timer *timer);
-void timer_append(Timer *timer, ListHead *head);
 void timer_unlink(ListHead *entry);
 
-static inline void timer_mark_cancelled(ListHead *head, uint16_t id)
-{
-    interrupt_lock();
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        Timer *timer = (Timer *)link;
-        if (timer->id == id) {
-            timer->cancelled = 1;
-            break;
-        }
-    }
-    interrupt_unlock();
-}
+/* The caller holds the interrupt lock. */
+Timer *timer_find(ListHead *head, uint16_t id);
+void timer_mark_cancelled(ListHead *head, uint16_t id);
+
+/* The timers of SYS_HI_TIMER_ADD, from data.ld. */
+extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
 
 void timer_high_dispatch(void);
 

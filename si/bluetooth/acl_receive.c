@@ -1,4 +1,5 @@
 #include "bluetooth/acl_receive.h"
+#include "bluetooth/channels.h"
 #include "bluetooth/radio_rx.h"
 #include "bluetooth/radio_test_rx.h"
 #include "bluetooth/role_rx.h"
@@ -8,7 +9,13 @@
 #include "kernel/task_timer.h"
 #include <string.h>
 
-enum { L2CAP_HEADER = 4, ACL_TIMEOUT_MS = 10000 };
+enum { ACL_TIMEOUT_MS = 10000 };
+
+/* The packet boundary flags in the high byte of the handle. */
+enum { HCI_ACL_CONTINUATION = 0x10 };
+
+/* RadioLink.link_flags: the receive banks are being drained. */
+enum { LINK_RX_BUSY = 1 << 1 };
 
 void lmp_process(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
@@ -82,7 +89,8 @@ static void deliver(LmpConnection *connection, ReceivePacket *packet)
 {
     const uint8_t *handle = (const uint8_t *)&connection->handle;
     packet->hci[0] = handle[0];
-    packet->hci[1] = handle[1] | (packet->llid == ACL_CONTINUATION ? 0x10 : 0x20);
+    packet->hci[1] =
+        handle[1] | (packet->llid == ACL_CONTINUATION ? HCI_ACL_CONTINUATION : HCI_ACL_FIRST);
     packet->hci[2] = packet->length;
     packet->hci[3] = packet->length >> 8;
     uint16_t channel = packet->data[2] | packet->data[3] << 8;
@@ -147,19 +155,14 @@ void radio_release_packet(ReceivePacket *packet)
     if (packet)
         receive_release(packet);
     interrupt_lock();
-    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
-        RadioLink *link = (RadioLink *)item;
+    FOR_EACH_RADIO_LINK(link)
+    {
         if (link->frame && !link->rx_blocked && !link->test)
             radio_drain_rx(link, 0);
     }
     interrupt_unlock();
 }
 
-/* The host may resume an ACL drain while the radio is active. Take a
- * stable pair of RX controls under the interrupt lock, then run packet
- * processing with interrupts restored. */
-
-enum { RX_BUSY = 2 };
 volatile uint8_t classic_rx_resumed;
 
 /* The HCI header is embedded in the receive packet. Only the radio
@@ -188,29 +191,32 @@ void radio_resume_rx(RadioLink *link)
     interrupt_unlock();
 }
 
+/* The host may resume an ACL drain while the radio is active. Take a
+ * stable pair of RX controls under the interrupt lock, then run packet
+ * processing with interrupts restored. */
 void radio_drain_rx(RadioLink *link, unsigned slot)
 {
     RadioFrame *frame = link->frame;
-    if (link->link_flags & RX_BUSY)
+    if (link->link_flags & LINK_RX_BUSY)
         return;
-    link->link_flags |= RX_BUSY;
+    link->link_flags |= LINK_RX_BUSY;
     interrupt_lock();
     unsigned first = frame->rx_toggle & 1;
     RadioRxSnapshot ready = radio_rx_snapshot(frame);
     if (first != (frame->rx_toggle & 1)) {
-        link->link_flags &= ~RX_BUSY;
+        link->link_flags &= ~LINK_RX_BUSY;
         interrupt_unlock();
         return;
     }
     interrupt_unlock();
     radio_process_rx(link, frame, first, &ready, slot);
-    link->link_flags &= ~RX_BUSY;
+    link->link_flags &= ~LINK_RX_BUSY;
 }
 
 void radio_receive_frame(RadioFrame *frame)
 {
-    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
-        RadioLink *link = (RadioLink *)entry;
+    FOR_EACH_RADIO_LINK(link)
+    {
         if (link->frame != frame)
             continue;
         if (link->role_switch)

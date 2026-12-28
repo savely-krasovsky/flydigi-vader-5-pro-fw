@@ -8,25 +8,19 @@
 #include "kernel/fault.h"
 #include <stdlib.h>
 
-enum {
-    MINIMUM_SEPARATION = 32,
-    IDLE_MARGIN = 12,
-};
+/* Two links whose windows get closer than this do not both stay in sniff mode.
+ * The clients of the power manager are ready IDLE_MARGIN_SLOTS before a window. */
+enum { MINIMUM_SEPARATION_SLOTS = 32, IDLE_MARGIN_SLOTS = 12 };
 
 static void schedule_next(LmpConnection *connection, uint8_t adjust)
 {
     SniffConnection *sniff = connection->sniff;
-    uint32_t clock, native;
-    radio_link_clocks(connection->link, &clock, &native);
-    if (sniff->timing & 2)
-        clock ^= 1u << 26;
-    int remaining = sniff->offset - (int)(clock % sniff->interval);
-    if (remaining < 0)
-        remaining += sniff->interval;
+    uint32_t native;
+    int remaining = sniff_remaining(connection, &native);
     int lead;
     if (adjust) {
         radio_sniff_window(connection->link, SNIFF_SUSPEND);
-        lead = radio_sniff_window(connection->link, SNIFF_ADJUST);
+        lead = (int)radio_sniff_window(connection->link, SNIFF_ADJUST);
     } else {
         lead = PREPARE_SLOTS;
     }
@@ -38,7 +32,7 @@ static void schedule_next(LmpConnection *connection, uint8_t adjust)
         delay = remaining - lead;
     while (delay < sniff->interval / 2)
         delay += sniff->interval;
-    sniff->wake_offset = lead;
+    sniff->wake_offset = (int8_t)lead;
     sniff->wake_instant = (native + delay) & (CLASSIC_CLOCK_WRAP - 1);
     if (connection->role == 0)
         slot_timer_schedule(sniff->timer, sniff_prepare, connection, delay, native);
@@ -55,7 +49,7 @@ void sniff_request_exit(LmpConnection *connection)
         return;
     sniff->state |= EXIT_PENDING;
     if (!(sniff->state & SNIFF_ACTIVE))
-        lmp_request(connection, opcode_only, UNSNIFF_REQUEST << 1);
+        lmp_request(connection, opcode_only, LMP_UNSNIFF_REQUEST);
 }
 
 void sniff_exit(LmpConnection *connection)
@@ -65,67 +59,76 @@ void sniff_exit(LmpConnection *connection)
             sniff_request_exit(connection);
             return;
         }
-        connection->mode = 0;
+        connection->mode = MODE_ACTIVE;
     }
-    mode_change(0, connection->handle, 0);
+    mode_change(MODE_ACTIVE, connection->handle, 0);
+}
+
+static _Noreturn void sniff_invalid(void)
+{
+    cpu_assert_debug();
+    for (;;) {
+    }
+}
+
+static void schedule_single(LmpConnection *connection)
+{
+    SniffConnection *sniff = connection->sniff;
+    if (sniff->state & TRANSITION) {
+        schedule_next(connection, false);
+        return;
+    }
+    schedule_next(connection, true);
+    radio_idle_set_deadline(sniff->wake_instant - IDLE_MARGIN_SLOTS);
+}
+
+static void schedule_pair(LmpConnection *connection)
+{
+    if (!primary_sniff || !secondary_sniff)
+        sniff_invalid();
+    if ((primary_sniff->sniff->state & TRANSITION) ||
+        (secondary_sniff->sniff->state & TRANSITION)) {
+        schedule_next(connection, false);
+        return;
+    }
+    schedule_next(connection, true);
+    /* Scheduling can change the owner of either window. */
+    LmpConnection *next = secondary_sniff;
+    if (primary_sniff->sniff->wake_instant <= secondary_sniff->sniff->wake_instant)
+        next = primary_sniff;
+    radio_idle_set_deadline(next->sniff->wake_instant - IDLE_MARGIN_SLOTS);
+    SniffConnection *first = primary_sniff->sniff;
+    SniffConnection *second = secondary_sniff->sniff;
+    if (first->interval == second->interval &&
+        abs((int)(first->wake_instant - second->wake_instant)) < MINIMUM_SEPARATION_SLOTS)
+        sniff_exit(secondary_sniff);
 }
 
 void sniff_sleep(void *context)
 {
     LmpConnection *connection = context;
     uint8_t flags = connection->link->mode_flags;
-    SniffConnection *sniff = connection->sniff;
     if (flags & MODE_UNSNIFF_SENT) {
-        if (!(sniff->state & SNIFF_STOPPING))
-            goto invalid;
-        sniff_close(connection, true);
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
+        if (!(connection->sniff->state & SNIFF_STOPPING))
+            sniff_invalid();
+        sniff_end(connection, true);
         return;
     }
     /* A peer-initiated exit can clear the mode before the timer fires. */
     if (!connection->mode) {
-        sniff_close(connection, true);
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
+        sniff_end(connection, true);
         return;
     }
 
     switch (active_sniff_links) {
         case 1:
-            if (sniff->state & TRANSITION) {
-                schedule_next(connection, false);
-            } else {
-                schedule_next(connection, true);
-                radio_idle_set_deadline(sniff->wake_instant - IDLE_MARGIN);
-            }
+            schedule_single(connection);
             break;
         case 2:
-            if (!primary_sniff || !secondary_sniff)
-                goto invalid;
-            if ((primary_sniff->sniff->state & TRANSITION) ||
-                (secondary_sniff->sniff->state & TRANSITION)) {
-                schedule_next(connection, false);
-            } else {
-                schedule_next(connection, true);
-                /* Scheduling can change the owner of either window. */
-                LmpConnection *next = secondary_sniff;
-                if (primary_sniff->sniff->wake_instant <= secondary_sniff->sniff->wake_instant)
-                    next = primary_sniff;
-                radio_idle_set_deadline(next->sniff->wake_instant - IDLE_MARGIN);
-                SniffConnection *first = primary_sniff->sniff;
-                SniffConnection *second = secondary_sniff->sniff;
-                if (first->interval == second->interval &&
-                    abs((int)(first->wake_instant - second->wake_instant)) < MINIMUM_SEPARATION)
-                    sniff_exit(secondary_sniff);
-            }
+            schedule_pair(connection);
+            break;
+        default:
             break;
     }
     activity_run(NULL);
-    return;
-
-invalid:
-    cpu_assert_debug();
-    for (;;) {
-    }
 }

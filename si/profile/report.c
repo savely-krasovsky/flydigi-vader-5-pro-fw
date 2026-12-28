@@ -9,6 +9,9 @@
 #include "system/pacing.h"
 #include <string.h>
 
+enum { ORIGIN_LOCKED = 1u << 0, ORIGIN_PRESSED = 1u << 1, DIRECT_MARKER = 0xfe };
+enum { IDLE_REPORTS = 601 };
+
 typedef struct {
     uint8_t x, middle, y;
 } Coordinate;
@@ -67,11 +70,11 @@ void flashplay_send_direct(void)
     uint8_t flags = 0;
     if (anchor->locked == 1) {
         position = pack_origin(anchor->x, anchor->y);
-        flags = anchor->pressed == 1 ? 3 : 1;
+        flags = anchor->pressed == 1 ? ORIGIN_LOCKED | ORIGIN_PRESSED : ORIGIN_LOCKED;
     }
     report.origin = position;
     report.flags = flags;
-    report.marker = 0xfe;
+    report.marker = DIRECT_MARKER;
     report.end = 0;
     flashplay_send((const uint8_t *)&report, sizeof report);
 }
@@ -85,8 +88,8 @@ static uint8_t release_contacts(TouchReport *report)
         mapper.tracks[i].released = 0;
         if (mapper.previous_active[i] == 1) {
             mapper.previous_active[i] = 0;
-            state->contacts[i].id = i << 2;
-            state->repeats[i] = 3;
+            state->contacts[i].id = contact_id(i);
+            state->repeats[i] = TRANSMISSIONS;
         }
     }
     uint8_t count = 0;
@@ -96,13 +99,7 @@ static uint8_t release_contacts(TouchReport *report)
         if (!state->repeats[i])
             continue;
         state->repeats[i] = 0;
-        const Contact *source = &state->contacts[i];
-        Contact *out = &report->contacts[count++];
-        out->id = source->id;
-        out->x_low = source->x_low;
-        out->x_high = source->x_high;
-        out->y_low = source->y_low;
-        out->y_high = source->y_high;
+        contact_copy(&report->contacts[count++], &state->contacts[i]);
     }
     report->count = count;
     return count;
@@ -116,7 +113,7 @@ void flashplay_output(TouchReport *report)
             return;
         case OUTPUT_DIRECT:
             flashplay_send_direct();
-            if (state->anchor.locked == 1 ? flashplay_contacts(report, 1)
+            if (state->anchor.locked == 1 ? flashplay_contacts(report, ANCHOR_CONTACT)
                                           : release_contacts(report))
                 flashplay_send_touch((const uint8_t *)report);
             return;
@@ -136,11 +133,12 @@ void flashplay_output(TouchReport *report)
             break;
     }
 
-    if (flashplay_contacts(report, 0)) {
+    if (flashplay_contacts(report, ALL_CONTACTS)) {
         /* A profile update during contact assembly takes effect immediately. */
         if (state->output != OUTPUT_ALTERNATING || (mapper.touch_alternate & 1))
             flashplay_send_touch((const uint8_t *)report);
-    } else if (flashplay_state.idle++ >= 601) {
+    } else if (flashplay_state.idle++ >= IDLE_REPORTS) {
+        /* Nothing was sent for so long that the packets in flight must be lost. */
         flashplay_state.idle = 0;
         if (pacing_state()->le_outstanding)
             pacing_set_le_outstanding(0);
@@ -150,12 +148,12 @@ void flashplay_output(TouchReport *report)
 _Static_assert(FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
                "Flashplay selector, Main serial number and checksum");
 
-const uint8_t profile_serial_reply[16] = {FLASHPLAY_READ_IDENTITY, 0xa0};
+const uint8_t profile_serial_reply[16] = {FLASHPLAY_READ_IDENTITY, IDENTITY_SERIAL};
 
 void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor)
 {
     uint8_t reply[] = {FLASHPLAY_SET_MODE,
-                       0xc0,
+                       FLASHPLAY_STATUS,
                        id[0],
                        id[1],
                        id[2],

@@ -3,15 +3,27 @@
 
 #include <stdint.h>
 
+enum { ATT_VERSION_LENGTH = 7 };
+
+typedef struct {
+    uint8_t header[10];
+    char text[ATT_VERSION_LENGTH];
+} VersionReply;
+
+/* The replies of the GATT server, each with the type of H4 in front and with a
+ * handle and a channel that att_send_reply replaces. */
+extern VersionReply firmware_revision;
+
 extern const uint8_t touch_input_id[12];
 extern const uint8_t touch_output_id[12];
+extern const uint8_t third_report_id[12];
 extern const uint8_t gamepad_appearance[12];
 extern const uint8_t hid_information[14];
 extern const uint8_t found_gatt[14];
 extern const uint8_t found_gap[14];
 extern const uint8_t service_missing[14];
+extern const uint8_t service_range_missing[14];
 extern const uint8_t gamepad_configuration[15];
-extern const uint8_t serial_service[16];
 extern const uint8_t hid_group[17];
 extern const uint8_t battery_group[17];
 extern const uint8_t touch_group[17];

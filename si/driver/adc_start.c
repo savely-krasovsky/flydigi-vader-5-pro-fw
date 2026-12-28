@@ -13,25 +13,26 @@
 #include "kernel/timer.h"
 #include <string.h>
 
+enum { TRIM_SAMPLES = 10 };
+
+static unsigned sample_sum(uint32_t channel)
+{
+    unsigned sum = 0;
+    adc_sample(channel);
+    for (int i = 0; i < TRIM_SAMPLES; i++) {
+        while (!(ADC_CONTROL & ADC_PENDING)) {
+        }
+        sum += ADC_RESULT;
+        ADC_CONTROL |= ADC_CLEAR;
+    }
+    return sum;
+}
+
 static unsigned weak_supply_mv(void)
 {
-    enum { TRIM_SAMPLES = 10 };
-    unsigned bandgap_sum = 0, supply_sum = 0;
     adc_enable_pmu();
-    adc_sample(ADC_BANDGAP);
-    for (int i = 0; i < TRIM_SAMPLES; i++) {
-        while (!(ADC_CONTROL & ADC_PENDING)) {
-        }
-        bandgap_sum += ADC_RESULT;
-        ADC_CONTROL |= ADC_CLEAR;
-    }
-    adc_sample(ADC_WEAK_SUPPLY);
-    for (int i = 0; i < TRIM_SAMPLES; i++) {
-        while (!(ADC_CONTROL & ADC_PENDING)) {
-        }
-        supply_sum += ADC_RESULT;
-        ADC_CONTROL |= ADC_CLEAR;
-    }
+    unsigned bandgap_sum = sample_sum(ADC_BANDGAP);
+    unsigned supply_sum = sample_sum(ADC_WEAK_SUPPLY);
     unsigned reference = bandgap_sum / TRIM_SAMPLES;
     unsigned mv = supply_sum / TRIM_SAMPLES;
     /* The bandgap reading can be zero during trim. The result is then zero and
@@ -39,37 +40,55 @@ static unsigned weak_supply_mv(void)
     return divide(mv * adc_bandgap_mv(), reference);
 }
 
-/* Step the weak regulator up until the measured voltage exceeds 700 mV.
- * The exhausted setting (8) is also passed to the sleep driver. */
+/* The weak regulator keeps the core alive in sleep. */
+enum {
+    WEAK_LEVEL = 7u << 0,
+    WEAK_LEVELS = 8,
+    WEAK_SUPPLY_MIN_MV = 700,
+    WEAK_SUPPLY_SETTLE_LOOPS = 2000
+};
+
+/* Step the regulator up until it gives more than the minimum. If none does,
+ * the sleep driver gets WEAK_LEVELS, which is past the last level. */
 static void calibrate_weak_supply(void)
 {
     adc_state.weak_level = 0;
-    p33_update(P3_WLDO06_AUTO, 0, 3, 0);
-    p33_or(P3_ANA_CON1, 8);
-    delay(2000);
+    p33_update(P3_WLDO06_AUTO, P33_FIELD(WEAK_LEVEL), 0);
+    p33_or(P3_ANA_CON1, WLDO06_ENABLE);
+    delay(WEAK_SUPPLY_SETTLE_LOOPS);
     do {
-        p33_update(P3_WLDO06_AUTO, 0, 3, adc_state.weak_level);
-        delay(2000);
+        p33_update(P3_WLDO06_AUTO, P33_FIELD(WEAK_LEVEL), adc_state.weak_level);
+        delay(WEAK_SUPPLY_SETTLE_LOOPS);
         unsigned mv = weak_supply_mv();
-        if (mv > 700)
+        if (mv > WEAK_SUPPLY_MIN_MV)
             break;
-    } while (++adc_state.weak_level < 8);
-    p33_and(P3_ANA_CON1, 0xf7);
+    } while (++adc_state.weak_level < WEAK_LEVELS);
+    p33_and(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
     power.weak_level = adc_state.weak_level;
+}
+
+/* The scan takes one sample in each period of timer 3. */
+enum { SCAN_HZ = 10000, SCAN_PRESCALE = 4, SCAN_PRESCALE_CODE = 1 };
+
+/* Disconnect every block from the ADC. The gates 2 and 3 of the audio mux are
+ * active high. */
+static void close_analog_gates(void)
+{
+    ADC_FM_MUX &= ~FM_MUX_ADC;
+    WIRELESS_ANALOG[4] &= ~WIRELESS_ANALOG4_ADC;
+    ADC_AUDIO_MUX |= 1u << (AUDIO_MUX_SHIFT + 0);
+    ADC_AUDIO_MUX |= 1u << (AUDIO_MUX_SHIFT + 1);
+    ADC_AUDIO_MUX &= ~(1u << (AUDIO_MUX_SHIFT + 2));
+    ADC_AUDIO_MUX &= ~(1u << (AUDIO_MUX_SHIFT + 3));
+    ADC_AUDIO_MUX |= 1u << (AUDIO_MUX_SHIFT + 4);
+    ADC_AUDIO_MUX |= 1u << (AUDIO_MUX_SHIFT + 5);
+    ADC_AUDIO_MUX |= 1u << (AUDIO_MUX_SHIFT + 6);
+    PLL_CONTROL1 &= ~PLL_CONTROL1_ADC;
 }
 
 void adc_start(void)
 {
-    ADC_FM_MUX &= ~(1u << 19);
-    WIRELESS_ANALOG[4] &= ~(1u << 6);
-    ADC_AUDIO_MUX |= 1u << 24;
-    ADC_AUDIO_MUX |= 1u << 25;
-    ADC_AUDIO_MUX &= ~(1u << 26);
-    ADC_AUDIO_MUX &= ~(1u << 27);
-    ADC_AUDIO_MUX |= 1u << 28;
-    ADC_AUDIO_MUX |= 1u << 29;
-    ADC_AUDIO_MUX |= 1u << 30;
-    PLL_CONTROL1 &= ~(1u << 18);
+    close_analog_gates();
     calibrate_weak_supply();
 
     memset(&adc_state.scan, 0xff, sizeof adc_state.scan);
@@ -87,6 +106,6 @@ void adc_start(void)
     int bus = clock_lookup("lsb");
     interrupt_register(IRQ_TIMER3, 3, adc_timer_irq);
     TIMER3->count = 0;
-    TIMER3->period = bus / 40000;
-    TIMER3->control = 0x11;
+    TIMER3->period = bus / (SCAN_PRESCALE * SCAN_HZ);
+    TIMER3->control = TIMER_COUNT | SCAN_PRESCALE_CODE << TIMER_PRESCALE_SHIFT;
 }

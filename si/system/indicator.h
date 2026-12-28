@@ -14,6 +14,19 @@ typedef struct {
     volatile uint8_t profile_mask;
 } IndicatorState;
 
+/* IndicatorState.profile_mask: one bit for each player light. The Switch
+ * sets the bits above them for lights that flash. */
+enum {
+    LIGHT_FIRST = 1,
+    LIGHT_SECOND = 2,
+    LIGHT_FIRST_TWO = 3,
+    LIGHT_ALL = 15,
+    LIGHT_FLASHING = 16
+};
+
+/* IndicatorState.mode */
+enum { INDICATOR_RUNNING, INDICATOR_PAUSED };
+
 const IndicatorState *indicator_state(void);
 void indicator_set_profile_mask(uint8_t value);
 void indicator_set_mode(uint8_t value);

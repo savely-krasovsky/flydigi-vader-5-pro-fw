@@ -5,11 +5,13 @@
 #include "link/board_state.h"
 #include "system/flags.h"
 
+enum { PATTERN_CAPACITY = 400, COLOR_CAPACITY = 100 };
+
 /* The reassembly limits exceed the lengths accepted by the final handlers.
  * An in-order chunk can therefore get an acknowledgement even when the
  * handler ignores the resulting record. */
-static uint8_t pattern_buffer[400];
-static uint8_t color_buffer[100];
+static uint8_t pattern_buffer[PATTERN_CAPACITY];
+static uint8_t color_buffer[COLOR_CAPACITY];
 
 Board board = {
     .animation = {.buffer = pattern_buffer,

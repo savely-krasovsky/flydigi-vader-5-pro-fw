@@ -1,7 +1,9 @@
 #include "bluetooth/le_worker.h"
 #include "bluetooth/hci.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_callbacks.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/le_connection.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_pdu.h"
@@ -24,10 +26,9 @@ static unsigned complete_fragment(LeLink *link)
     return 1;
 }
 
-/* An IRQ reports transmitted fragments. HCI counts whole ACL packets. */
+/* The interrupt counts fragments, and HCI whole ACL packets. */
 static void acknowledge(LeLink *link)
 {
-    enum { NUMBER_OF_COMPLETED_PACKETS = 0x13 };
     uint8_t count = 0;
     for (;;) {
         __builtin_pi32v2_csync();
@@ -37,7 +38,7 @@ static void acknowledge(LeLink *link)
         count += complete_fragment(link);
     }
     if (count)
-        hci_event(NUMBER_OF_COMPLETED_PACKETS, "1H2", 1, link->handle, count);
+        hci_event(HCI_EVENT_COMPLETED_PACKETS, "1H2", 1, link->handle, count);
 
     for (;;) {
         __builtin_pi32v2_csync();
@@ -79,14 +80,14 @@ void le_process(Worker *worker)
         /* A terminated link is removed and freed during this pass. */
         current = link->entry.next;
         acknowledge(link);
-        if (link->role == 1)
+        if (link->role == LE_ROLE_PERIPHERAL)
             le_rx_deliver(link->slot->radio, le_packet);
         else
             le_rx_deliver(link->slot->radio, le_receive_data);
         le_run_due(link, &link->after_event, link->event_count);
         if (link->state == LE_TERMINATED) {
             le_close(link);
-            hci_event(0xfe, "11", 0, 0);
+            hci_event(HCI_EVENT_TEST_CONNECTION, "11", 0, 0);
         } else {
             unsigned empty;
             le_control(link->slot, LE_RX_EMPTY, &empty);

@@ -1,11 +1,11 @@
 #include "storage/sd_path.h"
-#include "kernel/heap.h"
 #include "driver/crc.h"
+#include "kernel/heap.h"
 #include "storage/sdfile.h"
+#include <stdbool.h>
 #include <string.h>
 
 enum {
-    ABSOLUTE_OFFSET = 16,
     BAD_HEADER = -251,
     BAD_DIRECTORY = -254,
     NOT_FOUND = -255,
@@ -25,7 +25,7 @@ const char *sd_path_component(const char *path, char *name)
     if (*path == '/')
         ++path;
     const char *end = strchr(path, '/');
-    int length = end ? end - path : (int)strlen(path);
+    int length = end ? (int)(end - path) : (int)strlen(path);
     int copied = length < SD_NAME_SIZE ? length : SD_NAME_SIZE - 1;
     memcpy(name, path, copied);
     name[copied] = 0;
@@ -36,8 +36,8 @@ const char *sd_path_component(const char *path, char *name)
 
 static int match_name(const char *actual, const char *wanted, uint8_t length)
 {
-    /* A star skips through the next dot in the name. Both pointers
-     * continue advancing, even during the skip. */
+    /* A star skips up to the next dot in the name. The pattern moves on with the
+     * name even then. */
     uint8_t star = 0;
     while (length--) {
         if (star) {
@@ -73,12 +73,13 @@ uint32_t sd_mapped_address(uint32_t offset)
     return offset - sd_image.map.physical + sd_image.map.mapped;
 }
 
+enum { MAX_BAD_ENTRIES = 32 };
+
 static int scan_child(uint32_t start, SdEntry *result, const char *name)
 {
     const SdEntry *record = (const SdEntry *)start + 1;
-    /* Bad CRCs consume the retry budget. Valid entries may be skipped
-     * until the directory terminator regardless of their count. */
-    int retries = 32;
+    /* Only entries with a bad CRC count. */
+    int retries = MAX_BAD_ENTRIES;
     SdEntry entry;
     while (retries > 0) {
         memcpy(&entry, record, sizeof entry);
@@ -103,7 +104,7 @@ static int find_child(SdFile *file, const SdFile *parent, const char *name)
     int result = scan_child(parent->entry.start, &file->entry, name);
     if (result)
         return result;
-    if (file->entry.flags & ABSOLUTE_OFFSET)
+    if (file->entry.flags & SD_ABSOLUTE)
         file->entry.start = sd_mapped_address(file->entry.start);
     else
         file->entry.start += parent->entry.start;
@@ -170,22 +171,19 @@ int sd_open(StorageFile *file, const char *path, const char *mode)
     if (!state)
         return 0;
     memset(state, 0, sizeof *state);
+    /* An unknown volume gives a file without a context, which reads nothing. */
     const char *volume = file->volume->name;
-    int result;
-    if (!strcmp(volume, "app")) {
+    int result = 0;
+    bool known = true;
+    if (!strcmp(volume, SD_APP))
         result = open_application(state, path);
-    } else if (!strcmp(volume, "res")) {
+    else if (!strcmp(volume, SD_RESOURCES))
         result = open_resource(state, path);
-    } else {
-        /* An unknown volume leaves the handle empty and returns zero. */
-        result = 0;
-        goto failed;
-    }
-    if (!result) {
+    else
+        known = false;
+    if (known && !result)
         file->context = state;
-        return 0;
-    }
-failed:
-    free(state);
+    else
+        free(state);
     return result;
 }

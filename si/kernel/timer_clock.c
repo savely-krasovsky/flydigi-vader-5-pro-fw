@@ -2,10 +2,8 @@
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
 #include "kernel/timer.h"
-#include "kernel/timer_clock_config.h"
-#include "kernel/timer_clock_state.h"
 #include "kernel/timer_list.h"
-#include "kernel/timer_queues.h"
+#include "kernel/timer_state.h"
 
 TimerClock timer_clock;
 
@@ -16,15 +14,14 @@ TimerQueues timer_queues = {
 };
 volatile uint32_t high_ticks = 10;
 
-/* Timer 1 encodes its divider in bits 4..7. The hardware order is not
- * monotonic, so stop at the first usable period in register order. */
-const unsigned timer_divisors[] = {1,   4,    16,   64,    2,   8,    32,   128,
-                                   256, 1024, 4096, 16384, 512, 2048, 8192, 32768};
+/* The dividers in the order of their codes in the control register, which does
+ * not go up. The first one with a usable period is taken. */
+static const unsigned timer_divisors[] = {1,   4,    16,   64,    2,   8,    32,   128,
+                                          256, 1024, 4096, 16384, 512, 2048, 8192, 32768};
 
 unsigned timer_setup(void)
 {
-    /* The hardware search excludes both endpoints. If all divisors
-     * miss, the counter retains the last period and index becomes 16. */
+    /* If no divider fits, the last period stays and the code is 16. */
     enum { MIN_COUNT = 0x100, MAX_COUNT = 0x7fff };
     unsigned period;
     uint8_t index;
@@ -38,12 +35,12 @@ unsigned timer_setup(void)
     timer_clock.period = period;
     TIMER1->count = 0;
     TIMER1->period = period;
-    return (index << 4) | 9;
+    return (index << TIMER_PRESCALE_SHIFT) | TIMER_FROM_CRYSTAL | TIMER_COUNT;
 }
 
 INTERRUPT void timer_clock_irq(void)
 {
-    TIMER1->control |= 1u << 14;
+    TIMER1->control |= TIMER_CLEAR;
     timer_clock.subsecond++;
     high_ticks++;
     timer_high_dispatch();
@@ -56,8 +53,7 @@ INTERRUPT void timer_clock_irq(void)
         timer_clock.subsecond = 0;
 }
 
-/* Timer 1 decrements the shared countdown. PA14 stays at each level
- * until the next tick. */
+/* The interrupt of the timer counts down. */
 void timer_clock_delay(unsigned ticks)
 {
     timer_clock.countdown = ticks;

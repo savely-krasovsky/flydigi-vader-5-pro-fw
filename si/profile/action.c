@@ -5,6 +5,8 @@
 #include "profile/track.h"
 #include <stdbool.h>
 
+enum { DELAYED_TICKS = 8, RESTART_TICKS = 2, PULSE_TICKS = 18 };
+
 /* Ownership of an analog contact can pass to a button without releasing
  * the finger. Its active state survives a replacement. */
 static void replace(const ButtonBinding *binding)
@@ -29,11 +31,9 @@ static void start_sequence(unsigned row)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper.tracks[i];
-        if (track->type == MAP_SEQUENCE && track->binding == (uint8_t)row)
-            return;
-        if (track->type == MAP_SEQUENCE_RELEASE && track->binding == (uint8_t)row)
-            return;
-        if (track->type == MAP_SEQUENCE_HELD && track->binding == (uint8_t)row)
+        if ((track->type == MAP_SEQUENCE || track->type == MAP_SEQUENCE_RELEASE ||
+             track->type == MAP_SEQUENCE_HELD) &&
+            track->binding == (uint8_t)row)
             return;
     }
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
@@ -51,23 +51,23 @@ static void start_sequence(unsigned row)
         track->next = binding->sequence.step;
         track->cancel = binding->sequence.cancel;
         track->binding = row;
-        track_load_step(i, track->next);
+        track_load_step(i, (int8_t)track->next);
         break;
     }
 }
 
 static void lock_center(void)
 {
-    mapper.state.anchor.x = 1024;
-    mapper.state.anchor.y = 1024;
+    mapper.state.anchor.x = TRACK_CENTER / ANCHOR_DIVISOR;
+    mapper.state.anchor.y = TRACK_CENTER / ANCHOR_DIVISOR;
     MotionTrack *track = &mapper.tracks[TRACK_COUNT - 1];
     track->active = 0;
     track->type = MAP_CENTER;
     track->source = UNBOUND;
-    track->x = 4096;
-    track->y = 4096;
-    track->target_x = 4096;
-    track->target_y = 4096;
+    track->x = TRACK_CENTER;
+    track->y = TRACK_CENTER;
+    track->target_x = TRACK_CENTER;
+    track->target_y = TRACK_CENTER;
     /* Publish the two gains independently before clearing the old timing. */
     volatile MotionTrack *center = track;
     center->scale_x = TRACK_SCALE;
@@ -80,6 +80,8 @@ static void lock_center(void)
 
 static void drag(unsigned row, int source)
 {
+    /* The first ticks of a drag are slowed down and cover next to nothing. */
+    enum { SLOW_TICKS = 3, SHORTEST = 5 };
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
         if (mapper.tracks[i].type == MAP_DRAG && mapper.tracks[i].source == source)
             return;
@@ -88,20 +90,69 @@ static void drag(unsigned row, int source)
     if (i >= TRACK_COUNT)
         return;
     MotionTrack *track = &mapper.tracks[i];
-    uint8_t duration = track->duration - 3;
-    if (track->duration < 5) {
-        duration = 2;
-        track->duration = 5;
+    uint8_t duration = track->duration - SLOW_TICKS;
+    if (track->duration < SHORTEST) {
+        duration = SHORTEST - SLOW_TICKS;
+        track->duration = SHORTEST;
     }
-    track->dx = (int8_t)track->scale_x * TRACK_SCALE / duration;
-    track->dy = (int8_t)track->scale_y * TRACK_SCALE / duration;
+    track->dx = (int16_t)((int8_t)track->scale_x * TRACK_SCALE / duration);
+    track->dy = (int16_t)((int8_t)track->scale_y * TRACK_SCALE / duration);
+}
+
+static bool release_motions(void)
+{
+    bool released = false;
+    for (uint8_t i = 0; i < TRACK_COUNT; i++) {
+        /* A report can consume a release and hand the contact
+         * to the next owner before the scan advances. */
+        const MotionTrack *track = &mapper.tracks[i];
+        if (track->type == MAP_MOTION) {
+            track_release(i);
+            released = true;
+        }
+        if (track->type == MAP_MOTION_HELD) {
+            track_release(i);
+            released = true;
+        }
+        if (track->type == MAP_MOTION_PRIORITY) {
+            track_release(i);
+            released = true;
+        }
+    }
+    return released;
+}
+
+static bool release_holds(void)
+{
+    bool released = false;
+    for (uint8_t i = 0; i < TRACK_COUNT; i++)
+        if (mapper.tracks[i].type == MAP_HOLD) {
+            track_release(i);
+            released = true;
+        }
+    return released;
+}
+
+static void toggle_center(unsigned row, const MotionBinding *motion)
+{
+    MappingState *state = &mapper.state;
+    if (state->anchor.locked) {
+        state->anchor.locked = 0;
+        return;
+    }
+    state->anchor.locked = 1;
+    if (state->motion_enabled == 1) {
+        track_start_motion(row, 0);
+        state->anchor.x = motion->x * (TRACK_SCALE / ANCHOR_DIVISOR);
+        state->anchor.y = motion->y * (TRACK_SCALE / ANCHOR_DIVISOR);
+    }
 }
 
 static void motion_action(unsigned row, int source)
 {
     MappingState *state = &mapper.state;
     const MotionBinding *motion = &mapping.motion[row];
-    uint8_t released = 0;
+    bool released = false;
     switch ((int8_t)motion->type) {
         case MAP_TOGGLE:
             state->toggle = !state->toggle;
@@ -120,54 +171,63 @@ static void motion_action(unsigned row, int source)
             }
             break;
         case MAP_MOTION_HELD:
-            for (uint8_t i = 0; i < TRACK_COUNT; i++) {
-                /* A report can consume a release and hand the contact
-                 * to the next owner before the scan advances. */
-                MotionTrack *track = &mapper.tracks[i];
-                if (track->type == MAP_MOTION) {
-                    track_release(i);
-                    released = 1;
-                }
-                if (track->type == MAP_MOTION_HELD) {
-                    track_release(i);
-                    released = 1;
-                }
-                if (track->type == MAP_MOTION_PRIORITY) {
-                    track_release(i);
-                    released = 1;
-                }
-            }
+            released = release_motions();
             break;
         case MAP_CENTER:
         case MAP_CENTER_HELD:
-            if (state->anchor.locked) {
-                state->anchor.locked = 0;
-                return;
-            }
-            state->anchor.locked = 1;
-            if (state->motion_enabled == 1) {
-                track_start_motion(row, 0);
-                state->anchor.x = motion->x * 8;
-                state->anchor.y = motion->y * 8;
-            }
+            toggle_center(row, motion);
             return;
         case MAP_DRAG:
             drag(row, source);
             return;
         case MAP_HOLD:
-            for (uint8_t i = 0; i < TRACK_COUNT; i++)
-                if (mapper.tracks[i].type == MAP_HOLD) {
-                    track_release(i);
-                    released = 1;
-                }
+            released = release_holds();
             break;
         default:
             return;
     }
-    if (released == 1)
-        track_start_motion(row, 2);
-    else
-        track_start_motion(row, 0);
+    track_start_motion(row, released ? RESTART_TICKS : 0);
+}
+
+/* The press waits while a stick owns a contact that has to be lifted first. */
+static bool start_delayed(unsigned row)
+{
+    for (uint8_t i = 0; i < TRACK_COUNT; i++)
+        if (TRACK_REPLACEABLE(mapper.tracks[i].type)) {
+            track_start_button(row, DELAYED_TICKS);
+            return false;
+        }
+    track_start_button(row, 0);
+    return true;
+}
+
+/* False ends the search for other bindings of the button. */
+static bool button_action(unsigned row, const ButtonBinding *binding)
+{
+    switch ((int8_t)binding->type) {
+        case MAP_DIRECT:
+        case MAP_TAP:
+        case MAP_CANCEL_MOTION:
+        case MAP_RELEASE:
+            track_start_button(row, 0);
+            break;
+        case MAP_DELAYED:
+            return start_delayed(row);
+        case MAP_REPLACE:
+            replace(binding);
+            break;
+        case MAP_PULSE:
+            mapper.state.pulse_ticks = PULSE_TICKS;
+            break;
+        case MAP_SEQUENCE:
+        case MAP_SEQUENCE_RELEASE:
+        case MAP_SEQUENCE_HELD:
+            start_sequence(row);
+            break;
+        default:
+            break;
+    }
+    return true;
 }
 
 /* Multiple entries can bind to the same edge. A matching disabled row
@@ -180,33 +240,9 @@ void mapping_press(int source)
             continue;
         if ((int8_t)binding->type <= 0)
             return;
-        switch ((int8_t)binding->type) {
-            case MAP_DIRECT:
-            case MAP_TAP:
-            case MAP_CANCEL_MOTION:
-            case MAP_RELEASE:
-                track_start_button(row, 0);
-                break;
-            case MAP_DELAYED:
-                for (uint8_t i = 0; i < TRACK_COUNT; i++)
-                    if (TRACK_REPLACEABLE(mapper.tracks[i].type)) {
-                        track_start_button(row, 8);
-                        return;
-                    }
-                track_start_button(row, 0);
-                break;
-            case MAP_REPLACE:
-                replace(binding);
-                break;
-            case MAP_PULSE:
-                mapper.state.pulse_ticks = 18;
-                break;
-            case MAP_SEQUENCE:
-            case MAP_SEQUENCE_RELEASE:
-            case MAP_SEQUENCE_HELD:
-                start_sequence(row);
-                break;
-        }
+        /* A delayed press that has to wait is the last one of its edge. */
+        if (!button_action(row, binding))
+            return;
     }
     for (unsigned row = 0; row < MOTION_BINDINGS; row++) {
         const MotionBinding *motion = &mapping.motion[row];

@@ -37,5 +37,6 @@ int board_boot_check(void)
 
 uint16_t battery_trim(void)
 {
-    return boot_info.trim & 15;
+    enum { BATTERY_TRIM_MASK = 15 };
+    return boot_info.trim & BATTERY_TRIM_MASK;
 }

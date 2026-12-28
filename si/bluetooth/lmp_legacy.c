@@ -1,5 +1,6 @@
 #include "bluetooth/lmp_legacy.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_authentication.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_event.h"
@@ -9,8 +10,6 @@
 #include "bluetooth/lmp_slave_key.h"
 #include "kernel/fault.h"
 #include "sdk/classic.h"
-
-enum { MUTUAL_AUTHENTICATION = 1 << 5, AUTHENTICATION_FAILURE = 5 };
 
 const char lmp_block_fields[] = "1C016";
 
@@ -28,14 +27,15 @@ void lmp_master_key(LmpConnection *connection, uint8_t opcode)
                 break;
             if (connection->cipher->match == RESPONSE_INCORRECT) {
                 unsigned handle = connection->handle;
-                lmp_connection_complete(connection->link, AUTHENTICATION_FAILURE, handle, 1);
-                lmp_detach(connection, AUTHENTICATION_FAILURE);
+                lmp_connection_complete(connection->link, HCI_AUTHENTICATION_FAILURE, handle,
+                                        LINK_TYPE_ACL);
+                lmp_detach(connection, HCI_AUTHENTICATION_FAILURE);
                 break;
             }
             connection->step = WAIT_CHALLENGE;
             /* fall through */
         case WAIT_CHALLENGE:
-            if (connection->encryption_flags & MUTUAL_AUTHENTICATION) {
+            if (connection->encryption_status & MUTUAL_AUTHENTICATION) {
                 if (opcode != LMP_AU_RAND)
                     break;
                 lmp_key_notification(connection);
@@ -52,6 +52,8 @@ void lmp_master_key(LmpConnection *connection, uint8_t opcode)
             connection->stage = LMP_LOCAL_ENCRYPTION;
             connection->step = WAIT_MODE_REQUEST;
             lmp_cipher_close(connection);
+            break;
+        default:
             break;
     }
 }

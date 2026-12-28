@@ -3,20 +3,22 @@
 
 #include "bluetooth/lmp.h"
 
-enum {
-    ESCO_EV3 = 7,
-    ESCO_EV4 = 12,
-    ESCO_EV5 = 13,
-    ESCO_2_EV3 = 38,
-    ESCO_3_EV3 = 55,
-    ESCO_2_EV5 = 44,
-    ESCO_3_EV5 = 61,
-    ESCO_2_MBPS = 1 << 5,
-    ESCO_3_MBPS = 1 << 6,
+/* EscoConnection.state */
+enum EscoState {
+    ESCO_NEGOTIATING_REMOTE = 1,
+    ESCO_NEGOTIATING_LOCAL,
+    ESCO_ACCEPTED,
+    ESCO_FAILED,
+    ESCO_STOPPING,
 };
+
+/* The packet types of LMP_SCO_link_req */
+enum ScoPacketType { SCO_HV1, SCO_HV2, SCO_HV3 };
+
+/* Slots between two packets that hold 30 bytes each of a 64 kbit/s stream. */
+enum { SCO_HV3_INTERVAL = 6 };
 
 void lmp_receive_sco(LmpConnection *connection, const uint8_t *payload);
 void lmp_receive_esco(LmpConnection *connection, const uint8_t *payload);
-void lmp_connection_request(RadioLink *link, uint8_t link_type);
 
 #endif

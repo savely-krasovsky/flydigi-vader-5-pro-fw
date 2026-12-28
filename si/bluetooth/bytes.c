@@ -1,4 +1,5 @@
 #include "bluetooth/bytes.h"
+#include "driver/br23.h"
 
 void endian_change(uint8_t *data, uint16_t length)
 {
@@ -31,4 +32,36 @@ uint32_t bt_read32(const uint8_t *packet, unsigned offset)
 void bt_reverse(const uint8_t *source, uint8_t *target, int length)
 {
     bt_reverse_copy(source, target, length);
+}
+
+/* The generator gives a new number on each read. */
+void random_bytes(uint8_t *data, unsigned length)
+{
+    while (length--)
+        *data++ = RANDOM_NUMBER;
+}
+
+char bt_hex_digit(int nibble)
+{
+    if (nibble < 10)
+        return '0' + nibble;
+    nibble -= 10;
+    if (nibble < 6)
+        return 'A' + nibble;
+    return '?';
+}
+
+char bt_address_text[18];
+
+/* The text has a separator after the last octet too, and no terminator. */
+void bt_format_address(const uint8_t *address)
+{
+    char *out = bt_address_text;
+    int i = BT_ADDRESS_BYTES;
+    while (i > 0) {
+        uint8_t octet = address[--i];
+        *out++ = bt_hex_digit(octet >> 4);
+        *out++ = bt_hex_digit(octet & 15);
+        *out++ = ':';
+    }
 }

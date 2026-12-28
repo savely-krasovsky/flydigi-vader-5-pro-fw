@@ -8,9 +8,9 @@
 void radio_tx_clear(RadioFrame *frame, unsigned slot)
 {
     if (!slot)
-        frame->tx_control[0] &= ~1u;
+        frame->tx_control[0] &= ~FRAME_BANK_DONE;
     else
-        frame->tx_control[1] &= ~1u;
+        frame->tx_control[1] &= ~FRAME_BANK_DONE;
 }
 
 Baseband baseband;
@@ -58,14 +58,14 @@ RadioLink *radio_allocate_link(void)
         }
     }
     cpu_assert_debug();
-    for (;;) {
-    }
 }
 
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
 {
-    enum { PRESERVE = 0x80b0, TX_ENABLE = 1 << 14 };
-    frame->link_control[slot] = (frame->link_control[slot] & PRESERVE) | TX_ENABLE | type;
+    enum {
+        KEPT = FRAME_RX_ENCRYPTION | FRAME_TX_ENCRYPTION | FRAME_TEST_DATA | FRAME_CONTROL_BIT_4
+    };
+    frame->link_control[slot] = (frame->link_control[slot] & KEPT) | FRAME_ENABLE | type;
 }
 
 void radio_enqueue(RadioLink *link, TransmitPacket *packet)
@@ -74,12 +74,12 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
     if (!link || !link->frame) {
         transmit_release(packet);
     } else if (packet) {
-        if (packet->llid == ACL_CONTROL)
+        if (packet->llid == ACL_CONTROL) {
             radio_clear_test_data(link);
-        if (packet->llid == ACL_CONTROL)
             radio_queue_add(&packet->queue, &link->control);
-        else
+        } else {
             radio_queue_add(&packet->queue, &link->user);
+        }
     }
     interrupt_unlock();
 }

@@ -11,9 +11,8 @@ void devices_start(void)
     }
 }
 
-/* BR23 dev_open uses ASCII_StrCmp with a UINT32_MAX limit. Both
- * wildcards consume one nonzero byte on either side. A mismatch returns
- * the one-based position of the first different byte. */
+/* Both wildcards stand for one byte, in either of the names. A mismatch
+ * returns the one-based position of the first different byte. */
 unsigned device_name_compare(const char *name, const char *pattern)
 {
     for (unsigned i = 0; i < UINT32_MAX; ++i) {
@@ -53,8 +52,8 @@ Device *device_open(const char *name, void *argument)
 
 int device_control(Device *device, unsigned command, uint32_t value)
 {
-    enum { INVALID = -22 };
-    return device->ops->control ? device->ops->control(device, command, value) : INVALID;
+    enum { NOT_SUPPORTED = -22 };
+    return device->ops->control ? device->ops->control(device, command, value) : NOT_SUPPORTED;
 }
 
 int device_read(Device *device, void *buffer, uint32_t offset, unsigned length)

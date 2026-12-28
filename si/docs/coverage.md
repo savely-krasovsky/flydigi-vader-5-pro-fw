@@ -127,8 +127,8 @@ may halt at that instruction.
 
 ## Nonblocking sends and empty registration tables
 
-The [queue sender](../kernel/queue.c) always passes zero ticks to the
-inlined wait routine. At RAM PC `0x1d7c` the prologue prepares that zero
+Every caller of the [queue sender](../kernel/queue.c) passes zero ticks, and
+this image has no wait routine there. The factory image inlines one. At RAM PC `0x1d7c` the prologue prepares that zero
 and stores it at `sp+8`. A full queue returns immediately. The two spans
 `[0x1dc0, 0x1e60)` and `[0x1eb0, 0x1eba)` account for 170 bytes of
 timeout and suspension logic. The [preemption tests](../tests/diff/test_diff_context.py)
@@ -266,7 +266,7 @@ The guards following the calls are accounted for under control flow.
 
 ### Names and USB selectors
 
-The [current task name](../kernel/mutex.c) is a configured name or the
+The [current task name](../kernel/task_config.c) is a configured name or the
 address of the name in a valid task record. Even a null task yields
 address 8. The event and timer callers cannot get a null name. The
 [device matcher](../driver/device.c) has a return at the end of its

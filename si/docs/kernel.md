@@ -256,7 +256,7 @@ successful posts deliver a one-shot callback twice in this scenario.
 The tests switch the current task to drain the queue and make no claim
 about the scheduling of this case on hardware.
 
-The task and high-priority handlers use the same [release operation](../kernel/timer_release.h).
+The task and high-priority handlers use the same [release operation](../kernel/timer_list.c).
 The two schedulers share the BR23 system timer section, each with its own
 release path. Both unlink under the interrupt
 lock, return a static slot in the critical section and free a heap record

@@ -3,12 +3,13 @@
 #include "driver/p33.h"
 #include "driver/usb_pad.h"
 #include "driver/wake_source.h"
+#include "driver/wakeup_state.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 
 uint8_t wake_mask = 0xff;
 
-enum { WAKE_BLUETOOTH = 2, AUX_PIN0 = 63, AUX_PIN1 = 64 };
+enum { PORT_FILTER = 7u << 0 };
 
 static WakePin board_pins[] = {
     {0, 0, WAKE_BLUETOOTH, PA(15)},
@@ -27,50 +28,15 @@ const WakeConfig wake_profiles[2] = {
 };
 
 const WakeConfig *active_wake;
-WakePin wake_pins[8];
+WakePin wake_pins[WAKE_CHANNELS];
 uint8_t charge_attributes, input_attributes;
-
-static void falling_edge(unsigned index)
-{
-    p33_or(P3_WKUP_EDGE, 1u << index);
-}
-
-static void rising_edge(unsigned index)
-{
-    p33_and(P3_WKUP_EDGE, ~(1u << index));
-}
 
 /* Unassigned channels leave the register selector at zero. The USB
  * and auxiliary pads share the upper positions in bank D. */
 static void route_wake(uint8_t index, uint8_t port, uint8_t bit)
 {
-    unsigned reg = 0;
-    switch (index) {
-        case 0:
-            reg = P3_PORT_SEL10;
-            break;
-        case 1:
-            reg = P3_PORT_SEL11;
-            break;
-        case 2:
-            reg = P3_PORT_SEL12;
-            break;
-        case 3:
-            reg = P3_PORT_SEL13;
-            break;
-        case 4:
-            reg = P3_PORT_SEL14;
-            break;
-        case 5:
-            reg = P3_PORT_SEL15;
-            break;
-        case 6:
-            reg = P3_PORT_SEL16;
-            break;
-        case 7:
-            reg = P3_PORT_SEL17;
-            break;
-    }
+    enum { PORT_SELECT = 0x3f };
+    unsigned reg = index < WAKE_CHANNELS ? P3_PORT_SEL10 + index : 0;
     unsigned bank = 0;
     switch (port) {
         case PB(0):
@@ -81,97 +47,105 @@ static void route_wake(uint8_t index, uint8_t port, uint8_t bit)
             break;
         case PD(0):
         case USB_DP:
-        case AUX_PIN0:
+        case WAKE_LDO_INPUT:
             bank = PD(0);
             break;
+        default:
+            break;
     }
-    p33_update(reg, 0, 6, bank | bit);
+    p33_update(reg, P33_FIELD(PORT_SELECT), bank | bit);
 }
 
-/* The BR23 port lists contain bit numbers local to each GPIO bank. */
-static const uint8_t wake_pd[] = {0, 1, 2, 3, 4};
-static const uint8_t wake_pa[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-static const uint8_t wake_pb[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-static const uint8_t wake_pc[] = {0, 1, 2, 3, 4, 5, 6, 7};
+static void select_edge(unsigned index, bool falling)
+{
+    if (falling)
+        p33_or(P3_WKUP_EDGE, 1u << index);
+    else
+        p33_and(P3_WKUP_EDGE, ~(1u << index));
+}
 
 static Gpio *wake_port(uint8_t number)
 {
-#define GPIO_BANK(group, pins, port)                                                               \
-    case group:                                                                                    \
-        for (unsigned i = 0; i < sizeof(pins); ++i)                                                \
-            if ((number & 15) == (pins)[i])                                                        \
-                return port;                                                                       \
-        wake_pin_fault();                                                                          \
-        return port
+    static const uint8_t pins[] = {16, 12, 8, 5};
+    unsigned bank = number / PINS_PER_PORT;
+    if (bank >= sizeof pins)
+        return NULL;
+    if (number % PINS_PER_PORT >= pins[bank])
+        wake_pin_fault();
+    return gpio_ports[bank];
+}
 
-    switch (number >> 4) {
-        GPIO_BANK(0, wake_pa, GPIO_A);
-        GPIO_BANK(1, wake_pb, GPIO_B);
-        GPIO_BANK(2, wake_pc, GPIO_C);
-        GPIO_BANK(3, wake_pd, GPIO_D);
-        default:
-            return NULL;
+static void configure_gpio_wake(uint8_t index, const WakePin *pin)
+{
+    unsigned number = wake_pins[index].pin;
+    unsigned bit = number % PINS_PER_PORT;
+    Gpio *port = wake_port(number);
+    if (!port)
+        return;
+    uint32_t mask = 1u << bit;
+    port->direction |= mask;
+    port->digital_high |= mask;
+    /* Read the pull and the edge of the caller again: the input is on now. */
+    uint8_t pull = pin->pull;
+    bool falling = pin->falling;
+    if (pull && falling) {
+        port->pullup |= mask;
+        port->pulldown &= ~mask;
+    } else if (pull) {
+        port->pullup &= ~mask;
+        port->pulldown |= mask;
     }
-#undef GPIO_BANK
+    select_edge(index, falling);
+    wake_clear(index);
+    wake_enable_pin(index);
+    p33_or(P3_WKUP_FLEN, 1u << index);
+    route_wake(index, number - bit, bit);
+    p33_update(P3_PORT_FLT, P33_FIELD(PORT_FILTER), PORT_FILTER);
 }
 
 /* The USB pair uses the high-threshold inputs for wake, as do the GPIO banks. */
-static unsigned configure_usb_wake(uint8_t index, uint8_t number, bool falling)
+static void usb_wake_input(unsigned pin, bool falling)
 {
-#define USB_WAKE_INPUT(pin)                                                                        \
-    do {                                                                                           \
-        USB_PAD_SET(pin, USB_PAD_DIGITAL_HIGH, true);                                              \
-        USB_PAD_SET(pin, USB_PAD_INPUT, true);                                                     \
-        if (falling) {                                                                             \
-            USB_PAD_SET(pin, USB_PAD_PULLUP, true);                                                \
-            USB_PAD_SET(pin, USB_PAD_PULLDOWN, false);                                             \
-            falling_edge(index);                                                                   \
-        } else {                                                                                   \
-            USB_PAD_SET(pin, USB_PAD_PULLUP, false);                                               \
-            USB_PAD_SET(pin, USB_PAD_PULLDOWN, true);                                              \
-            rising_edge(index);                                                                    \
-        }                                                                                          \
-    } while (0)
-
-    switch (number) {
-        case USB_DP:
-            USB_WAKE_INPUT(USB_DP);
-            return 8;
-        case USB_DM:
-            USB_WAKE_INPUT(USB_DM);
-            return 9;
-        default:
-            wake_pin_fault();
-            return 0;
-    }
-#undef USB_WAKE_INPUT
+    USB_PAD_SET(pin, USB_PAD_DIGITAL_HIGH, true);
+    USB_PAD_SET(pin, USB_PAD_INPUT, true);
+    USB_PAD_SET(pin, USB_PAD_PULLUP, falling);
+    USB_PAD_SET(pin, USB_PAD_PULLDOWN, !falling);
 }
 
-static unsigned configure_aux_wake(uint8_t index, uint8_t number, bool falling)
+/* These pads have no port. Bank D has lines for them past its own pins. */
+static void configure_pad_wake(uint8_t index, uint8_t number, bool falling)
 {
+    enum { USB_DP_LINE = 8, USB_DM_LINE, LDO_INPUT_LINE, AUX_INPUT_LINE };
+    unsigned line;
     switch (number) {
-        case AUX_PIN0:
-            if (falling)
-                falling_edge(index);
-            else
-                rising_edge(index);
-            return 10;
-        case AUX_PIN1:
-            if (falling)
-                falling_edge(index);
-            else
-                rising_edge(index);
-            return 11;
+        case USB_DP:
+            line = USB_DP_LINE;
+            break;
+        case USB_DM:
+            line = USB_DM_LINE;
+            break;
+        case WAKE_LDO_INPUT:
+            line = LDO_INPUT_LINE;
+            break;
+        case WAKE_AUX_INPUT:
+            line = AUX_INPUT_LINE;
+            break;
         default:
             wake_pin_fault();
-            return 0;
+            line = 0;
+            break;
     }
+    if (line == USB_DP_LINE || line == USB_DM_LINE)
+        usb_wake_input(number, falling);
+    if (line)
+        select_edge(index, falling);
+    wake_clear(index);
+    wake_enable_pin(index);
+    route_wake(index, USB_DP, line);
 }
 
 void wake_pin_configure(uint8_t index, const WakePin *pin)
 {
-    /* GPIO rechecks the caller's pull and edge after enabling input.
-     * USB and auxiliary pads use the saved edge. */
     WakePin *saved = &wake_pins[index];
     saved->pull = pin->pull;
     uint8_t falling = pin->falling;
@@ -180,71 +154,24 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
     uint8_t number = pin->pin;
     saved->pin = number;
 
-    unsigned group = number < FIRST_RTC_PIN
-                         ? number & ~15u
-                         : (number == AUX_PIN0 || number == AUX_PIN1 ? AUX_PIN0 : USB_DP);
-    switch (group) {
-        case PA(0):
-        case PB(0):
-        case PC(0):
-        case PD(0): {
-            unsigned bank = number & ~15u;
-            unsigned bit = number & 15;
-            Gpio *port = wake_port(number);
-            if (!port)
-                return;
-            uint32_t mask = 1u << bit;
-            port->direction |= mask;
-            port->digital_high |= mask;
-            uint8_t pull = pin->pull;
-            if (pin->falling) {
-                if (pull) {
-                    port->pullup |= mask;
-                    port->pulldown &= ~mask;
-                }
-                falling_edge(index);
-            } else {
-                if (pull) {
-                    port->pullup &= ~mask;
-                    port->pulldown |= mask;
-                }
-                rising_edge(index);
-            }
-            wake_clear(index);
-            wake_enable_pin(index);
-            p33_or(P3_WKUP_FLEN, 1u << index);
-            route_wake(index, bank, bit);
-            p33_update(P3_PORT_FLT, 0, 3, 0xff);
-            break;
-        }
-        case USB_DP: {
-            unsigned line = configure_usb_wake(index, number, falling);
-            wake_clear(index);
-            wake_enable_pin(index);
-            route_wake(index, USB_DP, line);
-            break;
-        }
-        case AUX_PIN0: {
-            unsigned line = configure_aux_wake(index, number, falling);
-            wake_clear(index);
-            wake_enable_pin(index);
-            route_wake(index, AUX_PIN0, line);
-            break;
-        }
-        default:
-            wake_pin_fault();
-            break;
-    }
+    if (number < FIRST_RTC_PIN)
+        configure_gpio_wake(index, pin);
+    else
+        configure_pad_wake(index, number, falling);
 }
+
+/* RTC_CONTROL. The purpose of the three other sources is not known. */
+enum { RTC_PENDING = 1u << 0, RTC_IRQ = 1u << 4, OTHER_PENDING = 5, OTHER_CLEAR = 13, OTHERS = 3 };
 
 void wake_pins_configure(const WakeConfig *config)
 {
-    for (unsigned i = 0; i < 8; i++)
+    for (unsigned i = 0; i < WAKE_CHANNELS; i++)
         if (config->ports[i] && (wake_mask & (1u << i)))
             wake_pin_configure(i, config->ports[i]);
-    RTC_CONTROL |= 1u << 4;
+    RTC_CONTROL |= RTC_IRQ;
 }
 
+/* R3_WKUP_SRC */
 enum {
     RTC_ALARM = 1u << 0,
     RTC_RESET = 1u << 1,
@@ -255,35 +182,41 @@ enum {
     RTC_1HZ = 1u << 7
 };
 
+static void acknowledge_rtc(void)
+{
+    enum { ALARM_ENABLE = 1u << 0, RESET_CLEAR = 1u << 6 };
+    /* R3_TIME_CPND */
+    enum { CLEAR_256HZ = 1u << 0, CLEAR_64HZ = 1u << 1, CLEAR_2HZ = 1u << 2, CLEAR_1HZ = 1u << 3 };
+    uint8_t source = p33_read(R3_WKUP_SRC);
+    if (source & RTC_ALARM)
+        p33_write(R3_ALM_CON, p33_read(R3_ALM_CON) & (uint8_t)~ALARM_ENABLE);
+    if (source & RTC_RESET)
+        p33_update(R3_RST_CON, P33_FIELD(RESET_CLEAR), 1);
+    if (source & RTC_PAD) {
+        /* NOLINTNEXTLINE(clang-analyzer-core.NullDereference): address 0 is RAM */
+        uint8_t pin = RTC_WAKE_SELECTOR;
+        if (pin < 2)
+            p33_write(P3_WKUP_CPND, p33_read(P3_WKUP_PND) | (1u << pin));
+    }
+    if (source & RTC_256HZ)
+        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_256HZ), 1);
+    if (source & RTC_64HZ)
+        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_64HZ), 1);
+    if (source & RTC_2HZ)
+        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_2HZ), 1);
+    if (source & RTC_1HZ)
+        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_1HZ), 1);
+}
+
 static INTERRUPT void wake_irq(void)
 {
-    if (RTC_CONTROL & 1) {
+    if (RTC_CONTROL & RTC_PENDING) {
         collect_sources();
-        uint8_t source = p33_read(R3_WKUP_SRC);
-        if (source & RTC_ALARM)
-            p33_write(R3_ALM_CON, p33_read(R3_ALM_CON) & 0xfe);
-        if (source & RTC_RESET)
-            p33_update(R3_RST_CON, 6, 1, 1);
-        if (source & RTC_PAD) {
-            uint8_t pin = RTC_WAKE_SELECTOR;
-            if (pin < 2)
-                p33_write(P3_WKUP_CPND, p33_read(P3_WKUP_PND) | (1u << pin));
-        }
-        if (source & RTC_256HZ)
-            p33_update(R3_TIME_CPND, 0, 1, 1);
-        if (source & RTC_64HZ)
-            p33_update(R3_TIME_CPND, 1, 1, 1);
-        if (source & RTC_2HZ)
-            p33_update(R3_TIME_CPND, 2, 1, 1);
-        if (source & RTC_1HZ)
-            p33_update(R3_TIME_CPND, 3, 1, 1);
+        acknowledge_rtc();
     }
-    if (RTC_CONTROL & (1u << 5))
-        RTC_CONTROL |= 1u << 13;
-    if (RTC_CONTROL & (1u << 6))
-        RTC_CONTROL |= 1u << 14;
-    if (RTC_CONTROL & (1u << 7))
-        RTC_CONTROL |= 1u << 15;
+    for (unsigned i = 0; i < OTHERS; i++)
+        if (RTC_CONTROL & (1u << (OTHER_PENDING + i)))
+            RTC_CONTROL |= 1u << (OTHER_CLEAR + i);
 }
 
 void wake_configure(const WakeConfig *config)
@@ -295,7 +228,7 @@ void wake_configure(const WakeConfig *config)
     wake_pins_configure(config);
     input_attributes = *config->input;
     charge_attributes = *config->charge;
-    RTC_CONTROL |= 1u << 4;
+    RTC_CONTROL |= RTC_IRQ;
     interrupt_register(IRQ_RTC, 1, wake_irq);
 }
 

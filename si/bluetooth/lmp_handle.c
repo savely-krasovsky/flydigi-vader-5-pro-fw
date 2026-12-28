@@ -6,8 +6,12 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_command.h"
+#include "bluetooth/lmp_event.h"
+#include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_scan.h"
 #include "kernel/assert.h"
@@ -23,7 +27,8 @@ LmpConnection *lmp_by_handle(unsigned handle)
 
 void lmp_send_acl(const uint8_t *packet, unsigned size)
 {
-    enum { HEADER = 4, CONTINUATION = 0x10, ACL_SENT = 10 };
+    /* The flags of the packet boundary are in the high half of the handle word. */
+    enum { HEADER = 4, BOUNDARY_MASK = 0xf0, CONTINUATION = 0x10 };
     LmpConnection *connection = lmp_by_handle(bt_read16(packet, 0) & HANDLE_MASK);
     if (!connection)
         return;
@@ -32,8 +37,8 @@ void lmp_send_acl(const uint8_t *packet, unsigned size)
     memcpy(tx->data, packet + HEADER, length);
     tx->offset = 0;
     tx->length = length;
-    tx->event_after = ACL_SENT;
-    tx->llid = (packet[1] & 0xf0) == CONTINUATION ? ACL_CONTINUATION : ACL_START;
+    tx->event_after = LINK_PACKET_SENT;
+    tx->llid = (packet[1] & BOUNDARY_MASK) == CONTINUATION ? ACL_CONTINUATION : ACL_START;
     radio_enqueue(connection->link, tx);
 }
 
@@ -47,11 +52,8 @@ LmpConnection *lmp_by_esco(unsigned handle)
 
 int classic_disconnect(unsigned handle, uint8_t reason)
 {
-    enum { DISCONNECT_COMMAND = 0x0406, LOCAL_HOST = 0x16, ESCO = 2 };
-    enum { REMOVE_ESCO = 13, WAIT_REMOVE_SCO = 83, WAIT_REMOVE_ESCO = 85 };
-
     if (lmp_by_handle(handle))
-        return controller_link_command(handle, 2, DISCONNECT_COMMAND, reason);
+        return controller_link_command(handle, 2, HCI_DISCONNECT, reason);
     if (!handle)
         return 1;
 
@@ -61,14 +63,14 @@ int classic_disconnect(unsigned handle, uint8_t reason)
         EscoConnection *audio = c->esco;
         if (!audio || audio->handle != handle)
             continue;
-        if (audio->link_type == ESCO) {
-            lmp_request(c, "b04", LMP_ESCAPE_EXTENDED, REMOVE_ESCO, audio->parameters.handle,
-                        LOCAL_HOST);
-            c->step = WAIT_REMOVE_ESCO;
+        if (audio->link_type == LINK_TYPE_ESCO) {
+            lmp_request(c, "b04", LMP_ESCAPE_EXTENDED, LMP_EXT_REMOVE_ESCO,
+                        audio->parameters.handle, HCI_LOCAL_HOST_TERMINATED);
+            c->step = WAIT_REMOVE_ESCO_RESPONSE;
         } else {
             lmp_request(c, "b03", LMP_REMOVE_SCO_LINK_REQUEST, audio->parameters.handle,
-                        LOCAL_HOST);
-            c->step = WAIT_REMOVE_SCO;
+                        HCI_LOCAL_HOST_TERMINATED);
+            c->step = WAIT_REMOVE_SCO_RESPONSE;
         }
     }
     return 0;

@@ -1,7 +1,6 @@
 #include "driver/sleep_timer.h"
-#include "driver/p33_bus.h"
-#include "driver/br23.h"
 #include "driver/p33.h"
+#include "driver/p33_bus.h"
 #include "driver/power_state.h"
 
 enum { SECOND_US = 1000000 };
@@ -58,18 +57,4 @@ uint32_t sleep_timer_period(uint8_t address)
     P33_READ_WORD(period);
     P33_END();
     return sleep_timer_usec(period);
-}
-void power_suspend(ListHead *head, uint32_t usec)
-{
-    /* Every client gets to prepare before any clocks are suspended. */
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        PowerClient *client = (PowerClient *)link;
-        if (client->ops && client->ops->prepare)
-            client->ops->prepare(client->context);
-    }
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        PowerClient *client = (PowerClient *)link;
-        if (client->ops && client->ops->suspend)
-            client->ops->suspend(client->context, usec);
-    }
 }

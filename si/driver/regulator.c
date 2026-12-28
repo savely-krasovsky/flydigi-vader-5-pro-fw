@@ -4,10 +4,7 @@
 #include "driver/p33.h"
 #include "driver/power_state.h"
 
-void power_reset(void)
-{
-    p33_reset();
-}
+enum { DCDC_START_US = 1000 };
 
 void regulator_select(RegulatorMode mode)
 {
@@ -16,18 +13,18 @@ void regulator_select(RegulatorMode mode)
     power.mode = mode;
     if (mode == POWER_DCDC15) {
         power_reset();
-        p33_or(P3_ANA_CON0, 8);
-        p33_or(P3_ANA_CON1, 4);
-        p33_and(P3_ANA_CON1, 0xfd);
-        p33_update(P3_ANA_CON7, 0, 2, 2);
-        p33_update(P3_ANA_CON7, 2, 2, 1);
-        p33_update(P3_ANA_CON7, 4, 2, 2);
-        standby_delay(1000);
+        p33_or(P3_ANA_CON0, DCDC13_ENABLE);
+        p33_or(P3_ANA_CON1, DCDC_PFM_MODE);
+        p33_and(P3_ANA_CON1, (uint8_t)~DCDC_RAMP_ENABLE);
+        p33_update(P3_ANA_CON7, P33_FIELD(DCDC_BIAS), DCDC_BIAS_2_UA);
+        p33_update(P3_ANA_CON7, P33_FIELD(DCDC_DUTY), 1);
+        p33_update(P3_ANA_CON7, P33_FIELD(DCDC_OSCILLATOR), DCDC_1030_KHZ);
+        standby_delay(DCDC_START_US);
         PMU_CONTROL |= KEEP_CLOCKS;
-        p33_and(P3_ANA_CON0, ~LDO13_ENABLE);
+        p33_and(P3_ANA_CON0, (uint8_t)~LDO13_ENABLE);
     } else if (mode == POWER_LDO15) {
         p33_or(P3_ANA_CON0, LDO13_ENABLE);
-        p33_and(P3_ANA_CON0, 0xf7);
+        p33_and(P3_ANA_CON0, (uint8_t)~DCDC13_ENABLE);
         standby_delay(1);
     }
 }

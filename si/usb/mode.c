@@ -23,8 +23,11 @@ enum {
     PULLDOWNS = 3u << 4,
     PULLUPS = 3u << 6,
     USB_DEVICE_ENABLE = 0x3c,
-    USB_HIGH_SPEED_ENABLE = 1u << 6
+    USB_HIGH_SPEED_ENABLE = 1u << 6,
+    USB_PRIORITY = 3,
+    DISCONNECT_TICKS = 15 /* Long enough for a host to see the lines go away. */
 };
+
 static void disconnect(uint8_t port)
 {
     unsigned dm = USB_DM + 2 * port, dp = USB_DP + 2 * port;
@@ -38,7 +41,7 @@ static void disconnect(uint8_t port)
     gpio_pulldown(dp, false);
     gpio_digital(dp, false);
 
-    task_delay(15);
+    task_delay(DISCONNECT_TICKS);
     gpio_digital(dm, true);
     gpio_digital(dp, true);
     mass_stop();
@@ -90,16 +93,13 @@ void usb_mode(uint8_t port, unsigned classes)
     usb_disable_rx(-1);
     USB_CONTROL |= USB_CONNECT;
     /* All DMA channels start on the control endpoint buffer. */
-    usb_assign_rx(port, 0, control_dma);
-    usb_assign_rx(port, 1, control_dma);
-    usb_assign_rx(port, 2, control_dma);
-    usb_assign_rx(port, 3, control_dma);
-    usb_assign_rx(port, 4, control_dma);
-    usb_enable_events(7);
+    for (unsigned endpoint = 0; endpoint <= USB_ENDPOINTS; endpoint++)
+        usb_assign_rx(port, endpoint, control_dma);
+    usb_enable_events(USB_EVENT_SUSPEND | USB_EVENT_RESUME | USB_EVENT_RESET);
     usb_enable_tx(0);
     usb_enable_rx(0);
     usb_state.idle = 0;
-    interrupt_register(IRQ_USB, 3, usb_irq);
+    interrupt_register(IRQ_USB, USB_PRIORITY, usb_irq);
     if (usb_state.workspace)
         usb_state.workspace->device.setup = usb_standard;
 }

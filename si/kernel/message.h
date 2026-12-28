@@ -3,7 +3,8 @@
 
 #include "kernel/task.h"
 
-enum { MESSAGE_ARGUMENTS = 12, MESSAGE_USER = 0x100000, MESSAGE_CALLBACK = 0x300000 };
+enum { MESSAGE_ARGUMENTS = 12, MESSAGE_USER_ARGUMENTS = 8 };
+enum { MESSAGE_USER = 0x100000, MESSAGE_CALLBACK = 0x300000 };
 typedef enum {
     MESSAGE_OK = 0,
     MESSAGE_NO_QUEUE = 4,
@@ -15,8 +16,6 @@ typedef enum {
     MESSAGE_INVALID = 24
 } MessageResult;
 
-/* Messages expose both the application payload and the full word frame.
- * The callback ABI counts words from the beginning of the frame. */
 typedef union {
     struct {
         uint32_t type;
@@ -27,8 +26,7 @@ typedef union {
 
 _Static_assert(sizeof(Message) == 52 && offsetof(Message, arguments) == 4, "task message");
 
-/* The SDK application and update tasks use a 32-word receive buffer.
- * Only the message prefix is interpreted by the dispatcher. */
+/* The buffer of a task that receives messages. */
 typedef union {
     uint32_t words[32];
     Message message;
@@ -38,9 +36,9 @@ _Static_assert(sizeof(TaskInbox) == 128 && offsetof(TaskInbox, message) == 0 &&
                    offsetof(TaskInbox, words) == 0,
                "SDK task inbox");
 
-/* User messages here carry up to eight machine words. */
+/* The arguments are words, at most MESSAGE_USER_ARGUMENTS of them. */
 MessageResult task_post_user(const char *name, int count, ...);
-/* count is in words. The queue copies their bytes without interpreting them. */
+/* count is in words. */
 MessageResult task_post(const char *name, uint32_t type, unsigned count, const void *args);
 /* Receive the type followed by the posted argument words. Each task
  * provides a word-aligned inbox large enough for its own messages. */

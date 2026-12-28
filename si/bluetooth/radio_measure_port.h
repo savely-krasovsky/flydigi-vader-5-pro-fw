@@ -1,6 +1,7 @@
 #ifndef SI_RADIO_MEASURE_PORT_H
 #define SI_RADIO_MEASURE_PORT_H
 
+#include "bluetooth/radio_control.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
 
@@ -9,6 +10,8 @@ enum {
     RX_START = 1u << 25,
     BUSY = 1u << 26,
 };
+/* The measurement port has its own signal source and two converters. The other bits
+ * that these functions set are not documented. */
 typedef enum { TX_DC, TX_IQ, RX_IQ } Measurement;
 
 static inline void measure_source(Measurement mode)
@@ -25,11 +28,11 @@ static inline void measure_source(Measurement mode)
         BT_CALIBRATION->control = 0;
         delay(2);
     }
-    BT_MODEM_OFFSET |= 1 << 16;
+    BT_MODEM_OFFSET |= MODEM_OFFSET_CALIBRATE;
     delay(2);
-    BT_MODEM_ENABLE |= 2;
+    BT_MODEM_ENABLE |= MODEM_CALIBRATE;
     delay(2);
-    BT_MODEM_ENABLE |= 4;
+    BT_MODEM_ENABLE |= MODEM_MEASURE;
     delay(2);
     BT_CALIBRATION->source |= mode == TX_IQ ? 0x15 : 0x20;
     delay(2);
@@ -72,16 +75,16 @@ static inline void measure_control(Measurement mode)
     delay(2);
     BT_CALIBRATION->clock |= 0x40;
     delay(2);
-    BT_MODEM->filter |= 1 << 11;
+    BT_MODEM->filter |= MODEM_FILTER_MEASURE;
 }
 
 static inline void measure_stop(Measurement mode)
 {
-    BT_MODEM_OFFSET &= ~(1u << 16);
+    BT_MODEM_OFFSET &= ~MODEM_OFFSET_CALIBRATE;
     delay(2);
-    BT_MODEM_ENABLE &= ~2u;
+    BT_MODEM_ENABLE &= ~MODEM_CALIBRATE;
     delay(2);
-    BT_MODEM_ENABLE &= ~4u;
+    BT_MODEM_ENABLE &= ~MODEM_MEASURE;
     delay(2);
     if (mode == RX_IQ) {
         BT_CALIBRATION->source &= ~(3u << 24);
@@ -91,7 +94,7 @@ static inline void measure_stop(Measurement mode)
         BT_CALIBRATION->source = 0;
     }
     delay(2);
-    BT_MODEM->filter &= ~(1u << 11);
+    BT_MODEM->filter &= ~MODEM_FILTER_MEASURE;
 }
 
 /* Drop the request, allow the measurement path to settle and

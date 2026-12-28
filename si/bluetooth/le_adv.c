@@ -1,5 +1,7 @@
 #include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_connection.h"
@@ -7,10 +9,7 @@
 #include "bluetooth/le_peripheral.h"
 #include "bluetooth/le_service.h"
 #include "kernel/assert.h"
-#include "kernel/fault.h"
 #include <string.h>
-
-enum { ADV_TIMEOUT = 0x3c };
 
 #pragma data_seg(".ble_ll_data")
 Advertising *advertising = NULL;
@@ -20,37 +19,27 @@ void le_directed_timeout(void *context)
 {
     if (context) {
         le_adv_disable();
-        le_connection_complete(NULL, ADV_TIMEOUT);
+        le_connection_complete(NULL, HCI_ADVERTISING_TIMEOUT);
     }
 }
 
 void le_directed_peer(Advertiser *sender)
 {
-    if (!advertising)
-        goto missing;
+    BR23_ASSERT(advertising);
     const AdvParameters *params = &advertising->parameters;
     if (params->mode != LE_ADV_DIRECTED_HIGH && params->mode != LE_ADV_DIRECTED_LOW)
         return;
     sender->peer.kind = params->peer.kind;
     memcpy(sender->peer.address, params->peer.address, sizeof sender->peer.address);
     bt_format_address(sender->peer.address);
-    if (!advertising)
-        goto missing;
+    BR23_ASSERT(advertising);
     unsigned local = advertising->parameters.address_kind;
     if (local >= LE_PUBLIC_IDENTITY && local <= LE_RANDOM_IDENTITY)
         sender->peer.kind = local;
     le_control(sender->slot, LE_SET_PEER, (unsigned)sender->peer.kind, sender->peer.address);
     le_control(sender->slot, LE_SET_FILTER_ADDRESS, (unsigned)sender->peer.kind,
                sender->peer.address);
-    return;
-
-missing:
-    cpu_assert_debug();
-    for (;;) {
-    }
 }
-
-enum { DISALLOWED = 12 };
 
 static void le_adv_init(void)
 {
@@ -65,7 +54,7 @@ int le_adv_parameters(const uint8_t *parameters)
     if (!advertising)
         le_adv_init();
     if (advertising->active)
-        return DISALLOWED;
+        return HCI_COMMAND_DISALLOWED;
     memcpy(&advertising->parameters, parameters, sizeof advertising->parameters);
     return 0;
 }
@@ -99,15 +88,13 @@ uint8_t le_adv_enable(void)
     if (!advertising)
         le_adv_init();
     if (advertising->sender)
-        return DISALLOWED;
+        return HCI_COMMAND_DISALLOWED;
     Advertiser *sender = le_alloc_checked(sizeof *sender);
     if (!sender)
-        return DISALLOWED;
+        return HCI_COMMAND_DISALLOWED;
     advertising->sender = sender;
     return le_start_advertiser(sender);
 }
-
-enum { HARDWARE_FAILURE = 3 };
 
 void le_local_address(LeAddress *local, unsigned kind)
 {
@@ -121,6 +108,8 @@ void le_local_address(LeAddress *local, unsigned kind)
         case LE_RANDOM_IDENTITY:
             memcpy(local->address, le_info.random_address, sizeof local->address);
             break;
+        default:
+            break;
     }
 }
 
@@ -132,11 +121,15 @@ void le_adv_local(LeSlot *slot, LeAddress *local, unsigned kind)
 
 uint8_t le_adv_schedule(Advertiser *sender)
 {
+    enum { ADV_CHANNELS = LE_CHANNELS - LE_DATA_CHANNELS };
+    /* In radio slots of 625 us. */
+    enum { HIGH_DUTY_INTERVAL = 6, MIN_SCANNABLE_INTERVAL = 160 };
+    enum { HIGH_DUTY_MS = 1280 };
     const AdvParameters *params = &advertising->parameters;
     LeAdvSchedule schedule;
     schedule.channels = params->channels;
     schedule.count = 0;
-    for (unsigned i = 0; i < 3; ++i)
+    for (unsigned i = 0; i < ADV_CHANNELS; ++i)
         if (schedule.channels & (1u << i))
             ++schedule.count;
     unsigned maximum = advertising->parameters.maximum;
@@ -149,18 +142,17 @@ uint8_t le_adv_schedule(Advertiser *sender)
             schedule.type = ADV_IND;
             break;
         case LE_ADV_DIRECTED_HIGH:
-            schedule.interval = 6;
+            schedule.interval = HIGH_DUTY_INTERVAL;
             schedule.spacing = 2;
             schedule.type = ADV_DIRECT_IND;
             schedule.filter = 0;
-            sender->timer = le_timer_start(1280, le_directed_timeout);
-            if (!sender->timer)
-                goto failed;
+            sender->timer = le_timer_start(HIGH_DUTY_MS, le_directed_timeout);
+            BR23_ASSERT(sender->timer);
             le_timer_bind(sender->timer, sender);
             le_directed_peer(sender);
             break;
         case LE_ADV_SCANNABLE:
-            schedule.interval = maximum > 160 ? maximum : 160;
+            schedule.interval = maximum > MIN_SCANNABLE_INTERVAL ? maximum : MIN_SCANNABLE_INTERVAL;
             schedule.spacing = 2;
             schedule.type = ADV_SCAN_IND;
             break;
@@ -176,15 +168,12 @@ uint8_t le_adv_schedule(Advertiser *sender)
             schedule.filter = 0;
             le_directed_peer(sender);
             break;
+        default:
+            break;
     }
-    if (!advertising)
-        goto failed;
+    BR23_ASSERT(advertising);
     le_adv_local(sender->slot, &sender->local, advertising->parameters.address_kind);
-    /* The controller takes a separate by-value snapshot for each command. */
     le_control(sender->slot, LE_LOAD_ADV_DATA, advertising->data);
     le_control(sender->slot, LE_LOAD_SCAN_RESPONSE, advertising->response);
-    return le_adv_start(sender->slot, &schedule) ? HARDWARE_FAILURE : 0;
-
-failed:
-    cpu_assert_debug();
+    return le_adv_start(sender->slot, &schedule) ? HCI_HARDWARE_FAILURE : 0;
 }

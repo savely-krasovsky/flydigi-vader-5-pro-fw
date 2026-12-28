@@ -5,9 +5,10 @@
 #include "storage/update.h"
 #include "storage/update_flash.h"
 #include "storage/updater.h"
+#include <stdbool.h>
 #include <string.h>
 
-const uint32_t directory_offsets[] = {0, UPDATE_BLOCK};
+const uint32_t directory_offsets[] = {0, FLASH_BLOCK_BYTES};
 const char primary_image[] = "app_dir_head";
 const char secondary_image[] = "app_dir_head2";
 
@@ -23,11 +24,32 @@ _Static_assert(sizeof(ImageHeader) == 32 && offsetof(ImageHeader, image_crc) == 
 
 static unsigned round_sector(unsigned length)
 {
-    return (length + UPDATE_SECTOR - 1) & -UPDATE_SECTOR;
+    return (length + FLASH_SECTOR_BYTES - 1) & -FLASH_SECTOR_BYTES;
 }
 
-/* The worker uses one active session. Reload it after callbacks and
- * flash operations before updating its progress or signalling the caller. */
+static bool first_entry_is_good(const Update *session)
+{
+    uint16_t chip = boot_state()->chip_id;
+    SdEntry first;
+    memcpy(&first, session->buffer, sizeof first);
+    update_transform(chip, &first, 0);
+    uint16_t crc = update_header_crc(&first.data_crc);
+    return crc == first.header_crc;
+}
+
+/* Erase whole sectors up to the end of the chunk. */
+static void erase_for_chunk(const Update *session)
+{
+    uint32_t limit = session->base + session->size;
+    uint32_t start = session->erased_until;
+    unsigned size = round_sector(session->chunk_size);
+    unsigned gap = round_sector(start) - start;
+    size = start + size > limit ? limit - start : size + gap;
+    update_erase(start, size);
+    updater.session->erased_until += size;
+}
+
+/* The session is read again after each call that can wait. */
 static int write_chunk(void)
 {
     Update *session = updater.session;
@@ -35,30 +57,18 @@ static int write_chunk(void)
         return -1;
     int error = 0;
     if (!session->written) {
-        uint16_t chip = boot_state()->chip_id;
-        SdEntry first;
-        memcpy(&first, session->buffer, sizeof first);
-        update_transform(chip, &first, 0);
-        uint16_t crc = update_header_crc(&first.data_crc);
+        bool good = first_entry_is_good(session);
         session = updater.session;
-        if (crc != first.header_crc) {
-            /* A bad first chunk releases the semaphore here and again
-             * on the common acknowledgement path. */
+        if (!good) {
+            /* The semaphore is posted here and once more below. */
             semaphore_post(&session->ready);
             error = -1;
         }
     }
     if (!error) {
         uint32_t address = session->base + session->written;
-        if (session->erased_until < address + session->chunk_size) {
-            uint32_t limit = session->base + session->size;
-            uint32_t start = session->erased_until;
-            unsigned size = round_sector(session->chunk_size);
-            unsigned gap = round_sector(start) - start;
-            size = start + size > limit ? limit - start : size + gap;
-            update_erase(start, size);
-            updater.session->erased_until += size;
-        }
+        if (session->erased_until < address + session->chunk_size)
+            erase_for_chunk(session);
         flash_write_at(updater.session->buffer, updater.session->chunk_size, address);
         updater.session->written += updater.session->chunk_size;
     }
@@ -70,6 +80,7 @@ static int write_chunk(void)
 
 static int verify(void)
 {
+    enum { READS_PER_YIELD = 6 };
     unsigned remaining = updater.session->length;
     if (updater.session->begin_check)
         updater.session->begin_check();
@@ -85,8 +96,7 @@ static int verify(void)
                 length = remaining;
             update_read(buffer, address, length);
             crc = updater.session->compute(crc, buffer, length);
-            /* Yield after every six reads, including a short final read. */
-            if (reads++ >= 5) {
+            if (++reads >= READS_PER_YIELD) {
                 task_delay(1);
                 reads = 0;
             }
@@ -100,6 +110,25 @@ static int verify(void)
     return !match;
 }
 
+/* Erase the files that the new image marks for it. */
+static void erase_marked_files(void)
+{
+    uint16_t chip = boot_state()->chip_id;
+    SdEntry *entry = (SdEntry *)updater.session->buffer;
+    update_read(entry, updater.session->base + sizeof *entry, UPDATE_BUFFER);
+    for (unsigned offset = sizeof *entry;; offset += sizeof *entry) {
+        update_transform(chip, entry, offset);
+        if (update_validate(entry))
+            break;
+        if ((entry->flags & SD_ABSOLUTE) && !(entry->alignment & 3))
+            update_erase(entry->start, entry->size);
+        if (entry->last)
+            break;
+        entry++;
+    }
+}
+
+/* Write the header of the new image, with the next sequence number. */
 static int commit_image(void)
 {
     ImageHeader *active = (ImageHeader *)updater.session->buffer;
@@ -116,56 +145,44 @@ static int commit_image(void)
     target->header_crc = update_header_crc(&target->reserved);
     update_transform(UINT16_MAX, target, 0);
     flash_write(target, updater.session->base - sizeof *target, sizeof *target);
-
-    uint16_t chip = boot_state()->chip_id;
-    SdEntry *entry = (SdEntry *)updater.session->buffer;
-    update_read(entry, updater.session->base + sizeof *entry, UPDATE_BUFFER);
-    for (unsigned offset = sizeof *entry;; offset += sizeof *entry) {
-        update_transform(chip, entry, offset);
-        if (update_validate(entry))
-            break;
-        if ((entry->flags & 16) && !(entry->alignment & 3))
-            update_erase(entry->start, entry->size);
-        if (entry->last)
-            break;
-        entry++;
-    }
+    erase_marked_files();
     return 0;
+}
+
+/* Returns true if the update is over. */
+static bool handle(uint32_t type)
+{
+    switch (type) {
+        case UPDATE_WRITE:
+            return write_chunk();
+        case UPDATE_START: {
+            uint32_t base = updater.session->base;
+            update_round(updater.session->length);
+            updater.session->erased_until = base - sizeof(ImageHeader);
+            semaphore_post(&updater.session->ready);
+            return false;
+        }
+        case UPDATE_VERIFY:
+            return verify();
+        case UPDATE_COMMIT: {
+            int result = commit_image();
+            int completion = 0;
+            if (updater.session->complete)
+                completion = updater.session->complete(result);
+            return result || completion;
+        }
+        default:
+            return false;
+    }
 }
 
 void update_task(void)
 {
     TaskInbox inbox;
-    int completion = 0;
-    for (;;) {
-        if (task_wait(&inbox.message) != MESSAGE_RECEIVED)
-            continue;
-        switch (inbox.message.type) {
-            case UPDATE_WRITE:
-                if (write_chunk())
-                    goto done;
-                break;
-            case UPDATE_START: {
-                uint32_t base = updater.session->base;
-                update_round(updater.session->length);
-                updater.session->erased_until = base - sizeof(ImageHeader);
-                semaphore_post(&updater.session->ready);
-                break;
-            }
-            case UPDATE_VERIFY:
-                if (verify())
-                    goto done;
-                break;
-            case UPDATE_COMMIT: {
-                int result = commit_image();
-                if (updater.session->complete)
-                    completion = updater.session->complete(result);
-                if (result || completion)
-                    goto done;
-                break;
-            }
-        }
+    bool done = false;
+    while (!done) {
+        if (task_wait(&inbox.message) == MESSAGE_RECEIVED)
+            done = handle(inbox.message.type);
     }
-done:
     update_cancel();
 }

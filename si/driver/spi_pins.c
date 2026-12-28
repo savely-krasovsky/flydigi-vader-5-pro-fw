@@ -3,6 +3,7 @@
 #include "driver/gpio.h"
 #include "kernel/fault.h"
 
+/* IO_MAP0 and IO_MAP1 */
 enum { SPI0_GROUP = 3u << 16, SPI1_PORT_B = 1u << 4, SPI2_PORT_B = 1u << 16 };
 
 static void flash_mux(int device)
@@ -20,6 +21,8 @@ static void main_mux(int device)
         case 'B':
             IO_MAP1 |= SPI1_PORT_B;
             break;
+        default:
+            break;
     }
 }
 
@@ -31,6 +34,8 @@ static void led_mux(int device)
             break;
         case 'B':
             IO_MAP1 |= SPI2_PORT_B;
+            break;
+        default:
             break;
     }
 }
@@ -47,6 +52,19 @@ const SpiRoutes spi_routes[SPI_COUNT] = {
     [SPI_LEDS] = {2,
                   {{SPI_NO_PIN, SPI_NO_PIN, PB(10), SPI_NO_PIN, SPI_NO_PIN, SPI_NO_PIN},
                    {SPI_NO_PIN, PA(13), USB_DM, USB_DP, SPI_NO_PIN, SPI_NO_PIN}}}};
+
+void spi_pin(uint8_t pin, PinDirection direction)
+{
+    if (pin == SPI_NO_PIN)
+        return;
+    if (direction == PIN_INPUT)
+        gpio_direction(pin, true);
+    else
+        gpio_direction(pin, false);
+    gpio_digital(pin, true);
+    gpio_pullup(pin, false);
+    gpio_pulldown(pin, false);
+}
 
 uint8_t spi_index(int device)
 {

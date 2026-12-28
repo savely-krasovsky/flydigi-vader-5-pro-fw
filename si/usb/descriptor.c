@@ -10,13 +10,16 @@
     static const struct {                                                                          \
         uint8_t length, type;                                                                      \
         uint16_t text[sizeof(value) / 2 - 1];                                                      \
-    } symbol = {sizeof(value), USB_DESC_STRING, value}
+    }(symbol) = {sizeof(value), USB_DESC_STRING, value}
 
 USB_STRING(usb_manufacturer, u"Nintendo Co., Ltd.");
 USB_STRING(usb_product, u"Pro Controller");
 USB_STRING(xinput_product, u"XBOX 360 For Windows");
 USB_STRING(usb_serial, u"000000000001");
 USB_STRING(usb_os_string, u"Wireless Controller");
+
+/* The numbers of the strings. A PC asks for the last one by itself. */
+enum { STRING_LANGUAGES, STRING_MANUFACTURER, STRING_PRODUCT, STRING_SERIAL, STRING_OS = 0xee };
 
 typedef struct {
     uint8_t length, type;
@@ -58,28 +61,28 @@ static const DeviceDescriptor switch_device = {sizeof(DeviceDescriptor),
                                                3,
                                                1};
 
-static const uint8_t language_id[] = {4, USB_DESC_STRING, 9, 4};
+static const uint8_t language_id[] = {4, USB_DESC_STRING, 0x09, 0x04}; /* US English */
 
 static unsigned string_descriptor(UsbDevice *device, uint8_t *phase, uint8_t index)
 {
     uint8_t *buffer = device->buffer;
     switch (index) {
-        case 0:
+        case STRING_LANGUAGES:
             memcpy(buffer, language_id, sizeof language_id);
             break;
-        case 1:
+        case STRING_MANUFACTURER:
             memcpy(buffer, &usb_manufacturer, sizeof usb_manufacturer);
             break;
-        case 2:
+        case STRING_PRODUCT:
             if (mode_state()->mode == MODE_XINPUT)
                 memcpy(buffer, &xinput_product, sizeof xinput_product);
             else
                 memcpy(buffer, &usb_product, sizeof usb_product);
             break;
-        case 3:
+        case STRING_SERIAL:
             memcpy(buffer, &usb_serial, sizeof usb_serial);
             break;
-        case 0xee:
+        case STRING_OS:
             memcpy(buffer, &usb_os_string, sizeof usb_os_string);
             break;
         default:

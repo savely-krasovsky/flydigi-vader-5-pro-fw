@@ -10,9 +10,13 @@ _Noreturn void cpu_assert_debug(void)
     }
 }
 
-/* The wake driver and kernel each have their own failure
- * hooks. All request a warm reset through the P33 power controller. */
+/* Each failure has a hook of its own. All of them ask the PMU for a reset. */
 void wake_pin_fault(void)
+{
+    p33_reset();
+}
+
+void buffer_fault(void)
 {
     p33_reset();
 }

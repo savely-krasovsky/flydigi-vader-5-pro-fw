@@ -232,7 +232,7 @@ command 0x24 and a poll follow this sequence under the modeled priorities.
 ## Sampling on XInput ticks
 
 The timing tests start the user task with mode 10 selected. That is a
-test input. On the cable path [startup](../control/bluetooth.c) selects
+test input. On the cable path [startup](../control/bluetooth_start.c) selects
 Switch. [Profile restoration](../tests/diff/test_diff_dongle.py) accepts modes 15,
 18, 19 and 20 in record 120 and falls back to Switch for other values,
 including 10. When one-shot record 121 starts with `0x53`, the

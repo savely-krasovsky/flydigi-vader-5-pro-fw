@@ -1,27 +1,46 @@
 #include "driver/nor_spi.h"
-#include "driver/br23.h"
 #include "driver/flash.h"
 #include "driver/nor_bus.h"
 #include "driver/nor_transfer.h"
+#include "driver/sfc.h"
 #include "driver/spi_regs.h"
 
 #pragma code_seg(".ram_code.nor")
 
+/* Opcodes of the flash chip. */
+enum { PAGE_PROGRAM = 0x02, READ_STATUS = 0x05, WRITE_ENABLE = 0x06, EXIT_CONTINUOUS = 0xff };
+
+/* The status register of the flash chip. */
+enum { STATUS_BUSY = 1u << 0 };
+
+/* The driver waits up to 50 seconds for an erase or a write. */
+enum { READY_POLL_US = 100, READY_POLLS = 500000 };
+
+/* Tests name this hook. The transfers already run from internal RAM, so there
+ * is nothing to load into the cache. */
+void nor_cache_prime(void) {}
+
+/* The chip select needs no delay at this bus rate. */
+void nor_select_delay(volatile uint32_t ticks)
+{
+    (void)&ticks;
+}
+
 bool nor_exit_continuous(void)
 {
-    unsigned mode = (SFC->control >> 8) & 15;
+    unsigned mode = sfc_read_mode();
     switch (mode) {
         case NOR_QUAD_CONTINUOUS:
             nor_select(false);
             break;
         case NOR_DUAL_CONTINUOUS:
             nor_select(false);
-            nor_send_byte(0xff);
+            nor_send_byte(EXIT_CONTINUOUS);
             break;
         default:
             return false;
     }
-    nor_send_byte(0xff);
+    nor_send_byte(EXIT_CONTINUOUS);
     nor_select(true);
     return true;
 }
@@ -29,7 +48,7 @@ bool nor_exit_continuous(void)
 void nor_write_enable(void)
 {
     nor_select(false);
-    nor_send_byte(0x06);
+    nor_send_byte(WRITE_ENABLE);
     nor_select(true);
 }
 
@@ -45,21 +64,19 @@ void nor_dma(const void *data, unsigned length)
 bool nor_status_busy(void)
 {
     nor_select(false);
-    nor_send_byte(0x05);
+    nor_send_byte(READ_STATUS);
     uint8_t status = nor_receive_byte();
     nor_select(true);
-    return status & 1;
+    return status & STATUS_BUSY;
 }
 
-/* Programming and erase use the same status polling sequence while the
- * serial flash controller cannot fetch instructions. */
 void nor_wait_ready(void)
 {
-    unsigned attempts = 500000;
+    unsigned attempts = READY_POLLS;
     do {
         if (!nor_status_busy())
             return;
-        nor_delay(100);
+        nor_delay(READY_POLL_US);
     } while (--attempts);
 }
 
@@ -78,7 +95,7 @@ int nor_program(const void *data, uint32_t offset, unsigned length, int dma)
     bool resume = nor_exit_continuous();
     nor_write_enable();
     nor_select(false);
-    nor_send_byte(0x02);
+    nor_send_byte(PAGE_PROGRAM);
     nor_send_address(offset);
     if (dma) {
         nor_dma(data, length);

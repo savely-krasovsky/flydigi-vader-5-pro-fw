@@ -1,7 +1,7 @@
 #include "storage/config.h"
-#include "storage/backend.h"
 #include "driver/crc.h"
 #include "storage/address.h"
+#include "storage/backend.h"
 #include "storage/file.h"
 #include "storage/header.h"
 #include <string.h>
@@ -59,7 +59,7 @@ int config_start(void)
     if (!length || length > MAX_OVERRIDE)
         return 0;
 
-    /* The first header gates use of the whole override list. */
+    /* If the first record is good, the whole list is used. */
     const uint8_t *first = (const uint8_t *)(base + OVERRIDE_OFFSET + sizeof length);
     memcpy(&header, first, sizeof header);
     if (header.length <= MAX_BODY &&
@@ -119,10 +119,9 @@ static int config_find(ConfigRecord *record)
     return status;
 }
 
-static inline int config_item(ConfigRecord *record, unsigned index)
+static int config_item(ConfigRecord *record, unsigned index)
 {
     uint8_t present = 0;
-    /* The caller validated the key and index before scanning either file. */
     uintptr_t body = (uintptr_t)record->data;
     const IndexedRecord *format = config_index(record->key);
     uint16_t stride = format->width + sizeof present;

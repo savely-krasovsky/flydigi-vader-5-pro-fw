@@ -24,20 +24,24 @@ _Static_assert(sizeof(Buffer) == 28 && offsetof(Buffer, entry.size) == 12, "buff
 _Static_assert(offsetof(Buffer, entry.references) == 16 && offsetof(Buffer, entry.end_guard) == 20,
                "buffer bookkeeping");
 
-/* The pool rounds the header (including its optional prefix) and
- * then the complete packet. Both padding steps consume pool space. */
+/* What is missing to the next multiple of a power of two. */
+static inline unsigned buffer_padding(unsigned size, unsigned alignment)
+{
+    unsigned remainder = size & (alignment - 1);
+    return remainder ? alignment - remainder : 0;
+}
+
+/* A block starts with this gap, so that the payload is aligned behind the
+ * header and the prefix of the pool. */
+static inline unsigned buffer_gap(const BufferPool *pool)
+{
+    return buffer_padding(sizeof(Buffer) + pool->prefix, pool->alignment);
+}
+
 static inline unsigned buffer_allocation_size(const BufferPool *pool, unsigned length)
 {
-    unsigned header = sizeof(Buffer) + pool->prefix;
-    unsigned alignment = pool->alignment;
-    unsigned remainder = header & (alignment - 1);
-    if (remainder)
-        header += alignment - remainder;
-    unsigned size = header + length;
-    remainder = size & (alignment - 1);
-    if (remainder)
-        size += alignment - remainder;
-    return size;
+    unsigned size = sizeof(Buffer) + pool->prefix + buffer_gap(pool) + length;
+    return size + buffer_padding(size, pool->alignment);
 }
 
 static inline unsigned buffer_count_packets(BufferPool *pool, unsigned length)

@@ -1,7 +1,7 @@
 #include "bluetooth/sniff.h"
-#include "kernel/heap.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/format.h"
+#include "bluetooth/lmp_reply.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/slots.h"
 #include "bluetooth/sniff_cycle.h"
@@ -10,11 +10,12 @@
 #include "bluetooth/sniff_window.h"
 #include "bluetooth/transport.h"
 #include "kernel/fault.h"
+#include "kernel/heap.h"
 #include <string.h>
 
-enum {
-    ALLOW_SNIFF = 4,
-};
+/* The longest interval accepted from the host: half a second. A link that leaves
+ * sniff mode gets the radio for ACTIVE_SLOTS first. */
+enum { MAX_INTERVAL_SLOTS = 800, ACTIVE_SLOTS = 64 };
 
 const char sniff_fields[] = "112222";
 #pragma data_seg(".classic_lmp_data")
@@ -23,17 +24,17 @@ LmpConnection *primary_sniff = NULL, *secondary_sniff = NULL;
 
 void sniff_refused(LmpConnection *connection)
 {
-    connection->mode = 0;
+    connection->mode = MODE_ACTIVE;
 }
 
 void unsniff_refused(LmpConnection *connection)
 {
-    connection->mode = 0;
+    connection->mode = MODE_ACTIVE;
 }
 
 uint8_t sniff_allowed(LmpConnection *connection)
 {
-    return (connection->policy & ALLOW_SNIFF) != 0;
+    return (connection->policy & POLICY_SNIFF) != 0;
 }
 
 SniffConnection *sniff_open(LmpConnection *connection)
@@ -82,8 +83,15 @@ void sniff_close(LmpConnection *connection, bool resume)
     radio_idle_set_deadline(0);
     activity_enable(&connection->link->activity, true);
     if (resume)
-        activity_run_for(&connection->link->activity, 64);
+        activity_run_for(&connection->link->activity, ACTIVE_SLOTS);
     interrupt_unlock();
+}
+
+void sniff_end(LmpConnection *connection, bool resume)
+{
+    sniff_close(connection, resume);
+    connection->mode = MODE_ACTIVE;
+    mode_change(MODE_ACTIVE, connection->handle, 0);
 }
 
 void sniff_stopped(LmpConnection *connection)
@@ -91,20 +99,15 @@ void sniff_stopped(LmpConnection *connection)
     SniffConnection *sniff = connection->sniff;
     if (sniff) {
         sniff->state |= SNIFF_STOPPING;
-        if (sniff->state & SNIFF_ACTIVE)
-            sniff_close(connection, true);
-        else
-            sniff_close(connection, false);
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
+        sniff_end(connection, (sniff->state & SNIFF_ACTIVE) != 0);
     }
 }
 
 void sniff_detach(LmpConnection *connection)
 {
     if (connection->mode == MODE_SNIFF) {
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
+        connection->mode = MODE_ACTIVE;
+        mode_change(MODE_ACTIVE, connection->handle, 0);
     }
     sniff_close(connection, true);
 }
@@ -116,15 +119,10 @@ void sniff_peer_exit(LmpConnection *connection)
         return;
     if (!connection->role) {
         sniff->state |= SNIFF_STOPPING;
-        lmp_response(connection, "S11", LMP_ACCEPTED, UNSNIFF_REQUEST);
+        lmp_response(connection, "S11", LMP_ACCEPTED, LMP_UNSNIFF_REQUEST >> 1);
     } else {
-        lmp_response(connection, "11", LMP_ACCEPTED, UNSNIFF_REQUEST);
-        if (sniff->state & SNIFF_ACTIVE)
-            sniff_close(connection, true);
-        else
-            sniff_close(connection, false);
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
+        lmp_accept(connection, LMP_UNSNIFF_REQUEST);
+        sniff_end(connection, (sniff->state & SNIFF_ACTIVE) != 0);
     }
 }
 
@@ -134,7 +132,7 @@ void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attemp
     if (!connection || !connection->link)
         return;
     if (!sniff_allowed(connection)) {
-        lmp_emit_event(HCI_MODE_CHANGE, "1212", HCI_COMMAND_DISALLOWED, connection->handle,
+        lmp_emit_event(HCI_EVENT_MODE_CHANGE, "1212", HCI_COMMAND_DISALLOWED, connection->handle,
                        connection->mode, 0);
         return;
     }
@@ -145,8 +143,8 @@ void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attemp
 
     SniffConnection *sniff = sniff_open(connection);
     sniff->negotiations = 0;
-    sniff->timing = (radio_link_clock(connection->link) >> 25) & 2;
-    sniff->interval = interval >= 800 ? 800 : interval;
+    sniff->timing = (radio_link_clock(connection->link) >> 25) & TIMING_INITIALIZATION_2;
+    sniff->interval = interval >= MAX_INTERVAL_SLOTS ? MAX_INTERVAL_SLOTS : interval;
     sniff->offset = 0;
     sniff->attempts = attempts;
     sniff->timeout = timeout;

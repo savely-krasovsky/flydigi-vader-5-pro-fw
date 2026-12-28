@@ -21,6 +21,9 @@ static inline uintptr_t mmu_limit(void)
     return page_limit;
 }
 
+/* The free RAM on both sides of the page table, from ram.ld. */
+extern uint8_t __heap_start[], __heap_end[], __heap_high_start[], __heap_high_end[];
+
 void mmu_init(void);
 uintptr_t mmu_map(uintptr_t base, unsigned size);
 void mmu_unmap(uintptr_t base, unsigned size);

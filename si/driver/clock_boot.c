@@ -5,48 +5,56 @@
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
+#include "driver/sfc.h"
 #include "kernel/interrupt.h"
 
-enum {
-    PLL_ENABLE = 1u,
-    PLL_RELEASE = 1u << 1,
-    RC_ENABLE = 1u << 1,
-    TIMER_CLEAR = 1u << 14,
-    TIMER_PENDING = 1u << 15,
-    CRYSTAL = 24000000,
-    BOOT_FREQUENCY = 192000000
-};
+/* PLL_CONTROL and PLL_CONTROL1 */
+enum { PLL_ENABLE = 1u << 0, PLL_RELEASE = 1u << 1, PLL_BYPASS_LDO = 1u << 15 };
+
+/* The PLL multiplies half of the crystal. The register holds the factor
+ * minus two. */
+enum { PLL_REFERENCE_HZ = CRYSTAL_HZ / 2, PLL_HZ = 480000000 };
+
+/* CLOCK_CONTROL2: the clock of the digital audio link */
+enum { AUDIO_LINK_ENABLE = 1u << 6, AUDIO_LINK_FROM_480M = 1u << 7 };
+
+enum { BOOT_HZ = 192000000, SLOW_FLASH_HZ = 50000000 };
 
 bool scale_voltage;
 
-/* The ROM leaves the flash read mode in SFC_CON. Four modes require
- * the lower serial clock limit in every voltage profile. */
+/* The ROM leaves its read mode in the flash controller. With four data lines
+ * every voltage profile needs the slower serial clock. */
 static void flash_clock_limit(void)
 {
-    switch ((SFC->control >> 8) & 15) {
-        case 3:
-        case 5:
-        case 7:
-        case 9:
+    switch (sfc_read_mode()) {
+        case NOR_QUAD_OUTPUT:
+        case NOR_QUAD_IO:
+        case NOR_QUAD_CONTINUOUS:
+        case NOR_QUAD_RESERVED:
             for (unsigned i = 0; i < CLOCK_PROFILES; ++i)
-                clock_limits[i].flash = 50000000;
+                clock_limits[i].flash = SLOW_FLASH_HZ;
+            break;
+        default:
+            break;
     }
 }
 
+/* Clock three words of the eFuse, 100 us each. */
 static void read_trim(void)
 {
-    for (unsigned i = 0; i < 3; i++) {
+    enum { WORDS = 3, WORD_HZ = 10000, READ_ENABLE = 1u << 1 };
+    for (unsigned i = 0; i < WORDS; i++) {
         p33_write(P3_EFUSE_CON0, 0x40);
-        p33_write(P3_EFUSE_CON1, 0xc2 | i << 2);
+        p33_write(P3_EFUSE_CON1, 0xc0 | READ_ENABLE | i << 2);
         TIMER0->control = TIMER_CLEAR;
         TIMER0->count = 0;
-        TIMER0->period = CRYSTAL / 10000;
-        TIMER0->control = 1;
-        while (!(TIMER0->control & TIMER_PENDING)) {
+        TIMER0->period = CRYSTAL_HZ / WORD_HZ;
+        TIMER0->control = TIMER_COUNT;
+        while (!(TIMER0->control & TIMER_ELAPSED)) {
         }
         TIMER0->control = TIMER_CLEAR;
         p33_read(P3_EFUSE_RDAT);
-        p33_and(P3_EFUSE_CON1, 0xfd);
+        p33_and(P3_EFUSE_CON1, (uint8_t)~READ_ENABLE);
     }
 }
 
@@ -57,7 +65,7 @@ static void pll_start(void)
     PLL_CONTROL = (PLL_CONTROL & ~(3u << 22)) | (1u << 22);
     PLL_CONTROL = (PLL_CONTROL & ~(7u << 24)) | (5u << 24);
     PLL_CONTROL = (PLL_CONTROL & ~(7u << 27)) | (2u << 27);
-    PLL_CONTROL1 &= ~(1u << 15);
+    PLL_CONTROL1 &= ~PLL_BYPASS_LDO;
     PLL_CONTROL1 |= 3u << 20;
     PLL_CONTROL1 = (PLL_CONTROL1 & ~(7u << 12)) | (3u << 12);
 
@@ -66,10 +74,10 @@ static void pll_start(void)
     PLL_CONTROL &= ~PLL_RELEASE;
     PLL_CONTROL1 = (PLL_CONTROL1 & ~(3u << 22)) | (2u << 22);
     PLL_CONTROL &= ~(127u << 2);
-    PLL_CONTROL1 = (PLL_CONTROL1 & ~0xfffu) | 38;
+    PLL_CONTROL1 = (PLL_CONTROL1 & ~0xfffu) | (PLL_HZ / PLL_REFERENCE_HZ - 2);
     pll_select();
-    CLOCK_CONTROL2 |= 1u << 6;
-    CLOCK_CONTROL2 &= ~(1u << 7);
+    CLOCK_CONTROL2 |= AUDIO_LINK_ENABLE;
+    CLOCK_CONTROL2 &= ~AUDIO_LINK_FROM_480M;
     pll_outputs_enable();
     PLL_CONTROL |= PLL_ENABLE;
     delay(1);
@@ -86,13 +94,13 @@ void clock_start(void)
 {
     flash_clock_limit();
     read_trim();
-    CLOCK_CONTROL0 &= ~(3u << 4);
-    timer_rate = CRYSTAL;
-    clock_prepare(BOOT_FREQUENCY);
+    CLOCK_CONTROL0 &= ~CLOCK_CRYSTAL_SOURCE;
+    timer_rate = CRYSTAL_HZ;
+    clock_prepare(BOOT_HZ);
 
     critical_enter();
-    CLOCK_CONTROL0 &= ~(3u << 2);
-    CLOCK_CONTROL0 |= RC_ENABLE;
+    CLOCK_CONTROL0 &= ~CLOCK_TEST_SOURCE;
+    CLOCK_CONTROL0 |= CLOCK_RC_FAST;
     delay(100);
     CLOCK_CONTROL0 &= ~CLOCK_MAIN_SELECT;
     pll_voltage();

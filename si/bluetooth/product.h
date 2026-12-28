@@ -1,5 +1,5 @@
-#ifndef SI_DONGLE_H
-#define SI_DONGLE_H
+#ifndef SI_BLUETOOTH_PRODUCT_H
+#define SI_BLUETOOTH_PRODUCT_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,5 +1,6 @@
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/classic_port.h"
+#include "bluetooth/exchange.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/radio_link.h"
 #include "kernel/assert.h"
@@ -29,6 +30,9 @@ uint32_t radio_tx_settings(unsigned level)
 const int8_t gain_offset[] = {-9, -7, -5, -3, -1, 1,  3,  10, 12, 14, 16, 18, 20, 22, 24, 26, 28,
                               30, 32, 34, 34, 36, 38, 37, 39, 41, 43, 45, 47, 49, 50, 53, 55};
 
+/* The peer is asked for more or less power outside this range. */
+enum { RSSI_LOW_DBM = -19, RSSI_HIGH_DBM = 0 };
+
 /* Sample the two RSSI halfwords in descending order.
  * Power control uses the low sample after the high read. */
 enum LinkPowerAdjustment radio_frame_agc(const RadioFrame *frame)
@@ -36,28 +40,29 @@ enum LinkPowerAdjustment radio_frame_agc(const RadioFrame *frame)
     const RadioSettings *settings = &frame->primary;
     (void)settings->rssi[3];
     int8_t level = radio_rssi(settings->rssi[2]);
-    enum LinkPowerAdjustment normal = level >= 0 ? POWER_DECREASE : POWER_UNCHANGED;
-    return level < -19 ? POWER_INCREASE : normal;
+    enum LinkPowerAdjustment normal = level >= RSSI_HIGH_DBM ? POWER_DECREASE : POWER_UNCHANGED;
+    return level < RSSI_LOW_DBM ? POWER_INCREASE : normal;
 }
 
 void radio_gain(RadioFrame *frame, bool automatic, int gain)
 {
-    enum { LOW = 800, HIGH = 1100, MAX_GAIN = 15 };
-    int8_t level = frame->primary.rx_gain;
+    /* The level at which the gain changes, in the unit of the register. */
+    enum { LOW = 800, HIGH = 1100 };
+    int8_t level = (int8_t)frame->primary.rx_gain;
     if (automatic) {
         if (frame->primary.rssi[1] < LOW)
             ++level;
         else if (frame->primary.rssi[1] > HIGH)
             level -= 1;
     } else {
-        level = gain;
+        level = (int8_t)gain;
     }
     if (level < 0) {
         frame->primary.rx_gain = 0;
     } else {
-        if (level > MAX_GAIN)
-            level = MAX_GAIN;
-        frame->primary.rx_gain = level;
+        if (level > RADIO_MAX_GAIN)
+            level = RADIO_MAX_GAIN;
+        frame->primary.rx_gain = (uint8_t)level;
     }
 }
 
@@ -81,19 +86,21 @@ RadioFrame *radio_frame_alloc(void)
         RadioFrame *frame = &classic_exchange.frames[i];
         classic_exchange.last_clock[frame - classic_exchange.frames] = 0;
         memset(frame, 0, sizeof *frame);
-        frame->link_control_low = 0x4010;
-        frame->link_control_high = 0x4010;
+        frame->link_control_low = FRAME_ENABLE | FRAME_CONTROL_BIT_4;
+        frame->link_control_high = FRAME_ENABLE | FRAME_CONTROL_BIT_4;
+        /* The meaning of these defaults is not known, except for the priorities
+         * and the length of the longest packet. */
         frame->esco_rx_status[0] = 0x83;
         frame->esco_rx_status[1] = 0x83;
-        frame->rx_limit = 1021;
+        frame->rx_limit = MAX_ACL_BYTES;
         frame->tx_header_low = 0x6007;
         frame->tx_header_high = 0x6007;
         frame->acl_priority = 0x1414;
         frame->esco_priority = 0x1d1d;
         frame->buffer_control = 0x206c;
         frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
-        radio_gain(frame, false, 15);
-        radio_frame_power(frame, 15);
+        radio_gain(frame, false, RADIO_MAX_GAIN);
+        radio_frame_power(frame, RADIO_FULL_POWER);
         interrupt_unlock();
         return frame;
     }
@@ -109,9 +116,9 @@ void radio_frame_calibrate(RadioFrame *frame)
 void radio_frame_edr(RadioFrame *frame, uint8_t enable)
 {
     if (enable)
-        frame->mode |= 8;
+        frame->mode |= FRAME_EDR;
     else
-        frame->mode &= ~8u;
+        frame->mode &= ~FRAME_EDR;
 }
 
 void radio_frame_key(RadioFrame *frame, const uint8_t *key)
@@ -122,10 +129,9 @@ void radio_frame_key(RadioFrame *frame, const uint8_t *key)
 
 void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
 {
-    enum { RX_ENABLE = 1 << 15, TX_ENABLE = 1 << 7 };
-    frame->link_control_low &= ~(TX_ENABLE | RX_ENABLE);
-    frame->link_control_high &= ~(TX_ENABLE | RX_ENABLE);
-    unsigned mode = (rx << 15) | (tx << 7);
+    frame->link_control_low &= ~(FRAME_TX_ENCRYPTION | FRAME_RX_ENCRYPTION);
+    frame->link_control_high &= ~(FRAME_TX_ENCRYPTION | FRAME_RX_ENCRYPTION);
+    unsigned mode = (rx << FRAME_RX_ENCRYPTION_SHIFT) | (tx << FRAME_TX_ENCRYPTION_SHIFT);
     frame->link_control_low |= mode;
     frame->link_control_high |= mode;
 }
@@ -143,22 +149,21 @@ int radio_multiple_links(void)
 
 unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
 {
-    enum { NORMAL, MINIMUM, MAXIMUM };
     if (relative)
-        level += link->power;
+        level = (int8_t)(level + link->power);
     link->power = level;
-    unsigned result = NORMAL;
+    enum PowerResult result = POWER_SET;
     if (link->power < 0) {
         link->power = 0;
-        result = MINIMUM;
+        result = POWER_AT_MINIMUM;
     } else if (link->power >= RADIO_LEVELS) {
         link->power = RADIO_LEVELS - 1;
-        result = MAXIMUM;
+        result = POWER_AT_MAXIMUM;
     }
     int limit = radio_config.maximum.classic;
     if (link->power >= limit) {
-        link->power = limit;
-        result = MAXIMUM;
+        link->power = (int8_t)limit;
+        result = POWER_AT_MAXIMUM;
     }
     uint8_t index = link->power;
     link->frame->primary.tx_power = radio_tx_power(index);
@@ -171,8 +176,8 @@ void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, uns
 {
     /* Check the 15-bit DMA offset first, then sample the live exchange
      * base again when publishing this packet to the selected bank. */
-    BR23_ASSERT(RADIO_DMA_OFFSET(payload) < 0x7fff);
+    BR23_ASSERT(RADIO_DMA_OFFSET(payload) < DMA_OFFSET_LIMIT);
     frame->tx_pointer[slot] = RADIO_DMA_OFFSET(payload);
-    frame->tx_header[slot] = (length << 3) | 4 | llid;
+    frame->tx_header[slot] = (length << FRAME_LENGTH_SHIFT) | FRAME_FLOW | llid;
     radio_link_control(frame, slot, type);
 }

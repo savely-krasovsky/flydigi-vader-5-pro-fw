@@ -1,6 +1,6 @@
 #include "storage/update.h"
-#include "kernel/heap.h"
 #include "driver/p33.h"
+#include "kernel/heap.h"
 #include "kernel/message.h"
 #include "kernel/task.h"
 #include "kernel/task_config.h"
@@ -45,10 +45,11 @@ int update_submit(unsigned action, const void *data, unsigned length)
 
 int update_wait(void)
 {
+    enum { POLL_TICKS = 2, MAX_POLLS = 100 };
     uint8_t retries = 0;
     while (!updater.ready) {
-        task_delay(2);
-        if (++retries > 100) {
+        task_delay(POLL_TICKS);
+        if (++retries > MAX_POLLS) {
             updater.ready = 0;
             return 1;
         }
@@ -74,12 +75,11 @@ void update_restart(void *argument)
 
 int update_complete(int error)
 {
+    enum { RESTART_DELAY_MS = 2000 };
     if (!error)
-        timer_once(NULL, update_restart, 2000);
+        timer_once(NULL, update_restart, RESTART_DELAY_MS);
     return 0;
 }
-
-/* Cancellation and verification share the short abort path. */
 
 void update_cancel(void)
 {
@@ -98,13 +98,13 @@ void update_abort(void)
 int update_checked(int match)
 {
     if (match) {
-        updater.status = 1;
+        updater.status = IMAGE_ACCEPTED;
         if (updater.session) {
             updater.session->complete = update_complete;
             task_post(update_name, UPDATE_COMMIT, 0, NULL);
         }
     } else {
-        updater.status = 2;
+        updater.status = IMAGE_REJECTED;
         update_abort();
     }
     return 0;
@@ -120,31 +120,42 @@ void update_set_status(uint8_t status)
     updater.status = status;
 }
 
-/* The BR23 HID configuration disables the UPDATE information channel. */
 const uint8_t log_tag_const_i_UPDATE = 0;
+
+static Update *new_session(uint16_t capacity)
+{
+    unsigned bytes = capacity > UPDATE_BUFFER ? capacity : UPDATE_BUFFER;
+    size_t size = sizeof(Update) + bytes;
+    updater.session = malloc(size);
+    if (!updater.session)
+        return NULL;
+    memset(updater.session, 0, size);
+    Update *session = updater.session;
+    session->buffer = (uint8_t *)(session + 1);
+    session->capacity = bytes;
+    return session;
+}
 
 bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
 {
     while (updater.session)
         update_cancel();
-    unsigned bytes = capacity > UPDATE_BUFFER ? capacity : UPDATE_BUFFER;
-    size_t size = sizeof(Update) + bytes;
-    updater.session = malloc(size);
-    if (!updater.session)
-        goto failed;
-    memset(updater.session, 0, size);
-    Update *session = updater.session;
-    session->buffer = (uint8_t *)(session + 1);
-    session->capacity = bytes;
+    Update *session = new_session(capacity);
+    if (!session)
+        return false;
     session->expected_crc = crc;
     session->length = length;
 
-    /* The updater reloads the shared session after directory I/O. */
     update_find_directory();
     update_read_alignment();
     session = updater.session;
-    if (!update_select_image(session->buffer, &session->base, &session->size))
-        goto failed;
+    if (!update_select_image(session->buffer, &session->base, &session->size)) {
+        if (updater.session) {
+            free(updater.session);
+            updater.session = NULL;
+        }
+        return false;
+    }
     session = updater.session;
     session->base += sizeof(SdEntry);
     session->written = 0;
@@ -152,13 +163,6 @@ bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
     semaphore_create(&session->ready, 0);
     task_launch(update_task, update_name);
     return true;
-
-failed:
-    if (updater.session) {
-        free(updater.session);
-        updater.session = NULL;
-    }
-    return false;
 }
 
 bool update_fits(unsigned length)
@@ -169,18 +173,19 @@ bool update_fits(unsigned length)
 
 int update_write_chunk(const void *data, uint16_t length)
 {
+    enum { NO_SESSION = -1, TOO_LONG = -3 };
     Update *session = updater.session;
     if (!session)
-        return -1;
+        return NO_SESSION;
     if (length > session->capacity)
-        return -3;
+        return TOO_LONG;
     memcpy(session->buffer, data, length);
     updater.session->chunk_size = length;
     updater.session->accepted = update_ack;
-    /* The send path copies two reserved words verbatim. The
-     * worker reads the chunk from the session and uses neither. */
-    uint8_t reserved[2 * sizeof(uint32_t)];
-    task_post(update_name, UPDATE_WRITE, 2, reserved);
+    /* The task finds the chunk in the session and does not use the arguments. */
+    enum { UNUSED_WORDS = 2 };
+    uint32_t reserved[UNUSED_WORDS];
+    task_post(update_name, UPDATE_WRITE, UNUSED_WORDS, reserved);
     semaphore_wait(&updater.session->ready, 0);
     return 0;
 }

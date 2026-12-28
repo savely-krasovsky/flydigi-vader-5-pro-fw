@@ -1,6 +1,8 @@
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/lmp_slave_key.h"
@@ -17,25 +19,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum {
-    CONNECTING = 1,
-    CONNECTED = 2,
-    SILENT_DETACH = 1 << 21,
-    CONNECTION_COMPLETE = 3,
-    DISCONNECTION_COMPLETE = 5,
-    CONNECTION_TIMEOUT = 8,
-    REMOTE_USER_TERMINATED = 19,
-};
-
 void lmp_random_rejected(LmpConnection *connection)
 {
-    lmp_detach(connection, REMOTE_USER_TERMINATED);
+    lmp_detach(connection, HCI_REMOTE_USER_TERMINATED);
 }
 
 void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, unsigned type)
 {
-    lmp_emit_event(CONNECTION_COMPLETE, page_complete_fields, status, handle, link->address, type,
-                   0);
+    lmp_emit_event(HCI_EVENT_CONNECTION_COMPLETE, page_complete_fields, status, handle,
+                   link->address, type, 0);
     task_delay(1);
 }
 
@@ -130,19 +122,21 @@ static int release_pending(LmpConnection *connection)
 
 static void report_detach(LmpConnection *connection)
 {
-    if (connection->state & SILENT_DETACH) {
+    /* The host has asked for the name only and knows of no connection. */
+    if (connection->state & NAME_ONLY) {
         connection->detaching = 1;
         connection->state = 0;
     } else if (connection->state & CONNECTED) {
         connection->state &= ~CONNECTED;
         connection->detaching = 1;
-        lmp_emit_event(DISCONNECTION_COMPLETE, "1H1", 0, connection->handle, connection->error);
+        lmp_emit_event(HCI_EVENT_DISCONNECTION_COMPLETE, "1H1", 0, connection->handle,
+                       connection->error);
         task_delay(2);
     } else if (connection->state & CONNECTING) {
         connection->detaching = 1;
         connection->state &= ~CONNECTING;
         uint8_t reason = connection->error;
-        lmp_connection_complete(connection->link, reason, 0, 1);
+        lmp_connection_complete(connection->link, reason, 0, LINK_TYPE_ACL);
     }
 }
 
@@ -153,6 +147,8 @@ static inline bool list_empty(const ListHead *head)
 
 void lmp_release_connections(void)
 {
+    /* What the last packet and the events above need to get out. */
+    enum { RELEASE_TICKS = 40 };
     for (LmpConnection *connection = connections; connection < connections + BR_EDR_LINKS;
          ++connection) {
         if (!connection->handle || !(connection->state & DETACH_SENT))
@@ -166,7 +162,7 @@ void lmp_release_connections(void)
         RadioLink *link = connection->link;
         if (!link || !list_empty(&link->received))
             continue;
-        task_delay(40);
+        task_delay(RELEASE_TICKS);
         link = connection->link;
         connection->link = NULL;
         radio_link_release(link);
@@ -175,7 +171,7 @@ void lmp_release_connections(void)
         connection->link = NULL;
         connection->detaching = 0;
         lmp_scan_enable(hci_info.scan_enable);
-        lmp_emit_event(0xfe, "11", 0, 0);
+        lmp_emit_event(HCI_EVENT_TEST_CONNECTION, "11", 0, 0);
     }
 }
 
@@ -185,21 +181,19 @@ void lmp_connection_timeout(void *context)
     timer_cancel(connection->timer);
     connection->timer = 0;
     if (connection->state & CONNECTED &&
-        (connection->encryption & 4 || !hci_info.encryption_required))
+        (connection->encryption & ENCRYPTED || !hci_info.encryption_required))
         return;
     if (connection->link) {
-        lmp_detach(connection, CONNECTION_TIMEOUT);
+        lmp_detach(connection, HCI_CONNECTION_TIMEOUT);
         lmp_release_connections();
     }
 }
-
-enum { AUTHENTICATION_COMPLETE = 6 };
 
 static const char esco_disconnect_fields[] = "1H11A";
 
 void radio_acl_enable(RadioLink *link)
 {
-    link->acl_enabled |= 1;
+    link->acl_enabled |= ACL_ENABLED;
 }
 
 void lmp_free(void *data)
@@ -215,8 +209,8 @@ void lmp_esco_close(LmpConnection *connection, uint8_t reason)
     if (!esco)
         return;
     if (reason)
-        lmp_emit_event(DISCONNECTION_COMPLETE, esco_disconnect_fields, 0, esco->handle, reason,
-                       esco->link_type, connection->link->address);
+        lmp_emit_event(HCI_EVENT_DISCONNECTION_COMPLETE, esco_disconnect_fields, 0, esco->handle,
+                       reason, esco->link_type, connection->link->address);
     interrupt_lock();
     lmp_free(connection->esco);
     connection->esco = NULL;
@@ -227,5 +221,5 @@ void lmp_esco_close(LmpConnection *connection, uint8_t reason)
 
 void lmp_authentication_complete(unsigned handle, unsigned status)
 {
-    lmp_emit_event(AUTHENTICATION_COMPLETE, "1H", status, (uint16_t)handle);
+    lmp_emit_event(HCI_EVENT_AUTHENTICATION_COMPLETE, "1H", status, (uint16_t)handle);
 }

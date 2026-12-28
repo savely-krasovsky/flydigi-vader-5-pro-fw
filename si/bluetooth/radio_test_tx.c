@@ -1,26 +1,24 @@
 #include "bluetooth/radio_test_tx.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
-#include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_release.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_frame.h"
+#include "bluetooth/radio_tx.h"
+#include "bluetooth/rx_banks.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
 
-enum {
-    TEST_COMPLETE = 250,
-    APPLY_TEST = 2,
-    CHANGE_ENCRYPTION = 4,
-    POWER_UPDATED = 1,
-    TEST_EDR = 32,
-};
+/* Only NULL and POLL have none of these bits in the packet type. */
+enum { DATA_PACKET = 14 };
 
 static void transmit_pattern(RadioLink *link)
 {
     TestMode *test = link->test;
     /* TEST_OFF clears link->test before this final poll. On the BR23
      * the status byte then comes from low RAM at offset 10. */
-    if (!test->started)
+    if (!test->started) /* NOLINT(clang-analyzer-core.NullDereference): the factory does this */
         return;
     switch (test->scenario) {
         case TEST_TX_ZERO:
@@ -34,46 +32,46 @@ static void transmit_pattern(RadioLink *link)
             queue_test_payload(link, length, NULL);
             break;
         }
+        default:
+            break;
     }
 }
 
-static void test_edr(RadioFrame *frame, bool enable)
+static void mark_test_data(RadioFrame *frame, bool enable)
 {
     if (enable) {
-        frame->link_control_low |= TEST_EDR;
-        frame->link_control_high |= TEST_EDR;
+        frame->link_control_low |= FRAME_TEST_DATA;
+        frame->link_control_high |= FRAME_TEST_DATA;
     } else {
-        frame->link_control_low &= ~TEST_EDR;
-        frame->link_control_high &= ~TEST_EDR;
+        frame->link_control_low &= ~FRAME_TEST_DATA;
+        frame->link_control_high &= ~FRAME_TEST_DATA;
     }
 }
 
 static void finish_packet(RadioLink *link, RadioFrame *frame, TransmitPacket *packet)
 {
-    if (packet->actions & APPLY_TEST) {
+    if (packet->actions & LMP_TEST) {
         radio_test_configure(link);
         if (link->test->scenario == TEST_OFF) {
-            lmp_emit_event(TEST_COMPLETE, opcode_only, 0);
+            lmp_emit_event(HCI_EVENT_TEST_COMPLETE, opcode_only, 0);
             lmp_free(link->test);
             link->test = NULL;
         }
     }
     if (packet->llid == ACL_CONTROL) {
-        if (packet->data[0] >= LMP_ESCAPE_EXTENDED && packet->data[1] == 1 && packet->data[3] == 11)
+        if (radio_accepts_edr(packet))
             radio_frame_edr(link->frame, true);
         if (link->test) {
             if (link->test->scenario == TEST_PATTERN)
-                BT_TEST_PATTERN |= 1;
+                BT_TEST_PATTERN |= PATTERN_ENABLE;
             if (link->test->started && !link->test_connection)
-                test_edr(frame, true);
+                mark_test_data(frame, true);
         }
     }
-    unsigned mode = packet->encryption_after;
-    if (mode & CHANGE_ENCRYPTION)
-        radio_frame_encryption(link->frame, (mode >> 1) & 1, mode & 1);
+    radio_change_encryption(link->frame, packet->encryption_after);
     if (packet->event_after)
         controller_post_link(link, 1, packet->event_after);
-    if (packet->actions & POWER_UPDATED)
+    if (packet->actions & LMP_POWER)
         link->power_control.flags &= ~LINK_POWER_PENDING;
     transmit_release(packet);
 }
@@ -81,9 +79,7 @@ static void finish_packet(RadioLink *link, RadioFrame *frame, TransmitPacket *pa
 static void transmit_test(RadioLink *link, unsigned bank, TransmitPacket *packet)
 {
     RadioFrame *frame = link->frame;
-    unsigned mode = packet->encryption_before;
-    if (mode & CHANGE_ENCRYPTION)
-        radio_frame_encryption(frame, (mode >> 1) & 1, mode & 1);
+    radio_change_encryption(frame, packet->encryption_before);
     if (packet->event_before)
         controller_post_link(link, 1, packet->event_before);
     radio_tx_prepare(frame, bank, packet->data, packet->length, packet->llid, packet->packet_type);
@@ -100,15 +96,15 @@ static void submit_test(RadioLink *link, RadioFrame *frame, unsigned bank)
     transmit_pattern(link);
     packet = transmit_front(&link->control);
     if (packet) {
-        BT_TEST_PATTERN &= ~1u;
+        BT_TEST_PATTERN &= ~PATTERN_ENABLE;
         if (!link->test_connection)
-            test_edr(frame, false);
+            mark_test_data(frame, false);
         /* A control packet marks the other bank empty before submission.
          * The selected bank is cleared on the current frame in transmit_test. */
         if (bank)
-            frame->tx_control[0] |= 1;
+            frame->tx_control[0] |= FRAME_BANK_DONE;
         else
-            frame->tx_control[1] |= 1;
+            frame->tx_control[1] |= FRAME_BANK_DONE;
     } else {
         packet = transmit_front(&link->user);
     }
@@ -122,21 +118,23 @@ void radio_test_fill_tx(RadioLink *link)
     /* The test pattern belongs to this frame for both banks, even if
      * submitting the packet uses a new descriptor after a handoff. */
     RadioFrame *frame = link->frame;
-    uint8_t banks[2] = {UINT8_MAX, UINT8_MAX};
+    uint8_t banks[2] = {NO_BANK, NO_BANK};
     unsigned bank = frame->tx_toggle & 1;
     for (unsigned i = 0; i < 2; ++i) {
         if (bank) {
-            if ((frame->tx_control[1] & 1) || !(frame->link_control_high & 14))
+            if ((frame->tx_control[1] & FRAME_BANK_DONE) ||
+                !(frame->link_control_high & DATA_PACKET))
                 banks[i] = bank;
             bank = 0;
         } else {
-            if ((frame->tx_control[0] & 1) || !(frame->link_control_low & 14))
+            if ((frame->tx_control[0] & FRAME_BANK_DONE) ||
+                !(frame->link_control_low & DATA_PACKET))
                 banks[i] = bank;
             bank = 1;
         }
     }
     for (unsigned i = 0; i < 2; ++i) {
-        if (banks[i] != UINT8_MAX)
+        if (banks[i] != NO_BANK)
             submit_test(link, frame, banks[i]);
     }
 }

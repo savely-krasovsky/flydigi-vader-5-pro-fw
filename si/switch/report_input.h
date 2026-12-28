@@ -7,6 +7,11 @@
 #include "switch/report.h"
 #include "system/battery.h"
 
+/* SwitchState.shared while the pad charges, as in a charging grip. */
+enum { CHARGING_GRIP = 0x80 };
+/* A bit of the battery byte of a report. */
+enum { BATTERY_CHARGING = 0x10 };
+
 /* Both periodic reports sample the filtered charger state. Subcommand
  * replies use the raw status and do not share this battery bit. */
 static inline void switch_fill_input(SwitchReport *report)
@@ -18,9 +23,9 @@ static inline void switch_fill_input(SwitchReport *report)
     for (unsigned i = 0; i < sizeof report->input; ++i)
         input[i] = state[i];
     if (charger_active()) {
-        report->input.shared |= 0x80;
-        if (battery_state()->charge_level == 1)
-            report->battery |= 0x10;
+        report->input.shared |= CHARGING_GRIP;
+        if (battery_state()->charge_level == CHARGE_LEVEL_CHARGING)
+            report->battery |= BATTERY_CHARGING;
     }
 }
 

@@ -1,12 +1,13 @@
 #include "switch/request.h"
 #include "kernel/heap.h"
+#include "switch/mcu.h"
 #include "switch/report.h"
 #include "switch/session_state.h"
 #include "system/flags.h"
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */
 typedef struct {
-    uint8_t prefix[9];
+    uint8_t prefix[SWITCH_ACL_PREFIX];
     RumblePacket vibration;
     uint8_t operation, command, block, reserved[2], length;
     uint8_t payload[75];
@@ -14,23 +15,44 @@ typedef struct {
 
 _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25, "MCU output");
 
+/* McuRequest.operation. */
+enum { REQUEST_STATUS = 1, REQUEST_NFC = 2 };
+/* McuResponse.type of a state report and of an empty reply. */
+enum { MCU_STATE_REPORT = 0x01, MCU_EMPTY = 0xff };
+/* The firmware version of the MCU in a state report. */
+enum { MCU_VERSION_MAJOR = 5, MCU_VERSION_MINOR = 24 };
+
+/* The start of a write: page 4 of the tag, and then sections, each behind
+ * its page and its size. */
+typedef struct {
+    uint8_t reserved[17];
+    uint8_t header[NFC_PAGE_SIZE];
+    uint8_t kind, page, size;
+    uint8_t data[];
+} NfcWriteStart;
+
+_Static_assert(offsetof(NfcWriteStart, data) == 24, "NFC write request");
+
+enum { WRITE_START_KIND = 3, WRITE_HEADER_PAGE = 4 };
+
 /* An empty reply clears the first payload byte as well as the header.
  * Keep the rest of the previous payload for the next report. */
-#define CLEAR_MCU_RESPONSE()                                                                       \
-    do {                                                                                           \
-        uint8_t *prefix = (uint8_t *)&switch_session.mcu;                                          \
-        prefix[0] = 0xff;                                                                          \
-        __builtin_memset(prefix + 1, 0, 7);                                                        \
-    } while (0)
+static void clear_response(void)
+{
+    McuResponse *response = &switch_session.mcu;
+    uint8_t *bytes = (uint8_t *)response;
+    bytes[0] = MCU_EMPTY;
+    __builtin_memset(bytes + 1, 0, offsetof(McuResponse, payload));
+}
 
 static void status_request(void)
 {
     if (!switch_session.report_mode) {
-        CLEAR_MCU_RESPONSE();
+        clear_response();
         switch_send_extended();
         return;
     }
-    bool scanning = switch_session.mcu_mode == 4;
+    bool scanning = switch_session.mcu_mode == MCU_MODE_NFC;
     volatile NfcTransfer *transfer = &switch_session.nfc;
     if (scanning) {
         switch_end_write();
@@ -38,14 +60,14 @@ static void status_request(void)
         transfer->poll_count = 0;
     }
     volatile McuResponse *response = &switch_session.mcu;
-    response->type = 1;
+    response->type = MCU_STATE_REPORT;
     response->reserved = 0;
     response->command = 0;
     response->sequence = 0;
-    response->block = 5;
+    response->block = MCU_VERSION_MAJOR;
     response->size_high = 0;
-    response->size_low = 24;
-    response->payload[0] = scanning ? 4 : 1;
+    response->size_low = MCU_VERSION_MINOR;
+    response->payload[0] = scanning ? MCU_MODE_NFC : MCU_MODE_STANDBY;
     switch_send_extended();
     if (!scanning)
         transfer->status_count++;
@@ -53,23 +75,21 @@ static void status_request(void)
 
 static void start_write(const McuRequest *request)
 {
-    const uint8_t *payload = request->payload;
-    if (payload[21] != 3)
+    const NfcWriteStart *start = (const NfcWriteStart *)request->payload;
+    if (start->kind != WRITE_START_KIND)
         return;
     NfcTransfer *transfer = &switch_session.nfc;
-    transfer->write_page = payload[22];
-    transfer->write_size = payload[23];
+    transfer->write_page = start->page;
+    transfer->write_size = start->size;
     transfer->write_section = 1;
     transfer->write_offset = 0;
-    /* The header carries all of page 4 ahead of the sections. */
-    const uint8_t *header = payload + 17;
-    uint8_t *page = switch_session.tag + 4 * NFC_PAGE_SIZE;
-    unsigned length = (uint8_t)(request->length - 24);
-    page[0] = header[0];
-    page[1] = header[1];
-    page[2] = header[2];
-    page[3] = header[3];
-    const uint8_t *data = payload + 24;
+    uint8_t *page = switch_session.tag + WRITE_HEADER_PAGE * NFC_PAGE_SIZE;
+    unsigned length = (uint8_t)(request->length - sizeof *start);
+    page[0] = start->header[0];
+    page[1] = start->header[1];
+    page[2] = start->header[2];
+    page[3] = start->header[3];
+    const uint8_t *data = start->data;
     for (unsigned i = 0; length; length--, i++, data++) {
         switch_session.tag[NFC_PAGE_SIZE * transfer->write_page + i] = *data;
         if (++transfer->write_offset == transfer->write_size) {
@@ -129,7 +149,6 @@ static void read_request(const McuRequest *request, NfcTransfer *transfer)
 
 static void nfc_request(const McuRequest *request)
 {
-    enum { NFC_FINISH_WRITE = 4 };
     NfcTransfer *transfer = &switch_session.nfc;
     switch (request->command) {
         case NFC_INITIALIZE:
@@ -170,7 +189,7 @@ static void nfc_request(const McuRequest *request)
             transfer->phase = 0;
             break;
         default:
-            CLEAR_MCU_RESPONSE();
+            clear_response();
             break;
     }
     switch_send_extended();
@@ -188,18 +207,17 @@ static void handle_request(McuRequest *request)
     while (length--)
         *bytes++ = *mailbox++;
 
+    /* A request too short for the vibration leaves what the heap block had. */
     const uint8_t *vibration = (const uint8_t *)&request->vibration;
     uint8_t *motor = (uint8_t *)&switch_session.rumble;
     for (unsigned i = 0; i < sizeof switch_session.rumble; i++)
-        motor[i] = vibration[i];
+        motor[i] = vibration[i]; // NOLINT(clang-analyzer-core.uninitialized.Assign): see above
     switch_rumble_apply();
     unsigned operation = request->operation;
-    if (operation == 2) {
+    if (operation == REQUEST_NFC)
         nfc_request(request);
-    } else {
-        if (operation == 1)
-            status_request();
-    }
+    else if (operation == REQUEST_STATUS)
+        status_request();
 }
 
 void switch_requests(void)
@@ -225,11 +243,11 @@ void switch_requests(void)
         for (unsigned i = 0; i < sizeof switch_session.mcu; ++i)
             bytes[i] = 0;
         switch_session.report_mode = 0;
-        CLEAR_MCU_RESPONSE();
+        clear_response();
         report_flags_clear(MCU_READY);
     }
     McuRequest *request = malloc(sizeof *request);
-    if (report_flags_test(MCU_PENDING) != 0)
+    if (report_flags_test(MCU_PENDING))
         handle_request(request);
     free(request);
 }

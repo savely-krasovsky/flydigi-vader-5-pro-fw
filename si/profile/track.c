@@ -28,21 +28,20 @@ void track_release(uint8_t index)
 
 uint8_t track_clamp(unsigned index)
 {
-    enum { LAST = 8188 };
     MotionTrack *track = &mapper.tracks[index];
     bool clipped = false;
     if ((int16_t)track->x <= 0) {
         track->x = 0;
         clipped = true;
-    } else if ((int16_t)track->x >= LAST) {
-        track->x = LAST;
+    } else if ((int16_t)track->x >= TRACK_LAST) {
+        track->x = TRACK_LAST;
         clipped = true;
     }
     if ((int16_t)track->y <= 0) {
         track->y = 0;
         clipped = true;
-    } else if ((int16_t)track->y >= LAST) {
-        track->y = LAST;
+    } else if ((int16_t)track->y >= TRACK_LAST) {
+        track->y = TRACK_LAST;
         clipped = true;
     }
     return clipped;
@@ -79,6 +78,6 @@ void track_load_step(uint8_t index, int8_t step)
         dx = entry->dx * TRACK_SCALE / entry->duration;
         dy = entry->dy * TRACK_SCALE / entry->duration;
     }
-    track->dx = dx;
-    track->dy = dy;
+    track->dx = (int16_t)dx;
+    track->dy = (int16_t)dy;
 }

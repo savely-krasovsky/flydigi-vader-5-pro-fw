@@ -1,0 +1,137 @@
+#include "control/bluetooth_report.h"
+#include "bluetooth/hci.h"
+#include "bluetooth/hid_input.h"
+#include "control/bluetooth_state.h"
+#include "input/reports.h"
+#include "kernel/heap.h"
+#include "kernel/task.h"
+#include "switch/report.h"
+#include "switch/session.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "system/indicator.h"
+#include "system/mode_state.h"
+#include "system/pacing.h"
+#include "usb/endpoint.h"
+#include <stddef.h>
+
+enum { INTERVAL_MIN = 2, INTERVAL_MAX = 4 };
+/* The packets the controller may hold, and the limit of the count of
+ * reports that were skipped for that. */
+enum { IN_FLIGHT_MAX = 2, OUTSTANDING_MAX = 6 };
+enum { FIRST_REPORT_TICKS = 5, EARLY_REPORTS = 3, EARLY_REPORT_TICKS = 10 };
+enum { XBOX_PACKET_CAPACITY = 50 };
+
+static void wait_interval(int ticks)
+{
+    task_delay(ticks);
+    int32_t left = pacing_state()->timeout;
+    /* Form the difference before selecting the saturated result. */
+    int32_t rest = (int32_t)((uint32_t)left - (uint32_t)ticks);
+    pacing_set_timeout(left >= ticks ? rest : 0);
+}
+
+void report_delay(void)
+{
+    int interval = pacing_state()->interval;
+    if (interval >= INTERVAL_MIN) {
+        wait_interval((interval < INTERVAL_MAX ? interval : INTERVAL_MAX) + 1);
+    } else {
+        task_delay(1);
+        int32_t timeout = pacing_state()->timeout;
+        pacing_set_timeout(timeout ? (int32_t)((uint32_t)timeout - 1) : 0);
+        if (mode_state()->mode == MODE_SWITCH && !(++bluetooth_work.switch_divider & 1))
+            task_delay(1);
+    }
+    if (connection_state()->wireless_ready && pacing_state()->paused &&
+        (mode_state()->mode == MODE_BLUETOOTH || mode_state()->mode == MODE_FIXED_CLOCK))
+        task_delay(2);
+}
+
+static void send_xbox(void)
+{
+    typedef struct {
+        HidInputHeader header;
+        XboxReport input;
+    } Packet;
+    Packet *packet = malloc(XBOX_PACKET_CAPACITY);
+    hid_input_header(sizeof packet->input, &packet->header);
+    const volatile uint8_t *report = (const volatile uint8_t *)&gamepad_reports()->current.xbox;
+    uint8_t *input = (uint8_t *)&packet->input;
+    for (size_t i = 0; i < sizeof packet->input; ++i)
+        input[i] = report[i];
+    hci_send_acl((const uint8_t *)packet + 1, packet->header.acl_size[0] + SWITCH_ACL_HEADER);
+    pacing_set_sent(pacing_state()->sent + 1);
+    free(packet);
+    pacing_set_timeout(PACING_TIMEOUT);
+}
+
+static void send_simple(void)
+{
+    typedef struct {
+        HidInputHeader header;
+        SimpleReport input;
+    } Packet;
+    Packet *packet = malloc(SWITCH_PACKET_CAPACITY);
+    switch_set_hid_length(sizeof packet->input);
+    hid_input_header(sizeof packet->input, &packet->header);
+    const volatile uint8_t *report = (const volatile uint8_t *)&gamepad_reports()->simple.simple;
+    uint8_t *input = (uint8_t *)&packet->input;
+    input[0] = SWITCH_SIMPLE;
+    for (size_t i = 1; i < sizeof packet->input; i++)
+        input[i] = report[i];
+    const uint8_t *data = (const uint8_t *)packet + 1;
+    unsigned length = packet->header.acl_size[0] + SWITCH_ACL_HEADER;
+    if (switch_state()->usb) {
+        usb_send_report(data, length);
+    } else {
+        hci_send_acl(data, length);
+        pacing_set_sent(pacing_state()->sent + 1);
+    }
+    free(packet);
+    pacing_set_timeout(PACING_TIMEOUT);
+    if (switch_count_startup()) {
+        indicator_set_profile_mask(LIGHT_FIRST);
+        link_flags_set(PEER_LINKED);
+        link_flags_clear(SWITCH_PAGE);
+    }
+}
+
+static void send_switch(void)
+{
+    uint8_t mode = switch_state()->report_id;
+    if (mode == SWITCH_SIMPLE) {
+        send_simple();
+        return;
+    }
+    /* The requests of the console carry the extended reports. */
+    link_flags_clear(SWITCH_PAGE);
+    if (mode == SWITCH_EXTENDED)
+        return;
+    switch_send_standard();
+    pacing_set_timeout(PACING_TIMEOUT);
+}
+
+void report_send(void)
+{
+    uint32_t completed = pacing_state()->completed;
+    uint32_t sent = pacing_state()->sent;
+    if (sent > completed + IN_FLIGHT_MAX) {
+        unsigned outstanding = pacing_state()->outstanding + 1;
+        pacing_set_outstanding(outstanding < OUTSTANDING_MAX ? outstanding : OUTSTANDING_MAX);
+        if (pacing_state()->timeout <= 0)
+            pacing_clear_counts();
+        return;
+    }
+    /* The first packet and the next two use distinct pacing intervals. */
+    if (!completed && sent) {
+        if (sent <= 1)
+            task_delay(FIRST_REPORT_TICKS);
+        else if (sent <= EARLY_REPORTS)
+            task_delay(EARLY_REPORT_TICKS);
+    }
+    if (mode_state()->mode == MODE_SWITCH)
+        send_switch();
+    else if (mode_state()->mode == MODE_BLUETOOTH)
+        send_xbox();
+}

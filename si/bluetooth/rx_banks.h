@@ -3,7 +3,8 @@
 
 #include "bluetooth/exchange.h"
 
-enum { RX_GOOD = 0x8f, RX_SYNC = 2 };
+/* The bank while neither of the two has a packet. */
+enum { NO_BANK = UINT8_MAX };
 
 /* A role scan can retain the empty-bank marker (0xff).
  * The BR23 applies the halfword displacement to the exchange address
@@ -38,19 +39,20 @@ static inline unsigned radio_rx_select(RadioRxSnapshot ready, unsigned first, un
 {
     unsigned bank = fallback;
     if (first) {
-        if (ready.high & 1)
+        if (ready.high & FRAME_BANK_DONE)
             bank = 1;
-        else if (ready.low & 1)
+        else if (ready.low & FRAME_BANK_DONE)
             bank = 0;
     } else {
-        if (ready.low & 1)
+        if (ready.low & FRAME_BANK_DONE)
             bank = 0;
-        else if (ready.high & 1)
+        else if (ready.high & FRAME_BANK_DONE)
             bank = 1;
     }
     return bank;
 }
 
+/* Drop the bank from the snapshot. False if the other one has nothing either. */
 static inline bool radio_rx_advance(RadioRxSnapshot *ready, unsigned bank)
 {
     uint8_t pending = bank ? ready->low : ready->high;

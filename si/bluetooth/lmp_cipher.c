@@ -1,17 +1,14 @@
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_authentication.h"
 #include "bluetooth/lmp_encryption.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/lmp_machine.h"
+#include "bluetooth/lmp_reply.h"
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/transport.h"
 #include "driver/random.h"
-
-enum {
-    ACCEPTED = 6,
-    ENCRYPTION_REFRESH = 48,
-};
 
 static const char pause_fields[] = "G11";
 const char lmp_start_fields[] = "e1C016";
@@ -20,13 +17,13 @@ void lmp_receive_mode(LmpConnection *connection)
 {
     lmp_cancel_encryption_timer(connection);
     connection->encryption_status |= MODE_REQUESTED;
-    lmp_response(connection, "11", ACCEPTED, 15);
+    lmp_accept(connection, LMP_ENCRYPTION_MODE_REQUEST);
 }
 
 void lmp_receive_size(LmpConnection *connection, uint8_t size)
 {
     connection->key_size = size;
-    lmp_response(connection, "11", ACCEPTED, 16);
+    lmp_accept(connection, LMP_KEY_SIZE_REQUEST);
 }
 
 void lmp_receive_start(LmpConnection *connection, uint8_t *random)
@@ -34,7 +31,7 @@ void lmp_receive_start(LmpConnection *connection, uint8_t *random)
     lmp_set_frame_key(connection, random);
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
-    lmp_response(connection, "11", ACCEPTED, 17);
+    lmp_accept(connection, LMP_START_ENCRYPTION);
     connection->encryption_status = ENCRYPTED;
 }
 
@@ -43,7 +40,7 @@ void lmp_start_accepted(LmpConnection *connection)
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
     if (connection->encryption & ENCRYPTED) {
-        lmp_emit_event(ENCRYPTION_REFRESH, "1H", 0, connection->handle);
+        lmp_emit_event(HCI_EVENT_KEY_REFRESH, "1H", 0, connection->handle);
     } else {
         connection->encryption_status = ENCRYPTED;
     }
@@ -59,13 +56,13 @@ inline void lmp_stop_accepted(LmpConnection *connection)
 void lmp_receive_stop(LmpConnection *connection)
 {
     lmp_stop_accepted(connection);
-    lmp_response(connection, "11", ACCEPTED, 18);
+    lmp_accept(connection, LMP_STOP_ENCRYPTION);
 }
 
 void lmp_receive_pause(LmpConnection *connection)
 {
     if (connection->role)
-        lmp_response(connection, pause_fields, 254, 23);
+        lmp_response(connection, pause_fields, LMP_ESCAPE_EXTENDED, LMP_EXT_PAUSE_ENCRYPTION);
     else
         connection->step = SEND_STOP_ENCRYPTION;
 }
@@ -76,12 +73,10 @@ void lmp_receive_resume(LmpConnection *connection)
         connection->encryption_status &= ~RESUME_PENDING;
         uint8_t random[16];
         lmp_random(random);
-        lmp_response(connection, lmp_start_fields, 2, LMP_START_ENCRYPTION, random);
+        lmp_response(connection, lmp_start_fields, ENCRYPT_RX, LMP_START_ENCRYPTION, random);
         lmp_set_frame_key(connection, random);
     }
 }
-
-enum { SRES = 24, CHALLENGE_RECEIVED = 128 };
 
 static const char response_fields[] = "1C004";
 
@@ -102,7 +97,7 @@ void lmp_respond_to_challenge(LmpConnection *connection, uint8_t *random)
     connection->encryption_timer =
         timer_once(connection, lmp_encryption_timeout, AUTHENTICATION_TIMEOUT_MS);
     lmp_authenticate(connection, hci_info.address, random);
-    lmp_response(connection, response_fields, SRES, connection->cipher->response);
+    lmp_response(connection, response_fields, LMP_SRES, connection->cipher->response);
 }
 
 void lmp_receive_challenge(LmpConnection *connection, const uint8_t *random)
@@ -124,8 +119,8 @@ void lmp_receive_capability(LmpConnection *connection, const uint8_t *io)
     pair->remote_key_size = 0;
     pair->protocol = 0;
     pair->passkey_bit = 0;
-    lmp_emit_event(50, io_fields, connection->link->address, pair->remote_capability,
-                   pair->remote_oob, pair->remote_authentication);
+    lmp_emit_event(HCI_EVENT_IO_CAPABILITY_RESPONSE, io_fields, connection->link->address,
+                   pair->remote_capability, pair->remote_oob, pair->remote_authentication);
 }
 
 void lmp_random(uint8_t output[16])

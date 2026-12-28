@@ -1,5 +1,5 @@
-#ifndef SI_SERVICES_H
-#define SI_SERVICES_H
+#ifndef SI_BLUETOOTH_SERVICES_H
+#define SI_BLUETOOTH_SERVICES_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -21,9 +21,11 @@ typedef struct {
 extern const ClassicServices sdp_services;
 uint8_t sdp_record_byte(const uint8_t *record, uint16_t offset, unsigned index);
 
-/* The ACL receiver reads the two service UUID octets as a native word. */
+/* UUIDs as bt_load16 reads them from a request, where they are big endian. */
 enum { SDP_ALL = 1, SDP_PNP = 0x0012, SDP_HID = 0x2411 };
 enum { SDP_ATTRIBUTE_REPLY = 5, SDP_SEARCH_ATTRIBUTE_REPLY = 7 };
+/* A reply that is not the last ends with the offset to go on from, after its size. */
+enum { SDP_CONTINUATION_SIZE = 2 };
 enum { SDP_IDLE, SDP_FIRST, SDP_CONTINUE, SDP_LAST = 255 };
 
 typedef struct {

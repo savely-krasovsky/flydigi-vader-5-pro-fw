@@ -4,7 +4,6 @@
 #include "driver/clock_switch.h"
 #include "kernel/interrupt.h"
 #include "usb/bus.h"
-#include "usb/control.h"
 #include "usb/controller.h"
 #include "usb/mass.h"
 #include "usb/mass_state.h"
@@ -28,29 +27,22 @@ unsigned usb_register_setup(unsigned interface, UsbHandler handler)
     return interface;
 }
 
-uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
+unsigned usb_register_reset(unsigned interface, UsbReset handler)
 {
-    device->phase = USB_DATA_IN;
-    uint8_t *buffer = device->buffer;
-    device->remaining = requested;
-    device->cursor = buffer;
-    if (device->remaining > size) {
-        device->remaining = size;
-        device->send_zero = 1;
-    } else {
-        device->send_zero = 0;
+    if (interface > USB_INTERFACES)
+        return 0;
+    UsbWorkspace *usb = usb_state.workspace;
+    if (usb) {
+        uintptr_t slot = (uintptr_t)usb->reset + interface * sizeof(handler);
+        *(UsbReset *)slot = handler;
     }
-    if (buffer != data && device->remaining)
-        memcpy(buffer, data, device->remaining);
-    return buffer;
+    return interface;
 }
 
 MODULE_STATE uint8_t connected_port;
 
 enum { SD_INSERT, SD_REMOVE };
-
-/* Both SD insertion paths and the OTG disconnect path end in short
- * jumps to the board's media and controller helpers. */
+enum { USB_CLOCK_HZ = 192000000 };
 
 void usb_disable(void)
 {
@@ -69,6 +61,38 @@ void mass_open_media(const char *name)
     }
 }
 
+static void connect(const char *port)
+{
+    connected_port = port[2] - '0';
+    clock_set("sys", USB_CLOCK_HZ);
+    usb_mode(connected_port, USB_HID);
+    mass_launch();
+}
+
+static void disconnect(void)
+{
+    USB_CONTROL &= ~USB_CONNECT;
+    if (mass_notify(NULL)) {
+        mass_close_media();
+        mass_shutdown();
+    }
+    usb_mode(connected_port, 0);
+    if (mass_state.running) {
+        mass_state.running = 0;
+        mass_shutdown();
+    }
+    usb_disable();
+}
+
+static void card_changed(const char *name, unsigned code)
+{
+    if (code == SD_INSERT) {
+        mass_close_media();
+        mass_open_media(name);
+    } else if (code == SD_REMOVE)
+        mass_close_media();
+}
+
 void usb_device_dispatch(SystemEvent *event, void *context)
 {
     (void)context;
@@ -80,39 +104,19 @@ void usb_device_dispatch(SystemEvent *event, void *context)
             const char *port = (const char *)(uintptr_t)event->device.value;
             if (*port != 's')
                 return;
-            if (event->device.code == OTG_CONNECT) {
-                connected_port = port[2] - '0';
-                clock_set("sys", 192000000);
-                usb_mode(connected_port, USB_HID);
-                mass_launch();
-            } else {
-                USB_CONTROL &= ~USB_CONNECT;
-                if (mass_notify(NULL)) {
-                    mass_close_media();
-                    mass_shutdown();
-                }
-                usb_mode(connected_port, 0);
-                if (mass_state.running) {
-                    mass_state.running = 0;
-                    mass_shutdown();
-                }
-                usb_disable();
-            }
+            if (event->device.code == OTG_CONNECT)
+                connect(port);
+            else
+                disconnect();
             break;
         }
         case SOURCE_SD0:
-            if (event->device.code == SD_INSERT) {
-                mass_close_media();
-                mass_open_media("sd0");
-            } else if (event->device.code == SD_REMOVE)
-                mass_close_media();
+            card_changed("sd0", event->device.code);
             break;
         case SOURCE_SD1:
-            if (event->device.code == SD_INSERT) {
-                mass_close_media();
-                mass_open_media("sd1");
-            } else if (event->device.code == SD_REMOVE)
-                mass_close_media();
+            card_changed("sd1", event->device.code);
+            break;
+        default:
             break;
     }
 }

@@ -11,16 +11,14 @@
 ClassicSession classic_session;
 MODULE_STATE uint8_t signal_id;
 
-enum {
-    HOST_MTU = 800,
-};
+enum { HOST_MTU = 800, NO_HANDLE = 0x30 };
 
 void channels_reset(void)
 {
     connection_set_disconnect_pending(0);
     connection_set_hid_ready(0);
     classic_session.channels = (Channels){.last = FIRST_DYNAMIC_CID - 1};
-    connection_set_handle(0x30);
+    connection_set_handle(NO_HANDLE);
     signal_id = 0;
     pacing_set_completed(0);
     pacing_set_sent(0);
@@ -55,11 +53,9 @@ void channels_connect(unsigned service)
 {
     uint16_t cid = classic_session.channels.last + 1;
     if (cid > UINT8_MAX)
-        cid = FIRST_DYNAMIC_CID + 4;
+        cid = RESTART_CID;
     classic_session.channels.last = cid;
 
-    /* Connect and Configure each stage a complete H4 signaling packet
-     * in a 100-byte workspace. The transport supplies the type byte. */
     unsigned i;
     uint8_t packet[CLASSIC_REPLY_CAPACITY];
     enum {
@@ -69,8 +65,6 @@ void channels_connect(unsigned service)
         SOURCE = offsetof(ConnectionRequest, source),
     };
 
-    /* The host writes the new identifier before copying the template,
-     * then restores it over the template's identifier. */
     uint8_t identifier = ++signal_id;
     packet[IDENTIFIER] = identifier;
     for (i = 0; i < sizeof connection_request; ++i)
@@ -79,7 +73,7 @@ void channels_connect(unsigned service)
     packet[IDENTIFIER] = identifier;
     packet[HANDLE] = handle;
 
-    /* Other PSMs leave the template's HID control service in place. */
+    /* For any other service the request stays one for HID control. */
     if (service == PSM_HID_INTERRUPT || service == PSM_SDP) {
         packet[PSM] = service;
         packet[PSM + 1] = 0;
@@ -93,6 +87,23 @@ void channels_connect(unsigned service)
     packet[SOURCE + 1] = source[1];
     hci_send_acl(packet + HANDLE, sizeof(ConnectionRequest) - HANDLE);
     pacing_set_sent(pacing_state()->sent + 1);
+}
+
+const uint8_t *channels_remote(unsigned service)
+{
+    const Channels *channels = &classic_session.channels;
+    switch (service) {
+        case PSM_SDP:
+            return (const uint8_t *)&channels->remote_sdp;
+        case PSM_RFCOMM:
+            return rfcomm_channel;
+        case PSM_HID_CONTROL:
+            return (const uint8_t *)&channels->remote_control;
+        case PSM_HID_INTERRUPT:
+            return (const uint8_t *)&channels->remote_interrupt;
+        default:
+            return NULL;
+    }
 }
 
 static void put_word(uint8_t *field, unsigned value)
@@ -110,21 +121,9 @@ void channels_configure(unsigned service)
     packet[offsetof(SignalPacket, channel)] = SIGNALING_CHANNEL;
     packet[offsetof(SignalPacket, channel) + 1] = 0;
     packet[offsetof(SignalPacket, identifier)] = ++signal_id;
-    enum { DESTINATION = offsetof(SignalPacket, configure.destination) };
-    switch (service) {
-        case PSM_HID_INTERRUPT:
-            copy_channel(packet + DESTINATION, &classic_session.channels.remote_interrupt);
-            break;
-        case PSM_HID_CONTROL:
-            copy_channel(packet + DESTINATION, &classic_session.channels.remote_control);
-            break;
-        case PSM_RFCOMM:
-            copy_channel(packet + DESTINATION, rfcomm_channel);
-            break;
-        case PSM_SDP:
-            copy_channel(packet + DESTINATION, &classic_session.channels.remote_sdp);
-            break;
-    }
+    const uint8_t *remote = channels_remote(service);
+    if (remote)
+        copy_channel(packet + offsetof(SignalPacket, configure.destination), remote);
     put_word(packet + offsetof(SignalPacket, configure.mtu), HOST_MTU);
     hci_send_acl(packet + 1, sizeof configure_request - 1);
     pacing_set_sent(pacing_state()->sent + 1);

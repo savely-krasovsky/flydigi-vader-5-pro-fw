@@ -3,15 +3,15 @@
 
 #include <stdint.h>
 
-/* The BR23 diagnostics sample the return address even with logging disabled.
- * RETS holds the return PC of the last call on this core. */
+/* RETS holds the return address of the last call. The log that took the value
+ * is not in this firmware. */
 static inline void trace_caller(void)
 {
     uintptr_t address;
     __asm__ volatile("%0 = rets" : "=r"(address));
 }
 
-/* A fatal wake source also records the interrupted PC and both stacks. */
+/* The same for a fatal wake: the interrupted address and the stacks. */
 static inline void trace_context(void)
 {
     uintptr_t interrupted, stack, user, supervisor;

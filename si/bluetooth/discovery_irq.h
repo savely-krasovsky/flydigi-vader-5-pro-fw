@@ -3,19 +3,21 @@
 
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/discovery.h"
+bool discovery_receive(RadioFrame *frame);
+void discovery_timeout(void);
 
-/* Page, inquiry and role-switch completions all run on vector 27.
- * Each path specializes the direction and the train period. */
+/* The frame stops searching and becomes the frame of a link. */
 static inline void discovery_enable_link(RadioFrame *frame, bool initiator)
 {
-    frame->buffer_control &= ~0xf00u;
-    frame->buffer_control |= initiator << 8;
-    frame->buffer_control &= ~32u;
-    frame->buffer_control |= 3;
-    frame->tx_control[0] |= 1;
-    frame->tx_control[1] |= 1;
+    frame->buffer_control &= ~FRAME_BUFFER_ROLE_MASK;
+    frame->buffer_control |= initiator << FRAME_BUFFER_MASTER_SHIFT;
+    frame->buffer_control &= ~FRAME_BUFFER_BIT_5;
+    frame->buffer_control |= FRAME_BUFFER_LOW_BITS;
+    frame->tx_control[0] |= FRAME_BANK_DONE;
+    frame->tx_control[1] |= FRAME_BANK_DONE;
 }
 
+/* Change over to the other train once this one has been repeated for a period, in slots. */
 static inline void discovery_update_train(RadioFrame *frame, uint8_t *train, uint32_t *last,
                                           uint32_t now, unsigned period)
 {
@@ -24,7 +26,7 @@ static inline void discovery_update_train(RadioFrame *frame, uint8_t *train, uin
     if (elapsed > period) {
         *last = now;
         *train = !*train;
-        frame->format = (frame->format & 0x7f) | (*train << 7);
+        frame->format = (frame->format & ~FRAME_TRAIN) | (*train << FRAME_TRAIN_SHIFT);
     }
 }
 

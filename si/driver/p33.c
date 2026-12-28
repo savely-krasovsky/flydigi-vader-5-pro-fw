@@ -54,5 +54,5 @@ P33_RAM void p33_update(uint16_t address, unsigned shift, unsigned width, uint8_
 
 P33_RAM void p33_reset(void)
 {
-    p33_update(P3_PR_PWR, 4, 1, 1);
+    p33_update(P3_PR_PWR, P33_FIELD(PMU_RESET), 1);
 }

@@ -2,7 +2,8 @@
 #include "profile/mapper.h"
 #include "profile/mapping.h"
 
-enum { FULL_TRAVEL = 115, DEAD_ZONE = 30, SCALE = 128, GAIN = 168 };
+/* GAIN stretches what is left of the travel after the dead zone back to SCALE. */
+enum { FULL_TRAVEL = 115, DEAD_ZONE = 30, SCALE = 128, GAIN = 168, LAST = INT8_MAX };
 
 int16_t axis_magnitude(int16_t x, int16_t y)
 {
@@ -20,34 +21,34 @@ int16_t axis_magnitude(int16_t x, int16_t y)
         previous = root;
         root = (square / previous + previous) / 2;
     } while (root != previous + 1 && root != previous && root != previous - 1);
-    return root - (root * root > square);
+    return (int16_t)(root - (root * root > square));
 }
 
 int8_t axis_clamp(int16_t value)
 {
-    if (value > 127)
-        return 127;
-    if (value < -127)
-        return -127;
-    return value;
+    if (value > LAST)
+        return LAST;
+    if (value < -LAST)
+        return -LAST;
+    return (int8_t)value;
 }
 
 int8_t axis_normalize(unsigned index)
 {
     MappingState *state = &mapper.state;
-    int16_t x = state->x[index], y = state->y[index];
+    int16_t x = (int16_t)state->x[index], y = (int16_t)state->y[index];
     int magnitude = axis_magnitude(x, y);
     int scaled_x = x * SCALE, scaled_y = y * SCALE;
     int radius = magnitude;
     int16_t level;
     if (magnitude <= FULL_TRAVEL) {
-        level = magnitude * SCALE / FULL_TRAVEL;
+        level = (int16_t)(magnitude * SCALE / FULL_TRAVEL);
         radius = FULL_TRAVEL;
     } else {
-        level = 127;
+        level = LAST;
     }
-    x = scaled_x / radius;
-    y = scaled_y / radius;
+    x = (int16_t)(scaled_x / radius);
+    y = (int16_t)(scaled_y / radius);
     state->x[index] = axis_clamp(x);
     state->y[index] = axis_clamp(y);
     state->magnitude[index] = axis_clamp(level);
@@ -57,8 +58,8 @@ int8_t axis_normalize(unsigned index)
     int8_t filtered_x = 0, filtered_y = 0, activity = 0;
     if (level > DEAD_ZONE) {
         int gain = (level - DEAD_ZONE) * GAIN;
-        int16_t dx = x * gain / (level * SCALE);
-        int16_t dy = y * gain / (level * SCALE);
+        int16_t dx = (int16_t)(x * gain / (level * SCALE));
+        int16_t dy = (int16_t)(y * gain / (level * SCALE));
         int16_t length = axis_magnitude(dx, dy);
         filtered_x = axis_clamp(dx);
         filtered_y = axis_clamp(dy);
@@ -72,28 +73,32 @@ int8_t axis_normalize(unsigned index)
 
 unsigned axis_direction(int8_t x, int8_t y)
 {
-    int8_t horizontal = x < 0 ? -x : x;
-    int8_t vertical = y < 0 ? -y : y;
+    int8_t horizontal = (int8_t)(x < 0 ? -x : x);
+    int8_t vertical = (int8_t)(y < 0 ? -y : y);
     if (horizontal <= vertical)
         return y > 0 ? AXIS_DOWN : AXIS_UP;
     return x > 0 ? AXIS_RIGHT : AXIS_LEFT;
 }
 
+/* The gain rises with the travel in three straight pieces: half a unit for
+ * each unit, then one, then two. */
 void axis_curve(int16_t *x, int16_t *y, int16_t magnitude)
 {
+    enum { FINE_LAST = 63, MIDDLE_LAST = 99 };
     if (magnitude < 1)
         return;
     int16_t gain;
-    if (magnitude <= 63)
-        gain = magnitude / 2 + 6;
-    else if (magnitude <= 99)
-        gain = magnitude - 26;
+    if (magnitude <= FINE_LAST)
+        gain = (int16_t)(magnitude / 2 + 6);
+    else if (magnitude <= MIDDLE_LAST)
+        gain = (int16_t)(magnitude - 26);
     else
-        gain = 2 * magnitude - 126;
-    *x = *x * gain / magnitude;
-    *y = *y * gain / magnitude;
+        gain = (int16_t)(2 * magnitude - 126);
+    *x = (int16_t)(*x * gain / magnitude);
+    *y = (int16_t)(*y * gain / magnitude);
 }
 
+/* The first ticks of a contact limit its travel, so it speeds up smoothly. */
 bool axis_limit(int ticks, int16_t magnitude, int8_t *x, int8_t *y)
 {
     if (ticks > 5)
@@ -110,10 +115,10 @@ bool axis_limit(int ticks, int16_t magnitude, int8_t *x, int8_t *y)
     else if (ticks < 4)
         limit = 48;
     else
-        limit = 127;
+        limit = LAST;
     if (magnitude > limit) {
-        *x = dx * limit / magnitude;
-        *y = dy * limit / magnitude;
+        *x = (int8_t)(dx * limit / magnitude);
+        *y = (int8_t)(dy * limit / magnitude);
     }
     return true;
 }

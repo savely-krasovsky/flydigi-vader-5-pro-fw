@@ -1,6 +1,6 @@
 #include "system/application.h"
-#include "kernel/heap.h"
 #include "driver/p33.h"
+#include "kernel/heap.h"
 #include "kernel/queue.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
@@ -25,13 +25,53 @@ Application *current_app(void)
     return first == &active_apps ? NULL : application_from_link(first);
 }
 
+/* These bits mean something to the application only and do not select one. */
+#define LOCAL_ACTIONS 0xfffu
+
 static Application *lookup(const Intent *intent, unsigned action)
 {
     for (Application *app = applications; app < applications_end; app++) {
-        if (intent->name ? !strcmp(app->name, intent->name) : (app->action & action & ~0xfffu) != 0)
+        if (intent->name ? !strcmp(app->name, intent->name)
+                         : (app->action & action & ~LOCAL_ACTIONS) != 0)
             return app;
     }
     return NULL;
+}
+
+static void destroy_app(Application *app)
+{
+    list_unlink(&app->link);
+    app->ops->transition(app, APP_STOP, NULL);
+    app->ops->transition(app, APP_DESTROY, NULL);
+    app->state = APP_DESTROY;
+}
+
+/* Create or resume an application that does not run, and start it if there is
+ * an intent for it. */
+static int run_app(Application *app, const Intent *intent)
+{
+    int result = 0;
+    if (app->state == APP_DESTROY)
+        result = app->ops->transition(app, APP_CREATE, NULL);
+    else if (app->state == APP_PAUSE) {
+        result = app->ops->transition(app, APP_RESUME, NULL);
+        app->state = APP_START;
+    }
+    if (!result && intent)
+        result = app->ops->transition(app, APP_START, intent);
+    if (!result)
+        app->state = APP_START;
+    return result;
+}
+
+static void move_to_front(Application *app)
+{
+    list_unlink(&app->link);
+    ListHead *first = active_apps.next;
+    first->previous = &app->link;
+    app->link.next = first;
+    app->link.previous = &active_apps;
+    active_apps.next = &app->link;
 }
 
 static int change_app(const Intent *intent)
@@ -41,14 +81,10 @@ static int change_app(const Intent *intent)
     if (intent->action == ACTION_BACK) {
         if (!current)
             return NO_APP;
-        list_unlink(&current->link);
-        current->ops->transition(current, APP_STOP, NULL);
-        current->ops->transition(current, APP_DESTROY, NULL);
-        current->state = APP_DESTROY;
-        ListHead *first = active_apps.next;
-        if (first == &active_apps)
+        destroy_app(current);
+        next = current_app();
+        if (!next)
             return 0;
-        next = application_from_link(first);
     } else if (intent->action == ACTION_STOP) {
         current->ops->transition(current, APP_STOP, NULL);
         current->state = APP_STOP;
@@ -67,23 +103,9 @@ static int change_app(const Intent *intent)
         }
     }
 
-    int result = 0;
-    if (next->state == APP_DESTROY)
-        result = next->ops->transition(next, APP_CREATE, NULL);
-    else if (next->state == APP_PAUSE) {
-        result = next->ops->transition(next, APP_RESUME, NULL);
-        next->state = APP_START;
-    }
-    if (!result && intent->action != ACTION_BACK)
-        result = next->ops->transition(next, APP_START, intent);
+    int result = run_app(next, intent->action == ACTION_BACK ? NULL : intent);
     if (!result) {
-        next->state = APP_START;
-        list_unlink(&next->link);
-        ListHead *first = active_apps.next;
-        first->previous = &next->link;
-        next->link.next = first;
-        next->link.previous = &active_apps;
-        active_apps.next = &next->link;
+        move_to_front(next);
     } else if (current) {
         current->ops->transition(current, APP_RESUME, NULL);
         current->state = APP_START;
@@ -99,7 +121,10 @@ int application_switch(const Intent *intent)
     return result;
 }
 
-enum { APP_REQUEST = 32, APP_TIMEOUT = 200, APP_MESSAGE = 0x400000 };
+enum { APP_REQUEST = 32, APP_TIMEOUT_TICKS = 200, APP_MESSAGE = 0x400000 };
+
+/* The arguments of a request. */
+enum { REQUEST_KIND, REQUEST_INTENT, REQUEST_DONE, REQUEST_RESULT, REQUEST_WORDS };
 
 static void application_event(SystemEvent *event, void *context)
 {
@@ -112,17 +137,17 @@ static void application_event(SystemEvent *event, void *context)
 void application_message(const Message *message)
 {
     const uint32_t *args = message->arguments;
-    if (args[0] == APP_REQUEST) {
-        const Intent *intent = (const Intent *)args[1];
+    if (args[REQUEST_KIND] == APP_REQUEST) {
+        const Intent *intent = (const Intent *)args[REQUEST_INTENT];
         int status = application_switch(intent);
-        int *result = (int *)args[3];
+        int *result = (int *)args[REQUEST_RESULT];
         *result = status;
-        semaphore_post((Semaphore *)args[2]);
+        semaphore_post((Semaphore *)args[REQUEST_DONE]);
     }
 }
 
-/* The caller owns the intent and result until app_core has processed
- * the request or removed it from the queue. */
+/* The intent and the result are on the stack here, so wait until app_core has
+ * handled the request, or take it back. */
 static void submit(const Intent *intent)
 {
     int result = -MESSAGE_NO_TASK;
@@ -134,18 +159,18 @@ static void submit(const Intent *intent)
     if (!done)
         p33_reset();
     semaphore_create(done, 0);
-    /* The SDK reserves five words but only posts the first four. */
-    uint32_t args[5];
-    args[0] = APP_REQUEST;
-    args[1] = (uintptr_t)intent;
-    args[2] = (uintptr_t)done;
-    args[3] = (uintptr_t)&result;
+    const uint32_t args[REQUEST_WORDS] = {
+        [REQUEST_KIND] = APP_REQUEST,
+        [REQUEST_INTENT] = (uintptr_t)intent,
+        [REQUEST_DONE] = (uintptr_t)done,
+        [REQUEST_RESULT] = (uintptr_t)&result,
+    };
     MessageResult status;
-    while ((status = task_post(core_name, APP_MESSAGE | app_state.sequence, 4, args)) ==
+    while ((status = task_post(core_name, APP_MESSAGE | app_state.sequence, REQUEST_WORDS, args)) ==
            MESSAGE_FULL)
         task_delay(1);
     if (status == MESSAGE_OK) {
-        while (semaphore_wait(done, APP_TIMEOUT) != WAIT_OK) {
+        while (semaphore_wait(done, APP_TIMEOUT_TICKS) != WAIT_OK) {
             if (task_cancel(core_name, APP_MESSAGE | app_state.sequence) == MESSAGE_OK ||
                 semaphore_wait(done, 0) == WAIT_OK)
                 break;

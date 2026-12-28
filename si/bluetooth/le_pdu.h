@@ -3,12 +3,11 @@
 
 #include "bluetooth/format.h"
 #include "bluetooth/le_procedure.h"
-#include "bluetooth/le_tx.h"
+#include "bluetooth/le_submit.h"
 #include "kernel/assert.h"
 
-/* The two variadic entry points have different fixed argument counts.
- * Restart the argument list for encoding only when a format is present.
- * The format argument must name the last fixed parameter. */
+/* The body of the two variadic functions that send a control PDU. The format
+ * has to be their last named parameter. */
 #define LE_SEND_PDU(link, sent, opcode, format)                                                    \
     do {                                                                                           \
         LeLink *target = (link);                                                                   \
@@ -29,6 +28,5 @@
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...);
 void le_run_procedure(LeLink *link, const struct LeReceive *packet);
-void le_queue_procedure(LeLink *link, const uint16_t *actions);
 
 #endif

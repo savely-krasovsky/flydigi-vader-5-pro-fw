@@ -59,10 +59,9 @@ static inline uintptr_t heap_adjust(uintptr_t base, ptrdiff_t increment)
         if (top)
             return mmu_map(mmu_limit() - PAGE_SIZE, increment);
         return MAP_FAILED;
-    } else {
-        mmu_unmap(base, -increment);
-        return 0;
     }
+    mmu_unmap(base, -increment);
+    return 0;
 }
 
 #endif

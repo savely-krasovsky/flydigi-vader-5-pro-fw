@@ -1,5 +1,5 @@
-#ifndef SI_USB_OUTPUT_H
-#define SI_USB_OUTPUT_H
+#ifndef SI_SWITCH_USB_OUTPUT_H
+#define SI_SWITCH_USB_OUTPUT_H
 
 #include <stdint.h>
 

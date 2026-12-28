@@ -6,20 +6,23 @@ SbcMessage sbc_messages[2];
 static uint8_t sbc_bank;
 static uint8_t sbc_state;
 
-static int tws_sbc_build(LmpConnection *link, uint8_t *output, int option)
+/* What precedes the data on the wire. */
+typedef struct {
+    uint8_t command, flag, reserved[2];
+} SbcHeader;
+
+static int tws_sbc_build(LmpConnection *link, void *output, int option)
 {
     (void)link;
     (void)option;
     SbcMessage *message = &sbc_messages[sbc_bank];
     if (!message->pending)
         return 0;
-    output[0] = message->command;
-    output[1] = message->flag;
-    output[2] = 0;
-    output[3] = 0;
-    memcpy(output + 4, message->data, message->length);
+    SbcHeader *header = output;
+    *header = (SbcHeader){.command = message->command, .flag = message->flag};
+    memcpy(header + 1, message->data, message->length);
     sbc_messages[sbc_bank].sent = 1;
-    return sbc_messages[sbc_bank].length + 4;
+    return (int)(sbc_messages[sbc_bank].length + sizeof *header);
 }
 
 static void tws_sbc_sent(LmpConnection *link)
@@ -28,20 +31,21 @@ static void tws_sbc_sent(LmpConnection *link)
     SbcMessage *message = &sbc_messages[sbc_bank];
     if (message->sent) {
         message->pending = message->sent = 0;
-        if (++sbc_bank >= 2)
+        if (++sbc_bank >= sizeof sbc_messages / sizeof sbc_messages[0])
             sbc_bank = 0;
     }
 }
 
-static void tws_sbc_receive(LmpConnection *link, uint8_t *data, int length)
+static void tws_sbc_receive(LmpConnection *link, void *data, int length)
 {
     (void)link;
     (void)length;
-    if (!data[0])
-        sbc_state = data[4];
+    const SbcHeader *header = data;
+    if (!header->command)
+        sbc_state = *(const uint8_t *)(header + 1);
 }
 
-static int tws_sbc_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+static int tws_sbc_exchange(LmpConnection *link, void *data, int length, void *reply)
 {
     if (length)
         tws_sbc_receive(link, data, length);
@@ -52,7 +56,7 @@ static void tws_sbc_event(LmpConnection *link, int event, void *context)
 {
     (void)context;
     (void)link;
-    if (event >= 36 && event <= 37 && sbc_state)
+    if ((event == TWS_EVENT_36 || event == TWS_EVENT_37) && sbc_state)
         sbc_state = 0;
 }
 

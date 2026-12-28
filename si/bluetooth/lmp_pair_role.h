@@ -1,14 +1,23 @@
 #ifndef SI_LMP_PAIR_ROLE_H
 #define SI_LMP_PAIR_ROLE_H
 
-#include "bluetooth/bulk.h"
 #include "bluetooth/lmp.h"
-#include <stdint.h>
+#include "bluetooth/lmp_machine.h"
+#include "bluetooth/lmp_opcode.h"
 
-int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const uint32_t *command);
+/* PairingState.local_confirm and remote_confirm. Zero means no answer yet. */
+enum { CONFIRMED = 's', DECLINED = 'f' };
 
-void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const uint32_t *command);
+/* The parts of simple pairing that both roles share. A step that is returned is
+ * the one to wait in next. */
+enum LmpStep lmp_send_key_header(LmpConnection *connection);
+enum LmpStep lmp_accept_key_header(LmpConnection *connection);
+enum LmpStep lmp_send_first_fragment(LmpConnection *connection);
+/* Returns true after the last fragment. */
+bool lmp_send_next_fragment(LmpConnection *connection);
+void lmp_derive_link_key(LmpConnection *connection);
+void lmp_finish_pairing(LmpConnection *connection);
+void lmp_pairing_complete(LmpConnection *connection, int status);
+void lmp_reject_pairing(LmpConnection *connection, enum LmpOpcode opcode);
 
 #endif

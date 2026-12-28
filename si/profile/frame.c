@@ -36,6 +36,7 @@ static inline void start_feedback(const volatile FeedbackBinding *binding)
             feedback_right = 0;
             break;
         case RIGHT_ONLY: {
+            /* The level is read before the other motor stops. */
             uint8_t level = binding->level;
             feedback_left = 0;
             feedback_right = level;
@@ -46,6 +47,26 @@ static inline void start_feedback(const volatile FeedbackBinding *binding)
             feedback_right = feedback_left;
             break;
     }
+}
+
+static void press_feedback(const FeedbackBinding *binding, uint32_t buttons, uint32_t previous)
+{
+    uint32_t mask = 1u << (binding->source % BUTTON_SOURCES);
+    if ((buttons & mask) && !(previous & mask))
+        start_feedback(binding);
+    else if (feedback_ticks)
+        feedback_ticks--;
+    else
+        clear_feedback();
+}
+
+static void held_feedback(const FeedbackBinding *binding, uint32_t buttons, uint32_t previous)
+{
+    uint32_t mask = binding->source < BUTTON_SOURCES ? 1u << binding->source : 0;
+    if (buttons & mask)
+        start_feedback(binding);
+    else if (previous & mask)
+        clear_feedback();
 }
 
 static void feedback(void)
@@ -60,24 +81,14 @@ static void feedback(void)
         if (binding->source == UNBOUND)
             continue;
         switch (binding->mode) {
-            case FEEDBACK_PRESS: {
-                uint32_t mask = 1u << (binding->source & 31);
-                if ((buttons & mask) && !(previous & mask))
-                    start_feedback(binding);
-                else if (feedback_ticks) {
-                    feedback_ticks--;
-                } else
-                    clear_feedback();
+            case FEEDBACK_PRESS:
+                press_feedback(binding, buttons, previous);
                 break;
-            }
-            case FEEDBACK_HELD: {
-                uint32_t mask = binding->source < 32 ? 1u << binding->source : 0;
-                if (buttons & mask)
-                    start_feedback(binding);
-                else if (previous & mask)
-                    clear_feedback();
+            case FEEDBACK_HELD:
+                held_feedback(binding, buttons, previous);
                 break;
-            }
+            default:
+                break;
         }
     }
     board_set_motors(feedback_left, feedback_right);
@@ -97,8 +108,8 @@ void flashplay_frame(FlashplayInput *input)
     input->buttons = sample_buttons();
     memcpy(input->axes, sample->axes, sizeof input->axes);
     memcpy(input->triggers, sample->triggers, sizeof input->triggers);
-    input->gyro_x = sample_gyro_x();
-    input->gyro_y = sample_gyro_y();
+    input->gyro_x = (int16_t)sample_gyro_x();
+    input->gyro_y = (int16_t)sample_gyro_y();
     input->battery = sample_battery();
     memcpy(&flashplay_state.input, input, sizeof *input);
     if (connection_state()->peer != 1)

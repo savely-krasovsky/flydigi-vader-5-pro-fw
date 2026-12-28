@@ -9,6 +9,8 @@
 #include "usb/usb_state.h"
 #include <string.h>
 
+enum { OPTIONS_CHANGED = 0x55 };
+
 MODULE_STATE struct {
     UsbDevice control;
     uint8_t saved_options[2];
@@ -19,7 +21,9 @@ enum {
     FEATURE_PAIR = 0x0313,
     FEATURE_MODE = 0x03f4,
     FEATURE_ADDRESS = 0x03f5,
-    USB_FEATURE_ENABLED = 1u << 11
+    USB_FEATURE_ENABLED = 1u << 11,
+    FEATURE_MODE_OFF = 11,
+    STRONG_MOTOR_THRESHOLD = 64
 };
 
 void usb_control_read(uint8_t *destination, unsigned length)
@@ -29,7 +33,18 @@ void usb_control_read(uint8_t *destination, unsigned length)
         memcpy(destination, endpoints->control, length);
 }
 
-/* The OUT callback receives one control packet after SET_REPORT. */
+static void set_address(const uint8_t *address)
+{
+    peers_set_address(address);
+    if (peers_state()->address[0] == VENDOR_ADDRESS_FIRST &&
+        peers_state()->address[1] == VENDOR_ADDRESS_SECOND) {
+        link_flags_set(USB_ADDRESS_SET);
+        peers_set_dirty(0);
+    }
+}
+
+/* The OUT callback receives one control packet after SET_REPORT. A report
+ * shorter than its fields leaves them as they were on the stack. */
 unsigned hid_set_report(UsbDevice *device, UsbRequest *request)
 {
     uint8_t report[USB_CONTROL_PACKET];
@@ -38,31 +53,30 @@ unsigned hid_set_report(UsbDevice *device, UsbRequest *request)
     usb_control_read(report, request->length);
     switch (request->value) {
         case OUTPUT_RUMBLE:
+            // NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Branch): 3.6.0.5 does the same
             if (!report[0]) {
-                rumble_set_motor(MOTOR_RIGHT, report[2] ? 255 : 0);
-                rumble_set_motor(MOTOR_LEFT, report[4] < 64 ? 0 : report[4]);
+                rumble_set_motor(MOTOR_RIGHT, report[2] ? UINT8_MAX : 0);
+                rumble_set_motor(MOTOR_LEFT, report[4] < STRONG_MOTOR_THRESHOLD ? 0 : report[4]);
             }
             break;
         case FEATURE_ADDRESS:
-            peers_set_address(report + 2);
-            if (peers_state()->address[0] == 0x55 && peers_state()->address[1] == 0xaa) {
-                link_flags_set(USB_ADDRESS_SET);
-                peers_set_dirty(0);
-            }
+            set_address(report + 2);
             break;
         case FEATURE_MODE: {
+            // NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Assign): 3.6.0.5 does the same
             uint8_t mode = report[1];
             uint32_t flags = link_flags();
-            link_flags_write(mode == 11 ? flags & ~USB_FEATURE_ENABLED
-                                        : flags | USB_FEATURE_ENABLED);
+            link_flags_write(mode == FEATURE_MODE_OFF ? flags & ~USB_FEATURE_ENABLED
+                                                      : flags | USB_FEATURE_ENABLED);
             break;
         }
-        case FEATURE_PAIR: {
+        case FEATURE_PAIR:
             peers_set_reversed_address(report + 1);
             peers_set_link_key(report + 7);
-            feature_state.saved_options[0] = 0x55;
+            feature_state.saved_options[0] = OPTIONS_CHANGED;
             break;
-        }
+        default:
+            break;
     }
     return 0;
 }
@@ -91,9 +105,7 @@ static inline Report interface_report(unsigned interface)
     enum { GAMEPAD = 0, XINPUT_SECURITY = 3 };
     switch (interface) {
         case GAMEPAD:
-            return active_report();
-        case XINPUT_SECURITY:
-            /* The security interface also serves the active gamepad map. */
+        case XINPUT_SECURITY: /* It also serves the active gamepad map. */
             return active_report();
         default:
             return (Report){NULL, 0};

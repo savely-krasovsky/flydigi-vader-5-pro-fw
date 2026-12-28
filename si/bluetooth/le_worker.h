@@ -4,7 +4,6 @@
 #include "bluetooth/worker.h"
 
 void le_process(Worker *worker);
-void le_start(void);
 void le_wake(void);
 
 extern const char le_worker_name[11];

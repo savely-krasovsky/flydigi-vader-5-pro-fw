@@ -1,5 +1,6 @@
 #include "bluetooth/user_config.h"
 #include "base/state.h"
+#include "bluetooth/bytes.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/random.h"
@@ -21,7 +22,6 @@ static BluetoothSettings bluetooth_settings = {
     .local_address = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
 };
 
-/* Only the two gain fields of the echo cancellation record are consumed. */
 typedef struct {
     uint8_t mic_gain, dac_gain;
     uint8_t parameters[34];
@@ -45,69 +45,92 @@ static void load_name(char *scratch)
     }
 }
 
-void user_config_load(void)
+static void load_power(void)
 {
-    /* The SDK clears the entire parser workspace twice, then requests
-     * only the 32-byte name. Short AEC and LRC reads leave their tails
-     * untouched in separate locals. */
-    char scratch[128] = {0};
-    memset(scratch, 0, sizeof scratch);
-    load_name(scratch);
-    uint8_t *code = bluetooth_settings.pair_code;
-    if (records_read(RECORD_TWS_CODE, code, 2) < 0)
-        code[0] = code[1] = 0x88;
-
-    UserSettings *settings = &user_config.settings;
-    /* A failed read publishes the default before the unconditional
-     * board override. Both writes are visible to the radio service. */
-    enum { DEFAULT_RF_POWER = 10, BOARD_RF_POWER = 10 };
-    volatile uint8_t *rf_power = &settings->rf_power;
-    if (records_read(RECORD_RF_POWER, &settings->rf_power, 1) < 0)
-        *rf_power = DEFAULT_RF_POWER;
-    *rf_power = BOARD_RF_POWER;
+    enum { RF_POWER = 10 };
+    /* The radio can read the setting at any time. */
+    volatile uint8_t *rf_power = &user_config.settings.rf_power;
+    if (records_read(RECORD_RF_POWER, &user_config.settings.rf_power, sizeof *rf_power) < 0)
+        *rf_power = RF_POWER;
+    /* This board has the same power whatever the record says. */
+    *rf_power = RF_POWER;
     radio_set_max_power();
+}
 
-    EchoCancellation aec;
-    if (records_read(RECORD_AEC, &aec, sizeof aec) > 0) {
-        settings->mic_gain = aec.mic_gain;
-        settings->dac_gain = aec.dac_gain;
+/* aec comes from the caller, because a short record leaves the rest as it was. */
+static void load_gains(EchoCancellation *aec)
+{
+    enum { DEFAULT_MIC_GAIN = 6, DEFAULT_DAC_GAIN = 22, DEFAULT_USB_MIC_GAIN = 7 };
+    UserSettings *settings = &user_config.settings;
+    if (records_read(RECORD_AEC, aec, sizeof *aec) > 0) {
+        settings->mic_gain = aec->mic_gain;
+        settings->dac_gain = aec->dac_gain;
     } else {
-        settings->mic_gain = 6;
-        settings->dac_gain = 22;
+        settings->mic_gain = DEFAULT_MIC_GAIN;
+        settings->dac_gain = DEFAULT_DAC_GAIN;
     }
     uint8_t gain = 0xff;
-    if (records_read(RECORD_USB_MIC_GAIN, &gain, 1) < 0)
-        gain = 7;
+    if (records_read(RECORD_USB_MIC_GAIN, &gain, sizeof gain) < 0)
+        gain = DEFAULT_USB_MIC_GAIN;
     settings->usb_mic_gain = gain;
-    settings->music_volume = 30;
-    settings->tone_volume = 30;
-    settings->call_volume = settings->dac_gain;
-    settings->volume_sync = 127;
-    settings->cutoff_voltage = 330;
-    settings->warning_voltage = 340;
-    settings->auto_off_seconds = 180;
+}
 
-    const uint8_t erased[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-    uint8_t address[6], zero[6] = {0};
+static void set_board_values(void)
+{
+    enum { VOLUME = 30, VOLUME_SYNC = 127, AUTO_OFF_SECONDS = 180 };
+    /* In units of 10 mV. */
+    enum { CUTOFF_VOLTAGE = 330, WARNING_VOLTAGE = 340 };
+    UserSettings *settings = &user_config.settings;
+    settings->music_volume = VOLUME;
+    settings->tone_volume = VOLUME;
+    settings->call_volume = (int8_t)settings->dac_gain;
+    settings->volume_sync = VOLUME_SYNC;
+    settings->cutoff_voltage = CUTOFF_VOLTAGE;
+    settings->warning_voltage = WARNING_VOLTAGE;
+    settings->auto_off_seconds = AUTO_OFF_SECONDS;
+}
+
+static const uint8_t erased_address[BT_ADDRESS_BYTES] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+
+static void replace_address(uint8_t address[BT_ADDRESS_BYTES])
+{
+    random_fill_words(address, BT_ADDRESS_BYTES);
+    records_write(RECORD_ADDRESS, address, BT_ADDRESS_BYTES);
+}
+
+static void load_address(void)
+{
+    uint8_t address[BT_ADDRESS_BYTES];
+    const uint8_t zero[BT_ADDRESS_BYTES] = {0};
     if (records_read(RECORD_ADDRESS, address, sizeof address) != sizeof address ||
-        !memcmp(address, erased, sizeof address) || !memcmp(address, zero, sizeof address)) {
-        random_fill_words(address, sizeof address);
-        records_write(RECORD_ADDRESS, address, sizeof address);
-    }
+        !memcmp(address, erased_address, sizeof address) || !memcmp(address, zero, sizeof address))
+        replace_address(address);
 
-    /* The test fixture gets a separate readback. Its erased-value fallback
-     * does not replace the address selected for the local controller. */
+    /* Read again, so the two are the same unless the record cannot be written. */
     uint8_t *test = user_config.test_address;
-    records_read(RECORD_ADDRESS, test, sizeof address);
-    if (!memcmp(test, erased, sizeof address)) {
-        random_fill_words(test, sizeof address);
-        records_write(RECORD_ADDRESS, test, sizeof address);
-    }
+    records_read(RECORD_ADDRESS, test, BT_ADDRESS_BYTES);
+    if (!memcmp(test, erased_address, BT_ADDRESS_BYTES))
+        replace_address(test);
     memcpy(bluetooth_settings.address, address, sizeof address);
+}
 
-    /* The nine-byte LRC record excludes the tail padding of SniffWindow. */
+void user_config_load(void)
+{
+    enum { NAME_WORKSPACE = 128, DEFAULT_PAIR_CODE = 0x88 };
+    /* The record of a SniffWindow is without its last byte, which is padding. */
+    enum { SNIFF_RECORD_BYTES = 9 };
+    EchoCancellation aec;
     SniffWindow window;
-    if (records_read(RECORD_LRC, &window, 9) > 0)
+    char scratch[NAME_WORKSPACE] = {0};
+    load_name(scratch);
+    uint8_t *code = bluetooth_settings.pair_code;
+    if (records_read(RECORD_TWS_CODE, code, sizeof bluetooth_settings.pair_code) < 0)
+        code[0] = code[1] = DEFAULT_PAIR_CODE;
+    load_power();
+    load_gains(&aec);
+    set_board_values();
+    load_address();
+    if (records_read(RECORD_LRC, &window, SNIFF_RECORD_BYTES) > 0)
         radio_sniff_configure(&window);
     radio_sniff_init();
 }

@@ -1,8 +1,10 @@
 #ifndef SI_WAKE_TIMER_H
 #define SI_WAKE_TIMER_H
 
+#include "base/list.h"
 #include <stdint.h>
 
+void power_suspend(ListHead *head, uint32_t usec);
 void power_resume_clients(uint32_t usec);
 void power_resume(uint32_t usec);
 

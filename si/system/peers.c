@@ -10,8 +10,7 @@ static PeerState peer_values;
 
 void profiles_load_peers(void)
 {
-    /* SI skips both header bytes and copies the complete payload even
-     * when the storage backend only supplied a prefix of the record. */
+    /* The length of the record is not checked. */
     uint8_t record[sizeof(PeerHistory)];
     records_read(RECORD_LE_PEERS, record, sizeof record);
     memcpy(peer_values.le, record + offsetof(PeerHistory, peers), sizeof peer_values.le);
@@ -29,6 +28,9 @@ static void save_slot(unsigned slot)
     records_write(RECORD_CLASSIC_PEERS, peer_values.classic, sizeof peer_values.classic);
 }
 
+/* Calls of peers_count_delay(). */
+enum { FLASHPLAY_DELAY = 30 };
+
 void profiles_save(void)
 {
     if (!peer_values.dirty)
@@ -37,7 +39,6 @@ void profiles_save(void)
     records_write(RECORD_FLASHPLAY, &peer_values.flashplay, sizeof peer_values.flashplay);
     peer_values.dirty = 0;
 
-    /* Both records are serialized through the same write buffer. */
     union {
         ClassicPeer last;
         SavedProfile profile;
@@ -52,10 +53,7 @@ void profiles_save(void)
 
     switch (mode_state()->mode) {
         case MODE_FIXED_CLOCK:
-            if (peer_values.alternate)
-                save_slot(PEER_ALTERNATE);
-            else
-                save_slot(PEER_PRIMARY);
+            save_slot(peer_values.alternate ? PEER_ALTERNATE : PEER_PRIMARY);
             break;
         case MODE_SWITCH:
             save_slot(PEER_SWITCH);
@@ -65,7 +63,9 @@ void profiles_save(void)
             break;
         case MODE_FLASHPLAY:
             if (!connection_state()->peer)
-                peer_values.delay = 30;
+                peer_values.delay = FLASHPLAY_DELAY;
+            break;
+        default:
             break;
     }
     task_delay(1);
@@ -77,8 +77,8 @@ void peers_select(const ClassicPeer *peer)
     memcpy(peer_values.address, peer->address, sizeof peer_values.address);
 }
 
-/* The HCI event handler can replace the peer during paging. Read
- * the low two LAP bytes first, then the remaining four address bytes. */
+/* The Bluetooth host can change the address meanwhile, so the order of the
+ * reads is fixed. */
 void read_page_address(uint8_t peer[6])
 {
     const volatile uint8_t *address = peer_values.address;
@@ -95,8 +95,8 @@ void read_page_address(uint8_t peer[6])
 
 void peers_load(SavedProfile *profile)
 {
-    /* The records share one buffer. A short read leaves the previous
-     * contents of the tail available to SI. */
+    /* The records share one buffer. After a short read, its tail still has bytes
+     * of the record before. */
     uint8_t record[sizeof peer_values.classic];
     records_read(RECORD_LAST_PEER, record, sizeof(ClassicPeer));
     memcpy(peer_values.link_key, record, sizeof peer_values.link_key);

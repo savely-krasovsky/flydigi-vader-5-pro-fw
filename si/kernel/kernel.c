@@ -39,6 +39,9 @@ static void check_reset(void)
     }
 }
 
+/* The code of the timeout for P3_WDT_CON. */
+enum { WATCHDOG_TIMEOUT = 12 };
+
 _Noreturn void kernel_start(void)
 {
     mailbox_init();
@@ -49,10 +52,10 @@ _Noreturn void kernel_start(void)
     }
 
     debug_stack_init();
-    p33_and(P3_WDT_CON, 0xef);
+    p33_and(P3_WDT_CON, (uint8_t)~WATCHDOG_ENABLE);
     watchdog_set(0);
-    watchdog_set(12);
-    watchdog_command(0x10);
+    watchdog_set(WATCHDOG_TIMEOUT);
+    watchdog_command(WATCHDOG_ENABLE);
     clock_enable_scaling();
     clock_start();
     clock_read_status();
@@ -64,7 +67,7 @@ _Noreturn void kernel_start(void)
     task_launch(app_core, core_name);
     scheduler_start();
 
-    /* The first RTI normally transfers control to the timer task. */
+    /* scheduler_start() returns only if it cannot create the idle task. */
     interrupt_unlock();
     for (;;)
         __asm__ volatile("idle" ::: "memory");

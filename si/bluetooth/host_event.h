@@ -4,9 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* HCI events start at the code, after the host queue's length byte.
- * The controller writes little-endian fields at byte offsets. Keep
- * each handle as two octets even where the host only reads the first. */
+/* The events that the host handles. Their fields are little endian and start at
+ * any byte. */
 typedef struct {
     uint8_t code, length;
 } HciEventHeader;
@@ -38,7 +37,7 @@ typedef struct {
     uint8_t mode, interval[2];
 } HciModeChange;
 
-/* Both controller workers post one handle and packet count at a time. */
+/* The controller reports one link at a time. */
 typedef struct {
     HciEventHeader header;
     uint8_t handles, handle[2], count[2];
@@ -82,5 +81,7 @@ _Static_assert(sizeof(HciCompletedPackets) == 7 && offsetof(HciCompletedPackets,
 _Static_assert(sizeof(HciLeMeta) == 3 && offsetof(HciLeStatus, handle) == 4 &&
                    sizeof(HciLeConnection) == 21 && offsetof(HciLeConnection, address) == 8,
                "HCI LE connection events");
+
+void host_event(const void *event);
 
 #endif

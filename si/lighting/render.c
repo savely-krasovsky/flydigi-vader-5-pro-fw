@@ -12,13 +12,16 @@ MODULE_STATE struct {
     Color blend_end[LED_COUNT];
     Color rendered[LED_COUNT];
 } frame_colors;
+
+enum { FULL_BRIGHTNESS = 100 };
+
 static uint8_t clamp_channel(int value)
 {
     if (value < 0)
         return 0;
     if (value > UINT8_MAX)
         return UINT8_MAX;
-    return value;
+    return (uint8_t)value;
 }
 
 static void blend(void)
@@ -40,30 +43,15 @@ static void blend(void)
     }
 }
 
-static void load_start(uint8_t current, unsigned brightness)
+/* Load a frame at the brightness of the pattern, in percent. */
+static void load_frame(Color out[LED_COUNT], uint8_t index, unsigned brightness)
 {
-    const Color *frame = player.pattern.frames[current];
+    const Color *frame = player.pattern.frames[index];
 
     for (unsigned i = 0; i < LED_COUNT; i++) {
-        Color *out = &frame_colors.blend_start[i];
-        out->red = frame[i].red * brightness / 100;
-        out->green = frame[i].green * brightness / 100;
-        out->blue = frame[i].blue * brightness / 100;
-    }
-}
-
-static void load_end(unsigned next, unsigned last, unsigned brightness)
-{
-    /* The interpolation endpoint wraps to zero, even for banks with a
-     * nonzero starting frame. */
-    uint8_t following = next % (last + 1);
-    const Color *frame = player.pattern.frames[following];
-
-    for (unsigned i = 0; i < LED_COUNT; i++) {
-        Color *out = &frame_colors.blend_end[i];
-        out->red = frame[i].red * brightness / 100;
-        out->green = frame[i].green * brightness / 100;
-        out->blue = frame[i].blue * brightness / 100;
+        out[i].red = (uint8_t)(frame[i].red * brightness / FULL_BRIGHTNESS);
+        out[i].green = (uint8_t)(frame[i].green * brightness / FULL_BRIGHTNESS);
+        out[i].blue = (uint8_t)(frame[i].blue * brightness / FULL_BRIGHTNESS);
     }
 }
 
@@ -72,14 +60,16 @@ static void advance(void)
     Playback *play = &player.playback;
     uint8_t current = play->current;
     unsigned brightness = play->brightness;
-    load_start(current, brightness);
+    load_frame(frame_colors.blend_start, current, brightness);
 
     uint8_t last = play->last;
     unsigned next = current + 1;
-    load_end(next, last, brightness);
+    /* The interpolation endpoint wraps to zero, even for banks with a
+     * nonzero starting frame. */
+    load_frame(frame_colors.blend_end, (uint8_t)(next % (last + 1)), brightness);
 
     /* The cursor itself wraps to the first frame in the header. */
-    play->current = next;
+    play->current = (uint8_t)next;
     if (play->current > last) {
         play->current = player.pattern.first;
         if (player.phase == FINISHING)

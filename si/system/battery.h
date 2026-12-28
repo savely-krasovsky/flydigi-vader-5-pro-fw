@@ -18,6 +18,9 @@ typedef struct {
     uint8_t low_windows;
 } BatteryState;
 
+/* charge_level: the filtered state of the charger. */
+enum { CHARGE_LEVEL_NONE, CHARGE_LEVEL_CHARGING, CHARGE_LEVEL_FULL };
+
 const BatteryState *battery_state(void);
 void battery_set_charge_status(ChargeStatus value);
 void battery_set_level(uint8_t value);

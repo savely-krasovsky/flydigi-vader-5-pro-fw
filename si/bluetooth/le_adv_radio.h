@@ -13,6 +13,7 @@ typedef enum {
     ADV_SCAN_IND,
 } LeAdvType;
 
+/* The interval between two events and the spacing within one are in slots. */
 typedef struct {
     uint16_t interval, spacing;
     uint8_t count, channels, filter, type;

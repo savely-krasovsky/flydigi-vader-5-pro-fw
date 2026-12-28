@@ -4,6 +4,8 @@
 #include "bluetooth/discovery_rx.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/inquiry.h"
+#include "bluetooth/packet_type.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_link.h"
 #include "bluetooth/slots.h"
@@ -11,9 +13,13 @@
 #include "driver/crc.h"
 #include <string.h>
 
-enum { WAIT_FHS, WAIT_EIR, RESULT_READY };
-enum { VALID_PACKET = 0x8f, INQUIRY_TRAIN = 4096 };
-enum { FHS = 2, DM1 = 3, DH1 = 4, DM3 = 10, DH3 = 11, DM5 = 14, DH5 = 15 };
+/* An inquiry repeats one train for 2.56 s. */
+enum { INQUIRY_TRAIN_SLOTS = 4096 };
+
+/* The alarm that starts the next train after a response, and the pause that a
+ * reported result gets. */
+enum { NEXT_TRAIN_SLOTS = 8, REPORTED_SLOTS = 512 };
+
 enum InquiryAction { AWAIT_PACKET, REPORT_PEER, RETRY_INQUIRY, MISSED_EIR };
 
 static inline void inquiry_check_limit(struct Inquiry *request)
@@ -49,9 +55,49 @@ static bool report_result(InquiryResult *result, uint16_t length)
         }
     }
     inquiry->substate = RESULT_READY;
-    discovery_alarm(512);
+    discovery_alarm(REPORTED_SLOTS);
     inquiry->complete(result);
     return true;
+}
+
+static enum InquiryAction receive_fhs(RadioFrame *frame, struct Inquiry *request, FhsInfo *info,
+                                      unsigned type)
+{
+    if (type != PACKET_FHS)
+        return RETRY_INQUIRY;
+    enum InquiryAction action = AWAIT_PACKET;
+    discovery_read_fhs(info, request->fhs);
+    info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
+    info->rssi = radio_rssi(BT_AGC->release);
+    if (info->extended) {
+        /* To WAIT_EIR, unless an alarm has moved the request on meanwhile. */
+        ++request->substate;
+    } else {
+        BT_INQUIRY_BUFFER &= ~INQUIRY_BUFFER_ENABLE;
+        action = REPORT_PEER;
+    }
+    discovery_alarm(NEXT_TRAIN_SLOTS);
+    return action;
+}
+
+static enum InquiryAction receive_extended(struct Inquiry *request, unsigned type)
+{
+    enum InquiryAction action = RETRY_INQUIRY;
+    switch (type) {
+        case PACKET_DM1:
+        case PACKET_DH1:
+        case PACKET_DM3:
+        case PACKET_DH3:
+        case PACKET_DM5:
+        case PACKET_DH5:
+            request->substate = RESULT_READY;
+            action = REPORT_PEER;
+            break;
+        default:
+            break;
+    }
+    BT_INQUIRY_BUFFER &= ~INQUIRY_BUFFER_ENABLE;
+    return action;
 }
 
 void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
@@ -60,58 +106,20 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
      * replace the request that supplies the history and callback. */
     InquiryResult *result = &inquiry->result;
     enum InquiryAction action = AWAIT_PACKET;
-    unsigned flags = status >> 8;
-    if (flags != VALID_PACKET) {
+    if (frame_flags(status) != FRAME_RX_GOOD) {
         if (inquiry->substate != WAIT_EIR)
             return;
         inquiry->substate = RESULT_READY;
         action = MISSED_EIR;
     }
     radio_gain(frame, true, 0);
-    unsigned type = status & 15;
-    uint16_t length = (header >> 3) & 1023;
+    unsigned type = frame_packet_type(status);
+    uint16_t length = frame_payload_length(header);
     struct Inquiry *request = inquiry;
-    switch (request->substate) {
-        case WAIT_FHS: {
-            if (type != FHS) {
-                action = RETRY_INQUIRY;
-                break;
-            }
-            /* The FHS owner stays fixed through the AGC sample. */
-            FhsInfo *info = &result->remote;
-            discovery_read_fhs(info, request->fhs);
-            info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
-            info->rssi = radio_rssi(BT_AGC->release);
-            if (info->extended)
-                ++request->substate;
-            else {
-                BT_INQUIRY_BUFFER &= ~(1u << 31);
-                action = REPORT_PEER;
-            }
-            discovery_alarm(8);
-            break;
-        }
-        case WAIT_EIR:
-            /* Release a supported EIR after marking the result ready.
-             * For other packet types, release first and then retry. */
-            switch (type) {
-                case DM1:
-                case DH1:
-                case DM3:
-                case DH3:
-                case DM5:
-                case DH5:
-                    request->substate = RESULT_READY;
-                    BT_INQUIRY_BUFFER &= ~(1u << 31);
-                    action = REPORT_PEER;
-                    break;
-                default:
-                    BT_INQUIRY_BUFFER &= ~(1u << 31);
-                    action = RETRY_INQUIRY;
-                    break;
-            }
-            break;
-    }
+    if (request->substate == WAIT_FHS)
+        action = receive_fhs(frame, request, &result->remote, type);
+    else if (request->substate == WAIT_EIR)
+        action = receive_extended(request, type);
     switch (action) {
         case AWAIT_PACKET:
         case MISSED_EIR:
@@ -121,8 +129,9 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
                 return;
             break;
         case RETRY_INQUIRY:
-            inquiry->substate = RESULT_READY;
-            discovery_alarm(8);
+            /* An alarm may have made another request the current one. */
+            request->substate = RESULT_READY;
+            discovery_alarm(NEXT_TRAIN_SLOTS);
             break;
     }
     /* The result callback can change ownership. The remaining count and
@@ -142,10 +151,10 @@ void inquiry_timeout(void)
     struct Inquiry *request = inquiry;
     RadioFrame *frame = request->frame;
     uint32_t now = classic_clock();
-    discovery_update_train(frame, &request->train, &request->train_clock, now, INQUIRY_TRAIN);
+    discovery_update_train(frame, &request->train, &request->train_clock, now, INQUIRY_TRAIN_SLOTS);
     request->substate = WAIT_FHS;
-    BT_INQUIRY_BUFFER |= 1u << 31;
-    discovery_alarm(18);
+    BT_INQUIRY_BUFFER |= INQUIRY_BUFFER_ENABLE;
+    discovery_alarm(TRAIN_ALARM_SLOTS);
     request = inquiry;
     if (classic_clock_ahead(now, request->timeout))
         request->complete(NULL);

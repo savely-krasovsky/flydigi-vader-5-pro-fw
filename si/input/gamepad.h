@@ -26,6 +26,9 @@ typedef enum {
     PAD_MENU
 } PadButton;
 
+/* PadInput.hat: the directions go clockwise from up. */
+enum { HAT_POINTS = 8, HAT_NEUTRAL = 15 };
+
 typedef struct {
     volatile uint32_t buttons;
     uint8_t hat;

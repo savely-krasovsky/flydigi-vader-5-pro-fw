@@ -34,12 +34,25 @@ enum {
     VERIFY_IMAGE = 7,
     READ_PROFILE = 9,
     SET_PROFILE = 11,
+};
+
+enum {
     FRAGMENT_SIZE = 32,
     FINAL_FRAGMENT = 0x80,
     HEADER_SIZE = offsetof(SerialFrame, data),
     STATUS_SIZE = 5,
-    PROFILE_SIZE = 16
+    PROFILE_SIZE = 16,
+    PROFILE_STATUS_SIZE = 9,
 };
+
+/* An answer has the opcode of the request plus one. The product has this bit too. */
+enum { PRODUCT_REPLY = (READ_PRODUCT + 1) | 0x80 };
+
+/* The product goes out with one byte more, left over from the previous reply. */
+enum { PRODUCT_REPLY_SIZE = HEADER_SIZE + sizeof(ProductInfo) + 1 };
+
+/* In task ticks. */
+enum { VERIFY_DELAY = 100, STATUS_DELAY = 2, STATUS_ATTEMPTS = 101 };
 
 /* The host assembles sixteen 32-byte fragments at a time. */
 static union {
@@ -59,7 +72,8 @@ static uint16_t start_image(void)
 {
     if (!pacing_state()->paused) {
         pacing_set_paused(1);
-        if (mode_state()->request == 1 && !(connection_state()->disconnect_pending & 1))
+        if (mode_state()->request == INCOMING_CONNECTION &&
+            !(connection_state()->disconnect_pending & 1))
             hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
     }
     const SerialFrame *frame = serial_link.request;
@@ -92,13 +106,30 @@ static void product(void)
     const uint8_t *label = (const uint8_t *)&serial_link.product;
     for (unsigned i = 0; i < sizeof serial_link.product; ++i)
         reply->data[i] = label[i];
-    reply->opcode = 0x84;
-    serial_link.length = 21;
+    reply->opcode = PRODUCT_REPLY;
+    serial_link.length = PRODUCT_REPLY_SIZE;
     att_notify_input(reply->bytes, serial_link.length);
     serial_link.update_bytes = 0;
     update_set_status(0);
     serial_link.fragment_error = 0;
     pacing_set_paused(0);
+}
+
+/* Write a block to flash and tell the host how it went. A block that the update task
+ * does not take gets no answer. */
+static void store_block(uint16_t bytes)
+{
+    serial_link.update_bytes += bytes;
+    if (!update_submit(UPDATE_DATA, update_buffer.data, bytes)) {
+        int status = update_wait();
+        SerialFrame *reply = &serial_link.reply;
+        reply->opcode = WRITE_IMAGE + 1;
+        reply->length = STATUS_SIZE;
+        reply->data[0] = status;
+        reply->sequence = serial_link.request->sequence;
+        att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
+    }
+    serial_link.fragment_bytes = 0;
 }
 
 static void fragment(void)
@@ -123,39 +154,25 @@ static void fragment(void)
     uint8_t error = serial_link.fragment_error;
     /* A complete, valid block goes straight to storage. Otherwise the
      * host samples the final-fragment bit, even on a checksum error. */
-    if (!(error & 1) && full)
-        goto submit;
-    uint8_t blocked = error | full;
-    if (frame->sequence & FINAL_FRAGMENT) {
-        /* A final fragment can close a partial buffer. */
-        if (!(blocked & 1))
-            goto submit;
-    } else if (!(blocked & 1)) {
+    if (!(error & 1) && full) {
+        store_block(pending);
         return;
     }
-    serial_link.fragment_bytes = 0;
-    serial_link.fragment_error = 0;
-    return;
-
-submit:
-    serial_link.update_bytes += pending;
-    if (!update_submit(UPDATE_DATA, update_buffer.data, pending)) {
-        int status = update_wait();
-        SerialFrame *reply = &serial_link.reply;
-        reply->opcode = WRITE_IMAGE + 1;
-        reply->length = STATUS_SIZE;
-        reply->data[0] = status;
-        reply->sequence = serial_link.request->sequence;
-        att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
+    bool blocked = (error | full) & 1;
+    bool final = serial_link.request->sequence & FINAL_FRAGMENT;
+    if (blocked) {
+        serial_link.fragment_bytes = 0;
+        serial_link.fragment_error = 0;
+    } else if (final) {
+        store_block(pending);
     }
-    serial_link.fragment_bytes = 0;
 }
 
 /* Return the reply size for the shared notification path. A rejected
  * update must send its own reply before resuming USB. */
 static uint16_t verify_image(void)
 {
-    task_delay(100);
+    task_delay(VERIFY_DELAY);
     const SerialFrame *frame = serial_link.request;
     serial_link.length = frame->length;
     SerialFrame *reply = &serial_link.reply;
@@ -172,14 +189,14 @@ static uint16_t verify_image(void)
     }
     /* The update task can publish completion while the reply is being
      * assembled. Sample its status again after writing the header. */
-    for (uint8_t i = 0; i < 101 && !update_status(); i++)
-        task_delay(2);
+    for (uint8_t i = 0; i < STATUS_ATTEMPTS && !update_status(); i++)
+        task_delay(STATUS_DELAY);
     frame = serial_link.request;
     for (unsigned i = 0; i < HEADER_SIZE + STATUS_SIZE; ++i)
         reply->bytes[i] = frame->bytes[i];
     reply->opcode = VERIFY_IMAGE + 1;
     reply->length = STATUS_SIZE;
-    if (update_status() != 1) {
+    if (update_status() != IMAGE_ACCEPTED) {
         reply->data[0] = 1;
         pacing_set_paused(0);
     } else {
@@ -203,9 +220,7 @@ static inline uint16_t profile(unsigned command)
     if (command == READ_PROFILE) {
         reply->data[0] = battery_state()->code;
         reply->data[1] = rumble_profile();
-        /* The read response publishes a nine-byte status prefix,
-         * clearing its last seven bytes again after the two live fields. */
-        for (unsigned i = 2; i < 9; ++i)
+        for (unsigned i = 2; i < PROFILE_STATUS_SIZE; ++i)
             reply->data[i] = 0;
     }
     serial_link.length = HEADER_SIZE + PROFILE_SIZE;

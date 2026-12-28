@@ -1,6 +1,9 @@
 #include "bluetooth/hci.h"
+#include "base/state.h"
+#include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/transport.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
 #include "kernel/assert.h"
 #include "system/connection.h"
 #include "system/flags.h"
@@ -9,12 +12,23 @@
 #include <stdarg.h>
 #include <string.h>
 
-/* Each PI32v2 argument slot holds one word. The H format accepts an
- * integer for Classic links and the address of a by-value copy for
- * LE Disconnect. Copy the slot representation without type punning. */
+MODULE_STATE HciSend send_packet;
+
+void hci_set_sender(HciSend send)
+{
+    send_packet = send;
+}
+
+void hci_send_acl(const uint8_t *data, uint16_t size)
+{
+    send_packet(HCI_ACL, data, size);
+}
+
 _Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
 
-static inline unsigned hci_word(va_list *cursor)
+/* An argument of one word. A handle can also be a LeHandle, which is not an
+ * integer for va_arg. */
+static inline unsigned next_word(va_list *cursor)
 {
     const unsigned *slot = (const unsigned *)*cursor;
     unsigned value;
@@ -23,96 +37,84 @@ static inline unsigned hci_word(va_list *cursor)
     return value;
 }
 
-/* Host commands use different field order and lengths from HCI events. */
+enum { COMMAND_HEADER = 3, NAME_BYTES = 248 };
+
+static void append_name(uint8_t *field, const char *name)
+{
+    uint16_t length = strlen(name);
+    if (length > NAME_BYTES)
+        length = NAME_BYTES;
+    memcpy(field, name, length);
+    if (length < NAME_BYTES)
+        memset(field + length, 0, NAME_BYTES - length);
+}
+
+static unsigned append_block(uint8_t *field, const uint8_t *block, unsigned size)
+{
+    memcpy(field, block, size);
+    return size;
+}
+
 static uint16_t encode_command(const HciCommand *command, uint8_t *packet, va_list args)
 {
-    enum { HEADER = 3, NAME = 248 };
-    unsigned length = HEADER;
-    /* The internal descriptors always supply a count (L or Y) before
-     * any variable-length block (V, X or Z). */
-    unsigned variable_count;
+    unsigned length = COMMAND_HEADER;
+    unsigned variable_size = 0;
     packet[0] = command->opcode;
     packet[1] = command->opcode >> 8;
     for (const char *field = command->format; *field; ++field) {
-        unsigned value;
-        const uint8_t *address;
         switch (*field) {
             case '1':
             case '2':
-            case 'H':
-                value = hci_word(&args);
-                packet[length++] = value;
-                if (*field == '2')
-                    packet[length++] = value >> 8;
-                else if (*field == 'H') {
-                    /* Unlike an ACL header the command carries all 16 bits. */
-                    uint16_t handle = value;
-                    packet[length++] = handle >> 8;
-                }
-                break;
             case '3':
             case '4':
-                value = va_arg(args, unsigned);
-                packet[length++] = value;
-                packet[length++] = value >> 8;
-                packet[length++] = value >> 16;
-                if (*field == '4')
-                    packet[length++] = value >> 24;
-                break;
-            case 'B':
-                address = va_arg(args, const uint8_t *);
-                packet[length++] = address[5];
-                packet[length++] = address[4];
-                packet[length++] = address[3];
-                packet[length++] = address[2];
-                packet[length++] = address[1];
-                packet[length++] = address[0];
-                break;
-            case 'D':
-                memcpy(packet + length, va_arg(args, const uint8_t *), 8);
-                length += 8;
-                break;
-            case 'E':
-                memcpy(packet + length, va_arg(args, const uint8_t *), 240);
-                length += 240;
-                break;
-            case 'L':
-                variable_count = va_arg(args, unsigned);
-                break;
-            case 'N': {
-                const char *name = va_arg(args, const char *);
-                uint16_t count = strlen(name);
-                if (count > NAME)
-                    count = NAME;
-                memcpy(packet + length, name, count);
-                if (count < NAME)
-                    memset(packet + (length + count), 0, NAME - count);
-                length += NAME;
+            case 'H': {
+                unsigned size = *field == 'H' ? sizeof(uint16_t) : (unsigned)(*field - '0');
+                unsigned value = next_word(&args);
+                for (unsigned i = 0; i < size; ++i)
+                    packet[length++] = value >> (8 * i);
                 break;
             }
+            case 'B': {
+                const uint8_t *address = va_arg(args, const uint8_t *);
+                for (unsigned i = BT_ADDRESS_BYTES; i--;)
+                    packet[length++] = address[i];
+                break;
+            }
+            case 'N':
+                append_name(packet + length, va_arg(args, const char *));
+                length += NAME_BYTES;
+                break;
+            case 'L':
+                variable_size = va_arg(args, unsigned);
+                break;
+            case 'Y':
+                variable_size = va_arg(args, unsigned);
+                packet[length++] = variable_size;
+                break;
+            case 'D':
+                length += append_block(packet + length, va_arg(args, const uint8_t *), 8);
+                break;
             case 'P':
-                memcpy(packet + length, va_arg(args, const uint8_t *), 16);
-                length += 16;
+                length += append_block(packet + length, va_arg(args, const uint8_t *), 16);
+                break;
+            case 'E':
+                length += append_block(packet + length, va_arg(args, const uint8_t *), 240);
+                break;
+            case 'X':
+                variable_size *= sizeof(uint32_t);
+                length +=
+                    append_block(packet + length, va_arg(args, const uint8_t *), variable_size);
                 break;
             case 'V':
             case 'Z':
-                memcpy(packet + length, va_arg(args, const uint8_t *), variable_count);
-                length += variable_count;
+                length +=
+                    append_block(packet + length, va_arg(args, const uint8_t *), variable_size);
                 break;
-            case 'X': {
-                const uint8_t *words = va_arg(args, const uint8_t *);
-                variable_count *= 4;
-                memcpy(packet + length, words, variable_count);
-                length += variable_count;
-                break;
-            }
-            case 'Y':
-                variable_count = va_arg(args, unsigned);
-                packet[length++] = variable_count;
+            default:
                 break;
         }
     }
-    packet[2] = length - HEADER;
+    packet[2] = length - COMMAND_HEADER;
     return length;
 }
 
@@ -131,21 +133,31 @@ unsigned hci_command(const HciCommand *command, ...)
 unsigned bluetooth_connect(void)
 {
     enum { ALLOW_ROLE_SWITCH = 1 };
+    /* The page scan repetition mode is R0 or R1. A clock offset counts only with
+     * its top bit set. */
+    enum { SCAN_R0 = 0, SCAN_R1 = 1, OFFSET_VALID = 0x8000, OFFSET = 0x6433 };
+    enum {
+        ALL_BASIC = HCI_DM1 | HCI_DH1 | HCI_DM3 | HCI_DH3 | HCI_DM5 | HCI_DH5,
+        SHORT_BASIC_OR_EDR = HCI_DM1 | HCI_DH1 | HCI_NO_LONG_EDR,
+        SHORT_BASIC_ONLY = HCI_NO_2_DH1 | HCI_NO_3_DH1 | HCI_NO_LONG_EDR
+    };
     const uint8_t *peer = peers_state()->address;
     link_flags_clear(PEER_CONNECTING);
     switch (mode_state()->mode) {
         case MODE_FIXED_CLOCK:
-            return hci_command(&create_connection, peer, 0xcc18, 1, 0, 0xe433, ALLOW_ROLE_SWITCH);
+            return hci_command(&create_connection, peer, ALL_BASIC, SCAN_R1, 0,
+                               OFFSET_VALID | OFFSET, ALLOW_ROLE_SWITCH);
         case MODE_BLUETOOTH:
-            return hci_command(&create_connection, peer, 0x3318, 0, 0, 0, ALLOW_ROLE_SWITCH);
+            return hci_command(&create_connection, peer, SHORT_BASIC_OR_EDR, SCAN_R0, 0, 0,
+                               ALLOW_ROLE_SWITCH);
         default:
-            return hci_command(&create_connection, peer, 0x3306, 0, 0, 0, ALLOW_ROLE_SWITCH);
+            return hci_command(&create_connection, peer, SHORT_BASIC_ONLY, SCAN_R0, 0, 0,
+                               ALLOW_ROLE_SWITCH);
     }
 }
 
 unsigned bluetooth_disconnect(void)
 {
-    enum { REMOTE_USER_TERMINATED = 0x13 };
     return hci_command(&hci_commands[DISCONNECT], connection_state()->handle,
-                       REMOTE_USER_TERMINATED);
+                       HCI_REMOTE_USER_TERMINATED);
 }

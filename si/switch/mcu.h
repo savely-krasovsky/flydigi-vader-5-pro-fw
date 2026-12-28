@@ -12,6 +12,7 @@ enum {
     NFC_INITIALIZE = 0,
     NFC_POLL = 1,
     NFC_IDLE = 2,
+    NFC_FINISH_WRITE = 4,
     NFC_READ = 6,
     NFC_WRITE = 8,
     NFC_WRITE_ACTIVE = 1u << 4,
@@ -54,6 +55,10 @@ _Static_assert(offsetof(McuResponse, read.metadata) == 22 &&
                    offsetof(McuResponse, read.data) == 67,
                "Switch NFC tag fragment");
 
+/* SwitchSession.mcu_mode, and the state that the MCU reports. */
+enum { MCU_MODE_STANDBY = 1, MCU_MODE_NFC = 4 };
+
 void switch_mcu_response(void);
+void switch_end_write(void);
 
 #endif

@@ -3,9 +3,12 @@
 
 #include "bluetooth/tws.h"
 
-enum { TWS_DATA_CHANNEL = 6, TWS_CLOCKS = 12, TWS_FLUSH_AUDIO = 255 };
+/* The clocks of missing packets that fit into one request. The count of
+ * TWS_FLUSH_AUDIO asks to drop the audio packets instead. */
+enum { TWS_CLOCKS = 12, TWS_FLUSH_AUDIO = 255 };
+
+/* ReceivePacket.tws_flags */
 enum { TWS_ANNOUNCED = 1, TWS_RETRANSMIT = 2, TWS_COPIED = 4 };
-enum { TWS_MORE_DATA = 29, TWS_LAST_DATA = 31 };
 
 /* The controller can change either byte or reset the pair in one
  * halfword. A refill also restores the retry budget and mode together. */
@@ -53,9 +56,8 @@ _Static_assert(sizeof(TwsDataRequest) == 8 && sizeof(TwsDataDescriptor) == 12 &&
                    offsetof(TwsDataReply, entries) == 8,
                "TWS data exchange");
 
-int tws_data_build(LmpConnection *link, uint8_t *output, int option);
-int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
-void tws_data_receive(LmpConnection *link, uint8_t *data, int length);
+int tws_data_build(LmpConnection *link, void *output, int option);
+int tws_data_exchange(LmpConnection *link, void *data, int length, void *reply);
 void tws_data_event(LmpConnection *link, int event, void *context);
 
 #endif

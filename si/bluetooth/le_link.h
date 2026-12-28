@@ -14,6 +14,9 @@ typedef struct {
     uint16_t widening, widening_offset;
 } LeParameters;
 
+/* LeParameters.hop_and_accuracy */
+enum { LE_HOP_BITS = 31, LE_ACCURACY_SHIFT = 5 };
+
 typedef struct {
     uint16_t local_tx, local_rx, peer_tx, peer_rx, tx, rx;
     uint16_t local_tx_time, local_rx_time, peer_tx_time, peer_rx_time, tx_time, rx_time;
@@ -26,6 +29,23 @@ typedef struct {
 } LeProcedure;
 
 enum { LE_PROCEDURE_SLOTS = 5 };
+
+/* LeLink.state. The first two are the state of the radio in a connection
+ * and the last is LE_CLOSED. */
+enum { LE_ESTABLISHING = 6, LE_ESTABLISHED = 7, LE_TERMINATED = 8 };
+
+/* LeLink.role, as HCI has it. */
+enum { LE_ROLE_CENTRAL, LE_ROLE_PERIPHERAL };
+
+/* The connection handles begin here. LeLayer.handles has a bit for each. */
+enum { LE_HANDLE_BASE = 0x50, LE_HANDLES = 16 };
+
+/* The supervision timeout is in units of 10 ms. */
+enum { LE_TIMEOUT_MS = 10 };
+
+/* What a link can do before the peers exchanged their limits, and what this
+ * controller can do at most. */
+enum { LE_MIN_PAYLOAD = 27, LE_MIN_TIME_US = 328, LE_MAX_TIME_US = 2120 };
 
 typedef struct LeLink {
     LeSlot *slot;
@@ -96,8 +116,7 @@ _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, parameters) == 18 &&
                    offsetof(LeLink, length.tx) == 284,
                "LE link");
 
-enum { LE_ACL_HEADER = 4 };
-enum { LE_ACL_CONTINUATION = 1, LE_ACL_FIRST, LE_CONTROL_LLID };
+enum { LE_ACL_HEADER = 4, LE_ACL_FLAGS_SHIFT = 4 };
 
 static inline LeLink *le_link_from_entry(ListHead *entry)
 {
@@ -112,7 +131,6 @@ static inline uint16_t le_event_distance(unsigned instant, unsigned current)
     return (uint16_t)(instant - current);
 }
 
-extern LeLayer le_layer;
 LeLink *le_find(unsigned handle);
 void le_send_acl(unsigned handle, const uint8_t *packet, int length);
 void le_push_acl(const uint8_t *packet);
@@ -120,7 +138,6 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet);
 void le_receive_data(LeLink *link, struct LeReceive *packet);
 void le_release_acl(uint8_t *acl);
 uint8_t le_instant_passed(uint16_t instant, uint16_t current);
-
 void le_reset(void);
 
 #endif

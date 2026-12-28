@@ -1,6 +1,9 @@
 #include "lighting/led.h"
 #include "driver/spi.h"
+#include "driver/spi_regs.h"
 #include "kernel/semaphore.h"
+#include "kernel/task.h"
+#include "lighting/animation.h"
 #include "lighting/patterns.h"
 #include "lighting/player.h"
 #include <string.h>
@@ -28,6 +31,17 @@ static void encode_channel(uint8_t out[CHANNEL_BITS], uint8_t value)
     out[5] = value & 0x04 ? PULSE_ONE : PULSE_ZERO;
     out[6] = value & 0x02 ? PULSE_ONE : PULSE_ZERO;
     out[7] = value & 0x01 ? PULSE_ONE : PULSE_ZERO;
+}
+
+void led_start(void)
+{
+    enum { LED_PRIORITY = 3 };
+    spi_open(SPI_LEDS);
+    spi_write_byte(SPI2, 0);
+    task_delay(1);
+    interrupt_register(IRQ_SPI2, LED_PRIORITY, led_irq);
+    semaphore_create(&player.led_ready, 1);
+    animation_loop(BANK_OFF);
 }
 
 void led_submit(void)

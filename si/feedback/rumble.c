@@ -3,11 +3,22 @@
 #include "feedback/rumble_state.h"
 #include <stddef.h>
 
+/* All times count calls of rumble_tick(). */
+enum {
+    /* A motor without a request runs on for this long. */
+    QUIET_TICKS = 3,
+    EXTEND_TICKS = 20,
+    EXTEND_THRESHOLD = 4,
+    EXTEND_STEP = 5,
+    OVERRIDE_TICKS = 100
+};
+enum { FULL_REQUEST = 255 };
+
 RumbleState rumble_state;
 
 /* A new request can replace the cache between publication and output.
  * Keep the computed level for this channel and sample only its partner. */
-static inline void output(Motor motor, uint8_t level)
+static void output(Motor motor, uint8_t level)
 {
     if (motor == MOTOR_LEFT)
         motor_output(level, rumble_state.motors[MOTOR_RIGHT]);
@@ -15,11 +26,24 @@ static inline void output(Motor motor, uint8_t level)
         motor_output(rumble_state.motors[MOTOR_LEFT], level);
 }
 
-static inline void advance(Motor motor)
+static void stop(Motor motor)
+{
+    volatile Rumble *rumble = &rumble_state.rumble;
+    uint8_t quiet = rumble->quiet[motor];
+    if (quiet < QUIET_TICKS) {
+        rumble->quiet[motor] = quiet + 1;
+        return;
+    }
+    rumble_state.motors[motor] = 0;
+    output(motor, 0);
+    rumble_state.latch[motor].active = 0;
+}
+
+static void advance(Motor motor)
 {
     volatile Rumble *rumble = &rumble_state.rumble;
     uint8_t kick = rumble->kick[motor];
-    uint8_t request;
+    uint8_t request = 0;
     if (kick) {
         /* A concurrent request sees the quiet count clear on opposite
          * sides of the kick update for the two motors. */
@@ -31,25 +55,20 @@ static inline void advance(Motor motor)
             rumble->quiet[motor] = 0;
         if (remaining)
             return;
-    } else if ((request = rumble->request[motor]) != 0) {
-        rumble->quiet[motor] = 0;
     } else {
-        uint8_t quiet = rumble->quiet[motor];
-        if (quiet < 3)
-            rumble->quiet[motor] = quiet + 1;
-        else {
-            rumble_state.motors[motor] = 0;
-            output(motor, 0);
-            rumble_state.latch[motor].active = 0;
+        request = rumble->request[motor];
+        if (!request) {
+            stop(motor);
+            return;
         }
-        return;
+        rumble->quiet[motor] = 0;
     }
     uint8_t minimum = rumble->range[motor].minimum;
     uint8_t maximum = rumble->range[motor].maximum;
     /* At kick expiry the range is sampled before the pending request. */
     if (kick)
         request = rumble->request[motor];
-    uint8_t level = minimum + request * (maximum - minimum) / 255;
+    uint8_t level = (uint8_t)(minimum + request * (maximum - minimum) / FULL_REQUEST);
     rumble_state.motors[motor] = level;
     output(motor, level);
 }
@@ -114,18 +133,17 @@ void rumble_reset(void)
     rumble->profile = RUMBLE_DEFAULT;
 }
 
-/* Keep a motor of the console running while its packets arrive. */
 void rumble_extend(Motor motor)
 {
     Rumble *rumble = &rumble_state.rumble;
     if (!rumble->timeout[motor])
-        rumble->timeout[motor] = 20;
-    else if (rumble->timeout[motor] <= 4 && !rumble->kick[motor])
-        rumble->timeout[motor] += 5;
-    rumble->request[motor] = 255;
+        rumble->timeout[motor] = EXTEND_TICKS;
+    else if (rumble->timeout[motor] <= EXTEND_THRESHOLD && !rumble->kick[motor])
+        rumble->timeout[motor] += EXTEND_STEP;
+    rumble->request[motor] = FULL_REQUEST;
 }
 
-static inline uint8_t disable_channel(uint8_t *kick, MotorRange *range)
+static uint8_t disable_channel(uint8_t *kick, MotorRange *range)
 {
     *kick = 0;
     *range = (MotorRange){0, 0};
@@ -158,8 +176,8 @@ typedef struct {
 
 /* A pending kick holds the fixed level even if the next request changes
  * amplitude. Once running, each motor uses its selected range instead. */
-static inline uint8_t scale(Motor motor, unsigned amplitude, uint8_t minimum, uint8_t maximum,
-                            uint8_t kick, uint8_t duration)
+static uint8_t scale(Motor motor, unsigned amplitude, uint8_t minimum, uint8_t maximum,
+                     uint8_t kick, uint8_t duration)
 {
     Rumble *rumble = &rumble_state.rumble;
     rumble->range[motor].minimum = minimum;
@@ -170,11 +188,11 @@ static inline uint8_t scale(Motor motor, unsigned amplitude, uint8_t minimum, ui
         rumble->kick[motor] = duration;
         return kick;
     }
-    return minimum + amplitude * (maximum - minimum) / 255;
+    return minimum + amplitude * (maximum - minimum) / FULL_REQUEST;
 }
 
-static inline bool profile_level(Motor motor, MotorKick kick, uint8_t profile, unsigned amplitude,
-                                 uint8_t *level)
+static bool profile_level(Motor motor, MotorKick kick, uint8_t profile, unsigned amplitude,
+                          uint8_t *level)
 {
     switch (profile) {
         case RUMBLE_LOW:
@@ -208,7 +226,7 @@ bool rumble_right_level(uint8_t profile, unsigned amplitude, uint8_t *level)
 
 /* The gamepad task advances the kick and timeout counters while the
  * Switch handlers and local override share the two motor requests. */
-static inline void request(Motor motor, unsigned amplitude)
+static void request(Motor motor, unsigned amplitude)
 {
     volatile Rumble *rumble = &rumble_state.rumble;
     if (amplitude) {
@@ -246,8 +264,8 @@ unsigned rumble_override(unsigned amplitude)
     volatile Rumble *rumble = &rumble_state.rumble;
     if (amplitude) {
         rumble_state.override.active = 1;
-        rumble->timeout[MOTOR_LEFT] = 100;
-        rumble->timeout[MOTOR_RIGHT] = 100;
+        rumble->timeout[MOTOR_LEFT] = OVERRIDE_TICKS;
+        rumble->timeout[MOTOR_RIGHT] = OVERRIDE_TICKS;
         rumble->request[MOTOR_LEFT] = amplitude;
         rumble->request[MOTOR_RIGHT] = amplitude;
         return rumble_update(amplitude, amplitude);

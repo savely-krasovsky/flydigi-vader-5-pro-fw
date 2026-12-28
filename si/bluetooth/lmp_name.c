@@ -1,6 +1,8 @@
 #include "bluetooth/lmp_name.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
+#include "bluetooth/lmp_receive.h"
 #include "kernel/assert.h"
 
 void lmp_request_name(LmpConnection *connection)
@@ -10,44 +12,36 @@ void lmp_request_name(LmpConnection *connection)
 
 static void handle_name_reply(LmpConnection *connection, uint8_t opcode, uint8_t extended)
 {
-    enum {
-        START = 1,
-        FEATURES,
-        EXTENDED_REQUEST = 5,
-        EXTENDED_RESPONSE,
-        NAME_REQUEST,
-        NAME_RESPONSE,
-        DONE = 88
-    };
-    enum { EXTENDED_FEATURES_RESPONSE = 4, REMOTE_USER_TERMINATED = 0x13 };
     switch (connection->step) {
-        case START:
+        case SEND_FEATURES:
             lmp_request_features(connection);
-            connection->step = FEATURES;
+            connection->step = WAIT_FEATURES;
             break;
-        case FEATURES:
+        case WAIT_FEATURES:
             if (opcode != LMP_FEATURES_RESPONSE)
                 break;
             /* fall through */
-        case EXTENDED_REQUEST:
+        case SEND_EXTENDED_FEATURES:
             lmp_request_extended_features(connection);
-            connection->step = EXTENDED_RESPONSE;
+            connection->step = WAIT_EXTENDED_FEATURES;
             break;
-        case EXTENDED_RESPONSE:
-            if (extended != EXTENDED_FEATURES_RESPONSE)
+        case WAIT_EXTENDED_FEATURES:
+            if (extended != LMP_EXT_FEATURES_RESPONSE)
                 break;
             /* fall through */
-        case NAME_REQUEST:
+        case SEND_NAME_REQUEST:
             lmp_request_name(connection);
-            connection->step = NAME_RESPONSE;
+            connection->step = WAIT_NAME_RESPONSE;
             break;
-        case NAME_RESPONSE:
+        case WAIT_NAME_RESPONSE:
             if (opcode != LMP_NAME_RESPONSE || connection->remote_name)
                 break;
             /* fall through */
-        case DONE:
-            lmp_detach(connection, REMOTE_USER_TERMINATED);
-            connection->step = 0;
+        case NAME_QUERY_DONE:
+            lmp_detach(connection, HCI_REMOTE_USER_TERMINATED);
+            connection->step = LMP_IDLE;
+            break;
+        default:
             break;
     }
 }

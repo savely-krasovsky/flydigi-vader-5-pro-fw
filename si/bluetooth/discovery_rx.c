@@ -2,51 +2,54 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/discovery_port.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/fhs.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 
-enum { FIRST_EDGE = 88, HALF_SLOT = 312, BIT_MASK = 1023, PAGE_WINDOW = 46 };
+enum { ACCEPT_SLOTS = 50 };
 
 uint16_t discovery_sync_bit(RadioFrame *frame)
 {
-    uint16_t bit = frame->rx_bit & BIT_MASK;
-    if (bit < FIRST_EDGE)
-        frame->bit_offset = (bit + HALF_SLOT - FIRST_EDGE) & BIT_MASK;
-    else if (bit >= FIRST_EDGE + HALF_SLOT)
-        frame->bit_offset = (bit - FIRST_EDGE - HALF_SLOT) & BIT_MASK;
+    uint16_t bit = frame->rx_bit & FRAME_BIT_MASK;
+    if (bit < SEARCH_EDGE_US)
+        frame->bit_offset = (bit + HALF_SLOT_US - SEARCH_EDGE_US) & FRAME_BIT_MASK;
+    else if (bit >= SEARCH_EDGE_US + HALF_SLOT_US)
+        frame->bit_offset = (bit - SEARCH_EDGE_US - HALF_SLOT_US) & FRAME_BIT_MASK;
     else
-        frame->bit_offset = (bit - FIRST_EDGE) & BIT_MASK;
+        frame->bit_offset = (bit - SEARCH_EDGE_US) & FRAME_BIT_MASK;
     return bit;
 }
 
 FhsInfo *discovery_read_fhs(FhsInfo *remote, const uint8_t *packet)
 {
+    const FhsPayload *fhs = (const FhsPayload *)packet;
     RadioPeer *peer = &remote->peer;
-    /* The 34-bit parity field leaves the LAP two bits into byte four. */
-    peer->parity[0] = packet[0];
-    peer->parity[1] = packet[1];
-    peer->parity[2] = packet[2];
-    peer->parity[3] = packet[3];
-    peer->parity[4] = packet[4] & 3;
-    peer->address[0] = packet[4] >> 2;
-    peer->address[0] |= packet[5] << 6;
-    peer->address[1] = packet[5] >> 2;
-    peer->address[1] |= packet[6] << 6;
-    peer->address[2] = packet[6] >> 2;
-    peer->address[2] |= packet[7] << 6;
-    remote->extended = (packet[7] >> 2) & 1;
-    remote->repetition = (packet[7] >> 4) & 3;
-    peer->address[3] = packet[8];
-    peer->address[4] = packet[9];
-    peer->address[5] = packet[10];
-    peer->device_class = packet[11];
-    peer->device_class |= packet[12] << 8;
-    peer->device_class |= packet[13] << 16;
-    remote->lt_address = packet[14] & 7;
-    peer->clock = packet[14] >> 3;
-    peer->clock |= packet[15] << 5;
-    peer->clock |= packet[16] << 13;
-    peer->clock |= (packet[17] & 31) << 21;
+    peer->parity[0] = fhs->parity[0];
+    peer->parity[1] = fhs->parity[1];
+    peer->parity[2] = fhs->parity[2];
+    peer->parity[3] = fhs->parity[3];
+    /* The parity has 34 bits, so the LAP begins at bit 2 of an octet. */
+    peer->parity[4] = fhs->parity_lap & 3;
+    peer->address[0] = fhs->parity_lap >> 2;
+    peer->address[0] |= fhs->lap[0] << 6;
+    peer->address[1] = fhs->lap[0] >> 2;
+    peer->address[1] |= fhs->lap[1] << 6;
+    peer->address[2] = fhs->lap[1] >> 2;
+    peer->address[2] |= fhs->lap_scan << 6;
+    remote->extended = (fhs->lap_scan >> FHS_EXTENDED_SHIFT) & 1;
+    remote->repetition = (fhs->lap_scan >> FHS_REPETITION_SHIFT) & 3;
+    peer->address[3] = fhs->upper_address[0];
+    peer->address[4] = fhs->upper_address[1];
+    peer->address[5] = fhs->upper_address[2];
+    peer->device_class = fhs->device_class[0];
+    peer->device_class |= fhs->device_class[1] << 8;
+    peer->device_class |= fhs->device_class[2] << 16;
+    remote->lt_address = fhs->lt_address_clock & FRAME_LT_ADDRESS;
+    peer->clock = fhs->lt_address_clock >> 3;
+    peer->clock |= fhs->clock[0] << 5;
+    peer->clock |= fhs->clock[1] << 13;
+    peer->clock |= (fhs->clock[2] & 31) << 21;
     peer->clock <<= 1;
     return remote;
 }
@@ -55,20 +58,20 @@ void discovery_accept_page(void)
 {
     RadioFrame *frame = page_scan->frame;
     frame->rx_toggle = 0;
-    frame->rx_status_low |= 128;
-    frame->rx_status_high |= 128;
-    BT_RX_WINDOW = PAGE_WINDOW;
-    frame->window = BT_RX_WINDOW + 20;
-    int delta = (int)(frame->rx_bit & BIT_MASK) - 68 - ((frame->window >> 1) & 2047);
-    frame->bit_offset = (delta < 0 ? delta + BT_SLOT_US : delta) & BIT_MASK;
-    if (delta < 0 && page_scan->rx_bit >= FIRST_EDGE)
-        radio_set_offset(frame, ++page_scan->remote.peer.clock_offset);
-    page_scan->bit_offset = delta;
+    frame->rx_status_low |= FRAME_STATUS_BIT_7;
+    frame->rx_status_high |= FRAME_STATUS_BIT_7;
+    BT_RX_WINDOW = LINK_WINDOW_US;
+    frame->window = BT_RX_WINDOW + WINDOW_MARGIN_US;
+    int delta = radio_sync_error(frame);
+    frame->bit_offset = (delta < 0 ? delta + BT_SLOT_US : delta) & FRAME_BIT_MASK;
+    if (delta < 0 && page_scan->rx_bit >= SEARCH_EDGE_US)
+        radio_set_offset(frame, (int32_t)++page_scan->remote.peer.clock_offset);
+    page_scan->bit_offset = (int16_t)delta;
 
     unsigned bank = frame->tx_toggle & 1;
     page_scan->substate++;
-    radio_set_format(frame, page_scan->train, 3);
-    frame->link_control[bank] = 0x4010;
-    frame->tx_header[bank] = 2;
-    discovery_alarm(50);
+    radio_set_format(frame, page_scan->train, FRAME_SLAVE);
+    frame->link_control[bank] = FRAME_ENABLE | FRAME_CONTROL_BIT_4;
+    frame->tx_header[bank] = FRAME_HEADER_EMPTY;
+    discovery_alarm(ACCEPT_SLOTS);
 }

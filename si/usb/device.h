@@ -8,6 +8,7 @@
 enum { USB_DEFAULT = 2, USB_ADDRESSED = 3, USB_CONFIGURED = 4 };
 enum { USB_IDLE, USB_DATA_IN, USB_DATA_OUT, USB_STALL, USB_ADDRESS_PENDING };
 enum { USB_STANDARD = 0, USB_CLASS = 0x20, USB_VENDOR = 0x40, USB_TYPE_MASK = 0x60 };
+enum { USB_TO_DEVICE, USB_TO_INTERFACE, USB_TO_ENDPOINT, USB_RECIPIENT_MASK = 31 };
 enum {
     USB_GET_STATUS,
     USB_CLEAR_FEATURE,
@@ -75,9 +76,6 @@ unsigned usb_read_power(void);
 void usb_write_power(unsigned value);
 void usb_enable_events(unsigned mask);
 void usb_disable(void);
-void usb_set_address(unsigned address);
-void usb_resume(void);
-void usb_suspend(void);
 
 /* Provided by control/: ends the Bluetooth connection before a mode reset. */
 void usb_release_radio(void);

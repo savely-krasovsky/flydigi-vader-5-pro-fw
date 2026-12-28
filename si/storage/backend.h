@@ -1,8 +1,8 @@
 #ifndef SI_BACKEND_H
 #define SI_BACKEND_H
 
-#include <stddef.h>
 #include "storage/router.h"
+#include <stddef.h>
 
 typedef struct {
     int (*start)(void);
@@ -19,7 +19,7 @@ _Static_assert(sizeof(RecordBackend) == 24 && offsetof(RecordBackend, accept) ==
                    offsetof(RecordBackend, read_index) == 20,
                "configuration storage");
 
-/* BR23 walks the syscfg backends in descending priority order. */
+/* The backends are asked from the highest priority down. */
 #define REGISTER_SYSCFG(name, priority)                                                            \
     const RecordBackend name __attribute__((section(".syscfg." #priority ".ops"), used))
 

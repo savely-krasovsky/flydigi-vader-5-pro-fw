@@ -25,7 +25,6 @@ static inline EncryptionState *lmp_prepare_cipher(LmpConnection *connection)
 
 static inline void lmp_authenticated(LmpConnection *connection)
 {
-    enum { AUTHENTICATED = 1 << 4 };
     connection->state |= AUTHENTICATED;
     lmp_authentication_complete(connection->handle, 0);
 }
@@ -47,5 +46,8 @@ static inline void lmp_expect_response(LmpConnection *connection)
 {
     lmp_authenticate(connection, connection->link->address, connection->cipher->random);
 }
+
+void lmp_receive_response(LmpConnection *connection, const uint8_t *response);
+void lmp_challenge_rejected(LmpConnection *connection, unsigned reason);
 
 #endif

@@ -1,10 +1,7 @@
 #include "kernel/mutex.h"
-#include "kernel/scheduler_state.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
-#include "kernel/scheduler_port.h"
 #include "kernel/task.h"
-#include "kernel/task_config.h"
 #include <stddef.h>
 
 KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
@@ -27,20 +24,6 @@ KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
         mutex->recursion++;
     interrupt_unlock();
     return acquired == QUEUE_RECEIVED ? WAIT_OK : WAIT_TIMEOUT;
-}
-
-KERNEL_RAM(core) const char *task_current_name(void)
-{
-    critical_enter();
-    Task *task = task_current();
-    if (!task)
-        READ_CURRENT(task);
-    /* Before the first task starts, the second read can also return zero.
-     * BR23 then looks up the empty name at address 8 in internal RAM. */
-    uintptr_t address = (uintptr_t)task + offsetof(Task, name);
-    const char *name = task_name((const char *)address);
-    interrupt_unlock();
-    return name;
 }
 
 KERNEL_RAM(core) void mutex_unlock(Mutex *mutex)

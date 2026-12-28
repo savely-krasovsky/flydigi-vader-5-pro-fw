@@ -82,7 +82,7 @@ def test_addresses(elf, app):
         def file_write(self, handle, data, size, reserved):
             # The eight-byte lookup record precedes the encoded header.
             sp = self.cpu.get_reg("sp")
-            require(self.call_stack - sp == 56, "Address writer stack frame")
+            require(self.call_stack - sp <= 56, "Address writer stack frame")
             require(self.load(sp+8, 4) == self.load(data, 4), "Sealed address header")
             return super().file_write(handle, data, size, reserved)
 

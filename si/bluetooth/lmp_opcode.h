@@ -47,6 +47,7 @@ enum LmpOpcode {
     LMP_TEST_ACTIVATE = 56 << 1,
     LMP_TEST_CONTROL = 57 << 1,
     LMP_KEY_SIZE_MASK_REQUEST = 58 << 1,
+    LMP_KEY_SIZE_MASK_RESPONSE = 59 << 1,
     LMP_SET_AFH = 60 << 1,
     LMP_ENCAPSULATED_HEADER = 61 << 1,
     LMP_ENCAPSULATED_PAYLOAD = 62 << 1,
@@ -59,7 +60,42 @@ enum LmpOpcode {
     LMP_ESCAPE_EXTENDED = 127 << 1,
 };
 
-/* Extended opcodes follow the escape octet without a transaction bit. */
-enum { LMP_EXT_PAUSE_ENCRYPTION = 23 };
+/* An extended opcode follows the escape octet, without a transaction bit. */
+enum LmpExtendedOpcode {
+    LMP_EXT_ACCEPTED = 1,
+    LMP_EXT_REJECTED = 2,
+    LMP_EXT_FEATURES_REQUEST = 3,
+    LMP_EXT_FEATURES_RESPONSE = 4,
+    LMP_EXT_PACKET_TABLE = 11,
+    LMP_EXT_ESCO_REQUEST = 12,
+    LMP_EXT_REMOVE_ESCO = 13,
+    LMP_EXT_CLASSIFICATION_REQUEST = 16,
+    LMP_EXT_SNIFF_SUBRATING = 21,
+    LMP_EXT_PAUSE_ENCRYPTION = 23,
+    LMP_EXT_RESUME_ENCRYPTION = 24,
+    LMP_EXT_IO_REQUEST = 25,
+    LMP_EXT_IO_RESPONSE = 26,
+    LMP_EXT_NUMERIC_FAILED = 27,
+    LMP_EXT_KEYPRESS = 30,
+    LMP_EXT_POWER_REQUEST = 31,
+    LMP_EXT_POWER_RESPONSE = 32,
+};
+
+/* These follow LMP_ESCAPE_VENDOR. They are private to the BR23 controller and
+ * serve its test connection and the trim of its oscillator. */
+enum LmpVendorOpcode {
+    LMP_VENDOR_ACCEPTED = 1,
+    LMP_VENDOR_REJECTED = 2,
+    LMP_VENDOR_OFFSET_RESULT = 3,
+    LMP_VENDOR_ADJUST_OFFSET = 99,
+    LMP_VENDOR_TEST_CONNECTION = 100,
+    LMP_VENDOR_101 = 101, /* Meaning unknown. The host gets an event. */
+    LMP_VENDOR_UPDATE = 102,
+    LMP_VENDOR_103 = 103, /* Meaning unknown. The host starts it. */
+    LMP_VENDOR_104 = 104, /* Meaning unknown. The host gets an event. */
+    LMP_VENDOR_SELF_TEST = 105,
+    LMP_VENDOR_SELF_TEST_RESPONSE = 107,
+    LMP_VENDOR_REPORT_TRIM = 120,
+};
 
 #endif

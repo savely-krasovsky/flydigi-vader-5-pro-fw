@@ -1,44 +1,71 @@
 #include "bluetooth/vendor.h"
-#include "bluetooth/radio_test.h"
-#include "bluetooth/search.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/radio_test.h"
+#include "bluetooth/search.h"
 #include "bluetooth/transport.h"
 #include <string.h>
 
-enum { COMMAND_MASK = 0x3ff, HARMONY = 0, FCC_PARAMETERS = 1, RANDOM_PAGE = 2, VENDOR_EVENT = 255 };
+/* The low ten bits of an HCI opcode, and the commands of the vendor group. */
+enum { COMMAND_MASK = 0x3ff };
+enum { HARMONY = 0, FCC_PARAMETERS = 1, RANDOM_PAGE = 2 };
 
 static const uint8_t harmony_response[12] = {
     5, 0, 0, 0, 0xbf, 0xee, 0x7a, 0x27, 0x34, 0x32, 0xda, 0xaf,
 };
 
+/* The offsets of a Harmony command. Bytes on the wire are little-endian. */
+enum {
+    HARMONY_TYPE = 1,
+    HARMONY_VARIABLE = 7,
+    HARMONY_STATUS = 9,
+    HARMONY_VALUE = 11,
+    HARMONY_ARRAY = 13,
+    HARMONY_KEY_VALUE = 17,
+};
+enum { HARMONY_RESPONSE = 1 };
+
+/* The low bytes of the variables that get an answer. The host tools that are
+ * published know these three. The meaning of 0x59 is unknown. */
+enum {
+    HARMONY_STORED_KEY = 0x03,
+    HARMONY_BUILD = 0x19,
+    HARMONY_CHIP = 0x1a,
+    HARMONY_UNKNOWN_59 = 0x59,
+};
+
+/* The keys read through HARMONY_STORED_KEY. Their meaning is unknown. */
+enum { STORED_KEY_25C = 0x25c, STORED_KEY_28C = 0x28c };
+
 /* The CSR Harmony interface returns the request with a response flag and
  * selected fields replaced. It uses a vendor event, without HCI credits. */
 static void harmony_reply(uint8_t *data, unsigned length)
 {
-    /* Each single-byte field uses the ROM fill operation. Read the
-     * version again for the high byte after the first fill. */
-    switch (data[7]) {
-        case 0x19:
-            memset(data + 11, hci_info.lmp_subversion, 1);
-            memset(data + 12, hci_info.lmp_subversion >> 8, 1);
+    uint8_t *value = data + HARMONY_VALUE;
+    switch (data[HARMONY_VARIABLE]) {
+        case HARMONY_BUILD:
+            value[0] = hci_info.lmp_subversion;
+            value[1] = hci_info.lmp_subversion >> 8;
             break;
-        case 0x1a:
-            memset(data + 11, 7, 1);
+        case HARMONY_CHIP:
+            value[0] = 7;
             break;
-        case 0x59:
-            memset(data + 9, 1, 1);
+        case HARMONY_UNKNOWN_59:
+            data[HARMONY_STATUS] = 1;
             break;
-        case 3:
-            if (data[11] == 0x8c && data[12] == 2)
-                memset(data + 17, 1, 1);
-            if (data[11] == 0x5c && data[12] == 2)
-                memcpy(data + 13, harmony_response, sizeof harmony_response);
+        case HARMONY_STORED_KEY:
+            if (bt_read16(value, 0) == STORED_KEY_28C)
+                data[HARMONY_KEY_VALUE] = 1;
+            if (bt_read16(value, 0) == STORED_KEY_25C)
+                memcpy(data + HARMONY_ARRAY, harmony_response, sizeof harmony_response);
+            break;
+        default:
             break;
     }
-    memset(data + 1, 1, 1);
-    hci_event(VENDOR_EVENT, "LB", length, data);
+    data[HARMONY_TYPE] = HARMONY_RESPONSE;
+    hci_event(HCI_EVENT_VENDOR, "LB", length, data);
 }
 
 int vendor_command(uint16_t opcode, uint8_t *parameters, unsigned length)

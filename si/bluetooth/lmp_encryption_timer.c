@@ -6,7 +6,7 @@ void lmp_request_encryption(LmpConnection *connection)
 {
     connection->link->acl_enabled |= ACL_PAUSED;
     lmp_cancel_encryption_timer(connection);
-    lmp_request(connection, "11", ENCRYPTION_MODE_REQUEST, 1);
+    lmp_request(connection, "11", LMP_ENCRYPTION_MODE_REQUEST, 1);
 }
 
 void lmp_encryption_timeout(void *context)

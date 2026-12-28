@@ -1,9 +1,9 @@
 #ifndef SI_BLUETOOTH_WORKER_H
 #define SI_BLUETOOTH_WORKER_H
 
+#include "base/list.h"
 #include <stddef.h>
 #include <stdint.h>
-#include "base/list.h"
 
 typedef struct Worker Worker;
 typedef struct WorkerGroup WorkerGroup;

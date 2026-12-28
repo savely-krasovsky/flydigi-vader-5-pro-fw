@@ -6,7 +6,22 @@
 #include "usb/usb_state.h"
 #include <string.h>
 
-/* Keep EP0 status, command wrappers and the transmit path in short-call range. */
+uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
+{
+    device->phase = USB_DATA_IN;
+    uint8_t *buffer = device->buffer;
+    device->remaining = requested;
+    device->cursor = buffer;
+    if (device->remaining > size) {
+        device->remaining = size;
+        device->send_zero = 1;
+    } else {
+        device->send_zero = 0;
+    }
+    if (buffer != data && device->remaining)
+        memcpy(buffer, data, device->remaining);
+    return buffer;
+}
 
 unsigned usb_control_status(void)
 {

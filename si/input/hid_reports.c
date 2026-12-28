@@ -6,6 +6,15 @@
 #include <string.h>
 
 MODULE_STATE uint8_t switch_vibration[2];
+
+enum { XBOX_INPUT_REPORT = 1 };
+/* The neutral position in the simple Switch report. */
+enum { SIMPLE_HAT_NEUTRAL = 8 };
+/* SwitchState.shared: always set. */
+enum { SWITCH_SHARED_SET = 0x80 };
+/* Bits of the second button byte of the simple report. */
+enum { SIMPLE_HOME = 0x10, SIMPLE_CAPTURE = 0x20 };
+
 static unsigned map_buttons(uint32_t buttons, const uint8_t *table, unsigned count)
 {
     unsigned i = 0, mapped = 0;
@@ -24,38 +33,10 @@ static void put16(uint8_t bytes[2], uint16_t value)
 void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
 {
     unsigned mapped = map_buttons(buttons, xbox_buttons, sizeof xbox_buttons);
-    uint8_t mapped_hat;
-    switch (hat) {
-        case 0:
-            mapped_hat = 1;
-            break;
-        case 1:
-            mapped_hat = 2;
-            break;
-        case 2:
-            mapped_hat = 3;
-            break;
-        case 3:
-            mapped_hat = 4;
-            break;
-        case 4:
-            mapped_hat = 5;
-            break;
-        case 5:
-            mapped_hat = 6;
-            break;
-        case 6:
-            mapped_hat = 7;
-            break;
-        case 7:
-            mapped_hat = 8;
-            break;
-        default:
-            mapped_hat = 0;
-            break;
-    }
+    /* Zero is the neutral position here, and up is 1. */
+    uint8_t mapped_hat = hat < HAT_POINTS ? hat + 1 : 0;
     XboxReport *report = &pad_reports.work.xbox;
-    report->id = 1;
+    report->id = XBOX_INPUT_REPORT;
     /* Both left axes and right Y are sampled before publishing left X.
      * Right X can still change while the left stick is being written. */
     const volatile uint16_t *axes = pad_input.axes;
@@ -101,7 +82,7 @@ void switch_update(uint32_t buttons, uint8_t hat)
     unsigned mapped = map_buttons(buttons, switch_buttons, sizeof switch_buttons);
     SwitchState *state = &pad_reports.switch_input;
     state->right = mapped;
-    state->shared = (mapped >> 8) | 0x80;
+    state->shared = (mapped >> 8) | SWITCH_SHARED_SET;
     state->left = mapped >> 16;
     StickSample left = switch_stick(&state->left_stick, pad_input.axes);
     StickSample right = switch_stick(&state->right_stick, pad_input.axes + 2);
@@ -110,9 +91,9 @@ void switch_update(uint32_t buttons, uint8_t hat)
     SimpleReport *report = &pad_reports.simple.simple;
     mapped = map_buttons(buttons, simple_buttons, sizeof simple_buttons);
     report->buttons[0] = mapped;
-    unsigned high = (mapped >> 8) | ((buttons >> 12) & 0x10);
-    report->buttons[1] = high | ((buttons >> 12) & 0x20);
-    report->hat = hat == 15 ? 8 : hat;
+    unsigned high = (mapped >> 8) | ((buttons >> 12) & SIMPLE_HOME);
+    report->buttons[1] = high | ((buttons >> 12) & SIMPLE_CAPTURE);
+    report->hat = hat == HAT_NEUTRAL ? SIMPLE_HAT_NEUTRAL : hat;
     simple_stick(report->axes, left);
     simple_stick(report->axes + 2, right);
 }

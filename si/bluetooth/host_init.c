@@ -1,6 +1,9 @@
 #include "bluetooth/host_init.h"
+#include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/host_advertising.h"
 #include "bluetooth/host_state.h"
 #include "bluetooth/inquiry_data.h"
@@ -18,7 +21,33 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 
-enum { COMPLETE_NAME = 9, INQUIRY_AND_PAGE_SCAN = 3 };
+/* Types of EIR and advertising structures. */
+enum { COMPLETE_UUID16_LIST = 3, COMPLETE_NAME = 9, DEVICE_ID = 0x10 };
+
+/* The last octet of the Classic address. The console and a PC each see the pad
+ * as a device of its own. */
+enum LocalProfile {
+    PROFILE_ALTERNATE = 0xe0,
+    PROFILE_PRIMARY = 0xe6,
+    PROFILE_BLUETOOTH = 0xe7,
+    PROFILE_SWITCH = 0xe9
+};
+
+enum { INQUIRY_AND_PAGE_SCAN = 3 };
+enum { INQUIRY_WITH_EXTENDED_RESPONSE = 2, INTERLACED_SCAN = 1 };
+/* 15 s and 29 s. */
+enum { PAGE_TIMEOUT_SLOTS = 24000, ACCEPT_TIMEOUT_SLOTS = 46400 };
+enum { INQUIRY_SCAN_INTERVAL_SLOTS = 4096, INQUIRY_SCAN_WINDOW_SLOTS = 18 };
+enum { PAGE_SCAN_INTERVAL_SLOTS = 512, PAGE_SCAN_WINDOW_SLOTS = 19 };
+
+/* Class of device: the peripherals, with the kind in the low bits. */
+enum { CLASS_JOYSTICK = 0x0504, CLASS_GAMEPAD = 0x0508, CLASS_LIMITED_DISCOVERABLE = 0x2000 };
+
+/* The events the controller reports, one bit each: all that the
+ * specification defines. */
+#define EVENT_MASK_LOW  UINT32_MAX
+#define EVENT_MASK_HIGH 0x3fffffff
+#define LE_EVENT_MASK   0x1ff
 
 #define XBOX_NAME    "Xbox Wireless Controller"
 #define SWITCH_NAME  "Pro Controller"
@@ -30,22 +59,24 @@ static const char switch_name[] = SWITCH_NAME;
 static const char gamepad_name[] = GAMEPAD_NAME;
 static const char blank_name[] = BLANK_NAME;
 
-static const DeviceResponse xbox_response = {.service_length = 5,
-                                             .service_type = 3,
+/* A length counts the type octet. This name goes without its terminator, the
+ * others with it. */
+static const DeviceResponse xbox_response = {.service_length = 1 + 2 * sizeof(uint16_t),
+                                             .service_type = COMPLETE_UUID16_LIST,
                                              .hid = {0x24, 0x11},
                                              .pnp = {0, 0x12},
-                                             .name_length = 25,
+                                             .name_length = sizeof XBOX_NAME,
                                              .name_type = COMPLETE_NAME,
                                              .name = XBOX_NAME,
                                              .id_length = 9,
-                                             .id_type = 0x10,
+                                             .id_type = DEVICE_ID,
                                              .source = {2},
                                              .vendor = {0x5e, 4},
                                              .product = {0xe0, 2},
                                              .version = {3, 9}};
-static const NameResponse gamepad_response = {9, COMPLETE_NAME, GAMEPAD_NAME};
-static const NameResponse blank_response = {9, COMPLETE_NAME, BLANK_NAME};
-static const NameResponse switch_response = {16, COMPLETE_NAME, SWITCH_NAME};
+static const NameResponse gamepad_response = {1 + sizeof GAMEPAD_NAME, COMPLETE_NAME, GAMEPAD_NAME};
+static const NameResponse blank_response = {1 + sizeof BLANK_NAME, COMPLETE_NAME, BLANK_NAME};
+static const NameResponse switch_response = {1 + sizeof SWITCH_NAME, COMPLETE_NAME, SWITCH_NAME};
 
 const uint8_t host_advertisement[] = {
     2, 1,    5,                      /* Limited discovery, no BR/EDR */
@@ -61,27 +92,30 @@ const uint8_t fallback_name[] = {12,  COMPLETE_NAME, 'g', 'h', ' ', 'g', 'a',
 static void select_address(void)
 {
     if (mode_state()->mode == MODE_FIXED_CLOCK)
-        peers_set_local_profile(peers_state()->alternate ? 0xe0 : 0xe6);
+        peers_set_local_profile(peers_state()->alternate ? PROFILE_ALTERNATE : PROFILE_PRIMARY);
     else if (mode_state()->mode == MODE_BLUETOOTH)
-        peers_set_local_profile(0xe7);
+        peers_set_local_profile(PROFILE_BLUETOOTH);
     else
-        peers_set_local_profile(0xe9);
+        peers_set_local_profile(PROFILE_SWITCH);
     hci_set_address(peers_state()->local_address);
 }
 
 static void configure_scan(void)
 {
-    hci_command(&hci_commands[WRITE_INQUIRY_MODE], 2);
+    hci_command(&hci_commands[WRITE_INQUIRY_MODE], INQUIRY_WITH_EXTENDED_RESPONSE);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_DEFAULT_LINK_POLICY], 5);
-    hci_command(&hci_commands[WRITE_PAGE_TIMEOUT], 0x5dc0);
+    hci_command(&hci_commands[WRITE_DEFAULT_LINK_POLICY],
+                LINK_POLICY_ROLE_SWITCH | LINK_POLICY_SNIFF);
+    hci_command(&hci_commands[WRITE_PAGE_TIMEOUT], PAGE_TIMEOUT_SLOTS);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_ACCEPT_TIMEOUT], 0xb540);
-    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_ACTIVITY], 4096, 18);
-    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_TYPE], 1);
+    hci_command(&hci_commands[WRITE_ACCEPT_TIMEOUT], ACCEPT_TIMEOUT_SLOTS);
+    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_ACTIVITY], INQUIRY_SCAN_INTERVAL_SLOTS,
+                INQUIRY_SCAN_WINDOW_SLOTS);
+    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_TYPE], INTERLACED_SCAN);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_PAGE_SCAN_ACTIVITY], 512, 19);
-    hci_command(&hci_commands[WRITE_PAGE_SCAN_TYPE], 1);
+    hci_command(&hci_commands[WRITE_PAGE_SCAN_ACTIVITY], PAGE_SCAN_INTERVAL_SLOTS,
+                PAGE_SCAN_WINDOW_SLOTS);
+    hci_command(&hci_commands[WRITE_PAGE_SCAN_TYPE], INTERLACED_SCAN);
     task_delay(1);
     hci_command(&hci_commands[WRITE_INQUIRY_TX_POWER], 0);
     task_delay(1);
@@ -94,8 +128,7 @@ static void start_classic(void)
         if (mode_state()->mode == MODE_BLUETOOTH)
             configure_scan();
         hci_command(&hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
-        /* Publish activation before the incoming link request. The
-         * final startup step publishes it again after the handoff. */
+        /* The host is active before another task can see the request. */
         volatile HciHost *host = host_state.driver;
         host->command = HOST_FINISHED;
         host->state = HOST_ACTIVE;
@@ -110,13 +143,14 @@ static void start_classic(void)
         if (connection_state()->connect_enabled)
             bluetooth_connect();
     } else if (mode_state()->mode == MODE_SWITCH) {
-        task_delay(10);
+        enum { SETTLE_TICKS = 10, PAGE_MS = 1400, RETRY_TICKS = 200 };
+        task_delay(SETTLE_TICKS);
         link_flags_set(SWITCH_PAGE);
         link_flags_set(PEER_CONNECTING);
-        uint8_t peer[6];
+        uint8_t peer[BT_ADDRESS_BYTES];
         read_page_address(peer);
-        radio_random_page(peer, 1400);
-        connection_set_retry_ticks(200);
+        radio_random_page(peer, PAGE_MS);
+        connection_set_retry_ticks(RETRY_TICKS);
         connection_set_retry_phase(RETRY_PAGE);
     } else {
         mode_state_set_flags(mode_state()->flags & ~CONNECT_REQUEST);
@@ -131,9 +165,6 @@ static void start_classic(void)
 static void write_local_name(void)
 {
     switch (mode_state()->mode) {
-        case MODE_SWITCH:
-            hci_command(&hci_commands[WRITE_LOCAL_NAME], switch_name);
-            break;
         case MODE_FIXED_CLOCK:
             if (peers_state()->alternate) {
                 hci_command(&hci_commands[WRITE_LOCAL_NAME], blank_name);
@@ -153,11 +184,11 @@ static void write_local_name(void)
 static void write_device_class(void)
 {
     if (mode_state()->mode == MODE_BLUETOOTH) {
-        hci_command(&hci_commands[WRITE_DEVICE_CLASS], 0x0508);
+        hci_command(&hci_commands[WRITE_DEVICE_CLASS], CLASS_GAMEPAD);
     } else if (mode_state()->mode == MODE_FIXED_CLOCK) {
-        hci_command(&hci_commands[WRITE_DEVICE_CLASS], 0x2504);
+        hci_command(&hci_commands[WRITE_DEVICE_CLASS], CLASS_JOYSTICK | CLASS_LIMITED_DISCOVERABLE);
     } else {
-        hci_command(&hci_commands[WRITE_DEVICE_CLASS], 0x2508);
+        hci_command(&hci_commands[WRITE_DEVICE_CLASS], CLASS_GAMEPAD | CLASS_LIMITED_DISCOVERABLE);
     }
 }
 
@@ -179,105 +210,122 @@ static void write_inquiry_response(void)
     }
 }
 
-/* Even steps issue a command. An event advances the odd waiting step.
- * Advertising parameters and data are sent together on step 18. */
-void host_initialize(void)
+/* An even step sends a command. The event that answers it advances the odd
+ * step after it, in which the host waits. */
+enum StartupStep {
+    STEP_RESET = 0,
+    STEP_ADDRESS = 2,
+    STEP_BUFFER_SIZE = 4,
+    STEP_VERSION = 6,
+    STEP_READ_NAME = 8,
+    STEP_EVENT_MASK = 10,
+    STEP_SIMPLE_PAIRING = 12,
+    STEP_LE_BUFFER_SIZE = 14,
+    STEP_LE_EVENT_MASK = 16,
+    STEP_ADV_PARAMETERS = 18,
+    STEP_ADV_DATA = 20,
+    STEP_SCAN_RESPONSE = 22,
+    STEP_ADV_ENABLE = 24,
+    STEP_WRITE_NAME = 26,
+    STEP_DEVICE_CLASS = 28,
+    STEP_INQUIRY_RESPONSE = 30,
+    STEP_START = 32
+};
+
+/* The even steps up to and including STEP_INQUIRY_RESPONSE. */
+static void startup_command(unsigned step)
 {
-    uint8_t advertising_peer[6];
-    switch (host_state.driver->command) {
-        case 0:
+    uint8_t advertising_peer[BT_ADDRESS_BYTES];
+    switch (step) {
+        case STEP_RESET:
             hci_command(&hci_commands[HCI_RESET]);
             host_state.control = 0;
             connection_set_interrupt_state(0);
             host_state.pending = 0;
-            host_state.driver->command = 1;
-            return;
-        case 2:
+            break;
+        case STEP_ADDRESS:
             select_address();
             hci_command(&hci_commands[READ_BT_ADDRESS]);
-            host_state.driver->command = 3;
-            return;
-        case 4:
+            break;
+        case STEP_BUFFER_SIZE:
             hci_command(&hci_commands[READ_BUFFER_SIZE]);
-            host_state.driver->command = 5;
-            return;
-        case 6:
+            break;
+        case STEP_VERSION:
             hci_command(&hci_commands[READ_LOCAL_VERSION]);
-            host_state.driver->command = 7;
-            return;
-        case 8:
+            break;
+        case STEP_READ_NAME:
             hci_command(&hci_commands[READ_LOCAL_NAME]);
-            host_state.driver->command = 9;
-            return;
-        case 10:
-            hci_command(&hci_commands[SET_EVENT_MASK], UINT32_MAX, 0x3fffffff);
-            host_state.driver->command = 11;
-            return;
-        case 12:
+            break;
+        case STEP_EVENT_MASK:
+            hci_command(&hci_commands[SET_EVENT_MASK], EVENT_MASK_LOW, EVENT_MASK_HIGH);
+            break;
+        case STEP_SIMPLE_PAIRING:
             hci_command(&hci_commands[WRITE_SIMPLE_PAIRING_MODE], 1);
-            host_state.driver->command = 13;
-            return;
-        case 14:
+            break;
+        case STEP_LE_BUFFER_SIZE:
             hci_command(&hci_commands[LE_READ_BUFFER_SIZE]);
-            host_state.driver->command = 15;
-            return;
-        case 16:
-            hci_command(&hci_commands[LE_SET_EVENT_MASK], 0x1ff, 0);
-            host_state.driver->command = 17;
-            return;
-        case 18:
+            break;
+        case STEP_LE_EVENT_MASK:
+            hci_command(&hci_commands[LE_SET_EVENT_MASK], LE_EVENT_MASK, 0);
+            break;
+        case STEP_ADV_PARAMETERS:
             advertising_parameters(advertising_peer);
-            host_state.driver->command = 19;
-            /* fall through */
-        case 20:
+            break;
+        case STEP_ADV_DATA:
             advertising_data();
-            host_state.driver->command = 21;
-            return;
-        case 22:
+            break;
+        case STEP_SCAN_RESPONSE:
             scan_response();
-            host_state.driver->command = 23;
-            return;
-        case 24:
-            if (connection_state()->reconnect)
-                hci_command(&hci_commands[LE_SET_ADV_ENABLE], 1);
-            else
-                hci_command(&hci_commands[LE_SET_ADV_ENABLE], 0);
+            break;
+        case STEP_ADV_ENABLE:
+            hci_command(&hci_commands[LE_SET_ADV_ENABLE], connection_state()->reconnect ? 1 : 0);
             connection_set_reconnect(0);
-            host_state.driver->command = 25;
-            return;
-        case 26:
+            break;
+        case STEP_WRITE_NAME:
             write_local_name();
-            host_state.driver->command = 27;
-            return;
-        case 28:
+            break;
+        case STEP_DEVICE_CLASS:
             write_device_class();
-            host_state.driver->command = 29;
-            return;
-        case 30:
+            break;
+        case STEP_INQUIRY_RESPONSE:
             write_inquiry_response();
-            host_state.driver->command = 31;
-            return;
-        case 32:
-            if (!peers_state()->flashplay.connect)
-                start_classic();
-            connection_set_wired_requested(0);
-            host_state.driver->command = HOST_FINISHED;
-            host_state.driver->state = HOST_ACTIVE;
-            return;
+            break;
         default:
-            return;
+            break;
     }
 }
 
-/* After LE disconnect the host issues the same four commands without
- * waiting for individual responses. The event starts at the HCI code. */
+void host_initialize(void)
+{
+    unsigned step = host_state.driver->command;
+    if (step == STEP_START) {
+        if (!peers_state()->flashplay.connect)
+            start_classic();
+        connection_set_wired_requested(0);
+        host_state.driver->command = HOST_FINISHED;
+        host_state.driver->state = HOST_ACTIVE;
+        return;
+    }
+    if (step > STEP_START || step % 2)
+        return;
+    startup_command(step);
+    host_state.driver->command = step + 1;
+    /* The data goes out at once, without an event in between. */
+    if (step == STEP_ADV_PARAMETERS) {
+        startup_command(STEP_ADV_DATA);
+        host_state.driver->command = STEP_ADV_DATA + 1;
+    }
+}
+
+/* After the end of an LE link the commands go out one after the other, without
+ * a wait for their events. */
 void host_resume_advertising(const HciDisconnection *event)
 {
-    enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
-    uint8_t peer[6];
+    enum { ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
+    uint8_t peer[BT_ADDRESS_BYTES];
 
     if ((connection_state()->incoming == 1 || board_pairing() == PAIRING_INITIAL) &&
-        event->reason == CONNECTION_TIMEOUT)
+        event->reason == HCI_CONNECTION_TIMEOUT)
         connection_set_wired_requested(0);
     uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
     if (handle != connection_state()->le_handle.value)
@@ -289,7 +337,6 @@ void host_resume_advertising(const HciDisconnection *event)
         switch (step) {
             case ADVERTISING_FINALIZE:
             default:
-                /* The fifth step publishes completion without sending HCI. */
                 le_session.advertising_step = step + 1;
                 step = ADVERTISING_FINISHED;
                 continue;
@@ -307,7 +354,7 @@ void host_resume_advertising(const HciDisconnection *event)
                 connection_set_reconnect(0);
                 break;
         }
-        /* The transport can change the current step during a command. */
+        /* A disconnection during the command starts the sequence again. */
         step = ++le_session.advertising_step;
     }
 }

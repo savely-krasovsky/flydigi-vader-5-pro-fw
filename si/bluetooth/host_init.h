@@ -3,8 +3,12 @@
 
 #include "bluetooth/host_event.h"
 
-enum { HOST_START = 0x400004 };
-enum { HOST_INITIALIZING = 1, HOST_ACTIVE = 2, HOST_FINISHED = 36 };
+/* Messages of the host task, beside those of transport.h. */
+enum { HOST_START = 0x400004, HOST_STOP = 0x400005 };
+/* HciHost.state */
+enum { HOST_INITIALIZING = 1, HOST_ACTIVE = 2 };
+/* HciHost.command once the startup sequence is over. */
+enum { HOST_FINISHED = 36 };
 
 void host_start(void);
 void host_restart(void);

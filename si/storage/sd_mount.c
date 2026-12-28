@@ -13,6 +13,7 @@ MODULE_VERSION_EXPORT(sdfile, 0x020000);
 
 int sd_start(void)
 {
+    enum { NO_RECORDS = -252 };
     memset(&sd_image, 0, sizeof sd_image);
     const FlashMap map = boot_state()->map;
     sd_image.map = map;
@@ -20,12 +21,12 @@ int sd_start(void)
     sd_image.app = app;
     sd_image.resources = (const SdEntry *)(map.mapped + app->size);
 
-    /* A terminator with a matching name is still the end of the directory. */
+    /* The last entry is never the one that is looked for. */
     const SdEntry *volume = (const SdEntry *)(map.mapped + sizeof *app);
     for (;; ++volume) {
         if (volume->last) {
             p33_reset();
-            return -252;
+            return NO_RECORDS;
         }
         if (!sd_name_compare("vm", volume->name))
             break;

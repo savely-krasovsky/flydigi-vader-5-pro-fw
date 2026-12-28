@@ -5,6 +5,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Above the last level, so that the limit of the board applies. */
+enum { RADIO_FULL_POWER = 15 };
+
+enum { RADIO_MAX_GAIN = 15 };
+
+/* The longest ACL payload, that of a 3-DH5 packet. */
+enum { MAX_ACL_BYTES = 1021 };
+
+enum PowerResult { POWER_SET, POWER_AT_MINIMUM, POWER_AT_MAXIMUM };
 unsigned radio_set_power(RadioLink *link, bool relative, int8_t level);
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
                       unsigned llid, unsigned type);

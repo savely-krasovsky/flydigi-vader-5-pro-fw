@@ -4,6 +4,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The attribute of a source that starts the radio timer again. */
+enum { WAKE_BLUETOOTH = 1u << 1 };
+
+/* The channel of the charger input. The other channels are for the board. */
+enum { WAKE_CHARGER = 7 };
+
+/* Pads past the GPIO banks and the USB pair. */
+enum { WAKE_LDO_INPUT = 63, WAKE_AUX_INPUT = 64 };
+
 typedef struct {
     uint8_t pull, falling, attributes, pin;
 } WakePin;

@@ -7,12 +7,18 @@
 #include "bluetooth/sniff_window.h"
 #include "bluetooth/transport.h"
 
-enum { MINIMUM_INTERVAL = 64 };
+enum { MINIMUM_INTERVAL_SLOTS = 64 };
+
+/* A link leaves sniff mode when one of its clocks is this close to the wrap. */
+enum { CLOCK_WRAP_GUARD = 4800 };
+
+/* The radio stays with the link this much longer than the window. */
+enum { ACTIVITY_MARGIN_SLOTS = 4 };
 
 void sniff_schedule(LmpConnection *connection)
 {
     SniffConnection *sniff = connection->sniff;
-    if (sniff->interval < MINIMUM_INTERVAL)
+    if (sniff->interval < MINIMUM_INTERVAL_SLOTS)
         return;
     if (lmp_has_esco() == 1) {
         interrupt_lock();
@@ -26,8 +32,7 @@ void sniff_schedule(LmpConnection *connection)
 
     uint32_t clock, native;
     radio_link_clocks(connection->link, &clock, &native);
-    if (sniff->timing & 2)
-        clock ^= 1u << 26;
+    clock = classic_anchor_clock(clock, sniff->timing);
     int delay = sniff->offset - PREPARE_SLOTS - (int)(clock % sniff->interval);
     while (delay + PREPARE_SLOTS < sniff->interval / 2)
         delay += sniff->interval;
@@ -50,8 +55,6 @@ void sniff_accepted(LmpConnection *connection)
     interrupt_unlock();
 }
 
-enum { CLOCK_WRAP_GUARD = 4800 };
-
 /* The master suspends its frame two slots before reopening the window.
  * The slave already accounts for the extra receive time in its wake offset. */
 void sniff_prepare(void *context)
@@ -68,7 +71,8 @@ static void sniff_listen(void *context)
     SniffConnection *sniff = connection->sniff;
     /* Hold the extension across scheduling, but read the new attempt count. */
     uint8_t extension = sniff_extension(sniff);
-    activity_run_for(&connection->link->activity, 2 * sniff->attempts + extension + 4);
+    activity_run_for(&connection->link->activity,
+                     2 * sniff->attempts + extension + ACTIVITY_MARGIN_SLOTS);
     slot_timer_set(sniff->timer, sniff_sleep, connection, 2 * sniff->attempts + extension);
     uint32_t clock, native;
     radio_link_clocks(connection->link, &clock, &native);
@@ -79,7 +83,7 @@ static void sniff_listen(void *context)
     if (sniff->state & EXIT_PENDING) {
         sniff->state &= ~EXIT_PENDING;
         sniff->state |= LOCAL_REQUEST | SNIFF_EXTENDING;
-        lmp_request(connection, opcode_only, UNSNIFF_REQUEST << 1);
+        lmp_request(connection, opcode_only, LMP_UNSNIFF_REQUEST);
     }
 }
 

@@ -1,25 +1,25 @@
 #include "bluetooth/le_disconnect.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/transport.h"
-
-enum { DISCONNECTION_COMPLETE = 5, FAILED_TO_ESTABLISH = 0x3e };
 
 void le_disconnect_complete(unsigned handle, uint8_t reason)
 {
-    hci_event(DISCONNECTION_COMPLETE, "1H1", 0, handle, reason);
+    hci_event(HCI_EVENT_DISCONNECTION_COMPLETE, "1H1", 0, handle, reason);
 }
 
 void le_disconnected(LeLink *link, uint8_t reason)
 {
-    enum { DISCONNECTED = 8 };
-    if (link->state == DISCONNECTED)
+    if (link->state == LE_TERMINATED)
         return;
     uint8_t handle = link->handle;
-    link->state = DISCONNECTED;
+    link->state = LE_TERMINATED;
     worker_wake(&le_layer.worker);
     le_disconnect_complete(handle, reason);
 }
 
 void le_connection_failed(LeLink *link)
 {
-    le_disconnected(link, FAILED_TO_ESTABLISH);
+    le_disconnected(link, HCI_FAILED_TO_ESTABLISH);
 }

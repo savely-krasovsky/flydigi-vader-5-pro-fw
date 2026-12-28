@@ -6,7 +6,7 @@
 
 void log_print(int level, const char *tag, const char *format, ...);
 
-/* BR23 tests the channel before evaluating any message arguments. */
+/* The arguments are evaluated only if the channel is on. */
 #define BR23_LOG(level, enabled, ...)                                                              \
     do {                                                                                           \
         if (enabled)                                                                               \

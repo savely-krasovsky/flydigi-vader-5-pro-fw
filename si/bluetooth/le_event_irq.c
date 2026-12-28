@@ -1,25 +1,26 @@
 #include "bluetooth/le_event_irq.h"
-#include "bluetooth/le_slot.h"
 #include "bluetooth/le_timing.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 #include "driver/power.h"
 
-enum { VALID = 1, HELD = 32, LEVEL = 31, HIGH = 30, LOW = 19 };
+/* LeRadio.rx_valid: a successful reception, and above it the number of
+ * events in a row without a packet. */
+enum { VALID = 1, MISSED = 2, MISSED_LIMIT = 8 };
 
 static void complete_event(LeSlot *slot)
 {
+    /* An instant that is further ahead than this has passed. */
+    enum { LAST_FUTURE_EVENT = 0x7ffe };
     struct LeExtended *extended = slot->extended;
     LeRadio *radio = slot->radio;
-    if (extended)
-        return;
-    if (!radio)
+    if (extended || !radio)
         return;
     if (radio->consecutive)
         --radio->consecutive;
     switch (radio->state) {
         case LE_ADVERTISING: {
-            le_anchor_write(slot, 3, UINT16_MAX);
+            le_anchor_write(slot, ANCHOR_EVENT, UINT16_MAX);
             unsigned bank = radio->frame.tx_toggle & 1;
             le_prepare_tx(slot, radio->tx[0], bank);
             le_prepare_tx(slot, radio->tx[1], bank ^ 1);
@@ -29,26 +30,46 @@ static void complete_event(LeSlot *slot)
         case LE_PERIPHERAL:
             if (radio->instant_valid) {
                 uint16_t event = radio->frame.event_count;
-                if ((uint16_t)(radio->instant - event - 1) >= 0x7ffe) {
+                if ((uint16_t)(radio->instant - event - 1) >= LAST_FUTURE_EVENT) {
                     radio->instant_valid = 0;
                     radio->instant = 0;
-                    le_set_priority(radio, 28);
+                    le_set_priority(radio, LE_PRIORITY_CONNECTED);
                 }
             }
             if (radio->callbacks && radio->callbacks->event)
                 radio->callbacks->event(radio->context, radio->frame.event_count);
             break;
+        default:
+            break;
     }
+}
+
+/* The priority of the next event of a connection, or 0 to leave it. An idle
+ * link steps down event by event and then starts again from the top. */
+static uint8_t connection_priority(const LeRadio *radio, uint8_t status, uint8_t previous)
+{
+    if (radio->control.next != &radio->control || status >= MISSED_LIMIT)
+        return LE_PRIORITY_HIGH;
+    if (radio_all_sleeping())
+        return LE_PRIORITY_LOW;
+    if (radio->data.next != &radio->data)
+        return LE_PRIORITY_HIGH;
+    uint8_t priority = previous & LE_PRIORITY_LEVEL;
+    if (priority == LE_PRIORITY_HIGH && ((previous & LE_PRIORITY_HELD) || !(status & VALID)))
+        return 0;
+    if (priority <= LE_PRIORITY_LOW)
+        return LE_PRIORITY_HIGH;
+    return priority < LE_PRIORITY_ADVERTISING ? LE_PRIORITY_LOW : priority - 1;
 }
 
 static void set_next_priority(LeRadio *radio)
 {
     unsigned state = radio->state;
     uint8_t previous = radio->priority;
-    radio->priority &= HELD | LEVEL;
+    radio->priority &= LE_PRIORITY_HELD | LE_PRIORITY_LEVEL;
     switch (state) {
         case LE_ADVERTISING:
-            le_set_priority(radio, 26);
+            le_set_priority(radio, LE_PRIORITY_ADVERTISING);
             return;
         case LE_CENTRAL:
         case LE_PERIPHERAL:
@@ -57,37 +78,20 @@ static void set_next_priority(LeRadio *radio)
             return;
     }
 
-    /* Bit zero marks a successful reception. The upper bits count
-     * consecutive events without a packet. */
     uint8_t status = radio->rx_valid;
     if (!(status & VALID))
-        status += 2;
+        status += MISSED;
     else
         status &= VALID;
     radio->rx_valid = status;
     if (radio->latency && !radio->latency_state) {
-        if (status >= 2)
-            le_set_priority(radio, HIGH);
+        if (status >= MISSED)
+            le_set_priority(radio, LE_PRIORITY_HIGH);
         return;
     }
-    if (radio->control.next != &radio->control) {
-        le_set_priority(radio, HIGH);
-    } else if (status >= 8) {
-        le_set_priority(radio, HIGH);
-    } else if (radio_all_sleeping()) {
-        le_set_priority(radio, LOW);
-    } else if (radio->data.next != &radio->data) {
-        le_set_priority(radio, HIGH);
-    } else {
-        uint8_t priority = previous & LEVEL;
-        if (priority == HIGH && ((previous & HELD) || !(status & VALID)))
-            return;
-        if (priority < 20)
-            priority = HIGH;
-        else
-            priority = priority < 26 ? LOW : priority - 1;
+    uint8_t priority = connection_priority(radio, status, previous);
+    if (priority)
         le_set_priority(radio, priority);
-    }
 }
 
 static void apply_latency(LeSlot *slot)
@@ -101,13 +105,15 @@ static void apply_latency(LeSlot *slot)
         --radio->hold;
         le_latency_disable(slot);
     } else {
-        slot->radio->latency_state = 0;
-        le_anchor_write(slot, 2, (uint16_t)le_anchor_read(slot, 2) | (1u << 11));
-        le_anchor_write(slot, 9, (uint16_t)le_anchor_read(slot, 9) | (1u << 6));
+        slot->radio->latency_state = LE_LATENCY_ALLOWED;
+        le_anchor_write(slot, ANCHOR_MODE,
+                        (uint16_t)le_anchor_read(slot, ANCHOR_MODE) | ANCHOR_USE_LATENCY);
+        le_anchor_write(slot, ANCHOR_LATENCY,
+                        (uint16_t)le_anchor_read(slot, ANCHOR_LATENCY) | ANCHOR_LATCH_LATENCY);
     }
 }
 
-/* Both slots use the same accumulator in the original controller. */
+/* Both slots share this. */
 static unsigned extra_window;
 
 static void track_window(LeSlot *slot)
@@ -124,12 +130,9 @@ static void track_window(LeSlot *slot)
         unsigned width = radio->window + 2 * (extra_window + STEP_US);
         if (le_advance_window(slot, STEP_US, width))
             extra_window += STEP_US;
-        /* The SDK traces the programmed width. Reading the frame still
-         * takes place when the trace itself is disabled. */
-        uint16_t high = radio->frame.window[1];
-        uint16_t low = radio->frame.window[0];
-        (void)high;
-        (void)low;
+        /* Read the width back, without a use for it. */
+        (void)radio->frame.window[1];
+        (void)radio->frame.window[0];
     }
 }
 
@@ -152,15 +155,8 @@ static void finish_slot(LeSlot *slot)
         power_request_sleep();
 }
 
-static inline unsigned le_wake_pending(void)
-{
-    enum { WAKE_PENDING = 1 << 7 };
-    return LE_PORT->status & WAKE_PENDING;
-}
-
 INTERRUPT void le_event_irq(void)
 {
-    enum { ACK_WAKE = 1 << 6 };
     LeExchange *memory = &le_controller.exchange;
     for (int i = 0; i < LE_SLOTS; ++i) {
         LeSlot *slot = le_slot(i);
@@ -173,11 +169,11 @@ INTERRUPT void le_event_irq(void)
         }
         unsigned events = LE_PORT->event_pending;
         if ((events & mask) & LE_PORT->event_enable)
-            LE_PORT->event_enable |= 1u << (i + 8);
+            LE_PORT->event_enable |= 1u << (i + LE_RX_INTERRUPT);
     }
 
-    if (le_wake_pending()) {
-        LE_PORT->status |= ACK_WAKE;
+    if (LE_PORT->status & LE_WAKE_PENDING) {
+        LE_PORT->status |= LE_WAKE_ACKNOWLEDGE;
         /* Only allocated slots have a nonzero entry in the hardware table. */
         for (unsigned i = 0; i < LE_INSTANCES; ++i)
             if (memory->instances[i] && le_slot(i)->power_control)

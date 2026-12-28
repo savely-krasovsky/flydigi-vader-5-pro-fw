@@ -36,7 +36,8 @@ def notify(pair, link, kind, value=0, size=0, *, reads=None):
     if reads is not None:
         for cpu, trace in zip(pair.both, traces):
             cpu.cpu.set_mmio(cpu.mmio)
-            require(trace == reads, f"Link notification {kind} reads {trace}")
+            # The width of a read of the message is up to the compiler.
+            require([pos for pos, _ in trace] == reads, f"Link notification {kind} reads {trace}")
 
 
 def test_lmp_event(elf, app):
@@ -58,7 +59,7 @@ def test_lmp_event(elf, app):
         cpu.hook(cpu.symbols["task_delay"], wait)
         cpu.write(at("page_request", "name_request"), "B", 1)
         cpu.write(at("hci_info", "default_policy"), "B", 5)
-    notify(pair, first, 1, reads=[(4, 4), (8, 4), (0, 4)])
+    notify(pair, first, 1, reads=[4, 8, 0])
     require(pair.factory.read(classic("handle"), "H") == (48,), "First ACL handle")
     require(pair.factory.read(classic("stage"), "3B") == (0, 2, 0), "Requesting features")
     require(pair.factory.read(classic("role_handler"), "I") == (at("lmp_query_name"),),
@@ -84,7 +85,7 @@ def test_lmp_event(elf, app):
             cpu.write(classic("features[7]"), "B", peer)
             cpu.write(at("hci_info", "features[0][7]"), "B", local)
         for kind in (0, 1, 2, 3):
-            notify(pair, first, 11, kind, reads=[(4, 4), (0, 4), (8, 1)])
+            notify(pair, first, 11, kind, reads=[4, 0, 8])
             expected = None
             if kind in (1, 2):
                 expected = bytes([254, 31, kind-1]) if peer and local else bytes([66-kind*2, 0])
@@ -129,7 +130,7 @@ def test_lmp_event(elf, app):
         require(("busy", second) in cpu.events, "Check the current transmit queue")
         cpu.write(classic("link"), "I", first)
     require(pop(pair, second) is None, "Suppress report with queued traffic")
-    notify(pair, first, 2, DATA, 6, reads=[(4, 4), (12, 1), (8, 4)])
+    notify(pair, first, 2, DATA, 6, reads=[4, 12, 8])
     require(event(pair) == PEER, "Raw HCI event")
     for kind in (0, 8, 12, 14):
         notify(pair, second, kind)
@@ -158,7 +159,7 @@ def test_completion(elf, app):
     for handle in (0x30, 0x123):
         for cpu in pair.both:
             cpu.write(classic("handle"), "H", handle)
-        notify(pair, link, 10, reads=[(4, 4), (0, 4)])
+        notify(pair, link, 10, reads=[4, 0])
         for cpu in pair.both:
             require((19, b"1H2\0", 1, handle, 1) in cpu.events,
                     f"Completed packets for {handle:#x}: {cpu.events}")
@@ -191,7 +192,7 @@ def test_page(elf, app):
         cpu.write(at("page_request", "name_request"), "B", 1)
         cpu.hook(cpu.symbols["task_delay"], delayed)
         cpu.hook(cpu.symbols["lmp_master"], start)
-    notify(pair, second, 1, reads=[(4, 4), (8, 4), (0, 4)])
+    notify(pair, second, 1, reads=[4, 8, 0])
     require(("master", SECOND) in pair.factory.events, "Read the page request after yielding")
     require(pair.factory.read(classic("state", 1), "I") == (1,),
             "Publish connection after dispatch")

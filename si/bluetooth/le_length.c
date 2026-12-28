@@ -1,11 +1,9 @@
 #include "bluetooth/le_length.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/le_config.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_meta.h"
 
-/* The transport reads the two suggestions directly. The connection
- * handler consumes the two limits prepared at startup. */
 #pragma data_seg(".ble_ll_data")
 uint16_t le_suggested_tx_octets = 0, le_suggested_tx_time = 0;
 uint16_t le_initial_tx_octets = 0, le_initial_tx_time = 0;
@@ -28,8 +26,7 @@ void le_negotiate_length(LeLink *link)
 
 void le_length_changed(LeLink *link)
 {
-    enum { DATA_LENGTH_CHANGE = 7 };
     const LeDataLength *length = &link->length;
-    le_meta_event(DATA_LENGTH_CHANGE, handle_four_words, link->handle, length->tx, length->tx_time,
+    le_meta_event(LE_META_DATA_LENGTH, handle_four_words, link->handle, length->tx, length->tx_time,
                   length->rx, length->rx_time);
 }

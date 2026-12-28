@@ -23,6 +23,7 @@ typedef struct {
 _Static_assert(sizeof(Wakeup) == 16 && offsetof(Wakeup, pending) == 12, "BR23 wakeup");
 _Static_assert(offsetof(Gpio, pullup) == 16 && offsetof(Gpio, pulldown) == 20, "BR23 pulls");
 _Static_assert(offsetof(Gpio, input) == 4 && offsetof(Gpio, direction) == 8, "BR23 GPIO");
+
 typedef struct {
     volatile uint32_t control, begin, end;
 } Mmu;
@@ -34,6 +35,18 @@ typedef struct {
 } TickTimer;
 
 _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tick timer");
+
+enum { CRYSTAL_HZ = 24000000 };
+
+/* The control word of timers 0 to 3. They count the low-speed bus clock
+ * unless another source is selected. */
+enum {
+    TIMER_COUNT = 1u << 0,
+    TIMER_FROM_CRYSTAL = 2u << 2,
+    TIMER_PRESCALE_SHIFT = 4,
+    TIMER_CLEAR = 1u << 14,
+    TIMER_ELAPSED = 1u << 15
+};
 
 #define TIMER0       ((TickTimer *)0x1e0400)
 #define TIMER1       ((TickTimer *)0x1e0500)
@@ -49,9 +62,11 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 #define SD1_CONTROL  ((volatile uint32_t *)0x1e1500)
 #define IIC_CONTROL0 (*(volatile uint32_t *)0x1e2400)
 #define IIC_CONTROL1 (*(volatile uint32_t *)0x1e240c)
+
 typedef struct {
     volatile uint32_t tx, rx;
 } UsbDma;
+
 #define USB_COUNTS          ((volatile uint32_t *)0x1e1808)
 #define USB_CONTROL_ADDRESS (*(volatile uint32_t *)0x1e181c)
 #define USB_DMA             ((UsbDma *)0x1e1820)
@@ -81,6 +96,7 @@ typedef struct {
 typedef struct {
     volatile uint32_t input, result;
 } Crc;
+
 _Static_assert(offsetof(Crc, result) == 4, "hardware CRC");
 
 typedef struct {
@@ -88,11 +104,13 @@ typedef struct {
 } P33Bus;
 
 _Static_assert(sizeof(P33Bus) == 8 && offsetof(P33Bus, data) == 4, "P33 SPI");
+
 typedef struct {
     volatile uint32_t control, divider, command, base, queued;
 } SerialFlash;
 
 _Static_assert(offsetof(SerialFlash, divider) == 4, "serial flash controller");
+
 typedef struct {
     volatile uint32_t control, reserved, end, start;
 } FlashWindow;
@@ -151,6 +169,7 @@ _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag
 #define RESET_SOURCE   (*(volatile const uint32_t *)0x1e00c0)
 #define CHIP_ID        (*(volatile const uint32_t *)0x1e0200)
 #define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
+
 typedef struct {
     volatile uint32_t control;
     union {
@@ -256,7 +275,27 @@ _Static_assert(sizeof(AfhBank) == 12, "AFH register bank");
 #define RTC_CONTROL         (*(volatile uint32_t *)0x1e3e04)
 #define P33                 ((P33Bus *)0x1e3e08)
 
-enum { RESET_CPU = 1u << 4 };
+/* POWER_CONTROL */
+enum { POWER_DOWN_CORE = 1u << 2, RESET_CPU = 1u << 4 };
+
+/* CLOCK_CONTROL0. With the oscillator bit of the main source clear the core
+ * runs from the RC oscillator. */
+enum {
+    CLOCK_RC_ENABLE = 1u << 0,
+    CLOCK_RC_FAST = 1u << 1,
+    CLOCK_TEST_SOURCE = 3u << 2,
+    CLOCK_CRYSTAL_SOURCE = 3u << 4,
+    CLOCK_MAIN_OSCILLATOR = 1u << 8
+};
+
+/* PMU_CONTROL */
+enum {
+    PMU_CLIENT_TIMER_IRQ = 1u << 2,
+    PMU_SYSTEM_TIMER_IRQ = 1u << 3,
+    PMU_POWER_DOWN = 1u << 4,
+    PMU_HOLD_FLASH_PINS = 1u << 14
+};
+
 /* The mask ROM transfer also accepts identical source and destination.
  * Do not give that call the C library memcpy overlap contract. */
 void *rom_copy(void *dst, const void *src, size_t size);

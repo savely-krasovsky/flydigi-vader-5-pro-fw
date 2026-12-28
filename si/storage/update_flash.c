@@ -13,7 +13,6 @@
 #include "storage/updater.h"
 #include <string.h>
 
-extern const uint8_t log_tag_const_i_UPDATE;
 #define UPDATE_INFO(...) BR23_INFO(log_tag_const_i_UPDATE, __VA_ARGS__)
 
 uint16_t update_crc(uint16_t crc, const void *data, uint16_t length)
@@ -37,11 +36,11 @@ uint16_t update_header_crc(const void *body)
 static void erase_blocks(uint32_t address, unsigned blocks)
 {
     if (blocks)
-        UPDATE_INFO("Erase blocks at %x, size %x", address, blocks * UPDATE_BLOCK);
+        UPDATE_INFO("Erase blocks at %x, size %x", address, blocks * FLASH_BLOCK_BYTES);
     for (unsigned i = 0; i < blocks; i++) {
         watchdog_feed();
         flash_erase(FLASH_BLOCK, address);
-        address += UPDATE_BLOCK;
+        address += FLASH_BLOCK_BYTES;
         if (i + 1 < blocks)
             task_delay(1);
     }
@@ -50,11 +49,11 @@ static void erase_blocks(uint32_t address, unsigned blocks)
 static void erase_sectors(uint32_t address, unsigned sectors)
 {
     if (sectors)
-        UPDATE_INFO("Erase sectors at %x, size %x", address, sectors * UPDATE_SECTOR);
+        UPDATE_INFO("Erase sectors at %x, size %x", address, sectors * FLASH_SECTOR_BYTES);
     for (unsigned i = 0; i < sectors; i++) {
         watchdog_feed();
         flash_erase(FLASH_SECTOR, address);
-        address += UPDATE_SECTOR;
+        address += FLASH_SECTOR_BYTES;
         if (i + 1 < sectors)
             task_delay(1);
     }
@@ -63,63 +62,60 @@ static void erase_sectors(uint32_t address, unsigned sectors)
 static void erase_pages(uint32_t address, unsigned pages)
 {
     if (pages)
-        UPDATE_INFO("Erase pages at %x, size %x", address, pages * UPDATE_PAGE);
+        UPDATE_INFO("Erase pages at %x, size %x", address, pages * FLASH_PAGE_BYTES);
     for (unsigned i = 0; i < pages; i++) {
         watchdog_feed();
         flash_erase(FLASH_PAGE, address);
-        address += UPDATE_PAGE;
+        address += FLASH_PAGE_BYTES;
     }
 }
 
-/* Finish the partial sector and then the partial block. A sector
- * prefix yields whenever another complete sector remains, even if the
- * next operation is a block erase. */
+/* Erase by pages up to a sector, then by sectors up to a block. The rest goes
+ * by the largest unit that fits. */
 void update_erase(uint32_t start, unsigned length)
 {
     uint32_t address = start;
-    unsigned sector = start % UPDATE_BLOCK / UPDATE_SECTOR;
-    unsigned page = start % UPDATE_SECTOR / UPDATE_PAGE;
+    unsigned sector = start % FLASH_BLOCK_BYTES / FLASH_SECTOR_BYTES;
+    unsigned page = start % FLASH_SECTOR_BYTES / FLASH_PAGE_BYTES;
 
-    if (page && length >= UPDATE_PAGE) {
-        unsigned remaining = UPDATE_SECTOR / UPDATE_PAGE - page;
-        unsigned bytes = remaining * UPDATE_PAGE;
+    if (page && length >= FLASH_PAGE_BYTES) {
+        unsigned remaining = FLASH_SECTOR_BYTES / FLASH_PAGE_BYTES - page;
+        unsigned bytes = remaining * FLASH_PAGE_BYTES;
         UPDATE_INFO("Align pages at %x, size %x", address, bytes < length ? bytes : length);
         for (unsigned i = 0; i < remaining; i++) {
             watchdog_feed();
             flash_erase(FLASH_PAGE, address);
-            address += UPDATE_PAGE;
-            length = length >= UPDATE_PAGE ? length - UPDATE_PAGE : 0;
-            if (length < UPDATE_PAGE)
+            address += FLASH_PAGE_BYTES;
+            length = length >= FLASH_PAGE_BYTES ? length - FLASH_PAGE_BYTES : 0;
+            if (length < FLASH_PAGE_BYTES)
                 break;
         }
         sector++;
     }
 
-    if (sector && length >= UPDATE_SECTOR) {
-        unsigned remaining = UPDATE_BLOCK / UPDATE_SECTOR - sector;
+    if (sector && length >= FLASH_SECTOR_BYTES) {
+        unsigned remaining = FLASH_BLOCK_BYTES / FLASH_SECTOR_BYTES - sector;
         for (unsigned i = 0; i < remaining; i++) {
             watchdog_feed();
             flash_erase(FLASH_SECTOR, address);
-            address += UPDATE_SECTOR;
-            length -= UPDATE_SECTOR;
-            if (length < UPDATE_SECTOR)
+            address += FLASH_SECTOR_BYTES;
+            length -= FLASH_SECTOR_BYTES;
+            if (length < FLASH_SECTOR_BYTES)
                 break;
             task_delay(1);
         }
     }
 
-    /* Only the final page count is rounded up. A short final sector
-     * still uses individual page erases. */
-    unsigned blocks = length / UPDATE_BLOCK;
-    unsigned sectors = length % UPDATE_BLOCK / UPDATE_SECTOR;
-    unsigned pages = length % UPDATE_SECTOR / UPDATE_PAGE;
-    if (length % UPDATE_PAGE)
+    unsigned blocks = length / FLASH_BLOCK_BYTES;
+    unsigned sectors = length % FLASH_BLOCK_BYTES / FLASH_SECTOR_BYTES;
+    unsigned pages = length % FLASH_SECTOR_BYTES / FLASH_PAGE_BYTES;
+    if (length % FLASH_PAGE_BYTES)
         pages++;
 
     erase_blocks(address, blocks);
-    address += blocks * UPDATE_BLOCK;
+    address += blocks * FLASH_BLOCK_BYTES;
     erase_sectors(address, sectors);
-    address += sectors * UPDATE_SECTOR;
+    address += sectors * FLASH_SECTOR_BYTES;
 
     erase_pages(address, pages);
 }
@@ -137,9 +133,9 @@ unsigned update_round(unsigned length)
         for (;;) {
         }
     }
-    unsigned unit = alignment == 16 ? UPDATE_SECTOR : 0;
-    if (alignment == 1)
-        unit = UPDATE_PAGE;
+    unsigned unit = alignment == ERASE_BY_SECTOR ? FLASH_SECTOR_BYTES : 0;
+    if (alignment == ERASE_BY_PAGE)
+        unit = FLASH_PAGE_BYTES;
     if (unit)
         length = (length + unit - 1) & -unit;
     return length;
@@ -152,14 +148,14 @@ uint16_t update_entry_crc(const void *body)
 
 int update_validate(const SdEntry *entry)
 {
+    enum { BAD_CRC = -1, NO_ENTRY = -2 };
     if (!entry)
-        return -2;
+        return NO_ENTRY;
     uint16_t crc = update_entry_crc(&entry->data_crc);
-    return entry->header_crc == crc ? 0 : -1;
+    return entry->header_crc == crc ? 0 : BAD_CRC;
 }
 
-/* The directory passes one complete entry to the SDK chunk loop.
- * The offset advances in bytes, the per-chunk seed uses a word index. */
+/* The seed of each chunk depends on its offset in words. */
 static void transform_chunks(uint16_t seed, uint8_t *data, uint16_t remaining, uint32_t offset,
                              uint8_t unit)
 {
@@ -206,7 +202,8 @@ void update_read_alignment(void)
         updater.alignment = root.alignment;
 }
 
-enum { PRIMARY = 1, SECONDARY = 2, BOTH = PRIMARY | SECONDARY };
+enum { PRIMARY = 1u << 0, SECONDARY = 1u << 1, BOTH = PRIMARY | SECONDARY };
+
 static bool find_images(const SdEntry *entry, SdEntry *primary, SdEntry *secondary)
 {
     uint8_t i, found = 0;
@@ -227,8 +224,9 @@ static bool find_images(const SdEntry *entry, SdEntry *primary, SdEntry *seconda
     return found == BOTH;
 }
 
-/* The two start addresses define the slot size. Each directory length
- * field gives the base of that slot, before its leading header. */
+/* The image that does not run is replaced. Here the size of an entry is the
+ * address of its slot, before the header, and the two starts give the size of
+ * a slot. */
 bool update_select_image(uint8_t *buffer, uint32_t *base, uint32_t *size)
 {
     update_read(buffer, 0, UPDATE_BUFFER);
@@ -242,12 +240,8 @@ bool update_select_image(uint8_t *buffer, uint32_t *base, uint32_t *size)
     if (!find_images((SdEntry *)buffer, &primary, &secondary))
         return false;
     uint32_t start = primary.start;
-    if (update_base() > start) {
-        if (base)
-            *base = primary.size;
-    } else if (base) {
-        *base = secondary.size;
-    }
+    if (base)
+        *base = update_base() > start ? primary.size : secondary.size;
     if (size)
         *size = secondary.start - primary.start;
     return true;

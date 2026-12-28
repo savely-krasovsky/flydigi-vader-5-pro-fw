@@ -8,7 +8,17 @@
 
 RcClock rc_state;
 
-enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, CLEAR_PENDING = 1u << 6, RC_SAMPLES = 20 };
+/* RC_CONTROL */
+enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, RC_CLEAR_PENDING = 1u << 6 };
+
+enum { RC_SAMPLES = 20 };
+
+/* The timer counts the 480 MHz output of the PLL over 32 periods of the
+ * slower source, or 64 of the faster one. */
+enum { PLL_HZ = 480000000, RC_PERIODS = 32 };
+
+/* Delays of the PMU while the supplies settle. */
+enum { SHORT_DELAY_NS = 10000, LONG_DELAY_NS = 1000000, LAST_DELAY_NS = 100000 };
 
 /* Each P33 delay is a four-bit exponent in low-power clock cycles. */
 static uint8_t delay_exponent(uint32_t cycles)
@@ -23,19 +33,20 @@ static uint8_t delay_exponent(uint32_t cycles)
 void sleep_clock_set(uint32_t hz)
 {
     power.frequency = hz;
-    uint32_t rate = hz >> (hz > 1000000 ? 6 : 0);
+    /* Only the crystal is faster than 1 MHz. */
+    uint32_t rate = hz >> (hz > 1000000 ? XTAL_DIVIDER_SHIFT : 0);
     /* The sleep source can briefly be stopped. The period and all three delays
      * are then zero. */
     uint32_t period_ns = divide(1000000000u, rate);
-    uint32_t cycles = divide(10000, period_ns);
+    uint32_t cycles = divide(SHORT_DELAY_NS, period_ns);
     /* The short delay always fits. The longer delays use the low 16 bits of
      * the quotient, even at the fastest rates. */
     uint8_t settle = delay_exponent(cycles);
-    cycles = divide(1000000, period_ns);
+    cycles = divide(LONG_DELAY_NS, period_ns);
     power.stabilization[0] = power.stabilization[1] = power.stabilization[2] =
         power.stabilization[3] = power.stabilization[4] = settle;
     power.stabilization[5] = delay_exponent((uint16_t)cycles);
-    cycles = divide(100000, period_ns);
+    cycles = divide(LAST_DELAY_NS, period_ns);
     power.stabilization[6] = delay_exponent((uint16_t)cycles);
 
     const uint8_t *delay = power.stabilization;
@@ -54,7 +65,8 @@ void rc_calibrate(void)
     unsigned period = rc_state.period;
     if (!period)
         p33_reset();
-    unsigned hz = (UINT64_C(32) << rc_state.source) * 480000000 / period;
+    /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): the reset ends this */
+    unsigned hz = ((uint64_t)RC_PERIODS << rc_state.source) * PLL_HZ / period;
     rc_state.frequency = hz;
     sleep_clock_set(hz);
 }
@@ -63,11 +75,11 @@ void rc_timer_enable(bool enable)
 {
     if (!rc_state.enabled)
         return;
-    RC_CONTROL |= CLEAR_PENDING;
+    RC_CONTROL |= RC_CLEAR_PENDING;
     RC_CONTROL = 0;
     if (enable) {
         RC_CONTROL = (RC_CONTROL & ~RC_SELECT_MASK) | (rc_state.source ? RC_SELECT : 0);
-        RC_CONTROL |= 1;
+        RC_CONTROL |= RC_COUNT_ENABLE;
     }
 }
 

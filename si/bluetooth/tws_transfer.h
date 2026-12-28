@@ -6,7 +6,13 @@
 #include "bluetooth/tws_stream.h"
 #include "bluetooth/tws_transmit.h"
 
-enum { RX_DRAINED = 1, RX_RESUMED, FRAGMENT_LIMIT = 679, SYNC_DATA = 1, CLOCK_LIST = 1 };
+/* TwsStream.rx_state */
+enum { RX_DRAINED = 1, RX_RESUMED = 2 };
+
+/* The most bytes in one packet: the payload of a 2-DH5 packet. */
+enum { FRAGMENT_LIMIT = 679 };
+
+enum { SYNC_DATA = 1, CLOCK_LIST = 1 };
 
 typedef struct {
     uint16_t length;
@@ -17,6 +23,7 @@ typedef struct {
 _Static_assert(sizeof(TwsSyncHeader) == 12 && offsetof(TwsSyncHeader, acknowledged) == 8,
                "TWS data header");
 
+void tws_data_receive(LmpConnection *link, void *data, int length);
 void tws_check_rx(void);
 void tws_resume_rx(void);
 

@@ -1,5 +1,4 @@
 #include "bluetooth/controller_task.h"
-#include "kernel/heap.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/le_command.h"
@@ -8,6 +7,7 @@
 #include "bluetooth/radio_start.h"
 #include "bluetooth/transport.h"
 #include "kernel/assert.h"
+#include "kernel/heap.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "link/mode.h"
@@ -22,8 +22,8 @@ bool controller_wait_ready(void)
 {
     Semaphore *ready = malloc(sizeof *ready);
     BR23_ASSERT(ready);
-    /* A newly created counting semaphore has itself as its queue head.
-     * The controller reads that first word directly from the object. */
+    /* task_post copies the first word of what it gets. In a new semaphore that is
+     * its own address, so the controller receives a pointer to it. */
     semaphore_create(ready, 0);
     if (task_post(controller_name, CONTROLLER_READY, 1, ready) == MESSAGE_OK) {
         semaphore_wait(ready, 0);
@@ -67,6 +67,8 @@ static void process(const ControllerMessage *message)
             break;
         case CONTROLLER_LE_TEST_UPDATE:
             mode_update(UPDATE_LE_TEST);
+            break;
+        default:
             break;
     }
 }

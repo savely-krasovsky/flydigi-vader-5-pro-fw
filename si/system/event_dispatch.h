@@ -17,6 +17,9 @@ typedef struct {
     ListHead handlers;
 } EventDispatcher;
 
+/* EventDispatcher.suppressed_key */
+enum { NO_KEY = 255 };
+
 extern EventDispatcher events;
 
 _Static_assert(sizeof(EventDispatcher) == 36 && offsetof(EventDispatcher, selected_types) == 1 &&

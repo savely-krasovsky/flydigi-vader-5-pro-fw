@@ -3,7 +3,9 @@
 
 #include "bluetooth/discovery.h"
 
-enum { SEARCH_PENDING = 1, SEARCH_ACTIVE, SEARCH_PAUSED, SEARCH_DONE };
+/* RandomPage.found: what the search does, and so what the next alarm means. */
+enum SearchStep { SEARCH_PROBE = 0, SEARCH_LISTEN = 2, SEARCH_REPLY = 4, SEARCH_ACCEPT = 5 };
+
 extern const ActivityOps search_ops;
 
 struct RandomPage {

@@ -3,7 +3,25 @@
 
 #include "profile/mapping.h"
 
-enum { AXIS_SOURCE = 0xf0, MOTION_SOURCE = 0xf3, TRACK_SCALE = 32 };
+/* A track has 32 units for each step of a coordinate in the profile. */
+enum {
+    AXIS_SOURCE = 0xf0,
+    MOTION_SOURCE = 0xf3,
+    TRACK_SCALE = 32,
+    TRACK_LAST = 8188,
+    TRACK_CENTER = 4096,
+    ANCHOR_DIVISOR = 4 /* The anchor has a quarter of the track's resolution. */
+};
+
+/* A stick at or beyond this level moves its contact without smoothing. */
+enum { FULL_LEVEL = 115 };
+
+/* Bits in the duration of the track of an axis. An exclusive one keeps the
+ * stick from everything else it does. */
+enum { AXIS_INVERTED = 1u << 0, AXIS_EXCLUSIVE = 1u << 1 };
+
+/* What a gain in the profile is divided by. */
+enum { GAIN_DIVISOR = 4, STICK_DIVISOR = 80, GYRO_DIVISOR = 48 };
 
 /* Analog contacts that a button can reuse without lifting the finger.
  * Pass a sampled type or a field with no side effects. */

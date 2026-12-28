@@ -6,44 +6,45 @@ static BatteryState battery_values;
 
 enum { WINDOW = 64, FULL = 4 };
 
+/* The averages at which the level goes down and up. */
+static const struct {
+    uint16_t down_mv, up_mv;
+} thresholds[] = {
+    {0, 3600}, {3500, 3700}, {3600, 3900}, {3800, 4100}, {4000, UINT16_MAX},
+};
+
+/* Each window stores the level, even the same one: battery_set_level can have
+ * changed it in between. */
 static void update_level(uint32_t sum)
 {
+    enum { LOW_MV = 3450 };
     uint16_t mv = sum / WINDOW;
-    switch (battery_values.level) {
-        case 0:
-            if (mv < 3450) {
-                /* Publish every low window, including consecutive ones. */
-                battery_values.level = 0;
-                battery_values.low_windows++;
-                return;
-            }
-            battery_values.level = mv > 3600;
-            battery_values.low_windows = 0;
-            return;
-        case 1:
-            battery_values.level = mv < 3500 ? 0 : mv > 3700 ? 2 : 1;
-            return;
-        case 2:
-            battery_values.level = mv < 3600 ? 1 : mv > 3900 ? 3 : 2;
-            break;
-        case 3:
-            battery_values.level = mv < 3800 ? 2 : mv > 4100 ? 4 : 3;
-            break;
-        case FULL:
-            if (mv < 4000)
-                battery_values.level = 3;
-            else
-                battery_values.level = FULL;
-            break;
-        default:
-            battery_values.level = FULL;
-            return;
+    uint8_t level = battery_values.level;
+    if (level > FULL) {
+        battery_values.level = FULL;
+        return;
     }
-    battery_values.low_windows = 0;
+    if (level == 0 && mv < LOW_MV) {
+        battery_values.level = 0;
+        battery_values.low_windows++;
+        return;
+    }
+    uint8_t next = level;
+    if (mv < thresholds[level].down_mv)
+        next = level - 1;
+    else if (mv > thresholds[level].up_mv)
+        next = level + 1;
+    battery_values.level = next;
+    /* Level 1 keeps the count, so it goes on if the voltage falls again. */
+    if (level != 1)
+        battery_values.low_windows = 0;
 }
 
 void battery_tick(void)
 {
+    /* The upper bits of a code are the level. The Switch commands add a bit for
+     * the charger to it. */
+    enum { CODE_STEP = 0x20, CODE_FULL = 0x80 };
     battery_values.sample_time += 2;
     battery_values.sum += adc_battery_mv();
     if (++battery_values.samples >= WINDOW) {
@@ -51,29 +52,8 @@ void battery_tick(void)
         battery_values.sum = 0;
         battery_values.samples = 0;
     }
-    /* The serial interface and Switch commands share this encoding.
-     * Switch adds the charge bit separately when framing the reply. */
-    switch (battery_values.level) {
-        case 0:
-            battery_values.code = 0x00;
-            break;
-        case 1:
-            battery_values.code = 0x20;
-            break;
-        case 2:
-            battery_values.code = 0x40;
-            break;
-        case 3:
-            battery_values.code = 0x60;
-            break;
-        case FULL:
-            battery_values.code = 0x80;
-            break;
-        default:
-            /* Out-of-range readings are reported as full. */
-            battery_values.code = 0x80;
-            break;
-    }
+    uint8_t level = battery_values.level;
+    battery_values.code = level < FULL ? level * CODE_STEP : CODE_FULL;
 }
 
 const BatteryState *battery_state(void)

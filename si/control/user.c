@@ -30,19 +30,49 @@ MODULE_STATE struct {
 
 TaskState task_state;
 
-enum {
-    USER_START = 0x400001,
-    USER_TICK = 0x400003,
-    USER_STOP = 0x400007,
-    CHARGE_PIN = 1u << 8,
-    CHARGE_FULL_LEVEL = 2,
-    INDICATOR_DISABLED = 1u << 25,
-    USER_MESSAGE_WORDS = 8,
-    UPDATE_PAUSE_LIMIT = 101,
-    PAGE_WORKSPACE_BYTES = 8,
-    RETRY_DELAY = 40,
-    RECONNECT_PERIOD = 100,
-};
+enum { CHARGE_PIN = 1u << 8, CHARGE_SAMPLES = 10 };
+/* A bit of link_flags(). */
+enum { INDICATOR_DISABLED = 1u << 25 };
+enum { CHARGE_BLINK_TICKS = 51, BLINK_TICKS = 26, BATTERY_LOW = 1 };
+/* The retries of a Switch connection. */
+enum { PAGE_TIME_MS = 1000, PAGE_TICKS = 150, CONNECT_TICKS = 400, RETRY_DELAY = 40 };
+enum { SERVICE_DIVIDER = 10, RECONNECT_PERIOD = 100 };
+enum { USER_MESSAGE_WORDS = 8, UPDATE_PAUSE_LIMIT = 101, PAGE_WORKSPACE_BYTES = 8 };
+
+/* True once in a number of ticks. */
+static bool indicator_due(unsigned ticks)
+{
+    if (user_work.indicator_ticks < ticks)
+        return false;
+    user_work.indicator_ticks = 0;
+    return true;
+}
+
+static void indicate_idle(void)
+{
+    /* Snapshot both charge bytes before the blink test.
+     * The debounce step takes a fresh connection sample. */
+    uint8_t active = charger_active();
+    uint8_t level = battery_state()->charge_level;
+    if (active && level != CHARGE_LEVEL_FULL && indicator_due(CHARGE_BLINK_TICKS))
+        indicator_set_reverse(!indicator_state()->reverse);
+}
+
+static void indicate_battery(void)
+{
+    if (battery_state()->level > BATTERY_LOW) {
+        indicator_refresh();
+        return;
+    }
+    if (!indicator_due(BLINK_TICKS))
+        return;
+    if (indicator_state()->reverse) {
+        indicator_set_reverse(0);
+        indicator_refresh();
+    } else {
+        indicator_set_reverse(1);
+    }
+}
 
 static void indicator_tick(void)
 {
@@ -56,59 +86,32 @@ static void indicator_tick(void)
      * including during a wake transition. */
     uint32_t pending = mode_state()->pending;
     bool paused = indicator_paused();
-    if (pending == WAKE_MODE)
-        return;
-    bool idle = pending == IDLE_MODE;
-    if (paused)
+    if (pending == WAKE_MODE || paused)
         return;
 
     if (!link_flags_test(PEER_LINKED)) {
-        if (idle && !link_flags_test(PEER_LINKED)) {
-            /* Snapshot both charge bytes before the blink test.
-             * The debounce step takes a fresh connection sample. */
-            uint8_t active = charger_active();
-            uint8_t level = battery_state()->charge_level;
-            if (!active)
-                return;
-            if (level != CHARGE_FULL_LEVEL && user_work.indicator_ticks >= 51) {
-                user_work.indicator_ticks = 0;
-                indicator_set_reverse(!indicator_state()->reverse);
-            }
+        if (pending == IDLE_MODE && !link_flags_test(PEER_LINKED)) {
+            indicate_idle();
             return;
         }
-        if (user_work.indicator_ticks <= task_state.indicator_period)
+        if (!indicator_due(task_state.indicator_period + 1u))
             return;
-        user_work.indicator_ticks = 0;
         if (mode_state()->mode == MODE_SWITCH) {
             indicator_advance();
             return;
         }
     } else if (charger_active()) {
-        if (battery_state()->charge_level == CHARGE_FULL_LEVEL) {
+        if (battery_state()->charge_level == CHARGE_LEVEL_FULL) {
             indicator_refresh();
             return;
         }
-        if (user_work.indicator_ticks < 51)
+        if (!indicator_due(CHARGE_BLINK_TICKS))
             return;
-        user_work.indicator_ticks = 0;
-    } else if (indicator_state()->profile_mask >= 16) {
-        if (user_work.indicator_ticks < 26)
+    } else if (indicator_state()->profile_mask >= LIGHT_FLASHING) {
+        if (!indicator_due(BLINK_TICKS))
             return;
-        user_work.indicator_ticks = 0;
     } else {
-        if (battery_state()->level <= 1) {
-            if (user_work.indicator_ticks < 26)
-                return;
-            user_work.indicator_ticks = 0;
-            if (indicator_state()->reverse) {
-                indicator_set_reverse(0);
-                indicator_refresh();
-            } else {
-                indicator_set_reverse(1);
-            }
-        } else {
-            indicator_refresh();
-        }
+        indicate_battery();
         return;
     }
 
@@ -177,34 +180,34 @@ static void switch_retry(uint8_t *peer)
     if (connection_state()->retry_action == RETRY_PAGE) {
         mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
         read_page_address(peer);
-        radio_random_page(peer, 1000);
+        radio_random_page(peer, PAGE_TIME_MS);
         connection_set_retry_phase(RETRY_PAGE);
-        connection_set_retry_ticks(150);
+        connection_set_retry_ticks(PAGE_TICKS);
     } else {
         bluetooth_connect();
         connection_set_retry_phase(RETRY_CONNECT);
-        connection_set_retry_ticks(400);
+        connection_set_retry_ticks(CONNECT_TICKS);
     }
 }
 
 static void charge_tick(void)
 {
     if (!charger_active()) {
-        battery_set_charge_level(0);
+        battery_set_charge_level(CHARGE_LEVEL_NONE);
     } else if (!(GPIO_A->input & CHARGE_PIN)) {
         if (user_work.charge_samples)
             --user_work.charge_samples;
         else
-            battery_set_charge_level(1);
-    } else if (++user_work.charge_samples >= 10) {
-        user_work.charge_samples = 10;
-        battery_set_charge_level(CHARGE_FULL_LEVEL);
+            battery_set_charge_level(CHARGE_LEVEL_CHARGING);
+    } else if (++user_work.charge_samples >= CHARGE_SAMPLES) {
+        user_work.charge_samples = CHARGE_SAMPLES;
+        battery_set_charge_level(CHARGE_LEVEL_FULL);
     }
 }
 
 static void service_tick(void)
 {
-    if (++user_work.service_divider < 10)
+    if (++user_work.service_divider < SERVICE_DIVIDER)
         return;
     user_work.service_divider = 0;
     ++task_state.service_time;

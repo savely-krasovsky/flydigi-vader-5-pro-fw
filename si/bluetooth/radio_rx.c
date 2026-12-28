@@ -5,24 +5,21 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
+#include "bluetooth/packet_type.h"
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_tracking.h"
 #include "bluetooth/radio_tx.h"
 #include "bluetooth/rx_banks.h"
 #include "bluetooth/slots.h"
 #include "bluetooth/sniff.h"
-#include "bluetooth/sniff_schedule.h"
-#include "kernel/fault.h"
+#include "kernel/assert.h"
 #include <string.h>
 
-enum {
-    L2CAP_HEADER = 4,
-    FRAME_LIMIT = 2048,
-    PACKET_NULL = 0,
-    PACKET_POLL = 1,
-    PACKET_FHS = 2,
-    PACKET_AUX1 = 9,
-};
+enum { FRAME_LIMIT = 2048 };
+
+/* The link raises its own power after this many bad packets in a row. Once the
+ * power is at its maximum the count stays at POWER_EXHAUSTED. */
+enum { SEQUENCE_ERRORS = 7, POWER_EXHAUSTED = UINT8_MAX };
 
 static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
 {
@@ -30,7 +27,7 @@ static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
     /* The transaction ID shares the opcode byte. Retain the same sample
      * across the connection lookup. */
     uint8_t header = data[0];
-    unsigned opcode = header & 0xfe;
+    unsigned opcode = header & ~1u;
     if (opcode == LMP_SET_AFH) {
         /* Read the instant most significant byte first, before sampling
          * the enable flag. The reporting frame owns this command. */
@@ -92,8 +89,8 @@ static ReceivePacket *continuation(RadioLink *link, RadioFrame *frame, unsigned 
     return NULL;
 }
 
-/* A completed packet is handed to the controller at one common point.
- * Partial packets stay on the link until their last continuation. */
+/* Copy a packet out of its bank. A bank stays closed if there is no memory for
+ * the packet, or if the link holds back its receiver. */
 static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t length)
 {
     /* The frame can change after the completed buffer is published.
@@ -101,79 +98,91 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
     const volatile RadioLink *active = link;
     const uint8_t *data = active->rx_buffer[bank];
     RadioFrame *frame = active->frame;
+    unsigned mask = 1u << bank;
     ReceivePacket *packet;
     bool complete = true;
-    if (llid == ACL_START) {
-        if (link->discard_acl) {
-            packet = receive_alloc(0, length);
-        } else {
-            if (link->rx) {
-                receive_release(link->rx);
-                link->rx = NULL;
-            }
-            unsigned capacity = l2cap_size(data[1], data[0]);
-            if (capacity >= FRAME_LIMIT) {
-                unsigned mask = 1u << bank;
-                radio_enable_rx(frame, bank);
-                link->rx_state &= ~mask;
-                link->rx_pending &= ~mask;
-                return;
-            }
-            packet = receive_alloc(link->index, capacity);
-            if (length < capacity) {
-                link->rx = packet;
-                complete = false;
-            }
+    if (llid == ACL_START && !link->discard_acl) {
+        if (link->rx) {
+            receive_release(link->rx);
+            link->rx = NULL;
         }
+        unsigned capacity = l2cap_size(data[1], data[0]);
+        if (capacity >= FRAME_LIMIT) {
+            radio_enable_rx(frame, bank);
+            link->rx_state &= ~mask;
+            link->rx_pending &= ~mask;
+            return;
+        }
+        packet = receive_alloc(link->index, capacity);
+        if (length < capacity) {
+            link->rx = packet;
+            complete = false;
+        }
+    } else if (llid == ACL_START) {
+        packet = receive_alloc(0, length);
     } else if (llid == ACL_CONTROL) {
         packet = receive_alloc(link->index, length);
     } else {
         packet = continuation(link, frame, bank, data, length);
-        if (!packet)
-            return;
-        goto deliver;
+        if (packet)
+            queue_received(link, packet);
+        return;
     }
     if (!packet) {
-        link->rx_pending |= 1u << bank;
-        link->rx_state |= 1u << bank;
-        if (!classic_rx_resumed) {
-            cpu_assert_debug();
-            for (;;) {
-            }
-        }
+        link->rx_pending |= mask;
+        link->rx_state |= mask;
+        BR23_ASSERT(classic_rx_resumed);
         return;
     }
     packet->length = length;
     packet->llid = llid;
     memcpy(packet->data, data, length);
-    if (link->rx_blocked)
-        link->rx_state |= 1u << bank;
-    else {
+    if (link->rx_blocked) {
+        link->rx_state |= mask;
+    } else {
         radio_enable_rx(frame, bank);
-        link->rx_state &= ~(1u << bank);
+        link->rx_state &= ~mask;
     }
-    link->rx_pending &= ~(1u << bank);
-    if (!complete)
-        return;
-deliver:
-    queue_received(link, packet);
+    link->rx_pending &= ~mask;
+    if (complete)
+        queue_received(link, packet);
 }
 
-static void bad_status(RadioLink *link, unsigned status)
+static void bad_status(RadioLink *link, unsigned flags)
 {
-    if ((status & 0x22) == RX_SYNC || link->sequence_error == UINT8_MAX)
+    if ((flags & (FRAME_RX_SYNC | FRAME_RX_BIT_5)) == FRAME_RX_SYNC ||
+        link->sequence_error == POWER_EXHAUSTED)
         return;
-    if (++link->sequence_error >= 7) {
+    if (++link->sequence_error >= SEQUENCE_ERRORS) {
         link->sequence_error = 0;
-        if (radio_set_power(link, true, 1) == 2)
-            link->sequence_error = UINT8_MAX;
+        if (radio_set_power(link, true, 1) == POWER_AT_MAXIMUM)
+            link->sequence_error = POWER_EXHAUSTED;
+    }
+}
+
+static void good_packet(RadioLink *link, RadioFrame *frame, unsigned bank, unsigned type,
+                        unsigned llid, unsigned length)
+{
+    switch (type) {
+        case PACKET_NULL:
+        case PACKET_POLL:
+        case PACKET_FHS:
+        case PACKET_AUX1: /* has a payload, but not the CRC that ACL data needs */
+            radio_enable_rx(frame, bank);
+            break;
+        default:
+            if (!length)
+                radio_enable_rx(frame, bank);
+            else if (llid != ACL_CONTROL || !consume_control(link, frame, bank))
+                receive_bank(link, bank, llid, length);
+            break;
     }
 }
 
 void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
                       const RadioRxSnapshot *pending, unsigned slot)
 {
-    unsigned bank = UINT8_MAX;
+    unsigned bank = NO_BANK;
     unsigned updated = 0;
     RadioRxSnapshot ready = *pending;
     for (;;) {
@@ -193,35 +202,19 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         }
         radio_link_enable(frame, bank, false);
         uint16_t status = frame->rx_status[bank];
-        unsigned type = status & 15;
-        uint8_t flags = status >> 8;
+        unsigned type = frame_packet_type(status);
+        unsigned flags = frame_flags(status);
         uint16_t header = frame->rx_header[bank];
-        unsigned llid = header & 3;
-        unsigned length = (header >> 3) & 1023;
+        unsigned llid = frame_payload_llid(header);
+        unsigned length = frame_payload_length(header);
         if (slot)
             radio_fill_tx(link);
-        if ((flags & RX_SYNC) && !updated && slot == 1) {
+        if ((flags & FRAME_RX_SYNC) && !updated && slot == 1) {
             radio_track_rx(link);
             updated = 1;
         }
-        if (flags == RX_GOOD) {
-            switch (type) {
-                case PACKET_NULL:
-                case PACKET_POLL:
-                case PACKET_FHS:
-                    radio_enable_rx(frame, bank);
-                    break;
-                case PACKET_AUX1:
-                    /* AUX1 has a payload but lacks the CRC required for ACL delivery. */
-                    radio_enable_rx(frame, bank);
-                    break;
-                default:
-                    if (!length)
-                        radio_enable_rx(frame, bank);
-                    else if (llid != ACL_CONTROL || !consume_control(link, frame, bank))
-                        receive_bank(link, bank, llid, length);
-                    break;
-            }
+        if (flags == FRAME_RX_GOOD) {
+            good_packet(link, frame, bank, type, llid, length);
             if (slot)
                 link->supervision_start = classic_clock();
             link->sequence_error = 0;
@@ -229,16 +222,7 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
             bad_status(link, flags);
             radio_enable_rx(frame, bank);
         }
-        if (link->rx_pending & mask)
+        if ((link->rx_pending & mask) || !radio_rx_advance(&ready, bank))
             break;
-        if (bank) {
-            ready.high = 0;
-            if (!ready.low)
-                break;
-        } else {
-            ready.low = 0;
-            if (!ready.high)
-                break;
-        }
     }
 }

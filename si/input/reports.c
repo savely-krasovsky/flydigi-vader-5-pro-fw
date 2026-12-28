@@ -10,6 +10,10 @@
 
 PadReports pad_reports;
 
+/* Bits of the second button byte. */
+enum { XINPUT_GUIDE = 1u << 2, XINPUT_SHARE = 1u << 3 };
+
+/* A bit of report_flags(). */
 enum { REPORT_CHANGED = 1u << 15 };
 
 static const uint8_t xinput_buttons[] = {
@@ -17,10 +21,10 @@ static const uint8_t xinput_buttons[] = {
     [PAD_LT] = 16, [PAD_RT] = 17, [PAD_SELECT] = 5, [PAD_START] = 4, [PAD_LS] = 6, [PAD_RS] = 7};
 
 /* Clockwise from up. Higher hat values represent the neutral position. */
-static const uint32_t xinput_dpad[] = {1, 9, 8, 10, 2, 6, 4, 5};
+static const uint32_t xinput_dpad[HAT_POINTS] = {1, 9, 8, 10, 2, 6, 4, 5};
 
 /* Invert the sign bit to convert offset binary to signed little-endian. */
-static inline unsigned signed_axis_high(unsigned axis)
+static unsigned signed_axis_high(unsigned axis)
 {
     return (axis >> 8) ^ 0x80;
 }
@@ -33,8 +37,8 @@ void xinput_update(void)
         if (buttons & (1u << i))
             mapped |= 1u << xinput_buttons[i];
 
-    int hat = (int8_t)pad_input.hat;
-    unsigned dpad = (unsigned)hat > 7 ? 0 : xinput_dpad[hat];
+    uint8_t hat = pad_input.hat;
+    unsigned dpad = hat < HAT_POINTS ? xinput_dpad[hat] : 0;
 
     /* Sample the shared axes from right Y down to left X before the
      * first report store. Each trigger is read when its byte is due. */
@@ -50,9 +54,9 @@ void xinput_update(void)
     report->buttons[0] = mapped | dpad;
     report->buttons[1] = mapped >> 8;
     if (buttons & (1u << PAD_HOME))
-        report->buttons[1] |= 4;
+        report->buttons[1] |= XINPUT_GUIDE;
     if (buttons & (1u << PAD_MENU))
-        report->buttons[1] |= 8;
+        report->buttons[1] |= XINPUT_SHARE;
     report->left_trigger = pad_input.lt;
     report->right_trigger = pad_input.rt;
 
@@ -66,7 +70,7 @@ void xinput_update(void)
     report->axes[3][1] = signed_axis_high(right_y);
 
     /* Keep the six reserved bytes in the same byte stream as the axes.
-     * A regular memset in the freestanding build calls the ROM. */
+     * A regular memset calls the ROM. */
     __builtin_memset(report->reserved, 0, sizeof report->reserved);
 
     XInputReport *current = &pad_reports.current.xinput;

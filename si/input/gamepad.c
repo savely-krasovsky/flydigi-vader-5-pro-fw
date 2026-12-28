@@ -7,22 +7,17 @@
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "link/board.h"
-#include "link/exchange.h"
 #include "system/bluetooth_events.h"
 #include "system/connection.h"
 #include "system/flags.h"
 #include "system/mode_state.h"
+#include "usb/hid.h"
 #include <stdint.h>
 
 PadInput pad_input;
 
-uint32_t sample_buttons(void)
-{
-    /* The mask starts at an odd byte in the SPI payload. */
-    const volatile uint8_t *buttons = main_sample()->buttons;
-    return buttons[0] | ((uint32_t)buttons[1] << 8) | ((uint32_t)buttons[2] << 16) |
-           ((uint32_t)buttons[3] << 24);
-}
+/* Ticks from the request to the power-off itself. */
+enum { POWER_OFF_DELAY = 80 };
 
 static uint32_t gamepad_buttons(uint32_t mask)
 {
@@ -77,11 +72,11 @@ void gamepad_sample(void)
     pad_input.rt = sample_rt();
     if (!board_home_released()) {
         pad_input.buttons |= 1u << PAD_HOME;
-        link_flags_set(1);
+        link_flags_set(USB_ADDRESS_SET);
     }
     if (board_wake_held()) {
         board_set_display(true);
-        connection_set_wake_delay(80);
+        connection_set_wake_delay(POWER_OFF_DELAY);
         mode_state_set_pending(WAKE_MODE);
         task_post(bt_main_name, BT_POWER_OFF, 0, NULL);
     }
@@ -109,11 +104,60 @@ MODULE_STATE struct {
 
 enum { PROFILE_BUTTON = 1u << 19 };
 
-static inline void set_profile(uint8_t level)
+/* The upper byte of the left Y axis. The stick has to come back to the
+ * middle between two gestures. */
+enum { STICK_DOWN = 64, STICK_UP = 192, STICK_CENTER_LOW = 113, STICK_CENTER_HIGH = 143 };
+
+static void set_profile(uint8_t level)
 {
     rumble_set_profile(level);
     level_gesture.changed = 1;
     rumble_override(level);
+}
+
+/* The serial task may replace the profile. A gesture at either stop
+ * still writes the boundary level, even when it does not change. */
+static void lower_profile(void)
+{
+    switch (rumble_profile()) {
+        case 0:
+            rumble_set_profile(0);
+            break;
+        case RUMBLE_LOW:
+            set_profile(0);
+            break;
+        case RUMBLE_MEDIUM:
+            set_profile(RUMBLE_LOW);
+            break;
+        case RUMBLE_DEFAULT:
+            set_profile(RUMBLE_MEDIUM);
+            break;
+        default:
+            set_profile(RUMBLE_DEFAULT);
+            break;
+    }
+}
+
+static void raise_profile(void)
+{
+    uint8_t previous = rumble_profile();
+    switch (previous) {
+        case 0:
+            set_profile(RUMBLE_LOW);
+            break;
+        case RUMBLE_LOW:
+            set_profile(RUMBLE_MEDIUM);
+            break;
+        case RUMBLE_MEDIUM:
+            set_profile(RUMBLE_DEFAULT);
+            break;
+        default:
+            rumble_set_profile(RUMBLE_DEFAULT);
+            if (previous != RUMBLE_DEFAULT)
+                level_gesture.changed = 1;
+            rumble_override(RUMBLE_DEFAULT);
+            break;
+    }
 }
 
 /* The shared gamepad loop includes a local profile gesture. The normal
@@ -128,49 +172,16 @@ static void profile_gesture(void)
     }
     unsigned y = pad_input.stick_bytes[1];
     if (level_gesture.latch != 0) {
-        if (y >= 113 && y <= 143)
+        if (y >= STICK_CENTER_LOW && y <= STICK_CENTER_HIGH)
             level_gesture.latch = 0;
         return;
     }
-    /* The serial task may replace the profile. A gesture at either stop
-     * still writes the boundary level, even when it does not change. */
-    if (y < 64) {
+    if (y < STICK_DOWN) {
         level_gesture.latch = 1;
-        switch (rumble_profile()) {
-            case 0:
-                rumble_set_profile(0);
-                return;
-            case RUMBLE_LOW:
-                set_profile(0);
-                break;
-            case RUMBLE_MEDIUM:
-                set_profile(RUMBLE_LOW);
-                break;
-            case RUMBLE_DEFAULT:
-                set_profile(RUMBLE_MEDIUM);
-                break;
-            default:
-                set_profile(RUMBLE_DEFAULT);
-        }
-    } else if (y > 192) {
+        lower_profile();
+    } else if (y > STICK_UP) {
         level_gesture.latch = 1;
-        uint8_t previous = rumble_profile();
-        switch (previous) {
-            case 0:
-                set_profile(RUMBLE_LOW);
-                break;
-            case RUMBLE_LOW:
-                set_profile(RUMBLE_MEDIUM);
-                break;
-            case RUMBLE_MEDIUM:
-                set_profile(RUMBLE_DEFAULT);
-                break;
-            default:
-                rumble_set_profile(RUMBLE_DEFAULT);
-                if (previous != RUMBLE_DEFAULT)
-                    level_gesture.changed = 1;
-                rumble_override(RUMBLE_DEFAULT);
-        }
+        raise_profile();
     }
 }
 

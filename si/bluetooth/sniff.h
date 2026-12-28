@@ -1,6 +1,7 @@
 #ifndef SI_SNIFF_H
 #define SI_SNIFF_H
 
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -21,7 +22,10 @@ _Static_assert(sizeof(SniffConnection) == 32 && offsetof(SniffConnection, timer)
                    offsetof(SniffConnection, timeout) == 12,
                "Sniff parameters");
 
-enum { HCI_COMMAND_DISALLOWED = 12, HCI_MODE_CHANGE = 20 };
+/* LmpConnection.mode, with the codes of the HCI mode change event. */
+enum { MODE_ACTIVE = 0, MODE_SNIFF = 2 };
+
+extern uint8_t active_sniff_links;
 extern LmpConnection *primary_sniff, *secondary_sniff;
 uint8_t sniff_primary(LmpConnection *connection);
 void sniff_refused(LmpConnection *connection);
@@ -31,6 +35,9 @@ SniffConnection *sniff_open(LmpConnection *connection);
 void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attempts,
                    uint16_t timeout);
 void sniff_close(LmpConnection *connection, bool resume);
+/* Close sniff mode and report active mode to the host. */
+void sniff_end(LmpConnection *connection, bool resume);
+void sniff_stopped(LmpConnection *connection);
 void sniff_detach(LmpConnection *connection);
 void sniff_peer_exit(LmpConnection *connection);
 

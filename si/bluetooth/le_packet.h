@@ -6,17 +6,18 @@
 
 enum { LE_SIGNALING = 5, SMP_CID = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19 };
 
-/* H4, ACL and L2CAP precede the ATT or SMP payload. Both host services
- * assemble short replies in a 50-byte buffer including the H4 type. */
+/* Offsets in a packet to send, which begins with its H4 type. SHORT_REPLY is
+ * the size of the buffer for all but the longest replies. */
+enum { L2CAP_HEADER = 4 };
 enum { H4_HANDLE = 1, L2CAP_CHANNEL = 7, SMP_VALUE = 10, SHORT_REPLY = 50 };
 
-/* H4 templates have a default handle. The host supplies the current
- * handle and channel before passing the ACL part to the transport. */
+/* The start of a packet to send. The host replaces the handle and the channel
+ * with those of the request. */
 #define WORD(x)              ((x) & 0xff), ((x) >> 8)
 #define LE_PACKET(cid, size) HCI_ACL, 0x4a, 0, WORD((size) + 4), WORD(size), WORD(cid)
 
-/* The 16-byte product reply includes the H4 type of the adjacent LE
- * connection parameter response. Keep both in the same object. */
+/* The reply with the product is one byte longer than the label and takes the
+ * first byte of what follows, so both are in one object. */
 typedef struct {
     ProductLabel product;
     uint8_t accept_parameters[15];

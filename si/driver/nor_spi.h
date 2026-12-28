@@ -1,20 +1,8 @@
 #ifndef SI_NOR_SPI_H
 #define SI_NOR_SPI_H
 
-#include "driver/nor_transfer.h"
 #include <stdbool.h>
 #include <stdint.h>
-
-enum {
-    NOR_SINGLE,
-    NOR_FAST,
-    NOR_DUAL_OUTPUT,
-    NOR_QUAD_OUTPUT,
-    NOR_DUAL_IO,
-    NOR_QUAD_IO,
-    NOR_DUAL_CONTINUOUS,
-    NOR_QUAD_CONTINUOUS
-};
 
 void nor_select_delay(volatile uint32_t ticks);
 void nor_cache_prime(void);

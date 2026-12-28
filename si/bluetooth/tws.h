@@ -3,15 +3,43 @@
 
 #include "bluetooth/lmp.h"
 
-enum { TWS_RESET = 22, TWS_SBC_CHANNEL = 7, TWS_MEDIA_CHANNEL = 12 };
+/* TwsChannel.id: how the peer addresses a channel. */
+enum TwsChannelId {
+    TWS_LINK_CHANNEL = 1,
+    TWS_LMP_CHANNEL = 2,
+    TWS_AFH_CHANNEL = 3,
+    TWS_DATA_CHANNEL = 6,
+    TWS_SBC_CHANNEL = 7,
+    TWS_KEYS_CHANNEL = 8,
+    TWS_CALL_CHANNEL = 9,
+    TWS_POWER_CHANNEL = 10,
+    TWS_MEDIA_CHANNEL = 12,
+    TWS_SLOT_CHANNEL = 13,
+};
+
+/* The second argument of TwsChannel.event. */
+enum TwsEvent {
+    TWS_RESET = 22,
+    TWS_MORE_DATA = 29,
+    TWS_LAST_DATA = 31,
+    /* Both clear the state of the SBC channel. Their meaning is unknown. */
+    TWS_EVENT_36 = 36,
+    TWS_EVENT_37 = 37,
+    TWS_MEDIA_SENT = 51,
+    TWS_MEDIA_LAST = 52,
+    TWS_MEDIA_ACK = 53,
+};
+
+/* A channel of the protocol between two paired devices. build()
+ * and exchange() return the bytes that they put into the frame. */
 
 typedef struct {
     uint8_t id, group;
-    int (*build)(LmpConnection *, uint8_t *, int);
+    int (*build)(LmpConnection *, void *, int);
     void (*sent)(LmpConnection *);
-    int (*exchange)(LmpConnection *, uint8_t *, int, uint8_t *);
+    int (*exchange)(LmpConnection *, void *, int, void *);
     void (*acknowledged)(LmpConnection *);
-    void (*receive)(LmpConnection *, uint8_t *, int);
+    void (*receive)(LmpConnection *, void *, int);
     void (*event)(LmpConnection *, int, void *);
 } TwsChannel;
 

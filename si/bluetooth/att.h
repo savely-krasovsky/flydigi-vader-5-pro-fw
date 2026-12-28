@@ -32,25 +32,24 @@ _Static_assert(sizeof(LeRequest) == 6, "LE request fields");
 
 enum { LE_HID_PROFILE = 1, LE_SERIAL_PROFILE = 4 };
 
-/* Client Characteristic Configuration Descriptor handles. The same
- * handle can name a different attribute in the other profile. */
+/* SERIAL_SERVICE begins the service of the serial profile. The others are the
+ * handles of descriptors that switch notifications on. The two profiles number
+ * their attributes separately. */
 enum {
     SERVICE_CHANGED_CCCD = 11,
+    SERIAL_SERVICE = 12,
     SERIAL_TX_CCCD = 15,
     HID_UART_CCCD = 41,
     HID_BATTERY_CCCD = 50,
 };
 
-/* ATT replies retain the two little-endian octets of each H4 field.
- * The packet boundary and broadcast bits have already been stripped. */
+/* Where a reply goes, little endian. The handle is without its flag bits. */
 typedef struct {
     uint8_t handle[2], channel[2];
 } AttBearer;
 _Static_assert(sizeof(AttBearer) == 4, "ATT handle and channel");
 
-/* The ACL dispatcher snapshots the bearer, attribute handle and type
- * before publishing the shared request. Only writes consume the length,
- * using the low octet of the incoming L2CAP header at dispatch time. */
+/* A request as it arrived. le_session.request can change while it is handled. */
 typedef struct {
     const uint8_t *packet;
     AttBearer bearer;
@@ -68,9 +67,6 @@ _Static_assert(sizeof(AttWriteHeader) == 3, "ATT write prefix");
 typedef struct AclPrimary AclPrimary;
 typedef struct AclReplies AclReplies;
 
-void att_receive(const AttQuery *query, AclReplies *reply);
-void att_update_parameters(void);
-
 void att_mtu(unsigned mtu);
 void att_services(void);
 void le_request_parameters(void);
@@ -79,9 +75,9 @@ void att_serial_characteristic(uint16_t start);
 void att_descriptors(uint16_t start);
 void att_descriptor(uint16_t handle, uint16_t uuid);
 void att_write_complete(void);
+/* Reply with the high byte of value and a zero. */
 void att_read_word(uint16_t value);
 void att_read_zero(void);
-/* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, uint8_t length);
 
 extern const uint8_t word_reply[12];

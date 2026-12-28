@@ -9,7 +9,7 @@
 #include "usb/request.h"
 #include "usb/usb_state.h"
 
-enum { SUSPEND = 1, RESUME = 2, BUS_RESET = 4, ENABLE_IO = 1u << 12 };
+enum { ENABLE_IO = 1u << 12, INPUT_PINS = 3u << 2 };
 
 static UsbInterrupts enabled_events(void)
 {
@@ -46,14 +46,31 @@ static void finish_setup(UsbDevice *device)
             }
             while (USB_CONTROL & 0x30000) {
             }
-            USB_IO |= USB_PIN_MODE | 0x0c;
+            USB_IO |= USB_PIN_MODE | INPUT_PINS;
             usb_set_address(address);
             device->address = 0;
             break;
         }
+        default:
+            break;
     }
     if (device->phase == USB_DATA_IN)
         usb_control_tx(device);
+}
+
+static void receive_data(UsbDevice *device)
+{
+    if (device->receive) {
+        unsigned phase = device->receive(device, &usb_state.workspace->request);
+        device->phase = phase;
+        if (phase != USB_DATA_OUT)
+            device->receive = NULL;
+    } else
+        device->phase = USB_IDLE;
+    if (device->phase)
+        usb_ack_data();
+    else
+        usb_ack_status();
 }
 
 static void control_irq(UsbDevice *device)
@@ -86,19 +103,8 @@ static void control_irq(UsbDevice *device)
             usb_control_tx(device);
             break;
         case USB_DATA_OUT:
-            if (!(status & USB_RX_READY))
-                break;
-            if (device->receive) {
-                unsigned phase = device->receive(device, &usb_state.workspace->request);
-                device->phase = phase;
-                if (phase != USB_DATA_OUT)
-                    device->receive = NULL;
-            } else
-                device->phase = USB_IDLE;
-            if (device->phase)
-                usb_ack_data();
-            else
-                usb_ack_status();
+            if (status & USB_RX_READY)
+                receive_data(device);
             break;
         case USB_ADDRESS_PENDING:
             if (status & USB_RX_READY) {
@@ -107,6 +113,33 @@ static void control_irq(UsbDevice *device)
                 USB_IO &= ~USB_PIN_MODE;
             }
             break;
+        default:
+            break;
+    }
+}
+
+static void bus_events(UsbDevice *device, unsigned events)
+{
+    if (events & USB_EVENT_RESET) {
+        usb_bus_reset(device);
+        usb_read_power();
+        if (link_flags_test(USB_HOST)) {
+            usb_state.idle = 0;
+            usb_resume_reset();
+        }
+        usb_state.idle = 0;
+    }
+    if (events & USB_EVENT_RESUME) {
+        usb_resume();
+        usb_state.idle = 0;
+        usb_resume_reset();
+    }
+    if (events & USB_EVENT_SUSPEND) {
+        if (!connection_state()->disconnect_pending || !link_flags_test(PEER_LINKED))
+            link_flags_clear(PEER_LINKED);
+        usb_bus_reset(device);
+        usb_suspend();
+        usb_state.idle = 1;
     }
 }
 
@@ -125,27 +158,7 @@ INTERRUPT void usb_irq(void)
     UsbDevice *device =
         workspace ? &workspace->device : (UsbDevice *)offsetof(UsbWorkspace, device);
     USB_IO |= ENABLE_IO;
-    if (bus & BUS_RESET) {
-        usb_bus_reset(device);
-        usb_read_power();
-        if (link_flags_test(USB_HOST)) {
-            usb_state.idle = 0;
-            usb_resume_reset();
-        }
-        usb_state.idle = 0;
-    }
-    if (bus & RESUME) {
-        usb_resume();
-        usb_state.idle = 0;
-        usb_resume_reset();
-    }
-    if (bus & SUSPEND) {
-        if (!connection_state()->disconnect_pending || !link_flags_test(PEER_LINKED))
-            link_flags_clear(PEER_LINKED);
-        usb_bus_reset(device);
-        usb_suspend();
-        usb_state.idle = 1;
-    }
+    bus_events(device, bus);
     if ((tx & 1) && usb_state.workspace)
         control_irq(device);
     for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {

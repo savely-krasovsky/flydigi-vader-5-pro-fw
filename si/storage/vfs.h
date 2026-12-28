@@ -34,7 +34,6 @@ struct StorageFile {
 
 typedef int (*FileOpen)(StorageFile *, const char *, const char *);
 
-/* This earlier BR23 interface has no fast read or seek entries. */
 typedef struct {
     const char *name;
     int (*mount)(Mount *, unsigned);
@@ -63,7 +62,7 @@ typedef struct {
     int (*control)(void *, int, int);
 } FileSystem;
 
-/* The VFS registry is bounded by the linker in each image. */
+/* All file systems, from image.ld. */
 extern const FileSystem file_systems[], file_systems_end[];
 extern ListHead mounts;
 

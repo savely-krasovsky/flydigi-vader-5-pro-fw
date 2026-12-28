@@ -1,35 +1,22 @@
 #include "bluetooth/le_sleep.h"
 #include "bluetooth/le_deadline.h"
 #include "bluetooth/radio_sleep.h"
-#include "kernel/fault.h"
-
-enum {
-    SLEEP_REQUEST = 1,
-    CLOCK_RESTORED = 4,
-    CLOCK_STOPPED = 8,
-    SLEEP_ENABLE = 32,
-    WAKE_PENDING = 128,
-    CHECK_STATE = 256,
-};
+#include "kernel/assert.h"
 
 static void le_sleep_prepare(void *context)
 {
     (void)context;
-    LE_PORT->status &= ~CLOCK_RESTORED;
-    LE_PORT->status |= SLEEP_ENABLE;
-    LE_PORT->status |= SLEEP_REQUEST;
-    if ((LE_PORT->status & CHECK_STATE) && (LE_PORT->status & ~0x3ffu) != 0x1800) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    LE_PORT->status &= ~LE_CLOCK_RESTORED;
+    LE_PORT->status |= LE_SLEEP_ENABLE;
+    LE_PORT->status |= LE_SLEEP_REQUEST;
+    BR23_ASSERT(!(LE_PORT->status & LE_CHECK_STATE) || (LE_PORT->status & ~0x3ffu) == 0x1800);
 }
 
 static void le_sleep_suspend(void *context, uint32_t usec)
 {
     LeSlot *slot = context;
     LeRadio *radio = slot->radio;
-    while (!(LE_PORT->status & CLOCK_STOPPED)) {
+    while (!(LE_PORT->status & LE_CLOCK_STOPPED)) {
     }
     while (BT_PHASE & BT_PHASE_BUSY) {
     }
@@ -38,43 +25,38 @@ static void le_sleep_suspend(void *context, uint32_t usec)
      * the power manager last queried the timeout. */
     unsigned clock = le_clock(slot);
     unsigned deadline = le_wake_deadline(slot, radio, clock);
-    if (deadline <= slots) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-}
-
-static inline uint16_t read_mode(LeSlot *slot)
-{
-    return le_anchor_read(slot, MODE);
+    BR23_ASSERT(deadline > slots);
 }
 
 static void advance_events(LeSlot *slot, uint16_t skipped)
 {
+    enum { CHANNEL_BITS = 63 };
     if (le_can_skip(slot)) {
-        unsigned hop = le_anchor_read(slot, HOP);
-        unsigned step = (hop >> 8) & 31;
-        unsigned channel = ((hop & 63) + step * skipped) % 37;
-        le_anchor_write(slot, HOP, (hop & 0xffc0) | channel);
+        unsigned hop = le_anchor_read(slot, ANCHOR_HOP);
+        unsigned step = (hop >> ANCHOR_HOP_SHIFT) & ANCHOR_HOP_BITS;
+        unsigned channel = ((hop & CHANNEL_BITS) + step * skipped) % LE_DATA_CHANNELS;
+        le_anchor_write(slot, ANCHOR_HOP, (hop & (uint16_t)~CHANNEL_BITS) | channel);
     }
 
     /* First latch the unconsumed latency. After the latch pulse,
      * restore the configured count for subsequent events. */
     LeRadio *radio = slot->radio;
-    unsigned latency = (uint16_t)le_anchor_read(slot, LATENCY) >> 7;
+    unsigned latency = (uint16_t)le_anchor_read(slot, ANCHOR_LATENCY) >> ANCHOR_LATENCY_SHIFT;
     if (latency < skipped)
         latency += radio->latency_count;
     latency -= skipped;
-    unsigned mode = le_anchor_read(slot, MODE);
-    le_anchor_write(slot, MODE, (mode & 0xfe00) | (latency & 511));
-    unsigned control = le_anchor_read(slot, LATENCY);
-    le_anchor_write(slot, LATENCY, (control & 0xffbf) | 0x40);
-    uint16_t configured = read_mode(slot);
-    configured = (configured & ~511) | (radio->latency_count & 511);
-    le_anchor_write(slot, MODE, configured);
-    uint16_t event = le_anchor_read(slot, EVENT);
-    le_anchor_write(slot, EVENT, event + skipped);
+    unsigned mode = le_anchor_read(slot, ANCHOR_MODE);
+    le_anchor_write(slot, ANCHOR_MODE,
+                    (mode & (uint16_t)~ANCHOR_LATENCY_COUNT) | (latency & ANCHOR_LATENCY_COUNT));
+    unsigned control = le_anchor_read(slot, ANCHOR_LATENCY);
+    le_anchor_write(slot, ANCHOR_LATENCY,
+                    (control & (uint16_t)~ANCHOR_LATCH_LATENCY) | ANCHOR_LATCH_LATENCY);
+    uint16_t configured = le_anchor_read(slot, ANCHOR_MODE);
+    configured =
+        (configured & ~ANCHOR_LATENCY_COUNT) | (radio->latency_count & ANCHOR_LATENCY_COUNT);
+    le_anchor_write(slot, ANCHOR_MODE, configured);
+    uint16_t event = le_anchor_read(slot, ANCHOR_EVENT);
+    le_anchor_write(slot, ANCHOR_EVENT, event + skipped);
 }
 
 static void le_sleep_resume(void *context, uint32_t usec)
@@ -82,11 +64,7 @@ static void le_sleep_resume(void *context, uint32_t usec)
     LeSlot *slot = context;
     unsigned elapsed = radio_elapsed(usec);
     unsigned clock = le_clock(slot);
-    if (!clock) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(clock);
     unsigned interval = le_sleep_interval(slot);
     unsigned offset = elapsed / BT_SLOT_US % interval + 1;
     if (clock < offset)
@@ -109,16 +87,16 @@ static void le_sleep_resume(void *context, uint32_t usec)
     if (elapsed >= first)
         skipped += (elapsed - first) / BT_SLOT_US / interval + 1;
     advance_events(slot, skipped);
-    LE_PORT->status |= CLOCK_RESTORED;
+    LE_PORT->status |= LE_CLOCK_RESTORED;
 }
 
 static void le_sleep_finish(void *context, uint32_t usec)
 {
     (void)usec;
-    while (LE_PORT->status & CLOCK_STOPPED) {
+    while (LE_PORT->status & LE_CLOCK_STOPPED) {
     }
     le_clock(context);
-    if (LE_PORT->status & WAKE_PENDING)
+    if (LE_PORT->status & LE_WAKE_PENDING)
         BT_WAKE_CONTROL |= 2;
 }
 
@@ -135,9 +113,5 @@ static const PowerOps le_power_ops = {
 void le_register_power(LeSlot *slot)
 {
     slot->power_control = radio_power_register(slot, &le_power_ops);
-    if (!slot->power_control) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(slot->power_control);
 }

@@ -3,7 +3,7 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "feedback/rumble.h"
-#include "input/motion.h"
+#include "switch/motion.h"
 #include "input/reports.h"
 #include "switch/report_input.h"
 #include "switch/session_state.h"
@@ -54,7 +54,7 @@ void switch_send_standard(void)
         usb_send_report(out + sizeof packet->header, USB_PACKET_SIZE);
     } else {
         packet->report.id = SWITCH_STANDARD;
-        hci_send_acl(out + 1, packet->header.acl_size[0] + 4);
+        hci_send_acl(out + 1, packet->header.acl_size[0] + SWITCH_ACL_HEADER);
         pacing_set_sent(pacing_state()->sent + 1);
     }
     free(packet);
@@ -69,6 +69,8 @@ typedef struct {
 
 _Static_assert(sizeof(ExtendedPacket) == 372 && offsetof(ExtendedPacket, mcu) == 59,
                "HID extended report");
+
+enum { EXTENDED_CAPACITY = 400 };
 
 /* CRC-8, polynomial x^8 + x^2 + x + 1, MSB first. */
 static const uint8_t crc8_table[256] = {
@@ -92,7 +94,7 @@ static const uint8_t crc8_table[256] = {
 
 void switch_send_extended(void)
 {
-    ExtendedPacket *packet = malloc(400);
+    ExtendedPacket *packet = malloc(EXTENDED_CAPACITY);
     hid_input_header(sizeof *packet - sizeof packet->header, &packet->header);
     const uint8_t *src = (const uint8_t *)&standard_report;
     uint8_t *out = (uint8_t *)packet;
@@ -111,23 +113,24 @@ void switch_send_extended(void)
     packet->report.id = SWITCH_EXTENDED;
     hci_send_acl(out + 1, sizeof *packet - 1);
     pacing_set_sent(pacing_state()->sent + 1);
-    pacing_set_timeout(30);
+    pacing_set_timeout(PACING_TIMEOUT);
     free(packet);
 }
 
 static const uint8_t address_reply[USB_PACKET_SIZE] = {
-    0x81, HANDSHAKE_ADDRESS, 0, 3, 0x92, 0x5b, 0, 0xff, 0xff, 0xff};
+    HANDSHAKE_REPLY, HANDSHAKE_ADDRESS, 0, 3, 0x92, 0x5b, 0, 0xff, 0xff, 0xff};
 
 void hid_send_address(void)
 {
+    enum { ADDRESS_OFFSET = 4 };
     rumble_set_motor(MOTOR_LEFT, 0);
     rumble_set_motor(MOTOR_RIGHT, 0);
-    cable_set_phase(2);
+    cable_set_phase(CABLE_ADDRESS_SENT);
     uint8_t *reply = gamepad_work_report()->bytes;
     for (unsigned i = 0; i < sizeof address_reply; i++)
         reply[i] = address_reply[i];
     for (unsigned i = 0; i < sizeof peers_state()->local_address; i++)
-        reply[4 + i] = peers_state()->local_address[i];
+        reply[ADDRESS_OFFSET + i] = peers_state()->local_address[i];
     switch_session.report_id = SWITCH_STANDARD;
     usb_send_report(reply, USB_PACKET_SIZE);
 }

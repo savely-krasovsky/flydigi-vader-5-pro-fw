@@ -20,8 +20,9 @@ void records_load_model(void)
         sizeof stored_model.record) {
         memset(&stored_model.record, 0, sizeof stored_model.record);
         stored_model.record.model = MODEL_DEFAULT;
-    } else if (stored_model.record.model > MODEL_LAST)
+    } else if (stored_model.record.model > MODEL_LAST) {
         stored_model.record.model = MODEL_DEFAULT;
+    }
     stored_model.loaded = 1;
 }
 
@@ -42,7 +43,7 @@ void settings_save_model(uint8_t number)
 
 int records_save_mode(PendingMode action)
 {
-    /* Preserve byte two of the previous record. */
+    /* The reserved byte keeps its value. */
     next_mode.signature = MODE_SIGNATURE;
     next_mode.mode = mode_state()->mode;
     next_mode.action = action;
@@ -69,7 +70,7 @@ void records_load_settings(void)
         settings_values.wake_variant = WAKE_STANDARD;
     }
 
-    /* SI overwrites the two stored settings even on a valid read. */
+    /* Two of the stored settings are read, but have no effect. */
     settings_values.startup_option = DEFAULT_OPTION;
     rumble_set_profile(RUMBLE_DEFAULT);
 }

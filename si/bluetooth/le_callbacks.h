@@ -23,7 +23,8 @@ _Static_assert(sizeof(EventAction) == 16 && offsetof(EventAction, action) == 8 &
                    offsetof(EventAction, event) == 12,
                "LE event action");
 
-enum { LE_ESTABLISHING = 6, LE_ESTABLISHED = 7, LE_TERMINATED = 8 };
+/* A connection fails if the peer has not sent anything by this event. */
+enum { LE_ESTABLISHMENT_EVENTS = 6 };
 
 static inline bool le_event_due(unsigned distance)
 {
@@ -54,8 +55,6 @@ static inline void le_run_due(LeLink *link, ListHead *head, unsigned event)
 extern const LeCallbacks le_link_callbacks;
 void le_narrow_window(LeLink *link);
 void le_apply_channels(LeLink *link);
-void le_at_event(LeLink *link, LeAction action, unsigned event);
-void le_after_event(LeLink *link, LeAction action, unsigned event);
 void le_destroy(LeLink *link);
 void le_close(LeLink *link);
 

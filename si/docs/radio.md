@@ -151,7 +151,7 @@ every eight-bit length, including zero.
 The tests model the random number and block cipher ports and the radio's DMA
 completion flags. They do not establish over-the-air interoperability.
 
-The [controller port](../bluetooth/controller_port.c) bridges the Bluetooth
+The [sleep code](../bluetooth/radio_sleep.c) bridges the Bluetooth
 controller to the kernel timers, packet pool and power manager. A short
 call from registration to the sleep hook places both ends of this group
 in one code section. Registration rearms the sleep timer with interrupts

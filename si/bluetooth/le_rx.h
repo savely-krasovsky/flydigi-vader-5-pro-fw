@@ -7,7 +7,7 @@
 struct LeLink;
 typedef void (*LeDelivery)(struct LeLink *link, struct LeReceive *packet);
 
-extern const LeDelivery le_central_control;
+void le_peer_address(LeRadio *radio, unsigned kind, const uint8_t address[6]);
 void le_rx_deliver(LeRadio *radio, LeDelivery deliver);
 struct LeReceive *le_rx_alloc(unsigned size);
 uint8_t le_rx_refill(LeRadio *radio, int bank);

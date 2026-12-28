@@ -8,6 +8,8 @@
 uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
 UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
 
+enum { MAX_PACKET = 0x3ff };
+
 /* Both directions use a pair of indirect registers. Disabling -1 clears
  * both bytes, but still reads the previous mask. */
 #define UPDATE_INTERRUPT(reg, endpoint, enable)                                                    \
@@ -45,7 +47,7 @@ static inline uint32_t *endpoint_entry(uint32_t *table, unsigned endpoint)
     return (uint32_t *)((uintptr_t)table + (endpoint - 1) * sizeof *table);
 }
 
-void usb_set_rx_bank(unsigned endpoint, uint8_t *buffer)
+void usb_set_rx_bank(unsigned endpoint, const uint8_t *buffer)
 {
     UsbEndpoints *endpoints = usb_state.endpoints[0];
     if (endpoints)
@@ -67,7 +69,7 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
 {
     if (address & USB_IN) {
         UsbEndpoints *endpoints = usb_state.endpoints[0];
-        unsigned endpoint = address & 15;
+        unsigned endpoint = address & USB_ENDPOINT_MASK;
         if (endpoints) {
             if (!endpoint) {
                 USB_CONTROL_ADDRESS = (uintptr_t)buffer;
@@ -81,7 +83,7 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
         }
         critical_enter();
         usb_select(endpoint);
-        usb_write(USB_TXMAXP, 0x3ff);
+        usb_write(USB_TXMAXP, MAX_PACKET);
         interrupt_unlock();
         usb_write_tx_csr(endpoint, USB_TX_FLUSH | USB_TX_CLEAR_TOGGLE);
         if (type == USB_ISOCHRONOUS)
@@ -89,7 +91,7 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
         if (interrupts)
             usb_enable_tx(endpoint);
         else
-            usb_disable_tx(endpoint);
+            usb_disable_tx((int)endpoint);
     } else {
         unsigned endpoint = address;
         usb_assign_rx(0, endpoint, buffer);
@@ -98,7 +100,7 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
             *endpoint_entry(endpoints->rx_size, endpoint) = USB_PACKET_SIZE;
         critical_enter();
         usb_select(endpoint);
-        usb_write(USB_RXMAXP, 0x3ff);
+        usb_write(USB_RXMAXP, MAX_PACKET);
         interrupt_unlock();
         usb_write_rx_csr(endpoint, USB_RX_FLUSH | USB_RX_CLEAR_TOGGLE);
         if (type == USB_BULK)
@@ -111,6 +113,6 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
         if (interrupts)
             usb_enable_rx(endpoint);
         else
-            usb_disable_rx(endpoint);
+            usb_disable_rx((int)endpoint);
     }
 }

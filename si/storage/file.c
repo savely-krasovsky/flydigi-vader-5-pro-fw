@@ -4,6 +4,8 @@
 #include "storage/vfs.h"
 #include <string.h>
 
+enum { NO_DEVICE = -19, INVALID_FILE = -22 };
+
 static Mount *find_mount(const char *path)
 {
     interrupt_lock();
@@ -25,7 +27,7 @@ void file_release(StorageFile *file)
 
 static Volume *find_volume(Mount *mount, const char *relative)
 {
-    /* Skip the separator. The original accepts a matching prefix. */
+    /* Skip the separator. A longer name that starts with the volume fits too. */
     for (Volume *volume = &mount->first; volume; volume = volume->next) {
         unsigned i = 0;
         while (volume->name[i] == relative[i + 1]) {
@@ -34,6 +36,30 @@ static Volume *find_volume(Mount *mount, const char *relative)
         }
     }
     return NULL;
+}
+
+/* The caller holds the lock of the mount. */
+static StorageFile *open_locked(Mount *mount, const char *path, const char *mode)
+{
+    const char *relative = path + strlen(mount->path);
+    Volume *volume = find_volume(mount, relative);
+    if (!volume)
+        return NULL;
+    StorageFile *file = malloc(sizeof *file);
+    if (!file)
+        return NULL;
+    file->mount = mount;
+    file->volume = volume;
+    file->device = &mount->device;
+    FileOpen open = mount->fs->open;
+    if (open && open(file, relative + strlen(volume->name) + 1, mode)) {
+        file_release(file);
+        return NULL;
+    }
+    critical_enter();
+    ++mount->references;
+    interrupt_unlock();
+    return file;
 }
 
 StorageFile *file_open(const char *path, const char *mode)
@@ -46,35 +72,11 @@ StorageFile *file_open(const char *path, const char *mode)
     if (mount->active) {
         if (result != WAIT_OK)
             return NULL;
-        Volume *volume = find_volume(mount, path + strlen(mount->path));
-        if (!volume)
-            goto done;
-        StorageFile *file = malloc(sizeof *file);
-        if (!file)
-            goto done;
-        file->mount = mount;
-        file->volume = volume;
-        file->device = &mount->device;
-        FileOpen open = mount->fs->open;
-        if (open) {
-            size_t length = strlen(volume->name);
-            const char *suffix = path + strlen(mount->path) + length + 1;
-            if (open(file, suffix, mode)) {
-                file_release(file);
-                goto done;
-            }
-        }
-        critical_enter();
-        ++mount->references;
-        interrupt_unlock();
-        opened = file;
+        opened = open_locked(mount, path, mode);
     }
-done:
     mutex_unlock(&mount->mutex);
     return opened;
 }
-
-enum { NO_DEVICE = -19 };
 
 void file_attributes(StorageFile *file, FileAttributes *attributes)
 {
@@ -115,4 +117,42 @@ int file_write(StorageFile *file, const void *data, unsigned length)
     }
     mutex_unlock(&file->mount->mutex);
     return result;
+}
+
+int file_close(StorageFile *file)
+{
+    int result = (int)mutex_lock(&file->mount->mutex, 0);
+    if (!file->mount->active) {
+        mutex_unlock(&file->mount->mutex);
+        result = INVALID_FILE;
+    }
+    if (file->mount->fs->close)
+        file->mount->fs->close(file);
+    if (!result)
+        mutex_unlock(&file->mount->mutex);
+    Mount *mount = file->mount;
+    critical_enter();
+    unsigned remaining = --mount->references;
+    interrupt_unlock();
+    if (!remaining) {
+        interrupt_lock();
+        list_unlink(&mount->link);
+        interrupt_unlock();
+        if (mount->fs->unmount)
+            mount->fs->unmount(mount);
+        free(mount);
+    }
+    file_release(file);
+    return result;
+}
+
+StorageFile *record_file_open(const char *path)
+{
+    return file_open(path, "r");
+}
+
+void record_file_close(StorageFile *file)
+{
+    if (file)
+        file_close(file);
 }

@@ -1,19 +1,64 @@
 #include "kernel/timer_list.h"
+#include "driver/br23.h"
+#include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "kernel/task_timer.h"
 #include "kernel/timer.h"
-#include "kernel/timer_allocate.h"
-#include "kernel/timer_clock_config.h"
-#include "kernel/timer_clock_state.h"
-#include "kernel/timer_queues.h"
-#include "kernel/timer_release.h"
-#include "kernel/trace.h"
+#include "kernel/timer_clock.h"
+#include "kernel/timer_state.h"
 
-Timer timer_pool[2];
+enum { POOL_TIMERS = 2 };
 
-void timer_assign_id(Timer *timer, ListHead *head)
+Timer timer_pool[POOL_TIMERS];
+
+/* A callback in an interrupt can create a timer too. */
+static bool reserve_slot(Timer **result)
+{
+    interrupt_lock();
+    for (unsigned i = 0; i < POOL_TIMERS; i++) {
+        if (!timer_pool[i].allocated) {
+            timer_pool[i].allocated = 1;
+            interrupt_unlock();
+            *result = &timer_pool[i];
+            return true;
+        }
+    }
+    interrupt_unlock();
+    return false;
+}
+
+Timer *timer_new(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
+{
+    Timer *timer;
+    if (!reserve_slot(&timer)) {
+        timer = malloc(sizeof(Timer));
+        if (!timer)
+            return NULL;
+    }
+    timer->argument = argument;
+    timer->callback = callback;
+    timer->interval = ms;
+    timer->cancelled = 0;
+    timer->posting = 0;
+    timer->once = once;
+    return timer;
+}
+
+void timer_assign_owner(Timer *timer)
+{
+    timer->task = task_current_name();
+    if (!timer->task)
+        timer->task = core_name;
+    /* Zero means no timer. On a wrap, start from the address of the callback. */
+    uint16_t id = ++timer_clock.next_id;
+    if (!id)
+        id = (uint16_t)(uintptr_t)timer->callback;
+    timer->id = id;
+}
+
+static void make_id_unique(Timer *timer, ListHead *head)
 {
     ListHead *link = head->next;
     while (link != head) {
@@ -26,50 +71,33 @@ void timer_assign_id(Timer *timer, ListHead *head)
     }
 }
 
-void timer_append(Timer *timer, ListHead *head)
+uint16_t timer_enqueue(Timer *timer, ListHead *head)
 {
-    list_insert_tail(&timer->link, head);
-}
-
-static Timer *new_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
-{
-    Timer *timer;
-    if (!timer_reserve(&timer)) {
-        timer = malloc(sizeof(Timer));
-        if (!timer)
-            return NULL;
-    }
-    timer->argument = argument;
-    timer->callback = callback;
-    timer->interval = ms;
-    timer->cancelled = 0;
-    timer->posting = 0;
-    timer->once = once;
-    timer->deadline = jiffies + ms / TICK_MS;
-    timer_assign_owner(timer, callback);
-    return timer;
-}
-
-uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
-{
-    Timer *timer = new_task_timer(argument, callback, ms, once);
-    if (!timer)
-        return 0;
     interrupt_lock();
-    timer_assign_id(timer, &timer_queues.normal);
+    make_id_unique(timer, head);
     uint16_t id = timer->id;
-    timer_append(timer, &timer_queues.normal);
+    list_insert_tail(&timer->link, head);
     interrupt_unlock();
-    semaphore_post(&timer_clock.ready);
     return id;
 }
 
-uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms)
+Timer *timer_find(ListHead *head, uint16_t id)
 {
-    if (ms < 3)
-        ms = 3;
-    trace_caller();
-    return schedule_task_timer(argument, callback, ms, 1);
+    for (ListHead *link = head->next; link != head; link = link->next) {
+        Timer *timer = (Timer *)link;
+        if (timer->id == id)
+            return timer;
+    }
+    return NULL;
+}
+
+void timer_mark_cancelled(ListHead *head, uint16_t id)
+{
+    interrupt_lock();
+    Timer *timer = timer_find(head, id);
+    if (timer)
+        timer->cancelled = 1;
+    interrupt_unlock();
 }
 
 void timer_unlink(ListHead *entry)
@@ -90,38 +118,38 @@ bool timer_release_slot(Timer *timer)
 
 void timer_remove(Timer *timer)
 {
-    timer_release(timer);
+    interrupt_lock();
+    timer_unlink(&timer->link);
+    bool pooled = timer_release_slot(timer);
+    interrupt_unlock();
+    if (!pooled)
+        free(timer);
 }
 
-/* Both lists run in Timer 1 interrupt context. Save the next entry
- * before unlocking for a callback or disposing of the current timer. */
-#define DISPATCH_TIMERS(queue)                                                                     \
-    do {                                                                                           \
-        ListHead *head = &(queue);                                                                 \
-        ListHead *link = head->next;                                                               \
-        while (link != head) {                                                                     \
-            Timer *timer = (Timer *)link;                                                          \
-            link = link->next;                                                                     \
-            if (!timer->cancelled) {                                                               \
-                if ((int32_t)high_ticks < (int32_t)timer->deadline)                                \
-                    continue;                                                                      \
-                interrupt_unlock();                                                                \
-                if (timer->callback)                                                               \
-                    timer->callback(timer->argument);                                              \
-                interrupt_lock();                                                                  \
-                if (!timer->once) {                                                                \
-                    timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;                 \
-                    continue;                                                                      \
-                }                                                                                  \
-            }                                                                                      \
-            interrupt_unlock();                                                                    \
-            timer_remove(timer);                                                                   \
-            interrupt_lock();                                                                      \
-        }                                                                                          \
-    } while (0)
-
-/* Link-time timers run before the dynamic high and user lists. */
-extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
+/* The caller holds the interrupt lock, which a callback runs without. */
+static void dispatch_queue(ListHead *head)
+{
+    ListHead *link = head->next;
+    while (link != head) {
+        Timer *timer = (Timer *)link;
+        link = link->next;
+        if (!timer->cancelled) {
+            if ((int32_t)high_ticks < (int32_t)timer->deadline)
+                continue;
+            interrupt_unlock();
+            if (timer->callback)
+                timer->callback(timer->argument);
+            interrupt_lock();
+            if (!timer->once) {
+                timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
+                continue;
+            }
+        }
+        interrupt_unlock();
+        timer_remove(timer);
+        interrupt_lock();
+    }
+}
 
 void timer_high_dispatch(void)
 {
@@ -133,8 +161,8 @@ void timer_high_dispatch(void)
         timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
     }
     interrupt_lock();
-    DISPATCH_TIMERS(timer_queues.high);
-    DISPATCH_TIMERS(timer_queues.user);
+    dispatch_queue(&timer_queues.high);
+    dispatch_queue(&timer_queues.user);
     interrupt_unlock();
 }
 

@@ -14,12 +14,21 @@ typedef struct {
 
 _Static_assert(sizeof(HciCommand) == 8 && offsetof(HciCommand, format) == 4, "HCI command");
 
+/* The controller side sets this. Commands and ACL packets go through it. */
 void hci_set_sender(HciSend send);
+/* The packet begins with the handle, without its H4 type. */
 void hci_send_acl(const uint8_t *data, uint16_t size);
-/* Variadic arguments receive no implicit pointer qualification. B takes
- * a six-byte address and P a 16-byte block, both as const uint8_t *.
- * L or Y supplies the count for subsequent V, X or Z fields. X converts
- * that count from words to bytes. */
+/* The format has a letter for each argument:
+ * 1 to 4   an integer of that many bytes
+ * H        a connection handle
+ * B        an address, which goes out reversed
+ * D, P, E  a block of 8, 16 or 240 bytes
+ * N        a string, padded to 248 bytes
+ * L        the size of the next block, which itself is not sent
+ * Y        the same, but sent
+ * V, Z     a block of that size
+ * X        a block of that many words
+ * Pointers are const uint8_t *, for N const char *. */
 unsigned hci_command(const HciCommand *command, ...);
 unsigned bluetooth_connect(void);
 unsigned bluetooth_disconnect(void);

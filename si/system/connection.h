@@ -5,8 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Unlike the byte-sized Classic handle the LE handle can be passed as
- * a two-byte aggregate to the controller command interface. */
+/* The controller commands take it as a struct of two bytes. */
 typedef struct {
     uint16_t value;
 } LeHandle;

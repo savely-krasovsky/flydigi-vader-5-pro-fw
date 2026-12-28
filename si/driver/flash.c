@@ -1,12 +1,43 @@
 #include "driver/flash.h"
+#include "base/state.h"
 #include "driver/br23.h"
-#include "driver/flash_cache.h"
 #include "driver/flash_state.h"
 #include "driver/nor.h"
 #include "driver/p33.h"
+#include "driver/spi_regs.h"
+#include "kernel/mutex.h"
 #include <string.h>
 
 SpiFlash spi_flash;
+
+MODULE_STATE struct {
+    uint8_t ready;
+    Device device;
+} nor_state;
+
+enum { CACHE_SETS = 128, CACHE_WAYS = 4, CACHE_LINE = 32 };
+#define CACHE_TAGS ((volatile uint32_t *)0xfc000)
+
+int flash_open(Device **device)
+{
+    if (!nor_state.ready) {
+        /* The data input of SPI0 is PB4 or PD2. */
+        if (IO_MAP0 & (1u << 5))
+            GPIO_B->direction |= 1u << 4;
+        else
+            GPIO_D->direction |= 1u << 2;
+        SPI0->control &= ~SPI_BIDIRECTIONAL;
+        SPI0->control &= ~SPI_WIDTH_MASK;
+        IO_MAP1 &= ~(1u << 1);
+        mutex_create(&spi_flash.lock);
+        nor_state.ready = 1;
+    }
+    if (device) {
+        *device = &nor_state.device;
+        nor_state.device.driver = &nor_state.ready;
+    }
+    return 0;
+}
 
 unsigned flash_capacity_blocks(int exponent)
 {
@@ -21,19 +52,43 @@ void flash_reset(void)
     p33_reset();
 }
 
+/* The last byte of the JEDEC id is the logarithm of the size in bytes. */
+static uint32_t read_capacity(void)
+{
+    enum { BLOCK_SHIFT = 16 };
+    nor_read_id();
+    int exponent = (uint8_t)spi_flash.state.jedec_id;
+    return flash_capacity_blocks(exponent - BLOCK_SHIFT) * FLASH_BLOCK_BYTES;
+}
+
+static void flash_configure(const FlashConfig *config)
+{
+    enum { MAPPED_END = 0x1ffffff };
+    FlashState *flash = &spi_flash.state;
+    if (!config)
+        flash_reset();
+    /* NOLINTNEXTLINE(clang-analyzer-unix.cstring.NullArg): the reset ends this */
+    memcpy(&flash->partition, &config->partition, sizeof flash->partition);
+    memcpy(&flash->map, &config->map, sizeof flash->map);
+    flash->capacity = config->capacity;
+    uint32_t start = flash->partition.start;
+    FLASH_WINDOW->start = (uintptr_t)flash_address(start);
+    FLASH_WINDOW->end = MAPPED_END;
+    FLASH_WINDOW->control |= 2;
+    nor_invalidate(start, CACHE_LINE);
+}
+
 int flash_control(unsigned command, uintptr_t argument)
 {
+    enum { UNKNOWN_COMMAND = -25 };
     FlashState *flash = &spi_flash.state;
     uint32_t *value = (uint32_t *)argument;
     int status = 0;
     mutex_lock(&spi_flash.lock, UINT32_MAX);
     switch (command) {
         case FLASH_ID:
-            if (!flash->jedec_id) {
-                nor_read_id();
-                flash->capacity =
-                    flash_capacity_blocks((int)(uint8_t)flash->jedec_id - 16) * FLASH_BLOCK_BYTES;
-            }
+            if (!flash->jedec_id)
+                flash->capacity = read_capacity();
             *value = flash->jedec_id;
             break;
         case FLASH_SECTOR_SIZE:
@@ -43,11 +98,8 @@ int flash_control(unsigned command, uintptr_t argument)
             *value = FLASH_BLOCK_BYTES;
             break;
         case FLASH_CAPACITY:
-            if (!flash->limit) {
-                nor_read_id();
-                flash->limit =
-                    flash_capacity_blocks((int)(uint8_t)flash->jedec_id - 16) * FLASH_BLOCK_BYTES;
-            }
+            if (!flash->limit)
+                flash->limit = read_capacity();
             *value = flash->limit;
             break;
         case ERASE_SECTOR:
@@ -57,25 +109,15 @@ int flash_control(unsigned command, uintptr_t argument)
             break;
         case ERASE_CHIP:
             break;
-        case FLASH_CONFIGURE: {
-            const FlashConfig *config = (const FlashConfig *)argument;
-            if (!config)
-                flash_reset();
-            memcpy(&flash->partition, &config->partition, sizeof flash->partition);
-            memcpy(&flash->map, &config->map, sizeof flash->map);
-            flash->capacity = config->capacity;
-            uint32_t start = flash->partition.start;
-            FLASH_WINDOW->start = (uintptr_t)flash_address(start);
-            FLASH_WINDOW->end = 0x1ffffff;
-            FLASH_WINDOW->control |= 2;
-            nor_invalidate(start, 32);
+        case FLASH_CONFIGURE:
+            flash_configure((const FlashConfig *)argument);
             break;
-        }
         case FLASH_PARTITION:
             memcpy((void *)argument, &flash->partition, sizeof flash->partition);
             break;
         default:
-            status = -25;
+            status = UNKNOWN_COMMAND;
+            break;
     }
     mutex_unlock(&spi_flash.lock);
     return status;
@@ -83,10 +125,10 @@ int flash_control(unsigned command, uintptr_t argument)
 
 /* The direct port returns whitened bytes. Its shift register advances
  * once per byte with the CCITT polynomial. Mapped reads skip this step. */
-void flash_whiten(uint16_t initial, void *data, unsigned size)
+void flash_whiten(uint16_t seed, void *data, unsigned size)
 {
-    uint16_t mask = initial;
-    unsigned state = initial;
+    uint16_t mask = seed;
+    unsigned state = seed;
     uint8_t *bytes = data;
     /* Direct transfers are nonempty. Only the low 16 bits feed back
      * into the next step, at polynomial positions 12, 5 and 0. */
@@ -123,7 +165,14 @@ unsigned flash_read(void *data, uint32_t offset, unsigned size)
     return size;
 }
 
+/* The rest runs from RAM: the NOR driver calls it with the flash off. */
 #pragma code_seg(".ram_code.nor")
+
+uint32_t flash_offset(const void *address)
+{
+    const FlashMap *map = &spi_flash.state.map;
+    return map->physical + (uintptr_t)address - map->mapped;
+}
 
 const uint8_t *flash_address(uint32_t offset)
 {
@@ -131,10 +180,10 @@ const uint8_t *flash_address(uint32_t offset)
     return (const uint8_t *)(offset - map->physical + map->mapped);
 }
 
-enum { CACHE_ACCESS = 7u << 8 };
-
+/* Drop the cached lines of a range that the flash no longer holds. */
 void flash_cache_drop(const void *address, unsigned length)
 {
+    enum { CACHE_ACCESS = 7u << 8, TAG_MASK = 0x1fff, TAG_SHIFT = 12 };
     unsigned saved = CACHE_CONTROL;
     CACHE_CONTROL &= ~CACHE_ACCESS;
 
@@ -148,7 +197,7 @@ void flash_cache_drop(const void *address, unsigned length)
     volatile uint32_t *tag = CACHE_TAGS;
     for (unsigned set = 0; set < CACHE_SETS; set++) {
         for (uint8_t way = 0; way < CACHE_WAYS; ++way) {
-            uintptr_t line = ((*tag & 0x1fff) << 12) + set * CACHE_LINE;
+            uintptr_t line = ((*tag & TAG_MASK) << TAG_SHIFT) + set * CACHE_LINE;
             if (line <= end && line + CACHE_LINE >= first)
                 *tag = 0;
             ++tag;

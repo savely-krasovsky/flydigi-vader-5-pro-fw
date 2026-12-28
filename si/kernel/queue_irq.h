@@ -7,8 +7,7 @@
 
 void queue_send_irq(Queue *queue, const void *item, unsigned *preempt);
 
-/* Internal ring update shared with the interrupt-side sender.
- * Requires masked interrupts and room for one item. */
+/* The caller holds the interrupt lock and has checked that there is room. */
 bool enqueue(Queue *queue, const void *item);
 
 bool scheduler_wake(TaskList *events);

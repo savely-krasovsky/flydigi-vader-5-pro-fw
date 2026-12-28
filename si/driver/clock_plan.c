@@ -1,7 +1,8 @@
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
 
-const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
+const uint8_t system_voltage[CLOCK_PROFILES] = {SYSVDD_1050_MV, SYSVDD_1080_MV, SYSVDD_1140_MV,
+                                                SYSVDD_1200_MV};
 
 #pragma data_seg(".clock_data")
 ClockLimits clock_limits[CLOCK_PROFILES] = {
@@ -11,10 +12,24 @@ ClockLimits clock_limits[CLOCK_PROFILES] = {
     {192000000, 192000000, 64000000, 100000000, 32000000},
 };
 
-/* The early clock setup publishes the selected profile and rates in Hz. */
+/* Rates in Hz. */
 #pragma bss_seg(".clock_bss")
 uint8_t clock_profile;
 uint32_t source_rate, system_rate, peripheral_rate, timer_rate;
+
+void clock_select_profile(unsigned hz)
+{
+    if (!scale_voltage) {
+        clock_profile = CLOCK_PROFILES - 1;
+        return;
+    }
+    int profile;
+    for (profile = 0; profile < CLOCK_PROFILES; ++profile) {
+        if (clock_limits[profile].system >= hz)
+            break;
+    }
+    clock_profile = profile == CLOCK_PROFILES ? CLOCK_PROFILES - 1 : profile;
+}
 
 unsigned clock_target(unsigned hz)
 {
@@ -34,20 +49,23 @@ unsigned clock_target(unsigned hz)
     return (target >= hz ? target / hz : hz / target) * hz;
 }
 
+/* In the order of the selector of CLOCK_CONTROL2. */
 static const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
+
+enum { PLL_OUTPUTS = sizeof pll_outputs / sizeof *pll_outputs };
 
 void clock_find_pll(unsigned hz)
 {
     static const uint8_t prescalers[] = {1, 2, 4, 8}, postscalers[] = {1, 3, 5, 7};
-    for (unsigned source = 0; source < 4; source++) {
+    for (unsigned source = 0; source < PLL_OUTPUTS; source++) {
         const uint32_t output = pll_outputs[source];
-        for (unsigned pre = 0; pre < 4; pre++) {
+        for (unsigned pre = 0; pre < sizeof prescalers; pre++) {
             const uint8_t prescale = prescalers[pre];
-            for (unsigned post = 0; post < 4; post++) {
+            for (unsigned post = 0; post < sizeof postscalers; post++) {
                 const uint8_t postscale = postscalers[post];
                 if (output / prescale / postscale == hz) {
                     pll_source = source;
-                    pll_divider = pre * 4 + post;
+                    pll_divider = pre * sizeof postscalers + post;
                     pll_rate = hz;
                     return;
                 }
@@ -57,7 +75,9 @@ void clock_find_pll(unsigned hz)
     pll_rate = UINT32_MAX;
 }
 
-/* Each register holds the divisor minus one. */
+/* Each register holds the divisor minus one. Two of them have three bits. */
+enum { MAX_SMALL_DIVIDER = 7 };
+
 static uint8_t clock_divider(unsigned source, unsigned limit, unsigned maximum)
 {
     uint8_t divider;
@@ -78,9 +98,10 @@ void clock_plan(unsigned source, unsigned hz)
     if (!hz)
         p33_reset();
     const ClockLimits *limits = &clock_limits[clock_profile];
-    source_divider = clock_divider(source, limits->source, 7);
+    source_divider = clock_divider(source, limits->source, MAX_SMALL_DIVIDER);
     source_rate = source / (source_divider + 1);
     flash_divider = clock_divider(source_rate, limits->flash, UINT8_MAX);
+    /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): the reset ends this */
     uint8_t divide = source_rate / hz;
     if (divide)
         divide = (uint8_t)(divide - 1);
@@ -88,6 +109,6 @@ void clock_plan(unsigned source, unsigned hz)
     system_divider = divide > minimum ? divide : minimum;
     unsigned system = source_rate / (system_divider + 1);
     system_rate = system;
-    peripheral_divider = clock_divider(system, limits->peripheral, 7);
+    peripheral_divider = clock_divider(system, limits->peripheral, MAX_SMALL_DIVIDER);
     peripheral_rate = system / (peripheral_divider + 1);
 }

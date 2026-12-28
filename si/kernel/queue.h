@@ -44,7 +44,7 @@ Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue
 void queue_destroy(Queue *queue);
 unsigned queue_count(const Queue *queue);
 bool queue_send(Queue *queue, const void *item);
-/* This RTOS service returns a full word, with one denoting a successful read. */
+/* Returns QUEUE_RECEIVED or zero. */
 int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek);
 void queue_receive_irq(Queue *queue, void *item);
 void queue_unlock(Queue *queue);

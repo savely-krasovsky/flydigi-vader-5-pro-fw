@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* RADIO_SLOTS is the number of words in the schedule, which repeats after them. */
 enum { RADIO_SLOTS = 16, RADIO_FRAMES = 3, RADIO_RX_BANKS = 2, RADIO_RX_SIZE = 1024 };
 
 typedef struct {
@@ -37,10 +38,36 @@ static inline uint32_t radio_rx_clock(const RadioFrame *frame)
 /* Each live link starts with the node in the controller's connection list. */
 _Static_assert(offsetof(RadioLink, entry) == 0, "Radio link list node");
 #define FOR_EACH_RADIO_LINK(link)                                                                  \
-    for (RadioLink *link = (RadioLink *)baseband.links.next; (ListHead *)link != &baseband.links;  \
-         link = (RadioLink *)link->entry.next)
+    for (RadioLink * (link) = (RadioLink *)baseband.links.next;                                    \
+         (ListHead *)(link) != &baseband.links; (link) = (RadioLink *)(link)->entry.next)
+
+/* DMA pointers have 15 bits. The controller refuses the last value. */
+enum { DMA_OFFSET_LIMIT = 0x7fff };
+
+/* An ID packet: the access code without its trailer. */
+enum { ACCESS_CODE_US = 68 };
+
+enum { HALF_SLOT_US = 312 };
+
+/* BT_RX_WINDOW of a link before sniff mode widens it. */
+enum { LINK_WINDOW_US = 46 };
+
+/* frame->window is this much wider than BT_RX_WINDOW. */
+enum { WINDOW_MARGIN_US = 20 };
+
+/* Bit 10 of the difference between two positions is a slot borrowed. */
+enum { POSITION_BORROW = 1 << 10 };
+
+/* How late the packet started compared with the middle of the receive window. */
+static inline int radio_sync_error(const RadioFrame *frame)
+{
+    int end = frame->rx_bit & FRAME_BIT_MASK;
+    return end - ACCESS_CODE_US - (int)frame_half_window(frame);
+}
 
 extern ClassicExchange classic_exchange;
+/* The LE part gets the radio between checks this far apart. */
+enum { COEXISTENCE_SLOTS = 6 };
 extern uint8_t coexistence_timer;
 void radio_coexistence(void *context);
 

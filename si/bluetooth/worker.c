@@ -11,7 +11,8 @@ uint32_t worker_name_id(const char *name)
     } while (name[length]);
     __builtin_pi32v2_csync();
     uint32_t forward = CRC->result;
-    /* The second pass includes the terminator and omits the first byte. */
+    /* The second pass runs backwards. It includes the terminator and omits the
+     * first byte. */
     CRC->result = 0;
     do {
         CRC->input = name[length];

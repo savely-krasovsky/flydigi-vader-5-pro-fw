@@ -3,94 +3,17 @@
 
 #include "bluetooth/activity.h"
 #include "bluetooth/bulk.h"
+#include "bluetooth/frame.h"
 #include "kernel/semaphore.h"
 #include <stdbool.h>
 
-typedef struct {
-    volatile uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
-    volatile uint16_t rssi[4];
-    volatile uint32_t analog;
-} RadioSettings;
-
-/* The baseband reads and writes these descriptors concurrently with the
- * controller. Keep each register access at its native bus width. */
-typedef struct {
-    volatile uint16_t address[3], parity[2];
-    volatile uint8_t parity_high, channel;
-    volatile uint8_t mode, format;
-    volatile uint8_t rx_toggle, tx_toggle;
-    volatile uint16_t window;
-    volatile uint16_t rx_limit;
-    volatile uint8_t tx_power, tx_frequency, rssi, rx_frequency;
-    volatile uint16_t tx_pointer[2], rx_pointer[2];
-    /* Setup addresses the low and high halfwords separately. Once
-     * active, the frame toggle indexes the same two DMA banks. */
-    union {
-        struct {
-            volatile uint16_t link_control_low, link_control_high;
-        };
-        volatile uint16_t link_control[2];
-    };
-    union {
-        struct {
-            volatile uint16_t tx_header_low, tx_header_high;
-        };
-        volatile uint16_t tx_header[2];
-    };
-    union {
-        struct {
-            volatile uint16_t rx_status_low, rx_status_high;
-        };
-        volatile uint16_t rx_status[2];
-    };
-    union {
-        struct {
-            volatile uint16_t rx_header_low, rx_header_high;
-        };
-        volatile uint16_t rx_header[2];
-    };
-    volatile uint16_t clock_offset_low, clock_offset_high;
-    volatile uint16_t rx_clock_low, rx_clock_high;
-    volatile uint16_t bit_offset;
-    volatile uint16_t rx_bit;
-    volatile uint16_t key[8];
-    volatile uint16_t esco_rx_status[2], lmp_rx_pointer[2];
-    volatile uint16_t acl_priority, esco_priority;
-    volatile uint16_t buffer_control;
-    volatile uint8_t tx_control[2], rx_control[2], rx_buffer_status[2];
-    volatile uint16_t tws_control, tws_word[4];
-    volatile uint8_t tws_status[2];
-    RadioSettings primary, secondary;
-} RadioFrame;
-
-_Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108 &&
-                   offsetof(RadioFrame, secondary) == 144 &&
-                   offsetof(RadioFrame, tx_pointer) == 24 && offsetof(RadioFrame, key) == 60 &&
-                   offsetof(RadioFrame, link_control) == 32 &&
-                   offsetof(RadioFrame, tx_header) == 36 &&
-                   offsetof(RadioFrame, rx_clock_low) == 52 &&
-                   offsetof(RadioFrame, rx_clock_high) == 54 &&
-                   offsetof(RadioFrame, tx_control) == 90,
-               "BR/EDR control frame");
-_Static_assert(offsetof(RadioFrame, link_control_high) == 34 &&
-                   offsetof(RadioFrame, tx_header_high) == 38 &&
-                   offsetof(RadioFrame, rx_status_high) == 42 &&
-                   offsetof(RadioFrame, rx_header_high) == 46,
-               "BR/EDR control frame high bank");
-_Static_assert(offsetof(RadioFrame, rx_toggle) == 14 && offsetof(RadioFrame, tx_toggle) == 15 &&
-                   offsetof(RadioFrame, rx_status) == 40 && offsetof(RadioFrame, rx_header) == 44 &&
-                   offsetof(RadioFrame, clock_offset_low) == 48 &&
-                   offsetof(RadioFrame, clock_offset_high) == 50 &&
-                   offsetof(RadioFrame, rx_bit) == 58 && offsetof(RadioFrame, rx_control) == 92 &&
-                   offsetof(RadioFrame, primary.rssi[2]) == 136 &&
-                   offsetof(RadioFrame, primary.rssi[3]) == 138,
-               "BR/EDR receive descriptor");
-
+/* RadioPowerControl.flags. The interval is an index into the retry intervals. */
 enum {
-    LINK_POWER_MINIMUM = 1,
-    LINK_POWER_MAXIMUM = 2,
-    LINK_POWER_PENDING = 4,
-    LINK_POWER_INTERVAL = 0x78,
+    LINK_POWER_MINIMUM = 1 << 0,
+    LINK_POWER_MAXIMUM = 1 << 1,
+    LINK_POWER_PENDING = 1 << 2,
+    LINK_POWER_INTERVAL_SHIFT = 3,
+    LINK_POWER_INTERVAL = 15 << LINK_POWER_INTERVAL_SHIFT,
 };
 
 enum LinkPowerAdjustment {
@@ -170,14 +93,33 @@ _Static_assert(
         offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
     "BR/EDR transmit queues");
 
-enum { LINK_TWS = 1 << 2, LINK_ROLE_SHIFT = 3, LINK_SLAVE = 1 << LINK_ROLE_SHIFT };
-enum { MODE_UNSNIFF_SENT = 1 << 2 };
-
+/* RadioLink.link_flags */
 enum {
-    BASEBAND_PAGING = 1,
-    BASEBAND_PAGE_SCAN = 4,
-    BASEBAND_INQUIRY_SCAN = 8,
-    BASEBAND_ROLE_SWITCH = 32
+    LINK_TX_BUSY = 1 << 0,
+    LINK_TWS = 1 << 2,
+    LINK_ROLE_SHIFT = 3,
+    LINK_SLAVE = 1 << LINK_ROLE_SHIFT,
+};
+
+/* RadioLink.mode_flags */
+enum {
+    MODE_AWAKE = 1 << 0,
+    MODE_SLEEPING = 1 << 1,
+    MODE_UNSNIFF_SENT = 1 << 2,
+    MODE_EXTEND_WINDOW = 1 << 3,
+};
+
+/* The role argument of the functions that open a link. */
+enum LinkRole { LINK_ROLE_MASTER = 0, LINK_ROLE_SLAVE = 1 };
+
+/* Baseband.state */
+enum {
+    BASEBAND_PAGING = 1 << 0,
+    BASEBAND_PAGE_SCAN = 1 << 2,
+    BASEBAND_INQUIRY_SCAN = 1 << 3,
+    BASEBAND_CONNECTED = 1 << 4,
+    BASEBAND_ROLE_SWITCH = 1 << 5,
+    BASEBAND_SEARCH = 1 << 7,
 };
 
 enum { CLASSIC_TIMERS = 8 };
@@ -197,6 +139,9 @@ typedef struct {
     uint32_t deadline, clock;
     uint8_t state;
 } ClassicPower;
+
+/* The controller uses LT_ADDR 1 to 7. Baseband.addresses has a bit for each. */
+enum { LAST_LT_ADDRESS = 7 };
 
 typedef struct {
     ListHead links;
@@ -220,7 +165,18 @@ extern struct Page *page;
 extern struct Inquiry *inquiry;
 extern struct RandomPage *random_page;
 
-int classic_all_sniff(void);
+/* Links that own a frame. */
+static inline int radio_active_links(void)
+{
+    int active = 0;
+    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
+        const RadioLink *link = (const RadioLink *)entry;
+        if (link->frame)
+            ++active;
+    }
+    return active;
+}
+
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type);
 void radio_tx_clear(RadioFrame *frame, unsigned slot);
 static inline bool radio_queue_empty(const ListHead *head)

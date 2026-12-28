@@ -18,7 +18,7 @@ uint8_t frame_checksum(const uint8_t *body)
 {
     uint8_t sum = 0;
     if (body)
-        for (uint8_t i = 0; i < FRAME_SIZE - 3; i++)
+        for (uint8_t i = 0; i < offsetof(Frame, checksum) - offsetof(Frame, command); i++)
             sum += body[i];
     return sum;
 }

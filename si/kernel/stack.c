@@ -4,8 +4,23 @@
 #include "kernel/kernel_state.h"
 #include "kernel/scheduler.h"
 #include "kernel/scheduler_state.h"
-#include "kernel/stack_pages.h"
+#include "kernel/mmu.h"
 #include <string.h>
+
+enum { GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
+
+/* The first page stays unmapped. The running task owns the whole pages from
+ * the guard up to its saved context. */
+static inline uintptr_t spare_begin(const uint32_t *base)
+{
+    return (uintptr_t)base + PAGE_SIZE;
+}
+
+static inline unsigned spare_size(Task *task, uintptr_t begin)
+{
+    uintptr_t pointer = (uintptr_t)task->stack_pointer;
+    return (pointer & ~(PAGE_SIZE - 1u)) - begin;
+}
 
 static uint32_t page_bit(unsigned index)
 {
@@ -143,13 +158,16 @@ typedef struct {
 
 _Static_assert(sizeof(Context) == 76 && offsetof(Context, general) == 12, "PI32v2 context");
 
+/* A task never returns, so this address is only a mark in a dump. */
+enum { NO_RETURN = 0x5555aaa3 };
+
 uint32_t *stack_prepare(uint32_t *top, void (*entry)(void))
 {
     Context *frame = (Context *)((uintptr_t)top + sizeof *top - sizeof(Context));
     frame->general[0] = 0;
     frame->status = 0;
     frame->entry = entry;
-    frame->return_address = 0x5555aaa3;
+    frame->return_address = NO_RETURN;
     frame->general[1] = 0x01010101;
     frame->general[2] = 0x02020202;
     frame->general[3] = 0x03030303;
@@ -175,8 +193,6 @@ void stack_activate(Task *task)
     memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
 }
 
-/* Keep the task accessors with the RAM-resident idle loop. The power
- * manager queries the same tick estimate used by the scheduler. */
 KERNEL_RAM(idle) uint32_t *stack_base(Task *task)
 {
     return task->stack;

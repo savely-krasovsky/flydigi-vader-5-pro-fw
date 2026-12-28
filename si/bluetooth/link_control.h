@@ -3,6 +3,9 @@
 
 #include "bluetooth/lmp.h"
 
+/* The unit of the inquiry length. */
+enum { INQUIRY_UNIT_MS = 1280 };
+
 /* HCI opcodes as delivered to the link manager, including host replies. */
 enum HciLinkCommand {
     HCI_INQUIRY = 0x0401,

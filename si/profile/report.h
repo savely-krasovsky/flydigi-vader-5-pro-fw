@@ -44,7 +44,14 @@ _Static_assert(sizeof(Contact) == 5 && offsetof(Contact, x_low) == 1 &&
                    sizeof(TouchReport) == 17,
                "touch report");
 
-enum { FLASHPLAY_READ_IDENTITY = 0xa5, FLASHPLAY_SET_MODE = 0xac };
+enum {
+    FLASHPLAY_READ_IDENTITY = 0xa5,
+    FLASHPLAY_SET_MODE = 0xac,
+    /* Selectors, the second byte of a command. */
+    IDENTITY_VERSION = 1,
+    IDENTITY_SERIAL = 0xa0,
+    FLASHPLAY_STATUS = 0xc0
+};
 
 void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor);
 void flashplay_output(TouchReport *report);

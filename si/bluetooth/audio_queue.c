@@ -3,7 +3,7 @@
 #include "bluetooth/voice_packet.h"
 #include "kernel/interrupt.h"
 
-enum { L2CAP_HEADER = 4, AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };
+enum { AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };
 
 /* The drop budget and the packet count span both synchronous links. */
 void radio_voice_trim(void)
@@ -100,7 +100,7 @@ unsigned lmp_audio_space(LmpConnection *connection)
     if (!connection || !connection->link)
         return 0;
     unsigned size = connection->audio_packet_size;
-    int available = radio_voice_space(connection->link->index, size);
+    int available = (int)radio_voice_space(connection->link->index, size);
     if (radio_rx_ready(connection->link)) {
         if (available > AUDIO_HIGH_WATER)
             connection->rx_full = 0;

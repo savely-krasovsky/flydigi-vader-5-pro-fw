@@ -8,6 +8,18 @@
 #include "driver/wake_timer.h"
 #include "kernel/interrupt.h"
 
+/* Codes of P3_PMU_CON1 and P3_LP_TMR0_CLK for each clock of the PMU. */
+enum { CLOCK_CODE_RC = 0x44, CLOCK_CODE_SYSTEM_XTAL = 0x71, CLOCK_CODE_LOW_SPEED_XTAL = 0x43 };
+
+/* From the wake of the PMU until the clock is stable. */
+enum { RC_OVERHEAD_US = 3500, XTAL_OVERHEAD_US = 1500 };
+
+/* What a sleep has to last besides the overhead. */
+enum { SAVE_MARGIN_US = 1150, SLEEP_MARGIN_US = 1500, WAKE_MARGIN_US = 1500 };
+
+/* Calibration of standby_delay() at 192 MHz. */
+enum { DELAY_LOOPS_PER_US = 192 };
+
 static void rc_start(void)
 {
     p33_write(P3_LRC_CON0, 0x41);
@@ -15,63 +27,43 @@ static void rc_start(void)
     rc_state.enabled = 1;
     rc_state.source = true;
     rc_state.average = 1;
-    if (!(RC_CONTROL & 1))
+    if (!(RC_CONTROL & RC_COUNT_ENABLE))
         rc_timer_enable(true);
     interrupt_register(IRQ_RC_TIMER, 2, rc_timer_irq);
     rc_state.ready = rc_calibrate;
 }
 
-static void select_internal_rc(void)
+static void set_clock(uint32_t overhead_us, uint8_t code)
 {
-    power.overhead_us = power.startup_us + 3500;
-    p33_write(P3_PMU_CON1, 0x44);
-    p33_write(P3_LP_TMR0_CLK, 0x44);
+    power.overhead_us = overhead_us;
+    p33_write(P3_PMU_CON1, code);
+    p33_write(P3_LP_TMR0_CLK, code);
 }
 
-static void select_system_xtal(void)
+/* Publish the clock that is in use from now on. Returns its rate in Hz. */
+static uint32_t activate_source(uint8_t source)
 {
-    power.overhead_us = 1500;
-    p33_write(P3_PMU_CON1, 0x71);
-    p33_write(P3_LP_TMR0_CLK, 0x71);
-}
-
-static void select_low_speed_xtal(void)
-{
-    power.overhead_us = 1500;
-    p33_write(P3_PMU_CON1, 0x43);
-    p33_write(P3_LP_TMR0_CLK, 0x43);
+    power.active_source = source;
+    if (source == SYSTEM_XTAL)
+        return power.oscillator_hz;
+    return source == RC ? rc_state.frequency : 0;
 }
 
 void select_sleep_clock(bool startup)
 {
-    uint32_t hz;
-    if (startup)
-        hz = power.oscillator_hz;
-    else {
-        uint8_t source = power.source;
-        if (source == SYSTEM_XTAL) {
-            hz = power.oscillator_hz;
-            power.active_source = SYSTEM_XTAL;
-        } else if (source == RC) {
-            hz = rc_state.frequency;
-            power.active_source = RC;
-        } else {
-            hz = 0;
-            power.active_source = source;
-        }
-    }
-    sleep_clock_set(hz);
+    sleep_clock_set(startup ? power.oscillator_hz : activate_source(power.source));
     if (startup)
         flash_route();
     if (power.source == SYSTEM_XTAL)
-        power.frequency >>= 6;
+        power.frequency >>= XTAL_DIVIDER_SHIFT;
     if (startup) {
-        power.delay_scale = 192;
+        power.delay_scale = DELAY_LOOPS_PER_US;
         power.shunt = 0;
     }
 
     p33_write(P3_PMU_CON0, 9);
     if (startup) {
+        /* Bits 10 and 15 are KEEP_CLOCKS. */
         PMU_CONTROL &= ~(1u << 8);
         PMU_CONTROL |= 1u << 13;
         PMU_CONTROL &= ~(1u << 12);
@@ -80,15 +72,14 @@ void select_sleep_clock(bool startup)
     }
     /* Live RC selection reuses the running calibration timer. Only
      * boot installs its interrupt and initializes the sample history. */
-    if (!startup && power.source == RC) {
-        select_internal_rc();
-    } else if (power.source == SYSTEM_XTAL) {
-        select_system_xtal();
+    if (power.source == SYSTEM_XTAL) {
+        set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_SYSTEM_XTAL);
     } else if (power.source == LOW_SPEED_XTAL) {
-        select_low_speed_xtal();
+        set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_LOW_SPEED_XTAL);
     } else if (power.source == RC) {
-        select_internal_rc();
-        rc_start();
+        set_clock(power.startup_us + RC_OVERHEAD_US, CLOCK_CODE_RC);
+        if (startup)
+            rc_start();
     }
     if (startup) {
         if (power.source != LOW_SPEED_XTAL)
@@ -103,7 +94,7 @@ void select_sleep_clock(bool startup)
         p33_write(P3_LP_PRP1, power.preparation);
     }
     /* Round up each interval independently, including both margins. */
-    power.minimum = power.preparation + power.overhead + sleep_timer_cycles(1150);
-    power.minimum += sleep_timer_cycles(1500);
-    power.minimum += sleep_timer_cycles(1500);
+    power.minimum = power.preparation + power.overhead + sleep_timer_cycles(SAVE_MARGIN_US);
+    power.minimum += sleep_timer_cycles(SLEEP_MARGIN_US);
+    power.minimum += sleep_timer_cycles(WAKE_MARGIN_US);
 }

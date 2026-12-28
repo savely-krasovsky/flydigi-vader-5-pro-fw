@@ -1,8 +1,7 @@
 #include "kernel/kernel_state.h"
 #include "kernel/heap_internal.h"
 
-/* BR23 copies the allocator state from flash before starting the
- * scheduler. It precedes the clock tables, outside the BSS clear. */
+/* The reset code copies this from flash. The clear of the BSS leaves it. */
 #pragma data_seg(".mem_data")
 bool memory_ready = false;
 Block *heap_end = NULL;

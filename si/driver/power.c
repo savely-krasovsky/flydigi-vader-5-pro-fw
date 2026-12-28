@@ -1,5 +1,4 @@
 #include "driver/power.h"
-#include "kernel/heap.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/power_state.h"
@@ -10,10 +9,17 @@
 #include "driver/sleep_timer.h"
 #include "driver/standby.h"
 #include "driver/wake_timer.h"
+#include "driver/wakeup.h"
+#include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 
 PowerState power;
+
+void power_reset(void)
+{
+    p33_reset();
+}
 
 void watchdog_command(uint8_t mask)
 {
@@ -22,7 +28,7 @@ void watchdog_command(uint8_t mask)
 
 void watchdog_feed(void)
 {
-    watchdog_command(1u << 6);
+    watchdog_command(WATCHDOG_CLEAR);
 }
 
 void watchdog_set(uint8_t value)
@@ -47,35 +53,19 @@ uint32_t power_timeout(ListHead *head)
     return limit == UINT32_MAX ? 0 : limit;
 }
 
-static void system_sleep(void)
+/* The clients of the radio allow a sleep of the system when their timer runs
+ * and leaves time for it, or when there is no client. */
+static bool clients_allow_sleep(void)
 {
-    uint32_t timeout = power_timeout(&power.system);
-    if (!timeout)
-        return;
-    if (sleep_timer_active(0)) {
-        uint32_t remaining = sleep_timer_remaining();
-        /* The client timer may expire during the two counter reads. */
-        if (!sleep_timer_active(0) || remaining <= power.minimum)
-            return;
-    } else if (power.clients.next != &power.clients) {
-        return;
-    }
+    if (!sleep_timer_active(0))
+        return power.clients.next == &power.clients;
+    uint32_t remaining = sleep_timer_remaining();
+    /* The client timer may expire during the two counter reads. */
+    return sleep_timer_active(0) && remaining > power.minimum;
+}
 
-    bool programmed = sleep_timer_set(P3_LP_RSC10, timeout);
-    p33_or(P3_LP_TMR1_CON, 1);
-    if (timeout != POWER_FOREVER) {
-        p33_write(P3_PMU_CON4, TIMER_SYSTEM);
-        PMU_CONTROL |= 1u << 4;
-    }
-    if (!programmed)
-        return;
-
-    uint32_t duration = sleep_timer_period(P3_LP_PRD10);
-    power.duration = duration;
-    power_suspend(&power.system, duration);
-    uint8_t level = p33_read(P3_ANA_CON9) & 15;
-    if (level < 12)
-        p33_update(P3_ANA_CON9, 0, 4, 12);
+static void enter_standby(uint32_t duration)
+{
     rc_timer_enable(false);
     if (power.enter)
         power.enter(1);
@@ -92,6 +82,30 @@ static void system_sleep(void)
     rc_timer_enable(true);
     if (power.reset_on_wake)
         power_reset();
+}
+
+static void system_sleep(void)
+{
+    uint32_t timeout = power_timeout(&power.system);
+    if (!timeout || !clients_allow_sleep())
+        return;
+
+    bool programmed = sleep_timer_set(P3_LP_RSC10, timeout);
+    p33_or(P3_LP_TMR1_CON, LP_TIMER_ENABLE);
+    if (timeout != POWER_FOREVER) {
+        p33_write(P3_PMU_CON4, TIMER_SYSTEM);
+        PMU_CONTROL |= PMU_POWER_DOWN;
+    }
+    if (!programmed)
+        return;
+
+    uint32_t duration = sleep_timer_period(P3_LP_PRD10);
+    power.duration = duration;
+    power_suspend(&power.system, duration);
+    uint8_t level = p33_read(P3_ANA_CON9) & SYSVDD_LEVEL;
+    if (level < SYSVDD_1200_MV)
+        p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
+    enter_standby(duration);
 
     uint8_t wake = wake_sources();
     if (sleep_timer_active(1)) {
@@ -99,15 +113,15 @@ static void system_sleep(void)
          * scheduler only advances by the elapsed time. */
         power.duration = sleep_timer_elapsed(TIMER_SYSTEM);
         power_resume(power.duration);
-        p33_and(P3_LP_TMR1_CON, 0xfe);
-        p33_or(P3_LP_TMR1_CON, 1u << 6);
-        p33_or(P3_LP_TMR1_CON, 1u << 4);
+        p33_and(P3_LP_TMR1_CON, (uint8_t)~LP_TIMER_ENABLE);
+        p33_or(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD);
+        p33_or(P3_LP_TMR1_CON, LP_TIMER_ACK_WAKE);
     } else {
         power_resume(duration);
     }
-    if (wake & 2)
+    if (wake & WAKE_BLUETOOTH)
         sleep_timer_rearm();
-    p33_update(P3_ANA_CON9, 0, 4, level);
+    p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), level);
 }
 
 void power_sleep(void)
@@ -115,7 +129,7 @@ void power_sleep(void)
     critical_enter();
     if (!tick_is_paused()) {
         power.duration = 0;
-        if ((power.flags & 4) && power.system.next != &power.system) {
+        if ((power.flags & SYSTEM_SLEEP) && power.system.next != &power.system) {
             critical_enter();
             system_sleep();
             interrupt_unlock();
@@ -130,7 +144,7 @@ void power_request_sleep(void)
         power.suspended = 1;
         return;
     }
-    if (!(power.flags & 4) || power.clients.next == &power.clients)
+    if (!(power.flags & SYSTEM_SLEEP) || power.clients.next == &power.clients)
         return;
 
     critical_enter();
@@ -140,12 +154,12 @@ void power_request_sleep(void)
     if (timeout > power.overhead_us + 1) {
         if (power.active_source != power.source)
             select_sleep_clock(false);
-        /* Reprogramming a live counter is fatal in the original driver. */
+        /* A running counter must not be programmed again. */
         if (sleep_timer_active(0))
             for (;;) {
             }
         bool programmed = sleep_timer_set(P3_LP_RSC00, timeout);
-        p33_write(P3_PMU_CON4, 1u << 5);
+        p33_write(P3_PMU_CON4, TIMER_CLIENTS_START);
         if (programmed) {
             power.client_duration = sleep_timer_period(P3_LP_PRD00);
             power_suspend(&power.clients, power.client_duration);
@@ -207,23 +221,23 @@ void power_start(void)
     power.flags = 0;
     power.sleep_clock = SYSTEM_XTAL;
     power.startup_us = 0;
-    power.weak_level = 4;
+    power.weak_level = 4; /* until adc_start() measures the supply */
     power.source = SYSTEM_XTAL;
     power.active_source = SYSTEM_XTAL;
-    power.oscillator_hz = 24000000;
+    power.oscillator_hz = CRYSTAL_HZ;
     select_sleep_clock(true);
 
     p33_write(P3_WLDO12_AUTO, 0xa0);
-    p33_and(P3_VLD_KEEP, 0xfb);
-    p33_update(P3_ANA_CON5, 0, 3, 6);
-    p33_update(P3_ANA_CON5, 4, 2, 2);
+    p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_FLASH);
+    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOM_LEVEL), 6);
+    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOW_LEVEL), 2);
     p33_read(P3_ANA_CON5);
     p33_read(P3_ANA_CON5);
-    p33_or(P3_ANA_CON0, 0x80);
+    p33_or(P3_ANA_CON0, RC_250K_ENABLE);
     p33_update(P3_ANA_KEEP, 0, 6, 0);
-    p33_or(P3_ANA_CON2, 0x40);
-    p33_and(P3_VLD_KEEP, 0xdf);
-    p33_and(P3_ANA_CON1, 0xf7);
+    p33_or(P3_ANA_CON2, VDDOK_DISABLE);
+    p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_SYSVDD);
+    p33_and(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
     standby_override(false);
     sleep_timer_start();
 }

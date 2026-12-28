@@ -1,7 +1,7 @@
 #include "bluetooth/flashplay.h"
+#include "input/sample.h"
 #include "lighting/patterns.h"
 #include "link/board.h"
-#include "link/exchange.h"
 #include "link/identity.h"
 #include "profile/flashplay_state.h"
 #include "profile/index.h"
@@ -20,8 +20,10 @@ enum {
     READ_PROFILE = 0x5f,
     READ_STATUS = 0xba,
     SET_MOTORS = 0x11,
-    IDENTITY_VERSION = 1,
-    IDENTITY_SERIAL = 0xa0,
+    PROFILE_DATA = 0xbb,
+    PROFILE_DATA_PAGE = 0x30,
+    ACKNOWLEDGE = 0xaa,
+    ACKNOWLEDGE_OK = 0xcc,
     BLOCK_SIZE = 16,
     BLOCKS_PER_PAGE = 8
 };
@@ -65,7 +67,7 @@ static uint8_t checksum(const uint8_t *data, unsigned length)
 
 static inline void report_status(void)
 {
-    uint8_t level = main_sample()->percent & 15;
+    uint8_t level = sample_battery();
     uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
     flashplay_status(id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
 }
@@ -106,7 +108,7 @@ static void short_command(const uint8_t *data)
     }
     /* Each status request has its own ID slot in the host frame. */
     if (data[0] == READ_STATUS) {
-        if (data[1] != 0xc0)
+        if (data[1] != FLASHPLAY_STATUS)
             return;
         report_status();
     }
@@ -125,22 +127,35 @@ static void short_command(const uint8_t *data)
  * followed by the extra slots. The in-memory profile groups slots by type. */
 static void upload(unsigned offset, const uint8_t *data)
 {
+    enum {
+        FIRST_AXES = 2,
+        FIRST_MOTIONS = 10,
+        FIRST_BUTTONS = 40,
+        MOTIONS = offsetof(Mapping, axes[FIRST_AXES]),
+        BUTTONS = MOTIONS + FIRST_MOTIONS * sizeof(MotionBinding),
+        STEPS = BUTTONS + FIRST_BUTTONS * sizeof(ButtonBinding),
+        MORE_MOTIONS = STEPS + sizeof mapping.steps,
+        MORE_BUTTONS = MORE_MOTIONS + (MOTION_BINDINGS - FIRST_MOTIONS) * sizeof(MotionBinding),
+        MORE_AXES = MORE_BUTTONS + (BUTTON_BINDINGS - FIRST_BUTTONS) * sizeof(ButtonBinding),
+        UPLOAD_END = MORE_AXES + sizeof(AxisBinding)
+    };
+    _Static_assert(MOTIONS == 34 && STEPS == 274 && UPLOAD_END == 883, "uploaded profile");
     for (unsigned i = 0; i < BLOCK_SIZE; i++, offset++) {
         unsigned index;
-        if (offset < 34)
+        if (offset < MOTIONS)
             index = offset;
-        else if (offset < 114)
-            index = offsetof(Mapping, motion) + offset - 34;
-        else if (offset < 274)
-            index = offsetof(Mapping, buttons) + offset - 114;
-        else if (offset < 754)
-            index = offsetof(Mapping, steps) + offset - 274;
-        else if (offset < 794)
-            index = offsetof(Mapping, motion[10]) + offset - 754;
-        else if (offset < 874)
-            index = offsetof(Mapping, buttons[40]) + offset - 794;
-        else if (offset < 883)
-            index = offsetof(Mapping, axes[2]) + offset - 874;
+        else if (offset < BUTTONS)
+            index = offsetof(Mapping, motion) + offset - MOTIONS;
+        else if (offset < STEPS)
+            index = offsetof(Mapping, buttons) + offset - BUTTONS;
+        else if (offset < MORE_MOTIONS)
+            index = offsetof(Mapping, steps) + offset - STEPS;
+        else if (offset < MORE_BUTTONS)
+            index = offsetof(Mapping, motion[FIRST_MOTIONS]) + offset - MORE_MOTIONS;
+        else if (offset < MORE_AXES)
+            index = offsetof(Mapping, buttons[FIRST_BUTTONS]) + offset - MORE_BUTTONS;
+        else if (offset < UPLOAD_END)
+            index = offsetof(Mapping, axes[FIRST_AXES]) + offset - MORE_AXES;
         else
             continue;
         ((uint8_t *)&mapping)[index] = data[i];
@@ -150,8 +165,8 @@ static void upload(unsigned offset, const uint8_t *data)
 static void send_profile(const ProfileBlock *block, unsigned offset)
 {
     FlashplayReply reply;
-    reply[offsetof(ProfileBlock, command)] = 0xbb;
-    reply[offsetof(ProfileBlock, page)] = 0x30 + block->page;
+    reply[offsetof(ProfileBlock, command)] = PROFILE_DATA;
+    reply[offsetof(ProfileBlock, page)] = PROFILE_DATA_PAGE + block->page;
     reply[offsetof(ProfileBlock, block)] = block->block;
     /* The eight pages that can be read hold the beginning of the first
      * pattern after the mapping. */
@@ -167,29 +182,27 @@ static void send_profile(const ProfileBlock *block, unsigned offset)
     flashplay_send(reply, sizeof reply);
 }
 
+/* The place of a block in the profile. */
+static unsigned block_offset(const ProfileBlock *block)
+{
+    return block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE;
+}
+
 static void configure(const ProfileBlock *block)
 {
     switch (block->command) {
-        case READ_PROFILE: {
-            if ((block->page | block->block) >= BLOCKS_PER_PAGE)
-                return;
-            send_profile(block,
-                         block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE);
+        case READ_PROFILE:
+            if ((block->page | block->block) < BLOCKS_PER_PAGE)
+                send_profile(block, block_offset(block));
             return;
-        }
         case SET_AXIS_MODE:
-            /* The last orientation has a separate equality test. */
-            if (block->page < 3)
-                mapping.axis_mode = block->page;
-            else
-                mapping.axis_mode = block->page == 3 ? 3 : 0;
+            mapping.axis_mode = block->page < ORIENTATIONS ? block->page : ORIENTATION_CLOCKWISE;
             break;
         case SET_OUTPUT:
             mapper.state.output = block->page;
             break;
         case WRITE_PROFILE:
-            upload(block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE,
-                   block->data);
+            upload(block_offset(block), block->data);
             break;
         case CLEAR_PROFILE:
             mapping_clear();
@@ -200,8 +213,10 @@ static void configure(const ProfileBlock *block)
         case SET_FEEDBACK:
             memcpy(&flashplay_state.feedback, block->data, sizeof flashplay_state.feedback);
             break;
+        default:
+            break;
     }
-    uint8_t ack[] = {0xaa, 0xcc, block->data[BLOCK_SIZE - 1], block->checksum};
+    uint8_t ack[] = {ACKNOWLEDGE, ACKNOWLEDGE_OK, block->data[BLOCK_SIZE - 1], block->checksum};
     flashplay_send(ack, sizeof ack);
 }
 

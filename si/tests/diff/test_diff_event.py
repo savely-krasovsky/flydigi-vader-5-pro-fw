@@ -11,6 +11,7 @@ from idle import Startup
 from kernel import READY as READY_LISTS
 from kernel import RUNNING, SCHEDULER, TICKS
 from machine import RETURN, require
+from memory import POOL_WINDOWS
 from p33 import WRITE
 from pointers import LinkedAddress
 from storage import CRC, CRC_LOCK, Storage
@@ -265,8 +266,10 @@ class EventPort(Registry):
                         "Waiting for new events")
                 return
             require(ticks == 4000, "Callback timeout")
-            sp = self.cpu.get_reg("sp")
-            callback, *args = self.read(sp, "5I")
+            # The words of the call are somewhere in the frame of the dispatcher.
+            frame = self.read(self.cpu.get_reg("sp"), "10I")
+            start = frame.index(0x202) - 1
+            callback, *args = frame[start:start+5]
             require(callback in callbacks, "Registered event handler")
             require(args == [0x202, self.at(CURRENT), 0, semaphore], "Five callback words")
             self.run_listener(task)
@@ -421,6 +424,9 @@ def compare_timeout(elf, app):
     pair.call("task_launch", TASK_ENTRY, NAME)
     owner = pair.call("task_find", NAME, result=True)
     queue = pair.call("mailbox_find", owner, result=True)
+    # A task that gives up the processor keeps the stack pages below its frames.
+    # Their number, and so the pages the others get, depends on the compiler.
+    pair.windows = tuple(window for window in pair.windows if window not in POOL_WINDOWS)
     pair.windows += ((queue, size("Queue") + 128),)
     for cpu in pair.both:
         cpu.track_task(TASK_ENTRY, owner)

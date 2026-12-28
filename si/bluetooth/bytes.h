@@ -3,11 +3,11 @@
 
 #include <stdint.h>
 
-/* The controller SDK calls this entry point by name. */
+enum { BT_ADDRESS_BYTES = 6 };
+
 void endian_change(uint8_t *data, uint16_t length);
 
-/* LMP parameters can begin on any byte. The controller also provides
- * out-of-line readers taking a packet and an explicit field offset. */
+/* The fields of a packet are little endian and can begin on any byte. */
 static inline uint16_t bt_load16(const uint8_t *field)
 {
     return field[0] | field[1] << 8;
@@ -18,8 +18,7 @@ static inline uint32_t bt_load32(const uint8_t *field)
     return field[0] | field[1] << 8 | field[2] << 16 | (uint32_t)field[3] << 24;
 }
 
-/* Packet and shared RAM words are little endian on this controller.
- * Publish the low byte before reading the high byte from the packet. */
+/* The low byte is stored before the high byte is read. */
 static inline void bt_copy16(uint16_t *field, const uint8_t *wire)
 {
     uint8_t *bytes = (uint8_t *)field;
@@ -30,6 +29,7 @@ static inline void bt_copy16(uint16_t *field, const uint8_t *wire)
 uint16_t bt_read16(const uint8_t *packet, unsigned offset);
 uint32_t bt_read24(const uint8_t *packet, unsigned offset);
 uint32_t bt_read32(const uint8_t *packet, unsigned offset);
+
 static inline void bt_reverse_copy(const uint8_t *source, uint8_t *target, int length)
 {
     for (int i = 0; i < length; ++i)

@@ -1,6 +1,6 @@
 #include "switch/usb_output.h"
-#include "kernel/task.h"
 #include "input/reports.h"
+#include "kernel/task.h"
 #include "switch/color_record.h"
 #include "switch/report.h"
 #include "switch/session_state.h"
@@ -11,8 +11,6 @@
 #include "usb/hid.h"
 
 enum {
-    SWITCH_COMMAND = 1,
-    SWITCH_VIBRATION = 0x10,
     SWITCH_HANDSHAKE = 0x80,
     TIMEOUT_REQUEST = 1u << 17,
     VENDOR_REPORT = 0x55,
@@ -23,8 +21,16 @@ enum {
     GET_COLORS = 0xa1
 };
 
-static const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
-static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
+static const uint8_t confirm_reply[USB_PACKET_SIZE] = {HANDSHAKE_REPLY, HANDSHAKE_CONFIRM};
+static const uint8_t baud_reply[USB_PACKET_SIZE] = {HANDSHAKE_REPLY, HANDSHAKE_BAUD};
+
+static void send_baud_reply(void)
+{
+    uint8_t *reply = gamepad_work_report()->bytes;
+    for (unsigned i = 0; i < sizeof baud_reply; ++i)
+        reply[i] = baud_reply[i];
+    usb_send_report(reply, USB_PACKET_SIZE);
+}
 
 static void handshake(const uint8_t *report)
 {
@@ -37,14 +43,12 @@ static void handshake(const uint8_t *report)
         case HANDSHAKE_CONFIRM:
             for (unsigned i = 0; i < sizeof confirm_reply; ++i)
                 reply[i] = confirm_reply[i];
-            cable_set_phase(3);
+            cable_set_phase(CABLE_CONFIRMED);
             switch_session.usb = 1;
             usb_send_report(reply, USB_PACKET_SIZE);
             break;
         case HANDSHAKE_BAUD:
-            for (unsigned i = 0; i < sizeof baud_reply; ++i)
-                reply[i] = baud_reply[i];
-            usb_send_report(reply, USB_PACKET_SIZE);
+            send_baud_reply();
             link_flags_set(RESUME_CLASSIC);
             if (report_flags_test(TIMEOUT_REQUEST)) {
                 report_flags_clear(TIMEOUT_REQUEST);
@@ -54,41 +58,61 @@ static void handshake(const uint8_t *report)
         case HANDSHAKE_TIMEOUT:
             report_flags_set(TIMEOUT_REQUEST);
             break;
+        default:
+            break;
     }
 }
 
 /* The vendor command targets the Switch SPI color block at 0x6050. */
-static bool color_request(const uint8_t *request)
+typedef struct {
+    uint8_t report, sync, command, page, offset;
+    SwitchColors colors;
+} ColorRequest;
+
+_Static_assert(offsetof(ColorRequest, colors) == 5, "vendor color request");
+
+static void copy_colors(SwitchColors *dest, const SwitchColors *source)
 {
-    if (!link_flags_test(VENDOR_SESSION) || request[0] != VENDOR_REPORT ||
-        request[1] != VENDOR_SYNC)
+    uint8_t *out = (uint8_t *)dest;
+    const uint8_t *in = (const uint8_t *)source;
+    for (unsigned i = 0; i < sizeof *dest; ++i)
+        out[i] = in[i];
+}
+
+static void send_colors(void)
+{
+    ColorRequest *reply = (ColorRequest *)gamepad_work_report()->bytes;
+    switch_load_colors();
+    /* The shared report ID is written separately before the vendor payload. */
+    volatile uint8_t *report_id = &reply->report;
+    *report_id = VENDOR_REPORT;
+    reply->sync = VENDOR_SYNC;
+    reply->command = SET_COLORS;
+    reply->page = COLOR_PAGE;
+    reply->offset = COLOR_OFFSET;
+    copy_colors(&reply->colors, &switch_session.colors);
+    usb_send_report((const uint8_t *)reply, USB_PACKET_SIZE);
+}
+
+/* True when the request has been answered. SI goes on to treat a request
+ * that sets the colors as a Switch report, which has no such ID. */
+static bool color_request(const uint8_t *report)
+{
+    const ColorRequest *request = (const ColorRequest *)report;
+    if (!link_flags_test(VENDOR_SESSION) || request->report != VENDOR_REPORT ||
+        request->sync != VENDOR_SYNC)
         return false;
-    if (request[2] == SET_COLORS) {
-        if (request[3] != COLOR_PAGE || request[4] != COLOR_OFFSET)
-            return false;
-        uint8_t *colors = (uint8_t *)&switch_session.colors;
-        for (unsigned i = 0; i < sizeof switch_session.colors; ++i)
-            colors[i] = request[5 + i];
-        switch_save_colors(&switch_session.colors);
-        switch_load_calibration();
-    } else if (request[2] == GET_COLORS) {
-        if (request[3] != COLOR_PAGE || request[4] != COLOR_OFFSET)
-            return false;
-        uint8_t *reply = gamepad_work_report()->bytes;
-        switch_load_colors();
-        /* The shared report ID is written separately before the vendor payload. */
-        volatile uint8_t *report_id = reply;
-        *report_id = VENDOR_REPORT;
-        reply[1] = VENDOR_SYNC;
-        reply[2] = SET_COLORS;
-        reply[3] = COLOR_PAGE;
-        reply[4] = COLOR_OFFSET;
-        const uint8_t *colors = (const uint8_t *)&switch_session.colors;
-        for (unsigned i = 0; i < sizeof switch_session.colors; ++i)
-            reply[5 + i] = colors[i];
-        usb_send_report(reply, USB_PACKET_SIZE);
+    if (request->command != SET_COLORS && request->command != GET_COLORS)
+        return false;
+    if (request->page != COLOR_PAGE || request->offset != COLOR_OFFSET)
+        return false;
+    if (request->command == GET_COLORS) {
+        send_colors();
         return true;
     }
+    copy_colors(&switch_session.colors, &request->colors);
+    switch_save_colors(&switch_session.colors);
+    switch_load_calibration();
     return false;
 }
 
@@ -116,16 +140,15 @@ void switch_usb_output(const uint8_t *report)
                 ((uint8_t *)&switch_session.rumble)[i] = report[i];
             switch_rumble_apply();
             return;
+        default:
+            break;
     }
     /* A sleep request gets the baud acknowledgement after a tick, even
      * if the command itself already sent an IN report. */
     if (switch_session.suspend_reply) {
-        uint8_t *reply = gamepad_work_report()->bytes;
         task_delay(1);
         switch_session.suspend_reply = 0;
-        for (unsigned i = 0; i < sizeof baud_reply; ++i)
-            reply[i] = baud_reply[i];
-        usb_send_report(reply, USB_PACKET_SIZE);
+        send_baud_reply();
         link_flags_set(RESUME_CLASSIC);
         report_flags_set(SWITCH_SUSPEND);
     }

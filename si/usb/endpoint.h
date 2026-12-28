@@ -7,6 +7,12 @@
 
 enum {
     USB_ENDPOINTS = 4,
+    /* Mass storage uses the first endpoint in both directions. */
+    USB_MASS_ENDPOINT = 1,
+    USB_REPORT_IN = 1,
+    USB_REPORT_OUT = 2,
+    USB_AUX_IN = 2, /* The second interface of the composite mode. */
+    USB_ENDPOINT_MASK = 15,
     USB_IN = 0x80,
     USB_PACKET_SIZE = 64,
     USB_DMA_STRIDE = USB_PACKET_SIZE + 4
@@ -38,10 +44,6 @@ typedef struct {
 _Static_assert(offsetof(UsbBulkBuffers, rx) == 136 && sizeof(UsbBulkBuffers) == 272,
                "EP1 bulk DMA banks");
 
-void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer);
-uint8_t *usb_take_rx(unsigned endpoint);
-void usb_write_rx_csr(unsigned endpoint, unsigned value);
-void usb_write_tx_csr(unsigned endpoint, unsigned value);
 unsigned usb_send(const uint8_t *buffer, unsigned length);
 void usb_send_report(const uint8_t *buffer, uint8_t length);
 

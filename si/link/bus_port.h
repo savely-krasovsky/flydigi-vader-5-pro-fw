@@ -3,9 +3,12 @@
 
 #include "kernel/interrupt.h"
 #include "base/wire.h"
+#include "driver/gpio.h"
 #include "link/bus.h"
 
+/* Bits of port C, and the pin number of the first. */
 enum {
+    CHIP_SELECT_PIN = PC(2),
     CHIP_SELECT = 1u << 2,
     MOSI = 1u << 3,
     MISO = 1u << 5,

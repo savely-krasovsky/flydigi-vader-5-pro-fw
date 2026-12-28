@@ -5,11 +5,12 @@
 #include "driver/br23.h"
 #include <stdbool.h>
 
-enum { BT_SLOT_US = 625, BT_PHASE_BUSY = 1 << 11 };
+/* BT_PHASE: the position in the slot, counted at 12 MHz. */
+enum { BT_SLOT_US = 625, BT_PHASE_MASK = 0x7ff, BT_PHASE_BUSY = 1 << 11, BT_PHASE_MHZ = 12 };
 
 static inline unsigned radio_phase_us(void)
 {
-    return (BT_PHASE & 0x7ff) / 12;
+    return (BT_PHASE & BT_PHASE_MASK) / BT_PHASE_MHZ;
 }
 
 void radio_rearm_sleep(void);

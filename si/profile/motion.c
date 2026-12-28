@@ -1,4 +1,5 @@
 #include "profile/motion.h"
+#include "driver/buttons.h"
 #include "profile/axis.h"
 #include "profile/flashplay_state.h"
 #include "profile/mapper.h"
@@ -6,32 +7,39 @@
 #include "profile/report.h"
 #include "profile/track.h"
 
-enum { STICK_SCALE = 80, GYRO_SCALE = 48, HELD_TICKS = 2 };
+enum {
+    HELD_TICKS = 2,
+    BOUND_COOLDOWN = 2,
+    CONTACT_COOLDOWN = 3,
+    MOTION_TICKS = 10,
+    LOCKED_SOURCE = RT /* The trigger that presses the locked anchor. */
+};
 
 typedef struct {
     int16_t x, y;
 } Movement;
 
-static int16_t stick_delta(int16_t position, int8_t gain)
+/* The gains are signed bytes of the profile. */
+static int16_t stick_delta(int16_t position, uint8_t gain)
 {
-    return position * gain / STICK_SCALE;
+    return (int16_t)(position * (int8_t)gain / STICK_DIVISOR);
 }
 
-static int scaled_gyro(int16_t rate, int8_t gain)
+static int scaled_gyro(int16_t rate, uint8_t gain)
 {
-    return rate * gain / GYRO_SCALE;
+    return rate * (int8_t)gain / GYRO_DIVISOR;
 }
 
-static int16_t gyro_delta(int16_t rate, int8_t gain)
+static int16_t gyro_delta(int16_t rate, uint8_t gain)
 {
-    return scaled_gyro(rate, gain);
+    return (int16_t)scaled_gyro(rate, gain);
 }
 
 static inline void curved_stick(int16_t *dx, int16_t *dy, unsigned axis, int8_t activity)
 {
     const MappingState *state = &mapper.state;
-    *dx = state->filtered_x[axis];
-    *dy = state->filtered_y[axis];
+    *dx = (int16_t)state->filtered_x[axis];
+    *dy = (int16_t)state->filtered_y[axis];
     axis_curve(dx, dy, activity);
 }
 
@@ -77,14 +85,14 @@ static inline void store_curve_y(volatile int16_t *dy, int16_t y)
 static void held_motion(int16_t *dx, int16_t *dy, Movement gyro, const MotionTrack *track)
 {
     if (read_stick(dx, dy, true)) {
-        *dx = stick_delta(*dx, track->curve_x);
-        store_curve_y(dy, stick_delta(*dy, track->curve_y));
+        *dx = stick_delta(*dx, (uint8_t)track->curve_x);
+        store_curve_y(dy, stick_delta(*dy, (uint8_t)track->curve_y));
     } else {
         *dx = 0;
         *dy = 0;
     }
-    *dx += gyro_delta(gyro.x, track->scale_x);
-    *dy += gyro_delta(gyro.y, track->scale_y);
+    *dx = (int16_t)(*dx + gyro_delta(gyro.x, track->scale_x));
+    *dy = (int16_t)(*dy + gyro_delta(gyro.y, track->scale_y));
 }
 
 static inline void profile_stick(int16_t *dx, int16_t *dy, const MotionBinding *binding)
@@ -111,12 +119,12 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, int16_t rate,
             axis_movement(dx, dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
         if (mapping.axes[STICK_VIRTUAL].type == MAP_MOTION && state->activity[STICK_VIRTUAL] > 0)
             axis_movement(dx, dy, STICK_VIRTUAL, state->activity[STICK_VIRTUAL]);
-        *dx += (int8_t)binding->curve_x;
-        *dy += (int8_t)binding->curve_y;
+        *dx = (int16_t)(*dx + (int8_t)binding->curve_x);
+        *dy = (int16_t)(*dy + (int8_t)binding->curve_y);
     } else {
         profile_stick(dx, dy, binding);
     }
-    *dx += scaled_gyro(rate, binding->scale_x);
+    *dx = (int16_t)(*dx + scaled_gyro(rate, binding->scale_x));
 }
 
 static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate)
@@ -125,21 +133,21 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate
     bool locked = state->anchor.locked == 1;
     bool toggle = state->toggle == 1;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        unsigned index = state->priority[i];
+        unsigned index = (unsigned)state->priority[i];
         if (index >= MOTION_BINDINGS)
             continue;
-        if (locked && mapping.motion[index].source == 13)
+        if (locked && mapping.motion[index].source == LOCKED_SOURCE)
             continue;
         /* The latch bypasses the source lookup. Otherwise the binding
          * may have changed while the source was being checked. */
         if (toggle && mapping.motion[index].type == MAP_TOGGLE) {
             const MotionBinding *binding = &mapping.motion[index];
             profile_stick(dx, dy, binding);
-            *dx += gyro_delta(rate, binding->scale_x);
+            *dx = (int16_t)(*dx + gyro_delta(rate, binding->scale_x));
             return binding;
         }
         const MotionBinding *binding = &mapping.motion[index];
-        if (mapping_active(binding->source) == 1) {
+        if (mapping_active((int8_t)binding->source) == 1) {
             bound_motion(dx, dy, rate, binding);
             return binding;
         }
@@ -151,7 +159,7 @@ static bool stick_suppressed(bool active)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper.tracks[i];
-        if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
+        if (track->type == MAP_RIGHT_AXIS && (track->duration & AXIS_EXCLUSIVE))
             return true;
     }
     return mapper.state.anchor.locked || active;
@@ -175,10 +183,77 @@ static unsigned open_motion(unsigned x, unsigned y)
             track->scale_y = 0;
             track->ticks = 0;
             track->delay = 0;
-            state->motion_cooldown = 3;
+            state->motion_cooldown = CONTACT_COOLDOWN;
         }
     }
-    return 10;
+    return MOTION_TICKS;
+}
+
+/* Returns the ticks left of a held motion. */
+static uint8_t hold_motion(int16_t *dx, int16_t *dy, Movement gyro)
+{
+    MappingState *state = &mapper.state;
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        const MotionTrack *track = &mapper.tracks[i];
+        if (track->type == MAP_MOTION_PRIORITY || track->type == MAP_MOTION) {
+            state->motion_cooldown = BOUND_COOLDOWN;
+            break;
+        }
+        if (track->type == MAP_MOTION_HELD) {
+            state->held_cooldown = HELD_TICKS;
+            /* A released source consumes the first tick immediately.
+             * A held one reloads its timer after the curve instead. */
+            if (mapping_active((int8_t)track->source) != 1)
+                return HELD_TICKS;
+            held_motion(dx, dy, gyro, track);
+            break;
+        }
+    }
+    return state->held_cooldown;
+}
+
+typedef struct {
+    bool active;
+    uint8_t x, y; /* Where the contact goes down. */
+    Movement movement;
+} Motion;
+
+static void move_stick(Motion *motion, unsigned axis)
+{
+    const MappingState *state = &mapper.state;
+    if (mapping.axes[axis].type != MAP_MOTION || state->activity[axis] <= 0)
+        return;
+    int16_t dx, dy;
+    axis_movement(&dx, &dy, axis, state->activity[axis]);
+    motion->x = mapping.axes[axis].x;
+    motion->y = mapping.axes[axis].y;
+    motion->active = true;
+    motion->movement.x = dx;
+    motion->movement.y = dy;
+}
+
+/* What the bindings and sticks make of a sample. */
+static Motion read_motion(Movement gyro)
+{
+    int16_t dx = 0, dy = 0;
+    Motion motion = {.active = false};
+    const MotionBinding *binding = select_motion(&dx, &dy, gyro.x);
+    if (binding) {
+        dy = (int16_t)(dy + gyro_delta(gyro.y, binding->scale_y));
+        motion.active = true;
+        motion.movement.x = dx;
+        motion.movement.y = dy;
+        /* Read the contact origin in Y, X order after the curve. */
+        const volatile MotionBinding *origin = binding;
+        motion.y = origin->y;
+        motion.x = origin->x;
+    }
+    /* Recheck right-stick ownership after the selected binding runs. */
+    if (!stick_suppressed(motion.active)) {
+        move_stick(&motion, STICK_LEFT);
+        move_stick(&motion, STICK_RIGHT);
+    }
+    return motion;
 }
 
 static void finish_held(uint8_t cooldown, int16_t dx, int16_t dy)
@@ -200,30 +275,8 @@ void mapping_motion(void)
     Movement gyro = {input->gyro_x, input->gyro_y};
     state->gyro_x = gyro.x;
     state->gyro_y = gyro.y;
-    /* The held, bound and direct inputs all use the same two coordinates.
-     * A later active stick replaces the previous curve result. */
     int16_t dx = 0, dy = 0;
-    uint8_t held;
-    for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &mapper.tracks[i];
-        if (track->type == MAP_MOTION_PRIORITY || track->type == MAP_MOTION) {
-            state->motion_cooldown = 2;
-            break;
-        }
-        if (track->type == MAP_MOTION_HELD) {
-            held = HELD_TICKS;
-            state->held_cooldown = held;
-            if (mapping_active(track->source) != 1) {
-                /* A released source consumes the first tick immediately.
-                 * A held one reloads its timer after the curve instead. */
-                goto consume_held;
-            }
-            held_motion(&dx, &dy, gyro, track);
-            break;
-        }
-    }
-    held = state->held_cooldown;
-consume_held:
+    uint8_t held = hold_motion(&dx, &dy, gyro);
     if (held) {
         finish_held(held, dx, dy);
         return;
@@ -231,54 +284,12 @@ consume_held:
     if (state->motion_cooldown)
         state->motion_cooldown--;
 
-    /* The ordinary bindings reuse the held movement's scratch pair. */
-    dx = 0;
-    dy = 0;
-    /* Only an accepted sample replaces the published movement. */
-    Movement movement = {0, 0};
-    uint8_t x = 0, y = 0;
-    const MotionBinding *binding = select_motion(&dx, &dy, gyro.x);
-    bool active = binding != NULL;
-    if (binding) {
-        dy += gyro_delta(gyro.y, binding->scale_y);
-        movement.x = dx;
-        movement.y = dy;
-        /* Read the contact origin in Y, X order after the curve. */
-        const volatile MotionBinding *origin = binding;
-        y = origin->y;
-        x = origin->x;
-    }
-    /* Recheck right-stick ownership after the selected binding runs. */
-    if (!stick_suppressed(active)) {
-        active = false;
-        if (mapping.axes[STICK_LEFT].type == MAP_MOTION && state->activity[STICK_LEFT] > 0) {
-            axis_movement(&dx, &dy, STICK_LEFT, state->activity[STICK_LEFT]);
-            x = mapping.axes[STICK_LEFT].x;
-            y = mapping.axes[STICK_LEFT].y;
-            active = true;
-            movement.x = dx;
-            movement.y = dy;
-        }
-        if (mapping.axes[STICK_RIGHT].type == MAP_MOTION && state->activity[STICK_RIGHT] > 0) {
-            axis_movement(&dx, &dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
-            x = mapping.axes[STICK_RIGHT].x;
-            y = mapping.axes[STICK_RIGHT].y;
-            active = true;
-            movement.x = dx;
-            movement.y = dy;
-        }
-    }
+    Motion motion = read_motion(gyro);
     /* The delta is visible before contact allocation and timer updates. */
-    state->motion_dx = movement.x;
-    state->motion_dy = movement.y;
-    unsigned count;
-    if (active)
-        count = open_motion(x, y);
-    else {
-        unsigned ticks = state->motion_ticks;
-        if (!ticks)
-            return;
-        count = ticks - 1;
-    }
-    state->motion_ticks = count;
+    state->motion_dx = motion.movement.x;
+    state->motion_dy = motion.movement.y;
+    if (motion.active)
+        state->motion_ticks = open_motion(motion.x, motion.y);
+    else if (state->motion_ticks)
+        state->motion_ticks--;
 }

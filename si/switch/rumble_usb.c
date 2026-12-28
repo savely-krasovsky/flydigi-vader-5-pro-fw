@@ -6,7 +6,7 @@ static uint8_t usb_level;
 
 static inline bool usb_high(const RumbleBand *band, uint16_t frequency, uint8_t amplitude)
 {
-    if (amplitude > 200 || !frequency || frequency > 287)
+    if (amplitude > HIGH_AMPLITUDE_MAX || !frequency || frequency > 287)
         return false;
     if (amplitude <= 32) {
         if (frequency != 240)
@@ -54,9 +54,9 @@ static inline bool usb_low(const RumbleBand *band)
     uint16_t low = band->low_frequency;
     uint8_t level = band->low_amplitude;
     usb_level = level;
-    if (low & 0x80)
-        low -= 128;
-    if (!low || low > 127 || level < 65 || level > 114)
+    if (low & LOW_FREQUENCY_TOP)
+        low -= LOW_FREQUENCY_TOP;
+    if (!low || low > LOW_FREQUENCY_MAX || level < LEVEL_FIRST || level > LEVEL_LAST)
         return false;
     if (low_preset(band->low_frequency, level, &usb_level, true))
         return true;
@@ -104,6 +104,8 @@ static inline bool usb_low(const RumbleBand *band)
         case 102:
         case 103:
             return false;
+        default:
+            break;
     }
     usb_level = expand_level(level);
     return true;
@@ -117,7 +119,7 @@ bool switch_rumble_usb(RumbleBand *band)
     uint8_t amplitude = raw_amplitude;
     /* The high frequency extends into bit zero of the next byte. */
     if (amplitude & 1) {
-        frequency += 256;
+        frequency += FREQUENCY_EXTENSION;
         --amplitude;
     }
     if (!(frequency & 3) && amplitude >= 2) {

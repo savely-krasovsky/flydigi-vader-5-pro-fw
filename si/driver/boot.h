@@ -6,8 +6,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* BR23 bootloader handoff. The application fills in the VM partition
- * after mounting the flash filesystem. The trim word comes from eFuse. */
+/* The smallest erase that the flash allows, in pages. */
+enum { ERASE_BY_PAGE = 1, ERASE_BY_SECTOR = 16 };
+
+/* What the loader hands over. sd_start() fills in the partition of the
+ * records. alignment is ERASE_BY_PAGE or ERASE_BY_SECTOR. */
 typedef struct {
     uint8_t alignment;
     uint32_t start, reserved, size;
@@ -25,6 +28,8 @@ typedef struct {
     uint16_t crc;
 } BootAddress;
 
+/* The upper bits of trim correct the reference voltage, the lower four the
+ * full voltage of the charger. */
 typedef struct {
     VmPartition vm;
     FlashMap map;

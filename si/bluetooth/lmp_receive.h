@@ -3,13 +3,12 @@
 
 #include "bluetooth/lmp.h"
 
-enum {
-    LMP_REJECTED_EXT = 2,
-    LMP_ESCO_LINK_REQUEST = 12,
-    LMP_FEATURE_NOT_SUPPORTED = 26,
-};
-
-void lmp_receive_public_key(LmpConnection *connection, const uint8_t *payload);
+/* Carries out what the packet asks for and stores what the role machines need
+ * to know of it. An Accepted or Rejected PDU stores the opcode of the request in
+ * extended, the extended ones store it in reason. */
+void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcode,
+                uint8_t *extended, uint8_t *reason);
+void lmp_connection_request(RadioLink *link, uint8_t link_type);
 void lmp_power_increase(LmpConnection *connection);
 void lmp_report_key_sizes(LmpConnection *connection);
 

@@ -20,7 +20,6 @@ _Static_assert(sizeof(MotionReading) == 10 && offsetof(MotionReading, ay) == 6, 
 _Static_assert(sizeof(MotionHistory) == 36 && offsetof(MotionHistory, gyro) == 18, "history");
 
 int motion_push(void);
-void motion_pack(uint8_t *report);
 
 const MotionHistory *motion_history(void);
 

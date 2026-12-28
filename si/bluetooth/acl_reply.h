@@ -4,7 +4,7 @@
 #include "bluetooth/att_packet.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/flashplay.h"
-#include "bluetooth/gatt.h"
+#include "bluetooth/gatt_database.h"
 #include "bluetooth/smp.h"
 
 enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };
@@ -42,6 +42,14 @@ _Static_assert(sizeof(SignalPacket) == 25 && offsetof(SignalPacket, value) == 13
                    offsetof(SignalPacket, configure.mtu) == 19,
                "H4 signaling packet");
 
+/* Offsets in a received packet, which has no H4 type. */
+enum {
+    RX_CODE = offsetof(SignalPacket, code) - 1,
+    RX_IDENTIFIER = offsetof(SignalPacket, identifier) - 1,
+    RX_SIGNAL_SIZE = offsetof(SignalPacket, size) - 1,
+    RX_VALUE = offsetof(SignalPacket, value) - 1
+};
+
 typedef struct {
     uint8_t type, handle, flags, acl_size[2], length[2], channel[2];
     uint8_t pdu, transaction[2], parameters[15];
@@ -49,24 +57,19 @@ typedef struct {
 
 _Static_assert(sizeof(SearchReply) == 27 && offsetof(SearchReply, pdu) == 9, "SDP search response");
 
-/* The dispatcher borrows each object for one inbound ACL frame.
- * Classic signaling and SDP share their 100-byte workspace with three
- * ATT declaration lists. Large declarations use the primary buffer. */
+/* The buffers of one received packet are on the stack of the dispatcher. The
+ * ones that are never needed together share their space. */
 typedef union {
     SignalPacket signal;
     SearchReply search;
-    uint8_t declarations[CLASSIC_REPLY_CAPACITY];
+    uint8_t bytes[CLASSIC_REPLY_CAPACITY];
 } AclSecondary;
 
-/* Main serial replies and the pairing confirmation have disjoint
- * lifetimes at the same address in the dispatcher. */
 typedef union {
     uint8_t confirmation[16];
     uint8_t serial[FLASHPLAY_SERIAL_SIZE];
 } AclTransfer;
 
-/* The host leaves the first three bytes at the bottom of the frame
- * alone. Pairing packets and version text never overlap in time. */
 typedef struct {
     uint8_t reserved[3];
     union {
@@ -75,10 +78,8 @@ typedef struct {
     };
 } AclScratch;
 
-/* One byte array covers the short H4 reply, a 16-byte transfer slot,
- * and the two unused octets before the history buffer. The three
- * longest declarations can borrow the first three transfer octets
- * because these requests never send a transfer in the same frame. */
+/* A short reply and an AclTransfer after it. The longest replies run into the
+ * transfer, which their requests do not use. */
 typedef uint8_t AclMain[SHORT_REPLY + sizeof(AclTransfer) + 2];
 struct AclPrimary {
     AclScratch *scratch;

@@ -1,11 +1,13 @@
 #include "bluetooth/le_link_command.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/le_callbacks.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_pdu.h"
 #include "bluetooth/le_service.h"
+#include "bluetooth/link_control.h"
 #include "kernel/assert.h"
 #include <string.h>
 
@@ -54,107 +56,110 @@ void le_start_response_timer(LeLink *link)
     le_timer_bind(link->response_timer, link);
 }
 
+static void read_features(LeLink *link, const uint8_t *parameters)
+{
+    memcpy(&le_info.feature_handle, parameters, sizeof le_info.feature_handle);
+    BR23_ASSERT(link->role != LE_ROLE_PERIPHERAL);
+    le_queue_procedure(link, feature_exchange);
+}
+
+static void encrypt_link(LeLink *link, const uint8_t *parameters)
+{
+    BR23_ASSERT(link->role != LE_ROLE_PERIPHERAL);
+    memcpy(&le_info.encryption, parameters, sizeof le_info.encryption);
+    le_start_response_timer(link);
+    le_queue_procedure(link, link->encrypted ? refresh_encryption : start_encryption);
+}
+
+static void reply_key(LeLink *link, const uint8_t *parameters)
+{
+    BR23_ASSERT(link->role == LE_ROLE_PERIPHERAL);
+    memcpy(&le_info.key_reply, parameters, sizeof le_info.key_reply);
+    le_queue_procedure(link, link->encrypted ? refresh_reply : start_reply);
+}
+
+static void reject_key(LeLink *link, const uint8_t *parameters)
+{
+    (void)parameters;
+    BR23_ASSERT(link->role == LE_ROLE_PERIPHERAL);
+    le_control_pdu(link, LL_REJECT_IND, opcode_only, HCI_KEY_MISSING);
+}
+
+static void set_length(LeLink *link, const uint8_t *parameters)
+{
+    BR23_ASSERT(link->state == LE_ESTABLISHING || link->state == LE_ESTABLISHED);
+    memcpy(&le_info.length, parameters, sizeof le_info.length);
+    le_queue_procedure(link, length_exchange);
+}
+
+static void read_version(LeLink *link, const uint8_t *parameters)
+{
+    le_start_response_timer(link);
+    memcpy(hci_info.version_handle, parameters, sizeof hci_info.version_handle);
+    le_queue_procedure(link, version_exchange);
+}
+
+static void disconnect(LeLink *link, const uint8_t *parameters)
+{
+    BR23_ASSERT(link->state == LE_ESTABLISHING || link->state == LE_ESTABLISHED);
+    le_start_response_timer(link);
+    memcpy(&hci_info.disconnect, parameters, sizeof hci_info.disconnect);
+    le_queue_procedure(link, terminate_link);
+}
+
+static void send_vendor_control(LeLink *link, const uint8_t *parameters)
+{
+    le_control_pdu(link, LL_VENDOR_CONTROL, opcode_only, parameters[2]);
+}
+
+static void set_hold(LeLink *link, const uint8_t *parameters)
+{
+    /* This command only comes from the mailbox, as two aligned halfwords. */
+    const uint16_t *words = (const uint16_t *)parameters;
+    le_control(link->slot, LE_SET_HOLD, (unsigned)words[1]);
+}
+
+typedef void (*LinkCommand)(LeLink *link, const uint8_t *parameters);
+
+static LinkCommand find_command(uint16_t opcode)
+{
+    /* The commands of the two LE groups are known by their number alone. */
+    if (HCI_OPCODE_GROUP(opcode) == HCI_GROUP_LE || HCI_OPCODE_GROUP(opcode) == HCI_GROUP_LE_VENDOR)
+        opcode = HCI_OPCODE_COMMAND(opcode);
+    switch (opcode) {
+        case LE_HCI_READ_REMOTE_FEATURES:
+            return read_features;
+        case LE_HCI_START_ENCRYPTION:
+            return encrypt_link;
+        case LE_HCI_KEY_REPLY:
+            return reply_key;
+        case LE_HCI_KEY_NEGATIVE_REPLY:
+            return reject_key;
+        case LE_HCI_SET_DATA_LENGTH:
+            return set_length;
+        case LE_HCI_VENDOR_CONTROL:
+            return send_vendor_control;
+        case LE_HCI_VENDOR_HOLD:
+            return set_hold;
+        case HCI_READ_REMOTE_VERSION:
+            return read_version;
+        case HCI_DISCONNECT:
+            return disconnect;
+        default:
+            return NULL;
+    }
+}
+
+/* The parameters of each command begin with the handle. */
 uint8_t le_link_control(uint16_t opcode, uint8_t *parameters)
 {
-    enum {
-        READ_FEATURES = 0x16,
-        START_ENCRYPTION = 0x19,
-        KEY_REPLY,
-        KEY_REJECT,
-        SET_LENGTH = 0x22,
-        VENDOR_CONTROL = 0x83,
-        SET_HOLD = 0x84,
-        DISCONNECT = 0x0406,
-        READ_VERSION = 0x041d,
-        UNSUPPORTED = 1,
-        NO_CONNECTION = 2,
-        KEY_MISSING = 6
-    };
-    /* The same dispatcher accepts HCI opcodes and local command numbers.
-     * Normalize the LE and controller-specific groups before dispatch. */
-    if ((opcode & 0xfc00) == 0x2000)
-        opcode &= 0x3ff;
-    if ((opcode & 0xfc00) == 0xf800)
-        opcode &= 0x3ff;
-
-    LeLink *link;
-    switch (opcode) {
-        case READ_FEATURES:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            memcpy(&le_info.feature_handle, parameters, sizeof le_info.feature_handle);
-            BR23_ASSERT(link->role != 1);
-            le_queue_procedure(link, feature_exchange);
-            break;
-        case START_ENCRYPTION:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            BR23_ASSERT(link->role != 1);
-            memcpy(&le_info.encryption, parameters, sizeof le_info.encryption);
-            le_start_response_timer(link);
-            le_queue_procedure(link, link->encrypted ? refresh_encryption : start_encryption);
-            break;
-        case KEY_REPLY:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            BR23_ASSERT(link->role == 1);
-            memcpy(&le_info.key_reply, parameters, sizeof le_info.key_reply);
-            le_queue_procedure(link, link->encrypted ? refresh_reply : start_reply);
-            break;
-        case KEY_REJECT:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            BR23_ASSERT(link->role == 1);
-            le_control_pdu(link, LL_REJECT_IND, opcode_only, KEY_MISSING);
-            break;
-        case SET_LENGTH:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            BR23_ASSERT(link->state == LE_ESTABLISHING || link->state == LE_ESTABLISHED);
-            memcpy(&le_info.length, parameters, sizeof le_info.length);
-            le_queue_procedure(link, length_exchange);
-            break;
-        case READ_VERSION:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            le_start_response_timer(link);
-            memcpy(hci_info.version_handle, parameters, sizeof hci_info.version_handle);
-            le_queue_procedure(link, version_exchange);
-            break;
-        case VENDOR_CONTROL:
-            BR23_ASSERT(parameters);
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            le_control_pdu(link, LL_VENDOR_CONTROL, opcode_only, parameters[2]);
-            break;
-        case SET_HOLD: {
-            /* The controller mailbox supplies two aligned halfwords for
-             * this vendor command. HCI handles arrive in byte order. */
-            const uint16_t *words = (const uint16_t *)parameters;
-            link = le_find(words[0]);
-            if (!link)
-                return NO_CONNECTION;
-            le_control(link->slot, LE_SET_HOLD, (unsigned)words[1]);
-            break;
-        }
-        case DISCONNECT:
-            link = le_find(LE_COMMAND_HANDLE(parameters));
-            if (!link)
-                return NO_CONNECTION;
-            BR23_ASSERT(link->state == LE_ESTABLISHING || link->state == LE_ESTABLISHED);
-            le_start_response_timer(link);
-            memcpy(&hci_info.disconnect, parameters, sizeof hci_info.disconnect);
-            le_queue_procedure(link, terminate_link);
-            break;
-        default:
-            return UNSUPPORTED;
-    }
-    return 0;
+    LinkCommand command = find_command(opcode);
+    if (!command)
+        return HCI_UNKNOWN_COMMAND;
+    BR23_ASSERT(command != send_vendor_control || parameters);
+    LeLink *link = le_find(LE_COMMAND_HANDLE(parameters));
+    if (!link)
+        return HCI_UNKNOWN_CONNECTION;
+    command(link, parameters);
+    return HCI_SUCCESS;
 }

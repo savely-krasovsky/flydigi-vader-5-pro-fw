@@ -1,14 +1,14 @@
 #include "bluetooth/packet_pool.h"
-#include "bluetooth/le_queue.h"
 #include "kernel/assert.h"
-#include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include <stddef.h>
 #include <stdint.h>
 
 LePools le_pools;
 
+/* The guard words around the header of a block. */
 enum { LIVE = 0x5a5a5a5a, RELEASED = 0xa5a5a5a5 };
+enum { WORD_MASK = sizeof(uint32_t) - 1 };
 
 typedef struct {
     uint32_t guard;
@@ -50,7 +50,7 @@ void *packet_alloc(PacketPool *pool, unsigned size)
 {
     void *data = NULL;
     size += sizeof(Packet);
-    unsigned remainder = size & (sizeof(uint32_t) - 1);
+    unsigned remainder = size & WORD_MASK;
     if (remainder)
         size += sizeof(uint32_t) - remainder;
     critical_enter();
@@ -176,16 +176,12 @@ void le_dma_release(void *data)
 PacketPool *packet_pool_init(void *memory, unsigned size)
 {
     /* The two list heads and both guard words need word alignment. */
-    if ((uintptr_t)memory & 3) {
-        unsigned offset = 4 - ((uintptr_t)memory & 3);
+    if ((uintptr_t)memory & WORD_MASK) {
+        unsigned offset = sizeof(uint32_t) - ((uintptr_t)memory & WORD_MASK);
         size -= offset;
         memory = (uint8_t *)memory + offset;
     }
-    if ((uintptr_t)memory & 3) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(!((uintptr_t)memory & WORD_MASK));
     PacketPool *pool = memory;
     FreePacket *first = (FreePacket *)(pool + 1);
     first->length = size - sizeof *pool - sizeof *first;
@@ -224,6 +220,14 @@ void *packet_pop(PacketPool *pool)
     return NULL;
 }
 
+bool packet_pool_empty(PacketPool *pool)
+{
+    critical_enter();
+    bool empty = pool->queued.next == &pool->queued;
+    interrupt_unlock();
+    return empty;
+}
+
 void packet_pool_clear(PacketPool *pool)
 {
     critical_enter();
@@ -236,18 +240,14 @@ void packet_pool_clear(PacketPool *pool)
     interrupt_unlock();
 }
 
-/* The receive path trims a DMA packet in place. */
+/* Give back the end of a packet that turned out shorter than its buffer. */
 void *packet_trim(void *data, unsigned size)
 {
     Packet *packet = (Packet *)data - 1;
-    unsigned remainder = size & (sizeof(uint32_t) - 1);
+    unsigned remainder = size & WORD_MASK;
     if (remainder)
         size += sizeof(uint32_t) - remainder;
-    if (size >= packet->length) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(size < packet->length);
 
     if (size > packet->length - sizeof *packet)
         return NULL;

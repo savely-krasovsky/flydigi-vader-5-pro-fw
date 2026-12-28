@@ -44,7 +44,7 @@ ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
     *(.bss.radio_trim) *(.bss.hci_transport) *(.bss.controller_pending)
     *(.bss.send_packet) *(.hci_controller_bss)
 }
-.bss.le (NOLOAD) : { *(.ble_ll_bss) }
+.bss.le (NOLOAD) : { *(.ble_ll_bss) *(.bss.le_accept_count) }
 .bss.le_controller 0xf1e0 (NOLOAD) : { *(.bss.le_controller) }
 ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 .bss.links (NOLOAD) : {

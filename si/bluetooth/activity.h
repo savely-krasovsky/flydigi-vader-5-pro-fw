@@ -21,8 +21,24 @@ enum {
     RADIO_CONNECTION = 32,
     RADIO_TWS_PAGE = 64,
     RADIO_TWS_SCAN = 128,
-    RADIO_TWS_CONNECTION = 256,
     RADIO_TWS_SEARCH = 512,
+};
+
+/* What a link carries. Everything else is idle. */
+enum { PROFILE_IDLE = 1, PROFILE_SBC = 2 };
+
+/* Flags in RadioActivity.state. */
+enum { ACTIVITY_PAUSED = 2 };
+
+/* The length of a turn, in slots. */
+enum { INQUIRY_SCAN_SLOTS = 26, DISCOVERY_SLOTS = 32 };
+
+/* How far the owner of an activity is. It keeps this in its own state field. */
+enum TurnState {
+    TURN_PENDING = 1,
+    TURN_ACTIVE = 2,
+    TURN_PAUSED = 3,
+    TURN_DONE = 4,
 };
 
 struct RadioActivity {
@@ -46,7 +62,23 @@ _Static_assert(sizeof(RadioActivity) == 28 && offsetof(RadioActivity, runs) == 2
 
 #define ACTIVITY_OWNER(node) ((RadioActivity *)((uint8_t *)(node) - offsetof(RadioActivity, entry)))
 
-void activity_adjust(RadioActivity *activity);
+static inline bool activity_is_link(const RadioActivity *activity)
+{
+    return activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN;
+}
+
+/* Every activity but the idle one runs once in a round. */
+static inline void activity_init(RadioActivity *activity, unsigned kind, unsigned slots,
+                                 unsigned priority, const ActivityOps *ops)
+{
+    activity->kind = kind;
+    activity->slots = slots;
+    activity->quota = 1;
+    activity->priority = priority;
+    activity->ops = ops;
+    activity->profile = PROFILE_IDLE;
+}
+
 void activity_schedule(void *forced);
 void activity_enqueue(RadioActivity *activity);
 void activity_dequeue(RadioActivity *activity);

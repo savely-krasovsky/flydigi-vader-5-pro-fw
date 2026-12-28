@@ -29,6 +29,8 @@ int lmp_slave_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extende
             if (opcode == LMP_START_ENCRYPTION)
                 lmp_slave_encryption_enabled(connection);
             break;
+        default:
+            break;
     }
     return 0;
 }

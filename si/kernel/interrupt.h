@@ -29,13 +29,13 @@ enum {
     IRQ_SPI2 = 44,
     IRQ_SWITCH = 60
 };
+
 void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handler);
 void interrupt_lock(void);
 void interrupt_unlock(void);
 int interrupt_masked(void);
 
-/* The BR23 RTOS port drains the pipeline after masking interrupts and
- * before accessing a scheduler or queue object. */
+/* CSYNC drains the pipeline before the first access to a shared object. */
 #define critical_enter()                                                                           \
     do {                                                                                           \
         interrupt_lock();                                                                          \

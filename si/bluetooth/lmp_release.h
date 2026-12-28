@@ -5,11 +5,18 @@
 #include <stddef.h>
 #include <stdint.h>
 
+enum RoleSwitchState {
+    SWITCH_REQUESTED = 1,
+    SWITCH_SUCCEEDED,
+    SWITCH_FAILED,
+    SWITCH_REPORTED,
+};
+
 typedef struct RoleSwitch {
     void *context;
     uint32_t instant;
     uint16_t offset;
-    uint8_t retries, state, timer, timeout, complete, changed;
+    uint8_t retries, state /* enum RoleSwitchState */, timer, timeout, complete, changed;
     uint32_t clock;
 } RoleSwitch;
 

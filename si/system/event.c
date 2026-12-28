@@ -1,40 +1,51 @@
 #include "system/event.h"
-#include "kernel/heap.h"
 #include "base/list.h"
+#include "driver/crc.h"
+#include "kernel/heap.h"
 #include "kernel/interrupt.h"
+#include "kernel/mailbox.h"
 #include "kernel/message.h"
 #include "kernel/semaphore.h"
+#include "kernel/task_config.h"
+#include "kernel/tick.h"
 #include "kernel/timer.h"
 #include "kernel/trace.h"
 #include "system/event_dispatch.h"
 #include "system/event_hooks.h"
 #include "system/event_queue.h"
 #include "system/event_registry.h"
+#include <stdbool.h>
+#include <string.h>
 
-enum { KEY_LONG = 1, KEY_UP = 3, NO_KEY = 255 };
+enum { KEY_LONG = 1, KEY_UP = 3 };
 
 EventDispatcher events = {.filter_keys = 1, .timeout_ms = 40000};
+
+/* After a long press, nothing else is posted for the key until it is up. */
+static bool is_suppressed(const SystemEvent *event)
+{
+    bool suppressed = false;
+    interrupt_lock();
+    if (events.filter_keys | events.key_busy) {
+        if (event->key.action == KEY_LONG) {
+            events.suppressed_key = event->key.value;
+            suppressed = true;
+        } else if (event->key.action != KEY_UP && events.suppressed_key == event->key.value) {
+            suppressed = true;
+        } else {
+            events.suppressed_key = NO_KEY;
+        }
+    }
+    interrupt_unlock();
+    return suppressed;
+}
 
 void event_post(const SystemEvent *event)
 {
     if (!events.queue && event_queue_create())
         return;
-    if (event->type == EVENT_KEY) {
-        interrupt_lock();
-        if (events.filter_keys | events.key_busy) {
-            if (event->key.action == KEY_LONG) {
-                events.suppressed_key = event->key.value;
-                interrupt_unlock();
-                return;
-            }
-            if (event->key.action != KEY_UP && events.suppressed_key == event->key.value) {
-                interrupt_unlock();
-                return;
-            }
-            events.suppressed_key = NO_KEY;
-        }
-        interrupt_unlock();
-    }
+    if (event->type == EVENT_KEY && is_suppressed(event))
+        return;
     /* A full ring still wakes the consumer. */
     if (event_enqueue(events.queue, event) != sizeof *event)
         trace_caller();
@@ -44,20 +55,17 @@ void event_post(const SystemEvent *event)
 
 static void deliver(Listener *listener, Semaphore *completion)
 {
-    enum { NOTIFY_TWO_ARGUMENTS = 0x202 };
+    enum { ARGUMENTS = 2, CALL_WORDS = CALLBACK_PREFIX + ARGUMENTS + 1, RETRY_TICKS = 2 };
     semaphore_create(completion, 0);
-    /* BR23 reserves six words in the dispatcher frame. Only the five
-     * words through the completion semaphore go into the mailbox. */
-    uint32_t args[6];
-    args[0] = (uintptr_t)listener->callback;
-    args[1] = NOTIFY_TWO_ARGUMENTS;
-    args[2] = (uintptr_t)&current_event;
-    args[3] = (uintptr_t)listener->context;
-    args[4] = (uintptr_t)completion;
+    const uint32_t args[CALL_WORDS] = {
+        (uintptr_t)listener->callback, NOTIFY | ARGUMENTS,    (uintptr_t)&current_event,
+        (uintptr_t)listener->context,  (uintptr_t)completion,
+    };
     while (!listener->available) {
-        MessageResult result = task_post(listener->task, MESSAGE_CALLBACK | listener->id, 5, args);
+        MessageResult result =
+            task_post(listener->task, MESSAGE_CALLBACK | listener->id, CALL_WORDS, args);
         if (result == MESSAGE_FULL) {
-            task_delay(2);
+            task_delay(RETRY_TICKS);
             continue;
         }
         if (result == MESSAGE_OK) {
@@ -70,40 +78,54 @@ static void deliver(Listener *listener, Semaphore *completion)
     listener->posting = 0;
 }
 
-static void dispatch_event(Semaphore *completion)
+/* Returns true if a hook has consumed the event. */
+static bool run_hooks(void)
 {
-    current_event.consumed = 0;
     for (const EventHook *hook = event_hooks; hook < event_hooks_end; ++hook) {
         if (current_event.type & hook->types) {
             hook->callback(&current_event);
-            if (current_event.consumed) {
-                free(completion);
-                return;
-            }
+            if (current_event.consumed)
+                return true;
         }
+    }
+    return false;
+}
+
+static bool matches_owner(const Listener *listener, const char *owner)
+{
+    return !owner || !strcmp(listener->task, owner);
+}
+
+/* Find the next listener that wants the event, from *next on. The caller holds
+ * the interrupt lock. */
+static Listener *next_listener(Listener **next, const char *owner)
+{
+    uint8_t type = current_event.type;
+    bool any_task = !(events.selected_types & type) || events.broadcast;
+    while ((ListHead *)*next != &events.handlers) {
+        Listener *listener = *next;
+        *next = (Listener *)listener->link.next;
+        if (listener->available || !listener->callback || !(listener->mask & type))
+            continue;
+        if (any_task || matches_owner(listener, owner))
+            return listener;
+    }
+    return NULL;
+}
+
+/* Frees completion. */
+static void dispatch_event(Semaphore *completion)
+{
+    current_event.consumed = 0;
+    if (run_hooks()) {
+        free(completion);
+        return;
     }
     const char *owner = events.owner;
     interrupt_lock();
-    ListHead *head = &events.handlers;
-    Listener *next = (Listener *)head->next;
-    for (;;) {
-        uint8_t type = current_event.type;
-        bool any_task = !(events.selected_types & type) || events.broadcast;
-        Listener *listener;
-        for (;;) {
-            listener = next;
-            if ((ListHead *)listener == head) {
-                free(completion);
-                events.broadcast = 0;
-                interrupt_unlock();
-                return;
-            }
-            next = (Listener *)listener->link.next;
-            if (listener->available || !listener->callback || !(listener->mask & type))
-                continue;
-            if (any_task || listener_matches_owner(listener, owner))
-                break;
-        }
+    Listener *next = (Listener *)events.handlers.next;
+    Listener *listener;
+    while ((listener = next_listener(&next, owner))) {
         listener->posting = 1;
         interrupt_unlock();
         deliver(listener, completion);
@@ -120,6 +142,9 @@ static void dispatch_event(Semaphore *completion)
         if (listener->link.next != (ListHead *)next)
             next = (Listener *)listener->link.next;
     }
+    free(completion);
+    events.broadcast = 0;
+    interrupt_unlock();
 }
 
 void event_task(void)
@@ -148,4 +173,55 @@ void event_task(void)
             events.key_busy = 0;
         interrupt_unlock();
     }
+}
+
+/* A free record of the pool, or a new one. */
+static Listener *take_listener(void)
+{
+    ListHead *head = &events.handlers;
+    ListHead *link = head->next;
+    while (link != head && !((Listener *)link)->available)
+        link = link->next;
+    if (link == head)
+        return malloc(sizeof(Listener));
+    interrupt_lock();
+    list_connect(link->next, link->previous);
+    interrupt_unlock();
+    return (Listener *)link;
+}
+
+void event_register(uint8_t priority, EventHandler callback)
+{
+    if (!events.initialized && event_start())
+        return;
+    ListHead *head = &events.handlers;
+    Listener *listener = take_listener();
+    if (!listener)
+        return;
+    listener->context = NULL;
+    listener->callback = callback;
+    listener->mask = UINT8_MAX;
+    listener->priority = priority;
+    listener->task = task_current_name();
+    if (!listener->task)
+        event_abort();
+    listener->available = listener->posting = 0;
+    /* The id only has to differ from the others. */
+    listener->id = uptime_ticks();
+    listener->id = crc16(listener, sizeof *listener);
+
+    interrupt_lock();
+    ListHead *pos = head->next;
+    while (pos != head && ((Listener *)pos)->priority >= priority)
+        pos = pos->next;
+    if (pos == head)
+        append_listener(listener);
+    else {
+        ListHead *previous = pos->previous;
+        pos->previous = &listener->link;
+        listener->link.next = pos;
+        listener->link.previous = previous;
+        previous->next = &listener->link;
+    }
+    interrupt_unlock();
 }

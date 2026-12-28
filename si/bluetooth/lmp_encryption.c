@@ -11,15 +11,15 @@ void lmp_start_encryption(LmpConnection *connection)
     lmp_random(random);
     lmp_set_frame_key(connection, random);
     if (connection->encryption & MODE_REQUESTED)
-        lmp_response(connection, lmp_start_fields, 2, LMP_START_ENCRYPTION, random);
+        lmp_response(connection, lmp_start_fields, ENCRYPT_RX, LMP_START_ENCRYPTION, random);
     else
-        lmp_request(connection, lmp_start_fields, 2, LMP_START_ENCRYPTION, random);
+        lmp_request(connection, lmp_start_fields, ENCRYPT_RX, LMP_START_ENCRYPTION, random);
 }
 
 int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
                        const uint32_t *command)
 {
-    enum { REMOTE_REQUEST = 32, KEY_SIZE = 16, SWITCH_HANDLER = 2 };
+    enum { KEY_SIZE = 16, SWITCH_HANDLER = 2 };
     switch (connection->step) {
         case WAIT_MODE_REQUEST:
             if (opcode == LMP_ENCRYPTION_MODE_REQUEST) {
@@ -46,7 +46,7 @@ int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigne
             /* fall through */
         case SEND_KEY_SIZE:
             connection->key_size = KEY_SIZE;
-            if (connection->encryption & REMOTE_REQUEST)
+            if (connection->encryption & MODE_REQUESTED)
                 lmp_response(connection, "11", LMP_KEY_SIZE_REQUEST, KEY_SIZE);
             else
                 lmp_request(connection, "11", LMP_KEY_SIZE_REQUEST, KEY_SIZE);
@@ -64,6 +64,8 @@ int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigne
         case WAIT_START_ACCEPTED:
             if (opcode != LMP_REJECTED && extended == LMP_START_ENCRYPTION)
                 lmp_finish_switch(connection, true);
+            break;
+        default:
             break;
     }
     return 0;

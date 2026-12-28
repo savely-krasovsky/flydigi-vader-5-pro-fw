@@ -1,10 +1,10 @@
 #include "bluetooth/channels.h"
-#include "link/bus.h"
 #include "bluetooth/controller_task.h"
 #include "bluetooth/host.h"
 #include "bluetooth/serial.h"
 #include "bluetooth/user_config.h"
 #include "control/bluetooth.h"
+#include "control/bluetooth_link.h"
 #include "control/board_io.h"
 #include "control/task_state.h"
 #include "control/user.h"
@@ -17,6 +17,7 @@
 #include "feedback/rumble.h"
 #include "input/gamepad.h"
 #include "kernel/task_config.h"
+#include "link/bus.h"
 #include "profile/frame.h"
 #include "profile/mapping.h"
 #include "switch/calibration.h"
@@ -32,10 +33,14 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 #include "system/settings.h"
-#include "usb/bus.h"
 #include "usb/device.h"
 #include "usb/hid.h"
 #include <string.h>
+
+/* The value before the first sample of the battery. */
+enum { INITIAL_BATTERY = 160 };
+enum { STARTUP_OPTION = 4 };
+enum { SYSTEM_HZ = 96000000, USB_EVENT_PRIORITY = 2 };
 
 static void dongle_identify(void)
 {
@@ -72,42 +77,46 @@ static void defaults(void)
     peers_set_dirty(0);
     connection_set_handle(0);
     battery_set_charge_status(CHARGE_STATUS_NONE);
-    battery_set_level(160);
-    indicator_set_profile_mask(15);
-    indicator_set_mode(0);
+    battery_set_level(INITIAL_BATTERY);
+    indicator_set_profile_mask(LIGHT_ALL);
+    indicator_set_mode(INDICATOR_RUNNING);
     connection_set_link_pending(0);
     cable_set_linked(0);
-    cable_set_phase(0);
+    cable_set_phase(CABLE_CONFIGURED);
     switch_set_report_mode(0);
-    settings_set_startup_option(4);
+    settings_set_startup_option(STARTUP_OPTION);
     settings_set_startup_slot(0);
-    task_state.indicator_period = 25;
+    task_state.indicator_period = CONNECT_INTERVAL;
     task_state.service_requested = 1;
     pacing_set_pending(0);
     pacing_set_delay(0);
     host_reset();
-
     rumble_reset();
+}
+
+static void restore_peer(const SavedProfile *profile)
+{
+    mode_state_set_mode(profile->mode);
+    peers_set_option(profile->option);
+    peers_set_alternate(profile->alternate);
+    if (profile->mode == MODE_BLUETOOTH) {
+        peers_select(&peers_state()->classic[PEER_BLUETOOTH]);
+    } else if (profile->mode == MODE_SWITCH) {
+        peers_select(&peers_state()->classic[PEER_SWITCH]);
+    } else if (profile->mode == MODE_FIXED_CLOCK) {
+        if (profile->alternate) {
+            peers_select(&peers_state()->classic[PEER_ALTERNATE]);
+        } else {
+            peers_set_option(0);
+            peers_select(&peers_state()->classic[PEER_PRIMARY]);
+        }
+    }
 }
 
 static void restore_mode(SavedProfile profile)
 {
     if (profile.signature == MODE_SIGNATURE) {
-        mode_state_set_mode(profile.mode);
-        peers_set_option(profile.option);
-        peers_set_alternate(profile.alternate);
-        if (profile.mode == MODE_BLUETOOTH) {
-            peers_select(&peers_state()->classic[PEER_BLUETOOTH]);
-        } else if (profile.mode == MODE_SWITCH) {
-            peers_select(&peers_state()->classic[PEER_SWITCH]);
-        } else if (profile.mode == MODE_FIXED_CLOCK) {
-            if (profile.alternate) {
-                peers_select(&peers_state()->classic[PEER_ALTERNATE]);
-            } else {
-                peers_set_option(0);
-                peers_select(&peers_state()->classic[PEER_PRIMARY]);
-            }
-        }
+        restore_peer(&profile);
     } else {
         mode_state_set_mode(MODE_SWITCH);
         peers_set_option(0);
@@ -117,16 +126,16 @@ static void restore_mode(SavedProfile profile)
 
     /* Read the mode back after selecting the peer. Switch leaves the
      * initial mask untouched. Unknown modes retain the last peer. */
-    uint8_t mask = 15;
+    uint8_t mask = LIGHT_ALL;
     switch (mode_state()->mode) {
         case MODE_FIXED_CLOCK:
             if (!peers_state()->alternate)
-                mask = 1;
+                mask = LIGHT_FIRST;
             break;
         case MODE_SWITCH:
             return;
         case MODE_BLUETOOTH:
-            mask = 3;
+            mask = LIGHT_FIRST_TWO;
             break;
         case MODE_FLASHPLAY:
             break;
@@ -156,7 +165,7 @@ static void dongle_restore(void)
     records_load_settings();
     stick_load_calibration();
     features_load();
-    indicator_set_mask(1);
+    indicator_set_mask(LIGHT_FIRST);
     channels_reset();
 }
 
@@ -168,20 +177,19 @@ static int dongle_random(uint8_t *output, uint8_t length)
 
 int dongle_transition(Application *app, AppState state, const Intent *intent)
 {
-    enum { START_SERVICE = 0x400001 };
     (void)app;
     if (state != APP_START || !intent || intent->action != ACTION_DONGLE)
         return 0;
 
-    clock_set("sys", 96000000);
+    clock_set("sys", SYSTEM_HZ);
     radio_set_clock(clock_lookup("sys"));
-    p33_or(P3_ANA_CON2, 8);
+    p33_or(P3_ANA_CON2, VCM_DETECT);
     board_io_start();
     dongle_identify();
     dongle_restore();
     task_delay(1);
 
-    event_register(2, usb_device_dispatch);
+    event_register(USB_EVENT_PRIORITY, usb_device_dispatch);
     usb_events_reset();
     controller_launch();
     while (!controller_wait_ready())
@@ -192,7 +200,7 @@ int dongle_transition(Application *app, AppState state, const Intent *intent)
     flashplay_reset();
     gamepad_sample();
     task_launch(user_task, user_name);
-    task_post(user_name, START_SERVICE, 0, NULL);
+    task_post(user_name, USER_START, 0, NULL);
     task_launch(host_task, stack_name);
     task_launch(bluetooth_task, bt_main_name);
     task_post(bt_main_name, BT_START, 0, NULL);

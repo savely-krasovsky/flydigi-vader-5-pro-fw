@@ -12,9 +12,12 @@ MODULE_STATE struct {
     uint8_t keys[2][16];
 } tws_key_queue;
 
-enum { TWS_KEYS_CHANNEL = 8, KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };
+/* tws_key_queue.bank: the bank to send, and whether it went out. */
+enum { KEY_BANK = 1 << 0, KEY_SENT = 1 << 1 };
 
-static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
+enum { KEY_RECORD_SIZE = 8 };
+
+static int tws_keys_build(LmpConnection *link, void *output, int option)
 {
     (void)link;
     (void)option;
@@ -23,8 +26,9 @@ static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
     unsigned count = tws_key_queue.length[bank];
     if (count) {
         tws_key_queue.bank |= KEY_SENT;
-        *output++ = tws_key_queue.tx;
-        memcpy(output, tws_key_queue.keys[bank], count);
+        uint8_t *frame = output;
+        *frame++ = tws_key_queue.tx;
+        memcpy(frame, tws_key_queue.keys[bank], count);
     }
     interrupt_unlock();
 
@@ -34,7 +38,7 @@ static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
     const volatile uint8_t *slot = &tws_key_queue.length[bank];
     unsigned length = *slot;
     if (length)
-        return length + 1;
+        return (int)length + 1;
     return 0;
 }
 
@@ -51,11 +55,12 @@ static void tws_keys_sent(LmpConnection *link)
     interrupt_unlock();
 }
 
-static void tws_keys_receive(LmpConnection *link, uint8_t *data, int length)
+static void tws_keys_receive(LmpConnection *link, void *data, int length)
 {
     (void)link;
     SystemEvent event = {.type = 0};
-    uint8_t sequence = *data++;
+    const uint8_t *bytes = data;
+    uint8_t sequence = *bytes++;
     if (sequence == tws_key_queue.rx)
         return;
     tws_key_queue.rx = sequence;
@@ -64,14 +69,14 @@ static void tws_keys_receive(LmpConnection *link, uint8_t *data, int length)
     /* The count uses the eight-byte record size, but the controller
      * advances its input cursor by only the action and value bytes. */
     for (int consumed = 1; consumed < length; consumed += KEY_RECORD_SIZE) {
-        event.key.action = data[0];
-        event.key.value = data[1];
-        data += 2;
+        event.key.action = bytes[0];
+        event.key.value = bytes[1];
+        bytes += 2;
         event_post(&event);
     }
 }
 
-static int tws_keys_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+static int tws_keys_exchange(LmpConnection *link, void *data, int length, void *reply)
 {
     if (length)
         tws_keys_receive(link, data, length);

@@ -48,7 +48,7 @@ void select_wireless(Group group, PendingMode pending)
     else if (group == GROUP_FLASHPLAY) {
         mode_state_set_mode(MODE_FLASHPLAY);
         flashplay_profile()->pair = 1;
-        flashplay_profile()->connect = 1;
+        flashplay_profile()->connect = LE_CONNECT_PAIR;
         mode_state_set_request(INCOMING_CONNECTION);
         task_state.service_requested = 1;
         mode_state_set_pending(PENDING_PAIR);

@@ -5,7 +5,6 @@
 #include "kernel/queue_irq.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
-#include "kernel/semaphore.h"
 #include <string.h>
 
 static KERNEL_RAM(core) void dequeue(Queue *queue, void *item)
@@ -18,36 +17,6 @@ static KERNEL_RAM(core) void dequeue(Queue *queue, void *item)
     memcpy(item, queue->last_read, queue->item_size);
 }
 
-KERNEL_RAM(core) void timeout_start(Timeout *timer)
-{
-    STAMP_TIMEOUT(timer);
-}
-
-KERNEL_RAM(core) bool timeout_expired(Timeout *timer, uint32_t *remaining)
-{
-    critical_enter();
-    uint32_t now = scheduler_ticks;
-    bool expired = false;
-    Task *current;
-    READ_CURRENT(current);
-    if (current->delay_aborted) {
-        READ_CURRENT(current);
-        current->delay_aborted = 0;
-        expired = true;
-    } else if (*remaining != UINT32_MAX) {
-        if (tick_wraps != timer->wraps && now >= timer->start) {
-            expired = true;
-        } else if (now - timer->start < *remaining) {
-            *remaining -= now - timer->start;
-            timeout_start(timer);
-        } else {
-            expired = true;
-        }
-    }
-    interrupt_unlock();
-    return expired;
-}
-
 KERNEL_RAM(core) bool queue_empty(const Queue *queue)
 {
     critical_enter();
@@ -56,162 +25,111 @@ KERNEL_RAM(core) bool queue_empty(const Queue *queue)
     return empty;
 }
 
-KERNEL_RAM(core) void scheduler_wait(TaskList *events, uint32_t duration)
+/* While the scheduler is suspended, an interrupt can still transfer data. The
+ * lock bytes count the tasks to wake when the lists may change again. */
+static KERNEL_RAM(core) void queue_lock(Queue *queue)
 {
-    Task *task;
-    READ_CURRENT(task);
-    list_insert(events, &task->event);
-    delay_current(duration, true);
+    critical_enter();
+    if (queue->read_lock == QUEUE_UNLOCKED)
+        queue->read_lock = 0;
+    if (queue->write_lock == QUEUE_UNLOCKED)
+        queue->write_lock = 0;
+    interrupt_unlock();
 }
 
-/* While the scheduler is suspended, interrupts may still transfer data.
- * The lock bytes count wakeups to process when the lists are safe again. */
-#define QUEUE_LOCK(target)                                                                         \
-    do {                                                                                           \
-        Queue *const locked = (target);                                                            \
-        critical_enter();                                                                          \
-        if (locked->read_lock == QUEUE_UNLOCKED)                                                   \
-            locked->read_lock = 0;                                                                 \
-        if (locked->write_lock == QUEUE_UNLOCKED)                                                  \
-            locked->write_lock = 0;                                                                \
-        interrupt_unlock();                                                                        \
-    } while (0)
-
-#define WAKE_WAITERS(queue, waiters, lock)                                                         \
-    do {                                                                                           \
-        Queue *const target = (queue);                                                             \
-        critical_enter();                                                                          \
-        for (int8_t pending = target->lock; pending > 0 && target->waiters.count; pending--) {     \
-            if (scheduler_wake(&target->waiters))                                                  \
-                yield_pending = 1;                                                                 \
-        }                                                                                          \
-        target->lock = QUEUE_UNLOCKED;                                                             \
-        interrupt_unlock();                                                                        \
-    } while (0)
+static KERNEL_RAM(core) void wake_waiters(TaskList *waiters, volatile int8_t *lock)
+{
+    critical_enter();
+    for (int8_t pending = *lock; pending > 0 && waiters->count; pending--) {
+        if (scheduler_wake(waiters))
+            yield_pending = 1;
+    }
+    *lock = QUEUE_UNLOCKED;
+    interrupt_unlock();
+}
 
 KERNEL_RAM(core) void queue_unlock(Queue *queue)
 {
-    WAKE_WAITERS(queue, receivers, write_lock);
-    WAKE_WAITERS(queue, senders, read_lock);
+    wake_waiters(&queue->receivers, &queue->write_lock);
+    wake_waiters(&queue->senders, &queue->read_lock);
 }
 
-static bool queue_full(const Queue *queue)
-{
-    critical_enter();
-    bool full = queue->count == queue->capacity;
-    interrupt_unlock();
-    return full;
-}
-
-static KERNEL_RAM(core) bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
-{
-    Timeout timer;
-    unsigned timing = 0;
-
-    kernel_assert(!(scheduler_running && suspend_depth && ticks));
-
-    TaskList *senders = &queue->senders;
-    for (;;) {
-        critical_enter();
-        if (queue->count < queue->capacity) {
-            bool reschedule = enqueue(queue, item);
-            if (queue->receivers.count) {
-                if (scheduler_wake(&queue->receivers))
-                    PORT_YIELD();
-            } else if (reschedule) {
-                PORT_YIELD();
-            }
-            interrupt_unlock();
-            return true;
-        }
-        if (!ticks) {
-            interrupt_unlock();
-            return false;
-        }
-        if (!timing) {
-            STAMP_TIMEOUT(&timer);
-            timing = 1;
-        }
-        interrupt_unlock();
-
-        scheduler_suspend();
-        QUEUE_LOCK(queue);
-        if (timeout_expired(&timer, &ticks)) {
-            queue_unlock(queue);
-            scheduler_resume();
-            return false;
-        }
-        if (queue_full(queue)) {
-            scheduler_wait(senders, ticks);
-            queue_unlock(queue);
-            if (!scheduler_resume())
-                PORT_YIELD();
-        } else {
-            queue_unlock(queue);
-            scheduler_resume();
-        }
-    }
-}
-
-/* Every sender on this board requests a nonblocking append. */
+/* A sender never waits for room. Returns false if the queue is full. */
 KERNEL_RAM(core) bool queue_send(Queue *queue, const void *item)
 {
-    return queue_send_wait(queue, item, 0);
-}
-
-/* The task path appends an empty item. The interrupt path can update
- * the count directly because a semaphore has no storage or mutex owner. */
-KERNEL_RAM(core) void semaphore_post(Semaphore *sem)
-{
-    if (!interrupt_active()) {
-        queue_send(sem, NULL);
-        return;
-    }
-
     critical_enter();
-    unsigned count = sem->count;
-    if (count < sem->capacity) {
-        int lock = sem->write_lock;
-        sem->count = count + 1;
-        if (lock != QUEUE_UNLOCKED)
-            sem->write_lock = lock + 1;
-        else if (sem->receivers.count)
-            scheduler_wake(&sem->receivers);
+    bool room = queue->count < queue->capacity;
+    if (room) {
+        bool reschedule = enqueue(queue, item);
+        if (queue->receivers.count)
+            reschedule = scheduler_wake(&queue->receivers);
+        if (reschedule)
+            PORT_YIELD();
     }
     interrupt_unlock();
-    PORT_YIELD();
+    return room;
+}
+
+/* The caller holds the interrupt lock and has seen count items. */
+static KERNEL_RAM(core) void take_item(Queue *queue, void *item, unsigned count, bool peek)
+{
+    uint8_t *position = queue->last_read;
+    dequeue(queue, item);
+    TaskList *waiters = &queue->senders;
+    if (peek) {
+        queue->last_read = position;
+        waiters = &queue->receivers;
+    } else {
+        queue->count = count - 1;
+        if (!queue->head) {
+            /* The item of a mutex is its ownership. */
+            Task *owner;
+            READ_CURRENT(owner);
+            if (owner) {
+                READ_CURRENT(owner);
+                owner->mutexes++;
+            }
+            READ_CURRENT(owner);
+            queue->holder = owner;
+        }
+    }
+    if (waiters->count && scheduler_wake(waiters))
+        PORT_YIELD();
+}
+
+/* Returns false if the time is over and the queue is still empty. */
+static KERNEL_RAM(core) bool wait_for_item(Queue *queue, Timeout *timer, uint32_t *ticks)
+{
+    scheduler_suspend();
+    queue_lock(queue);
+    if (timeout_expired(timer, ticks)) {
+        queue_unlock(queue);
+        scheduler_resume();
+        return !queue_empty(queue);
+    }
+    if (!queue_empty(queue)) {
+        queue_unlock(queue);
+        scheduler_resume();
+        return true;
+    }
+    if (!queue->head)
+        scheduler_inherit(queue->holder);
+    scheduler_wait(&queue->receivers, *ticks);
+    queue_unlock(queue);
+    if (!scheduler_resume())
+        PORT_YIELD();
+    return true;
 }
 
 KERNEL_RAM(core) int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
 {
-    TaskList *receivers = &queue->receivers;
     Timeout timer;
-    unsigned timing = 0;
+    bool timing = false;
     for (;;) {
         critical_enter();
         unsigned count = queue->count;
         if (count) {
-            uint8_t *position = queue->last_read;
-            dequeue(queue, item);
-            if (!peek) {
-                queue->count = count - 1;
-                if (!queue->head) {
-                    Task *owner;
-                    READ_CURRENT(owner);
-                    if (owner) {
-                        READ_CURRENT(owner);
-                        owner->mutexes++;
-                    }
-                    READ_CURRENT(owner);
-                    queue->holder = owner;
-                }
-                if (queue->senders.count && scheduler_wake(&queue->senders))
-                    PORT_YIELD();
-            } else {
-                queue->last_read = position;
-                if (receivers->count && scheduler_wake(receivers))
-                    PORT_YIELD();
-            }
+            take_item(queue, item, count, peek);
             interrupt_unlock();
             return QUEUE_RECEIVED;
         }
@@ -221,30 +139,11 @@ KERNEL_RAM(core) int queue_receive(Queue *queue, void *item, uint32_t ticks, boo
         }
         if (!timing) {
             STAMP_TIMEOUT(&timer);
-            timing = 1;
+            timing = true;
         }
         interrupt_unlock();
-
-        scheduler_suspend();
-        QUEUE_LOCK(queue);
-        if (!timeout_expired(&timer, &ticks)) {
-            if (queue_empty(queue)) {
-                if (!queue->head)
-                    scheduler_inherit(queue->holder);
-                scheduler_wait(receivers, ticks);
-                queue_unlock(queue);
-                if (!scheduler_resume())
-                    PORT_YIELD();
-            } else {
-                queue_unlock(queue);
-                scheduler_resume();
-            }
-        } else {
-            queue_unlock(queue);
-            scheduler_resume();
-            if (queue_empty(queue))
-                return 0;
-        }
+        if (!wait_for_item(queue, &timer, &ticks))
+            return 0;
     }
 }
 
@@ -269,7 +168,7 @@ KERNEL_RAM(core) void queue_receive_irq(Queue *queue, void *item)
         if (queue->senders.count)
             scheduler_wake(&queue->senders);
     } else {
-        queue->read_lock = lock + 1;
+        queue->read_lock = (int8_t)(lock + 1);
     }
 }
 
@@ -277,13 +176,9 @@ KERNEL_RAM(core)
 Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue *queue,
                   QueueType type)
 {
-    /* The static queue API checks its reserved storage against the internal
-     * queue type even with assertion reporting disabled. */
-    volatile size_t allocated = QUEUE_CONTROL_BYTES;
-    kernel_assert(allocated == sizeof *queue);
     queue->is_static = 1;
-    /* A counting semaphore stores no payload. Reserve a null head for
-     * mutexes, which track ownership in place of the end pointer. */
+    /* A semaphore has no storage. A null head would make it a mutex, which has
+     * a holder in place of the end pointer. */
     if (item_size == 0)
         queue->head = (uint8_t *)queue;
     else

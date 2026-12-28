@@ -13,8 +13,15 @@
     {PAIR(15, 1555),   PAIR(150, 3891),  PAIR(1236, 1345),                                         \
      PAIR(1345, 1345), PAIR(2503, 2503), PAIR(1587, 1587)}
 
-#define ERASED(size) {[0 ...(size) - 1] = 0xff}
+/* The console uses a part of the user page only behind this tag. */
+#define USER_TAG {0xb2, 0xa1}
+
+enum { ERASED_BYTE = 0xff };
+#define ERASED(size) {[0 ...(size) - 1] = ERASED_BYTE}
 #define WHITE        {255, 255, 255}
+
+/* The first horizontal offset, and its two bytes in the record. */
+enum { HORIZONTAL_X = -688, HORIZONTAL_LOW = 0x50, HORIZONTAL_HIGH = 0xfd };
 
 static const SwitchFactory factory_defaults = {.header = ERASED(27),
                                                .use_colors = 1,
@@ -23,18 +30,18 @@ static const SwitchFactory factory_defaults = {.header = ERASED(27),
                                                .before_sticks = ERASED(5),
                                                .left = LEFT_STICK,
                                                .right = RIGHT_STICK,
-                                               .before_colors = 0xff,
+                                               .before_colors = ERASED_BYTE,
                                                .colors = {{50, 50, 50}, WHITE, WHITE, WHITE, 0xff},
                                                .before_parameters = ERASED(35),
-                                               .horizontal = {-688, 0, 4038},
+                                               .horizontal = {HORIZONTAL_X, 0, 4038},
                                                .parameters = {PARAMETERS, PARAMETERS},
                                                .tail = ERASED(22)};
 
-static const UserCalibration user_defaults = {.left_tag = {0xb2, 0xa1},
+static const UserCalibration user_defaults = {.left_tag = USER_TAG,
                                               .left = LEFT_STICK,
-                                              .right_tag = {0xb2, 0xa1},
+                                              .right_tag = USER_TAG,
                                               .right = RIGHT_STICK,
-                                              .sensor_tag = {0xb2, 0xa1},
+                                              .sensor_tag = USER_TAG,
                                               .sensors = SENSORS};
 
 void switch_load_colors(void)
@@ -61,7 +68,7 @@ void switch_load_calibration(void)
     records_read(RECORD_SWITCH_FACTORY, factory, sizeof *factory);
     /* SI accepts either matching byte of the horizontal X offset. */
     const uint8_t *horizontal = (const uint8_t *)factory->horizontal;
-    if (horizontal[0] != 0x50 && horizontal[1] != 0xfd)
+    if (horizontal[0] != HORIZONTAL_LOW && horizontal[1] != HORIZONTAL_HIGH)
         memcpy(factory, &factory_defaults, sizeof *factory);
 
     uint8_t *colors = (uint8_t *)&factory->colors;
@@ -70,7 +77,7 @@ void switch_load_calibration(void)
 
     uint8_t *user = (uint8_t *)&switch_session.user;
     for (unsigned i = 0; i < sizeof switch_session.user; ++i)
-        user[i] = 0xff;
+        user[i] = ERASED_BYTE;
 
     uint8_t *calibration = (uint8_t *)&switch_session.user.calibration;
     const uint8_t *defaults = (const uint8_t *)&user_defaults;

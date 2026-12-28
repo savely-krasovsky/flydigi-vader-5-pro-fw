@@ -47,7 +47,7 @@ Space Station 4.2.2.3.
 
 ## What the results mean
 
-`make diff` runs 392 comparisons of functions and 31 of whole scenarios. Each
+`make diff` runs 393 comparisons of functions and 31 of whole scenarios. Each
 starts the factory image and this one from the same state in two emulators and
 compares what they do: results, shared memory, register accesses, packets and
 calls. The comparisons of functions reach 184,768 of the 188,452 instruction
@@ -81,6 +81,13 @@ and names the layer that provides it, and a file of that layer defines it.
 
 `make lint` checks this by the `#include` lines, with
 [check-layers.py](tools/check-layers.py).
+
+## Files
+
+A `.c` file has a header of the same name with what it offers. A header
+without one holds types, or state for its own directory. A file without one
+implements functions that other headers declare: the calls upwards described
+above and the hooks of the vendor libraries.
 
 ## State
 

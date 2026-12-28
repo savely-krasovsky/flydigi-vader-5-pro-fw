@@ -1,47 +1,40 @@
 #include "driver/nor.h"
-#include "base/state.h"
-#include "driver/br23.h"
 #include "driver/flash.h"
 #include "driver/flash_state.h"
 #include "driver/nor_bus.h"
 #include "driver/nor_spi.h"
 #include "driver/nor_transfer.h"
-#include "driver/spi_regs.h"
-#include "kernel/mutex.h"
 
 #pragma code_seg(".ram_code.nor")
 
-MODULE_STATE struct {
-    uint8_t ready;
-    Device device;
-} nor_state;
-
+/* Opcodes of the flash chip. */
 enum {
     READ_JEDEC_ID = 0x9f,
     POWER_DOWN = 0xb9,
     RELEASE_POWER_DOWN = 0xab,
     RESUME_ERASE = 0x7a,
-    SUSPEND_ERASE = 0x75
+    SUSPEND_ERASE = 0x75,
+    ERASE_4K = 0x20,
+    ERASE_64K = 0xd8,
+    ERASE_256 = 0x81
 };
 
-uint32_t flash_offset(const void *address)
+unsigned nor_read(void *data, uint32_t offset, unsigned length)
 {
-    const FlashMap *map = &spi_flash.state.map;
-    return map->physical + (uintptr_t)address - map->mapped;
+    nor_enter();
+    nor_read_data(data, offset, length, false);
+    nor_leave(0);
+    return length;
 }
 
 void nor_invalidate(uint32_t offset, unsigned length)
 {
     nor_enter();
-    /* The BR23 flush path issues the CPU trigger before scanning the tags. */
+    /* The core has to see this before the scan of the cache tags. */
     __asm__ volatile("trigger" ::: "memory");
     flash_cache_drop(flash_address(offset), length);
     nor_leave(0);
 }
-
-/* The BR23 version of the SDK cache preload hook is empty.
- * The transfer routines already execute from internal RAM. */
-void nor_cache_prime(void) {}
 
 /* Power transitions detach mapped reads. Suspend and resume are
  * issued inside an existing transaction. */
@@ -63,16 +56,16 @@ int nor_erase(unsigned command, uint32_t offset)
     uint8_t opcode;
     switch (command) {
         case ERASE_SECTOR:
-            opcode = 0x20;
-            size = 4096;
+            opcode = ERASE_4K;
+            size = FLASH_SECTOR_BYTES;
             break;
         case ERASE_BLOCK:
-            opcode = 0xd8;
-            size = 65536;
+            opcode = ERASE_64K;
+            size = FLASH_BLOCK_BYTES;
             break;
         case ERASE_PAGE:
-            opcode = 0x81;
-            size = 256;
+            opcode = ERASE_256;
+            size = FLASH_PAGE_BYTES;
             break;
         default:
             return -1;
@@ -129,13 +122,14 @@ void nor_suspend(void)
 
 void nor_read_id(void)
 {
+    enum { JEDEC_ID_BYTES = 3 };
     nor_enter();
     bool resume = nor_exit_continuous();
     nor_select(false);
     nor_send_byte(READ_JEDEC_ID);
     FlashState *flash = &spi_flash.state;
     flash->jedec_id = 0;
-    for (unsigned i = 0; i < 3; i++) {
+    for (unsigned i = 0; i < JEDEC_ID_BYTES; i++) {
         uint8_t byte = nor_receive_byte();
         flash->jedec_id = (flash->jedec_id | byte) << 8;
     }
@@ -144,33 +138,4 @@ void nor_read_id(void)
         nor_resume_continuous();
     flash->jedec_id >>= 8;
     nor_leave(0);
-}
-
-/* The SDK hook has no counting loop. The chip select needs no delay at
- * this bus rate. */
-void nor_select_delay(volatile uint32_t ticks)
-{
-    (void)&ticks;
-}
-
-#pragma code_seg()
-
-int flash_open(Device **device)
-{
-    if (!nor_state.ready) {
-        if (IO_MAP0 & (1u << 5))
-            GPIO_B->direction |= 1u << 4;
-        else
-            GPIO_D->direction |= 1u << 2;
-        SPI0->control &= ~SPI_BIDIRECTIONAL;
-        SPI0->control &= ~SPI_WIDTH_MASK;
-        IO_MAP1 &= ~(1u << 1);
-        mutex_create(&spi_flash.lock);
-        nor_state.ready = 1;
-    }
-    if (device) {
-        *device = &nor_state.device;
-        nor_state.device.driver = &nor_state.ready;
-    }
-    return 0;
 }

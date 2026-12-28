@@ -23,8 +23,7 @@ typedef struct {
     int value;
 } DeviceEvent;
 
-/* Key producers and device producers publish the same leading fields.
- * The ring always carries the full twenty bytes, even for a short key. */
+/* The queue copies all of it, even for a key. */
 typedef union {
     struct {
         uint8_t type, consumed;
@@ -50,10 +49,8 @@ _Static_assert(offsetof(SystemEvent, key.origin) == 8 && offsetof(SystemEvent, k
 
 typedef void (*EventHandler)(SystemEvent *, void *);
 
-int event_start(void);
 void event_register(uint8_t priority, EventHandler callback);
 void event_task(void);
-int event_queue_create(void);
 void event_post(const SystemEvent *event);
 
 #endif

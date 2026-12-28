@@ -4,10 +4,6 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_opcode.h"
 
-/* Role changes update the status halfword. During connection setup
- * the controller also tests the authentication flag in its high byte. */
-enum { RESTART_AFTER_SWITCH = 1 << 6, AUTHENTICATE_ON_CONNECT = 1 };
-
 enum LmpStage {
     LMP_CONNECT,
     LMP_LOCAL_KEY,
@@ -35,6 +31,8 @@ enum LmpStep {
     WAIT_VERSION,
     SEND_EXTENDED_FEATURES,
     WAIT_EXTENDED_FEATURES,
+    SEND_NAME_REQUEST,
+    WAIT_NAME_RESPONSE,
     SEND_CONNECTION = 10,
     WAIT_CONNECTION,
     REQUEST_HOST_ACCEPTANCE,
@@ -51,30 +49,26 @@ enum LmpStep {
     SEND_IO_CAPABILITY,
     WAIT_IO_CAPABILITY,
     REQUEST_PIN,
-    SEND_INITIAL_RANDOM,
-    WAIT_INITIAL_ACCEPTED,
+    WAIT_INITIAL_ACCEPTED = 31,
     SEND_COMBINATION,
     WAIT_COMBINATION,
     SEND_CHALLENGE = 34,
     WAIT_RESPONSE,
     WAIT_CHALLENGE,
-    SEND_RESPONSE,
-    SEND_ENCRYPTION_MODE,
+    SEND_ENCRYPTION_MODE = 38,
     WAIT_ENCRYPTION_MODE,
     SEND_KEY_SIZE,
     WAIT_KEY_SIZE,
     SEND_START_ENCRYPTION = 42,
     WAIT_START_ACCEPTED,
     WAIT_MODE_REQUEST,
-    ACCEPT_MODE_REQUEST,
-    WAIT_KEY_SIZE_REQUEST,
+    WAIT_KEY_SIZE_REQUEST = 46,
     SEND_PAUSE_ENCRYPTION = 47,
     WAIT_STOP_ENCRYPTION,
     SEND_STOP_ENCRYPTION = 49,
     WAIT_STOP_ACCEPTED,
     WAIT_START_ENCRYPTION = 52,
-    WAIT_SETUP_COMPLETE,
-    WAIT_PAUSE_ENCRYPTION,
+    WAIT_PAUSE_ENCRYPTION = 54,
     SEND_ROLE_SWITCH = 58,
     WAIT_SLOT_OFFSET,
     WAIT_SWITCH_ACCEPTED,
@@ -103,6 +97,7 @@ enum LmpStep {
     WAIT_REMOVE_ESCO_RESPONSE,
     SEND_SCO,
     SEND_ESCO,
+    NAME_QUERY_DONE,
 };
 
 void lmp_set_handler(LmpConnection *connection, LmpHandler handler);
@@ -110,12 +105,5 @@ uint8_t lmp_supports_ssp(const LmpConnection *connection);
 void lmp_pause_encryption(LmpConnection *connection);
 void lmp_stop_encryption(LmpConnection *connection);
 void lmp_encryption_enabled(unsigned handle);
-void lmp_master_key(LmpConnection *connection, uint8_t opcode);
-int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
-                       const uint32_t *command);
-int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
-void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcode,
-                uint8_t *extended, uint8_t *reason);
-void lmp_start_encryption(LmpConnection *connection);
 
 #endif

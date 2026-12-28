@@ -1,28 +1,41 @@
 #ifndef SI_SNIFF_SCHEDULE_H
 #define SI_SNIFF_SCHEDULE_H
 
-#include "bluetooth/sniff.h"
+#include "bluetooth/classic_clock.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/radio_idle.h"
+#include "bluetooth/sniff.h"
 
+/* SniffConnection.state */
 enum {
-    MODE_SNIFF = 2,
-    PREPARE_SLOTS = 2,
-    SNIFF_ACTIVE = 1,
-    LOCAL_REQUEST = 4,
-    SNIFF_STOPPING = 8,
-    SNIFF_EXTENDING = 16,
+    SNIFF_ACTIVE = 1 << 0,
+    LOCAL_REQUEST = 1 << 2,
+    SNIFF_STOPPING = 1 << 3,
+    SNIFF_EXTENDING = 1 << 4,
     TRANSITION = SNIFF_STOPPING | SNIFF_EXTENDING,
-    EXIT_PENDING = 0x80,
-    SNIFF_REQUEST = LMP_SNIFF_REQUEST >> 1,
-    UNSNIFF_REQUEST = LMP_UNSNIFF_REQUEST >> 1,
+    EXIT_PENDING = 1 << 7,
 };
 
-extern uint8_t active_sniff_links;
+/* The radio is prepared this long before an anchor, and listens this much longer
+ * while the end of sniff mode is negotiated. */
+enum { PREPARE_SLOTS = 2, EXTENSION_SLOTS = 4 };
+
+/* The slots until the next anchor. The native clock is sampled together with it. */
+static inline int sniff_remaining(LmpConnection *connection, uint32_t *native)
+{
+    const SniffConnection *sniff = connection->sniff;
+    uint32_t clock;
+    radio_link_clocks(connection->link, &clock, native);
+    clock = classic_anchor_clock(clock, sniff->timing);
+    int remaining = sniff->offset - (int)(clock % sniff->interval);
+    if (remaining < 0)
+        remaining += sniff->interval;
+    return remaining;
+}
 
 static inline uint8_t sniff_extension(const SniffConnection *sniff)
 {
-    return (sniff->state & SNIFF_EXTENDING) ? 4 : 0;
+    return (sniff->state & SNIFF_EXTENDING) ? EXTENSION_SLOTS : 0;
 }
 
 static inline void sniff_wake_primary(LmpConnection *connection)
@@ -37,6 +50,5 @@ void sniff_prepare(void *context);
 void sniff_wake(void *context);
 void sniff_schedule(LmpConnection *connection);
 void sniff_accepted(LmpConnection *connection);
-void sniff_stopped(LmpConnection *connection);
 
 #endif

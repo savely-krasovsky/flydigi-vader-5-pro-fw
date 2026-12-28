@@ -5,8 +5,12 @@
 #include <stdbool.h>
 
 enum { UPDATE_BUFFER = 512 };
+/* The messages of the update task. */
 enum { UPDATE_WRITE, UPDATE_START, UPDATE_VERIFY, UPDATE_COMMIT };
+/* The actions of update_submit(). */
 enum { UPDATE_BEGIN = 1, UPDATE_DATA, UPDATE_END };
+/* update_status() after the check of the image. */
+enum { IMAGE_ACCEPTED = 1, IMAGE_REJECTED = 2 };
 
 typedef struct {
     uint32_t length, crc;

@@ -1,6 +1,7 @@
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
@@ -9,26 +10,20 @@
 #include "bluetooth/slots.h"
 #include "bluetooth/transport.h"
 
-enum { ROLE_CHANGE = 18 };
-
 void lmp_role_changed(unsigned role, RadioLink *link, unsigned status)
 {
-    lmp_emit_event(ROLE_CHANGE, "1A1", status, link->address, (uint8_t)role);
+    lmp_emit_event(HCI_EVENT_ROLE_CHANGE, "1A1", status, link->address, (uint8_t)role);
 }
 
 void lmp_resume_encryption(LmpConnection *connection)
 {
     if (connection->encryption_status & RESUME_PENDING) {
         connection->encryption_status &= ~RESUME_PENDING;
-        lmp_response(connection, "11", 254, 24);
+        lmp_response(connection, "11", LMP_ESCAPE_EXTENDED, LMP_EXT_RESUME_ENCRYPTION);
     }
 }
 
-enum {
-    SWITCH_DELAY = 250,
-    SWITCH_TIMEOUT = 256,
-    SWITCH_REQUESTED = 1,
-};
+enum { SWITCH_DELAY_SLOTS = 250, SWITCH_TIMEOUT_SLOTS = 256 };
 
 /* Align to the next even transmit slot after correcting the wrap.
  * Rounding the final odd slot leaves CLASSIC_CLOCK_WRAP on the wire. */
@@ -44,7 +39,7 @@ static uint32_t align_instant(RoleSwitch *change)
 static inline void request_switch(LmpConnection *connection, uint32_t clock)
 {
     RoleSwitch *change = connection->role_switch;
-    change->instant = clock + SWITCH_DELAY;
+    change->instant = clock + SWITCH_DELAY_SLOTS;
     uint32_t instant = align_instant(change);
     lmp_request(connection, "14", LMP_SWITCH_REQUEST, instant);
     connection->role_switch->state = SWITCH_REQUESTED;
@@ -55,7 +50,7 @@ void lmp_role_request(LmpConnection *connection)
     lmp_role_open(connection);
     request_switch(connection, radio_native_clock());
     connection->switch_role = 0;
-    slot_timer_set(lmp_role_timer(connection), lmp_role_timeout, connection, SWITCH_TIMEOUT);
+    slot_timer_set(lmp_role_timer(connection), lmp_role_timeout, connection, SWITCH_TIMEOUT_SLOTS);
 }
 
 void lmp_role_switch(LmpConnection *connection)

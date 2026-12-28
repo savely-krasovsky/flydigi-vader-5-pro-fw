@@ -48,7 +48,7 @@ INTERRUPT void bus_port_irq(void)
     /* The callback can disarm the channel. Only a dual-edge source
      * has a pin whose bias must follow the next edge. */
     uint8_t enabled = bus_state.select_enabled;
-    int pin = bus_state.both_edges ? PC(2) : -1;
+    int pin = bus_state.both_edges ? CHIP_SELECT_PIN : -1;
     if (pin < 0 || !enabled)
         return;
 
@@ -126,7 +126,7 @@ void bus_start(void)
     bus_state.on_select = bus_select;
     interrupt_register(IRQ_PORT, BUS_PRIORITY, bus_port_irq);
     INPUT_MAP &= ~PIN_MASK;
-    INPUT_MAP |= PC(2);
+    INPUT_MAP |= CHIP_SELECT_PIN;
     WAKEUP->clear |= WAKE_CHANNEL;
     WAKEUP->enable |= WAKE_CHANNEL;
     bus_state.select_enabled = 1;

@@ -4,7 +4,22 @@
 #include "bluetooth/baseband.h"
 #include "kernel/interrupt.h"
 
-enum { CLASSIC_CLOCK_WRAP = 1 << 27 };
+/* The clock counts slots of 625 us and wraps after 23.3 hours. A target further
+ * ahead than CLASSIC_CLOCK_HORIZON, which is 12 hours, is in the past. */
+enum {
+    CLASSIC_CLOCK_WRAP = 1 << 27,
+    CLASSIC_CLOCK_TOP_BIT = 1 << 26,
+    CLASSIC_CLOCK_HORIZON = 0x41eb000,
+};
+
+/* Bit 1 of the timing flags of sniff mode and of a synchronous link selects
+ * initialization 2: the anchors follow the clock with its top bit inverted. */
+enum { TIMING_INITIALIZATION_2 = 1 << 1 };
+
+static inline uint32_t classic_anchor_clock(uint32_t clock, uint8_t timing)
+{
+    return timing & TIMING_INITIALIZATION_2 ? clock ^ CLASSIC_CLOCK_TOP_BIT : clock;
+}
 
 /* Sample the live frame offset high word first. */
 static inline uint32_t frame_clock_offset(const RadioFrame *frame)

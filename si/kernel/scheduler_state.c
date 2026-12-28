@@ -1,8 +1,7 @@
 #include "kernel/scheduler_state.h"
 #include "kernel/scheduler.h"
 
-/* The BR23 reset image supplies the zeroed scheduler slots.
- * The main BSS clear initializes the lists separately. */
+/* The reset code copies .os_data from flash. It clears .os_bss. */
 #pragma data_seg(".os_data")
 volatile unsigned task_count = 0;
 Task *volatile running_tasks[CORE_COUNT] = {NULL};

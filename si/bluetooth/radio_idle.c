@@ -1,12 +1,28 @@
 #include "bluetooth/radio_idle.h"
+#include "base/state.h"
 #include "bluetooth/activity.h"
 #include "bluetooth/activity_state.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/slots.h"
 
-enum { IDLE_WINDOW = 336, IDLE_DELAY = 8, IDLE_SLEEP = 322, SNIFF = 2 };
+/* The turn of the idle activity, when it asks for sleep and for how long. */
+enum { IDLE_SLOTS = 336, SLEEP_DELAY_SLOTS = 8, SLEEP_SLOTS = 322 };
+
+/* A known deadline is worth a sleep if it is further away than this, and the
+ * turn then lasts a little beyond it. */
+enum { SHORT_IDLE_SLOTS = 64, DEADLINE_MARGIN_SLOTS = 32 };
+
+/* The kinds of activity that keep the radio awake. */
+enum { BUSY_ACTIVITIES = RADIO_PAGE | RADIO_INQUIRY | 0xff00 };
+
 static uint8_t idle_timer = UINT8_MAX;
+
+MODULE_STATE struct {
+    uint32_t idle_until;
+    uint8_t idle_active;
+    RadioActivity idle;
+} radio_schedule;
 
 void radio_idle_set_deadline(uint32_t clock)
 {
@@ -51,19 +67,19 @@ static unsigned idle_start(RadioActivity *activity)
 {
     uint32_t end = radio_schedule.idle_until;
     if (end) {
-        int32_t remaining = end - radio_native_clock();
-        if (remaining > 64) {
+        int32_t remaining = (int32_t)(end - radio_native_clock());
+        if (remaining > SHORT_IDLE_SLOTS) {
             if (idle_timer == UINT8_MAX)
                 idle_timer = slot_timer_allocate();
-            slot_timer_set(idle_timer, idle_timeout, (void *)(uintptr_t)(remaining - 8),
-                           IDLE_DELAY);
+            slot_timer_set(idle_timer, idle_timeout,
+                           (void *)(uintptr_t)(remaining - SLEEP_DELAY_SLOTS), SLEEP_DELAY_SLOTS);
         }
-        activity->slots = remaining + 32;
+        activity->slots = remaining + DEADLINE_MARGIN_SLOTS;
     } else {
-        activity->slots = IDLE_WINDOW;
+        activity->slots = IDLE_SLOTS;
         if (idle_timer == UINT8_MAX)
             idle_timer = slot_timer_allocate();
-        slot_timer_set(idle_timer, idle_timeout, (void *)IDLE_SLEEP, IDLE_DELAY);
+        slot_timer_set(idle_timer, idle_timeout, (void *)SLEEP_SLOTS, SLEEP_DELAY_SLOTS);
     }
     return 0;
 }
@@ -77,42 +93,55 @@ static unsigned idle_stop(RadioActivity *activity)
 
 static const ActivityOps idle_ops = {idle_start, idle_stop};
 
+/* The caller holds the interrupt lock for these two. */
+static bool links_sleep(void)
+{
+    const ListHead *links = &baseband.links;
+    for (ListHead *entry = links->next; entry != links; entry = entry->next) {
+        const RadioLink *link = (const RadioLink *)entry;
+        if (link->frame && !(link->mode_flags & MODE_SLEEPING))
+            return false;
+    }
+    return true;
+}
+
+static uint16_t queued_kinds(void)
+{
+    uint16_t kinds = 0;
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next)
+        kinds |= ACTIVITY_OWNER(entry)->kind;
+    return kinds;
+}
+
 void radio_idle_enable(void)
 {
     interrupt_lock();
-    ListHead *links = &baseband.links;
-    for (ListHead *entry = links->next; entry != links; entry = entry->next) {
-        RadioLink *link = (RadioLink *)entry;
-        if (link->frame && !(link->mode_flags & SNIFF))
-            goto done;
+    if (!links_sleep()) {
+        interrupt_unlock();
+        return;
     }
-
-    uint16_t busy = 0;
-    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
-        RadioActivity *item = ACTIVITY_OWNER(entry);
-        busy |= item->kind;
-    }
+    uint16_t busy = queued_kinds();
     interrupt_unlock();
-    if (busy & (RADIO_PAGE | RADIO_INQUIRY | 0xff00))
+    if (busy & BUSY_ACTIVITIES)
         return;
 
     /* Paging may have started between the two critical sections. */
     interrupt_lock();
-    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
-        RadioActivity *item = ACTIVITY_OWNER(entry);
-        if (item->kind & RADIO_PAGE)
-            goto done;
-    }
-    if (!radio_schedule.idle_active) {
+    if (!(queued_kinds() & RADIO_PAGE) && !radio_schedule.idle_active) {
         radio_schedule.idle_active = 1;
-        radio_schedule.idle.kind = RADIO_IDLE;
-        radio_schedule.idle.slots = IDLE_WINDOW;
-        radio_schedule.idle.quota = 1;
-        radio_schedule.idle.priority = 0;
-        radio_schedule.idle.ops = &idle_ops;
-        radio_schedule.idle.profile = 1;
+        activity_init(&radio_schedule.idle, RADIO_IDLE, IDLE_SLOTS, 0, &idle_ops);
         activity_enqueue(&radio_schedule.idle);
     }
-done:
+    interrupt_unlock();
+}
+
+void radio_idle_disable(void)
+{
+    interrupt_lock();
+    if (radio_schedule.idle_active & 1) {
+        radio_schedule.idle_active = 0;
+        radio_schedule.idle_until = 0;
+        activity_dequeue(&radio_schedule.idle);
+    }
     interrupt_unlock();
 }

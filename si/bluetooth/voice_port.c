@@ -1,9 +1,22 @@
 #include "bluetooth/voice_port.h"
-#include "kernel/interrupt.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/packet_type.h"
 #include "bluetooth/slots.h"
 #include "bluetooth/voice.h"
 #include "bluetooth/voice_dma.h"
+#include "bluetooth/voice_schedule.h"
+#include "kernel/interrupt.h"
+
+/* Bits 13 and 14 of a schedule word belong to the voice channels. */
+enum { SLOT_VOICE_SHIFT = 13 };
+
+static uint32_t voice_format(uint8_t transmit, uint16_t tx_length, uint8_t receive,
+                             uint16_t rx_length)
+{
+    uint32_t tx = (uint32_t)tx_length << VOICE_TX_LENGTH_SHIFT;
+    uint32_t rx = (uint32_t)rx_length << VOICE_RX_LENGTH_SHIFT;
+    return tx | transmit << VOICE_TX_TYPE_SHIFT | receive << VOICE_RX_TYPE_SHIFT | rx;
+}
 
 void radio_voice_disable(unsigned channel)
 {
@@ -17,17 +30,18 @@ void radio_voice_disable(unsigned channel)
 void radio_voice_slots(unsigned mask)
 {
     for (unsigned i = 0; i < RADIO_SLOTS; ++i)
-        classic_exchange.schedule[i] &= ~(3u << 13);
+        classic_exchange.schedule[i] &= ~((unsigned)VOICE_SLOTS_IDLE << SLOT_VOICE_SHIFT);
     if (mask)
         for (unsigned i = 0; i < RADIO_SLOTS; ++i)
-            classic_exchange.schedule[i] |= mask << 13;
+            classic_exchange.schedule[i] |= mask << SLOT_VOICE_SHIFT;
 }
 
 void radio_voice_buffers(void)
 {
     const uint8_t *idle = classic_exchange.voice;
-    BT_VOICE[0].format = 0x14050770;
-    BT_VOICE[1].format = 0x14050770;
+    enum { SIZE = sizeof classic_exchange.voice };
+    BT_VOICE[0].format = voice_format(PACKET_EV3, SIZE, PACKET_EV3, SIZE);
+    BT_VOICE[1].format = voice_format(PACKET_EV3, SIZE, PACKET_EV3, SIZE);
     WRITE_VOICE_DMA(BT_VOICE[1].rx, idle, idle);
     WRITE_VOICE_DMA(BT_VOICE[1].tx, idle, idle);
     WRITE_VOICE_DMA(BT_VOICE[0].rx, idle, idle);
@@ -51,15 +65,13 @@ void radio_voice_close(RadioLink *link)
         slot_timer_release(link->esco->retry_timer);
         link->esco->retry_timer = 0;
     }
-    link->frame->format &= ~VOICE_ACTIVE;
-    radio_voice_slots(3);
-    radio_schedule_bit(15, false);
-    radio_schedule_bit(11, false);
+    link->frame->format &= ~FRAME_VOICE;
+    radio_voice_schedule(VOICE_SLOTS_IDLE, false, false);
     interrupt_lock();
     radio_voice_buffers();
     receive_release(link->esco->rx[0]);
     receive_release(link->esco->rx[1]);
-    for (unsigned i = 0; i < 3; ++i)
+    for (unsigned i = 0; i < sizeof link->esco->tx / sizeof link->esco->tx[0]; ++i)
         if (link->esco->tx[i])
             transmit_release(link->esco->tx[i]);
     for (ListHead *item = link->esco->transmit.next, *next; item != &link->esco->transmit;
@@ -84,14 +96,12 @@ void radio_voice_close(RadioLink *link)
 /* Program both rate bits before adding the logical transport address. */
 void voice_set_interval(VoicePort *port, bool enhanced, bool sco, uint8_t address)
 {
-    port->interval = (enhanced << 5) | (enhanced << 4);
-    port->interval |= (sco << 3) | (address & 7);
+    port->interval = (enhanced << (VOICE_RATE_SHIFT + 1)) | (enhanced << VOICE_RATE_SHIFT);
+    port->interval |= (sco * VOICE_SCO) | (address & FRAME_LT_ADDRESS);
 }
 
 void voice_set_format(VoicePort *port, uint8_t transmit, uint16_t tx_length, uint8_t receive,
                       uint16_t rx_length)
 {
-    uint32_t tx = (uint32_t)tx_length << 22;
-    uint32_t rx = (uint32_t)rx_length << 12;
-    port->format = tx | transmit << 8 | receive << 4 | rx;
+    port->format = voice_format(transmit, tx_length, receive, rx_length);
 }

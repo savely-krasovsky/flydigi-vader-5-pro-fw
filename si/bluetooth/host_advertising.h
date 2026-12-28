@@ -1,19 +1,21 @@
 #ifndef SI_HOST_ADVERTISING_H
 #define SI_HOST_ADVERTISING_H
 
+#include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/host_init.h"
 #include "bluetooth/le_session.h"
 #include "driver/br23.h"
 #include <string.h>
 
-enum { ADV_INTERVAL = 160, ALL_CHANNELS = 7 };
+/* The interval is in slots, 100 ms. */
+enum { ADV_INTERVAL_SLOTS = 160, ALL_CHANNELS = 7 };
 
-static inline void advertising_parameters(uint8_t peer[6])
+static inline void advertising_parameters(uint8_t peer[BT_ADDRESS_BYTES])
 {
-    memset(peer, 0, 6);
-    hci_command(&hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL, ADV_INTERVAL, 0, 0, 0,
-                (const uint8_t *)peer, ALL_CHANNELS, 0);
+    memset(peer, 0, BT_ADDRESS_BYTES);
+    hci_command(&hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL_SLOTS, ADV_INTERVAL_SLOTS, 0, 0,
+                0, (const uint8_t *)peer, ALL_CHANNELS, 0);
 }
 
 static inline void advertising_data(void)
@@ -24,8 +26,7 @@ static inline void advertising_data(void)
 
 static inline void scan_response(void)
 {
-    /* The ROM transfer runs even for an in-place name. HCI samples
-     * the length again after the call. */
+    /* A name that is there already is copied onto itself. */
     if (!le_session.name_size) {
         le_session.name_size = sizeof fallback_name;
         rom_copy(&le_session.advertisement, fallback_name, le_session.name_size);

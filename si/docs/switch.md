@@ -43,11 +43,7 @@ the first byte to 0xff, clears the next seven and preserves the rest.
 
 The [vibration receiver](../switch/rumble.c) selects the transport
 once per packet. Changing the selector during the ten-byte copy never
-moves the remaining bytes to a different input offset. The receiver
-tail-calls the [motor decoder](../switch/rumble.c) across the other
-Switch reports. They share one 1,794-byte code section so the linker can
-resolve that short branch. The link also includes the traced [allocation
-entry point](../kernel/heap.c) used for the outgoing wireless packets.
+moves the remaining bytes to a different input offset.
 
 ## Subcommands
 
@@ -78,6 +74,9 @@ can combine the old low byte with the new high byte. The transport stays
 fixed while the length is sampled after address publication.
 
 ## Mode and pairing replies
+
+The [pairing steps](../switch/pairing.c) and the [SPI pages](../switch/spi_page.c)
+have files of their own.
 
 The mode reply copies the payload using the length from its local HID
 header. On ACL, commands `21` and `22` sample the rumble sequence after handing

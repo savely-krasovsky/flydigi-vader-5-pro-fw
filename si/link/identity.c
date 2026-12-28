@@ -15,7 +15,7 @@ uint8_t identity_model(void)
 void identity_receive(const Frame *frame)
 {
     const uint8_t *version = frame->identify.version;
-    uint16_t reported = version[0] | (version[1] << 8);
+    uint16_t reported = (uint16_t)(version[0] | (version[1] << 8));
     version_of_main = MAIN_FALLBACK;
     if (reported)
         version_of_main = reported;

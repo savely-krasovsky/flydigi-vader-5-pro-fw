@@ -15,33 +15,12 @@
 #include "system/peers.h"
 #include <string.h>
 
-/* Set before the request is looked at again, as in 3.6.0.5. */
+/* Nothing here reads it. */
 MODULE_STATE volatile uint8_t touch_report_read;
 
 _Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < ATT_READ_CAPACITY,
                "Report prefix");
 _Static_assert(ATT_VALUE + sizeof le_session.advertisement.text < ATT_READ_CAPACITY, "Full name");
-
-static inline AttBearer current_bearer(void)
-{
-    const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
-    const uint8_t *channel = (const uint8_t *)&le_session.channel;
-    return (AttBearer){{handle[0], handle[1]}, {channel[0], channel[1]}};
-}
-
-static inline void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *value,
-                              uint8_t length, AttBearer bearer)
-{
-    att_set_bearer(reply, bearer);
-    reply[ACL_SIZE] = length + 5;
-    reply[ACL_SIZE + 1] = (length + 5) >> 8;
-    reply[L2CAP_SIZE] = length + 1;
-    reply[L2CAP_SIZE + 1] = (length + 1) >> 8;
-    reply[ATT_OPCODE] = ATT_READ_REPLY;
-    for (uint8_t i = 0; i < length; ++i)
-        reply[ATT_VALUE + i] = value[i];
-    hci_send_acl(reply + 1, length + 9);
-}
 
 static void read_version(AclPrimary *reply)
 {
@@ -54,26 +33,90 @@ static void read_version(AclPrimary *reply)
     text[4] = '0' | ((version >> 4) & 15);
     text[5] = '.';
     text[6] = '0' | (version & 15);
-    /* Publish all seven bytes, including the separators, before sampling
-     * the connection and channel again for the response. */
     memcpy(firmware_revision.text, text, sizeof reply->scratch->version);
-    /* The complete template is copied even though its writable ACL
-     * header supplies the transmitted length. */
-    uint16_t size = (uint8_t)(firmware_revision.header[ACL_SIZE] + 5) |
+
+    /* What goes out is the size in the header of the reply. */
+    const uint8_t *source = (const uint8_t *)&firmware_revision;
+    uint16_t size = (uint8_t)(firmware_revision.header[ACL_SIZE] + L2CAP_SIZE) |
                     (firmware_revision.header[ACL_SIZE + 1] << 8);
-    ATT_LOAD_REPLY((*reply->main), firmware_revision, current_bearer());
-    hci_send_acl((*reply->main) + 1, size - 1);
+    uint8_t *buffer = *reply->main;
+    for (unsigned i = 0; i < sizeof firmware_revision; i++)
+        buffer[i] = source[i];
+    att_set_bearer(buffer, att_live_bearer());
+    hci_send_acl(buffer + H4_HANDLE, size - H4_HANDLE);
 }
 
-static void read_name(uint8_t *value)
+static void read_name(void)
 {
     connection_set_wireless_ready(1);
     connection_set_peer(1);
+    /* This can switch tasks, so the name and the bearer are read after it. */
     task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
-    /* Posting can switch tasks. Use the live bearer and local name. */
     uint8_t length = le_session.advertisement.length - 1;
     const uint8_t *name = (const uint8_t *)le_session.advertisement.text;
-    read_value(value, name, length, current_bearer());
+    att_send_value(ATT_READ_REPLY, name, length, att_live_bearer());
+}
+
+/* The attribute at this handle returns the label of the image service with the
+ * battery level in place of its first letter. */
+static void read_battery(const AttBearer *bearer, uint8_t *buffer)
+{
+    enum { PERCENT_FULL = 100 };
+    uint8_t reply[sizeof image_block_name];
+    memcpy(reply, image_block_name, sizeof reply);
+    reply[ATT_VALUE] = le_session.enabled ? PERCENT_FULL : 0;
+    att_send_reply(buffer, reply, sizeof reply, *bearer);
+}
+
+typedef struct {
+    uint8_t handle, size;
+    const uint8_t *reply;
+} FixedValue;
+
+#define FIXED(handle, reply) {handle, sizeof(reply), (reply)}
+static const FixedValue fixed_values[] = {
+    FIXED(5, gamepad_appearance), FIXED(7, preferred_parameters), FIXED(11, manufacturer_name),
+    FIXED(15, pnp_value),         FIXED(19, hid_information),     FIXED(20, empty_report),
+    FIXED(25, touch_input_id),    FIXED(29, touch_output_id),     FIXED(30, first_contact),
+    FIXED(31, word_reply),        FIXED(34, second_contact),      FIXED(35, word_reply),
+    FIXED(38, third_contact),     FIXED(40, third_report_id),     FIXED(45, image_identity_name),
+};
+
+static void read_hid_value(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
+{
+    enum { NAME = 3, REVISION = 14, REPORT_MAP_COPY = 28, BATTERY_VALUE = 49 };
+    for (unsigned i = 0; i < sizeof fixed_values / sizeof *fixed_values; ++i) {
+        const FixedValue *value = &fixed_values[i];
+        if (value->handle == handle) {
+            att_send_reply(*reply->main, value->reply, value->size, *bearer);
+            return;
+        }
+    }
+    switch (handle) {
+        case NAME:
+            read_name();
+            break;
+        case REVISION:
+            read_version(reply);
+            break;
+        case REPORT_MAP_HANDLE:
+        case REPORT_MAP_COPY:
+            att_send_value(ATT_READ_REPLY, touch_report, READ_PAYLOAD, *bearer);
+            break;
+        case 39:
+            att_read_word(1);
+            break;
+        case 44:
+        case 48:
+            att_read_word(0);
+            break;
+        case BATTERY_VALUE:
+            read_battery(bearer, *reply->main);
+            break;
+        default:
+            att_read_zero();
+            break;
+    }
 }
 
 void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
@@ -82,86 +125,8 @@ void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
         att_read_zero();
         le_session.subscribed = 1;
         connection_set_peer(1);
-        return;
-    }
-    if (peers_state()->flashplay.pair != LE_HID_PROFILE)
-        return;
-    /* Short replies with no intervening callback use the fields captured
-     * from this request, even if another packet has since arrived. */
-    uint8_t value[ATT_READ_CAPACITY];
-    switch (handle) {
-        case 3:
-            read_name(value);
-            break;
-        case 5:
-            ATT_SEND_REPLY((*reply->main), gamepad_appearance, *bearer);
-            break;
-        case 7:
-            ATT_SEND_REPLY((*reply->main), preferred_parameters, *bearer);
-            break;
-        case 11:
-            ATT_SEND_REPLY((*reply->main), manufacturer_name, *bearer);
-            break;
-        case 14:
-            read_version(reply);
-            break;
-        case 15:
-            ATT_SEND_REPLY((*reply->main), pnp_value, *bearer);
-            break;
-        case 19:
-            ATT_SEND_REPLY((*reply->main), hid_information, *bearer);
-            break;
-        case 20:
-            ATT_SEND_REPLY((*reply->main), empty_report, *bearer);
-            break;
-        case REPORT_MAP_HANDLE:
-        case 28:
-            read_value(value, touch_report, READ_PAYLOAD, *bearer);
-            break;
-        case 25:
-            ATT_SEND_REPLY((*reply->main), touch_input_id, *bearer);
-            break;
-        case 29:
-            ATT_SEND_REPLY((*reply->main), touch_output_id, *bearer);
-            break;
-        case 30:
-            ATT_SEND_REPLY((*reply->main), first_contact, *bearer);
-            break;
-        case 31:
-        case 35:
-            ATT_SEND_REPLY((*reply->main), word_reply, *bearer);
-            break;
-        case 34:
-            ATT_SEND_REPLY((*reply->main), second_contact, *bearer);
-            break;
-        case 38:
-            ATT_SEND_REPLY((*reply->main), third_contact, *bearer);
-            break;
-        case 39:
-            att_read_word(1);
-            break;
-        case 40:
-            ATT_LOAD_REPLY((*reply->main), touch_output_id, *bearer);
-            (*reply->main)[ATT_VALUE] = 4;
-            hci_send_acl((*reply->main) + 1, sizeof touch_output_id - 1);
-            break;
-        case 44:
-        case 48:
-            att_read_word(0);
-            break;
-        case 45:
-            ATT_SEND_REPLY((*reply->main), image_identity_name, *bearer);
-            break;
-        case 49:
-            ATT_LOAD_REPLY((*reply->main), image_block_name, *bearer);
-            /* This handle returns the battery value in the first byte
-             * of an image block label and retains the rest of the label. */
-            (*reply->main)[ATT_VALUE] = le_session.enabled ? 100 : 0;
-            hci_send_acl((*reply->main) + 1, sizeof image_block_name - 1);
-            break;
-        default:
-            att_read_zero();
-            break;
+    } else if (peers_state()->flashplay.pair == LE_HID_PROFILE) {
+        read_hid_value(handle, bearer, reply);
     }
 }
 
@@ -174,9 +139,9 @@ void att_read_blob(uint16_t handle)
     unsigned remaining = sizeof touch_report - offset;
 
     const uint8_t *value = touch_report + offset;
-    if (remaining > READ_PAYLOAD)
+    if (remaining > READ_PAYLOAD) {
         att_blob(value, READ_PAYLOAD);
-    else {
+    } else {
         att_blob(value, remaining);
         host_state.control = 1;
     }

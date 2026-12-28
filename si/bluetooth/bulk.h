@@ -9,6 +9,22 @@
 enum { BR_EDR_LINKS = 2 };
 enum { ACL_CONTINUATION = 1, ACL_START, ACL_CONTROL };
 
+/* encryption_before and encryption_after. The radio takes the two switches from
+ * them if ENCRYPT_CHANGE is set. */
+enum { ENCRYPT_TX = 1 << 0, ENCRYPT_RX = 1 << 1, ENCRYPT_CHANGE = 1 << 2 };
+
+/* Bits of TransmitPacket.actions */
+enum {
+    LMP_POWER = 1 << 0,
+    LMP_TEST = 1 << 1,
+    LMP_UNSNIFF = 1 << 2,
+    LMP_PAUSE = 1 << 3,
+    LMP_AFH = 1 << 4,
+    LMP_ACTIONS = LMP_POWER | LMP_TEST | LMP_UNSNIFF | LMP_PAUSE | LMP_AFH,
+};
+
+enum { L2CAP_HEADER = 4 };
+
 typedef struct {
     uint8_t encryption_before, encryption_after, event_before, event_after;
     uint8_t max_slots_after, actions, llid, packet_type;

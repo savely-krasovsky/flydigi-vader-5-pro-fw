@@ -4,8 +4,8 @@
 typedef int (*StartupFunction)(void);
 typedef int (*VersionFunction)(int);
 
-/* This build has no version logging. The SDK still calls each export
- * with the print flag set before it starts the early initcalls. */
+/* The startup calls each of these before the early initcalls. Nothing prints
+ * the versions. */
 #define MODULE_VERSION_EXPORT(module, value)                                                       \
     int module##_version(int print)                                                                \
     {                                                                                              \

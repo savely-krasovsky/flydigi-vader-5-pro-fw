@@ -5,7 +5,7 @@
 
 enum { HID_INPUT = 0xa1 };
 
-/* The headers of a HID report of payload bytes for the interrupt channel. */
+/* Write the headers for a report of payload bytes on the interrupt channel. */
 void hid_write_header(unsigned payload, HidInputHeader *header);
 
 #endif

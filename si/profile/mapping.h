@@ -21,6 +21,15 @@ enum {
 
 enum { STICK_LEFT, STICK_RIGHT, STICK_VIRTUAL, AXIS_BINDINGS };
 
+/* How the coordinates are turned for the screen (Mapping.axis_mode). */
+enum {
+    ORIENTATION_CLOCKWISE,
+    ORIENTATION_DIRECT,
+    ORIENTATION_COUNTERCLOCKWISE,
+    ORIENTATION_REVERSED,
+    ORIENTATIONS
+};
+
 enum {
     MAP_DIRECT = 1,
     MAP_TAP = 2,
@@ -102,9 +111,14 @@ typedef struct {
     uint8_t tail[17];
 } Mapping;
 
+/* A key of a chord with this bit stays pressed for the game as well. */
+enum { KEEP_BUTTON = 0x80 };
+
 typedef struct {
     uint8_t first, second, active;
 } Chord;
+
+enum { AUXILIARY_BINDINGS = 3, BANK_BITS = 32, BANK_WORDS = 4 };
 
 typedef struct {
     uint8_t source, scale;
@@ -130,7 +144,7 @@ typedef struct {
     uint8_t output;
     int8_t priority[TRACK_COUNT];
     uint8_t toggle, has_replacement, suppression;
-    uint32_t bank[4];
+    uint32_t bank[BANK_WORDS];
     uint8_t before_motion[2];
     int16_t gyro_x, gyro_y;
     MotionAnchor anchor;
@@ -139,7 +153,7 @@ typedef struct {
     uint8_t repeats[TRACK_COUNT];
     uint8_t before_output[20];
     uint8_t direct_ticks, motion_enabled, use_bank;
-    AuxiliaryBinding auxiliary[3];
+    AuxiliaryBinding auxiliary[AUXILIARY_BINDINGS];
     uint8_t pulse_ticks, tail[5];
 } MappingState;
 

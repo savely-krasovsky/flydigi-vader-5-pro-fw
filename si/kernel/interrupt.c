@@ -3,13 +3,10 @@
 
 static volatile unsigned lock_depth;
 
-/* Volatile protects the counter itself. The compiler fence also keeps
- * ordinary memory accesses inside the masked interval. No bus drain is
- * required here. The scheduler issues CSYNC in critical_enter(). */
+/* Keeps the other accesses to memory inside the lock. */
 #define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
 
-/* Keep both entry points in RAM for clients that change the flash
- * clock or pin mux while holding the scheduler lock. */
+/* In RAM for the code that changes the clock or the pins of the flash. */
 KERNEL_RAM(lock) void interrupt_lock(void)
 {
     __builtin_pi32v2_cli();
@@ -26,19 +23,20 @@ KERNEL_RAM(unlock) void interrupt_unlock(void)
         __asm__ volatile("sti" ::: "memory");
 }
 
-/* BR23 stores vectors in the last 256 bytes of the low RAM bank. A control
- * word covers eight sources, with the enable bit below the priority. */
+/* The vectors are the last 256 bytes of the low RAM bank. A control word has
+ * four bits for each of eight sources: the enable bit, then the priority. */
 #define VECTORS     ((InterruptHandler volatile *)0x2bf00)
 #define IRQ_CONTROL ((volatile unsigned *)0x10f100)
 
 void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handler)
 {
+    enum { SOURCES_PER_WORD = 8, SLOT_BITS = 4, SLOT_MASK = 15, PRIORITY_MASK = 7 };
     VECTORS[source] = handler;
-    unsigned shift = 4 * (source % 8);
-    volatile unsigned *control = &IRQ_CONTROL[source / 8];
-    unsigned slot = ((priority & 7) << 1) | 1;
+    unsigned shift = SLOT_BITS * (source % SOURCES_PER_WORD);
+    volatile unsigned *control = &IRQ_CONTROL[source / SOURCES_PER_WORD];
+    unsigned slot = ((priority & PRIORITY_MASK) << 1) | 1;
     interrupt_lock();
-    *control = (*control & ~(15u << shift)) | (slot << shift);
+    *control = (*control & ~((unsigned)SLOT_MASK << shift)) | (slot << shift);
     interrupt_unlock();
 }
 

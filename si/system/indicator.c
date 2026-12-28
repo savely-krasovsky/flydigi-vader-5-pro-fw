@@ -4,30 +4,29 @@
 
 static IndicatorState indicator_values;
 
-/* The board's indicator hook samples the shared report and link flags
- * without driving a local LED on this model. */
+/* This model has no player lights, so only the reads of the flags are left. */
 void indicator_refresh(void)
 {
     if (!report_flags_test(1u << 9))
         (void)link_flags();
 }
 
+/* Move the light one place, back from either end. */
 void indicator_advance(void)
 {
-    /* Both ends publish the shifted mask before correcting it and
-     * changing direction. */
+    enum { FIRST = 1u << 0, LAST = 1u << 3 };
     if (indicator_values.reverse) {
         uint8_t next = indicator_values.mask >> 1;
         indicator_values.mask = next;
         if (!next) {
-            indicator_values.mask = 2;
+            indicator_values.mask = FIRST << 1;
             indicator_values.reverse = 0;
         }
     } else {
         uint8_t next = indicator_values.mask << 1;
         indicator_values.mask = next;
-        if (next == 16) {
-            indicator_values.mask = 4;
+        if (next == LAST << 1) {
+            indicator_values.mask = LAST >> 1;
             indicator_values.reverse = 1;
         }
     }
@@ -35,7 +34,8 @@ void indicator_advance(void)
 
 bool indicator_paused(void)
 {
-    return indicator_values.mode & 1;
+    enum { PAUSED = 1u << 0 };
+    return indicator_values.mode & PAUSED;
 }
 
 const IndicatorState *indicator_state(void)

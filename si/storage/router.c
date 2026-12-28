@@ -6,11 +6,8 @@
 #include <stdbool.h>
 #include <string.h>
 
-/* The SDK passes an opaque handle to the read helper. It rechecks
- * the key even when the registry search just accepted it. */
-static int read_from(const void *backend, RecordKey key, void *data, uint16_t size)
+static int read_from(const RecordBackend *store, RecordKey key, void *data, uint16_t size)
 {
-    const RecordBackend *store = backend;
     if (store->accept && store->accept(key) == 1 && store->read)
         return store->read(key, data, size);
     return 0;
@@ -68,8 +65,7 @@ int records_read(RecordKey key, void *data, uint16_t size)
                 return result;
             break;
         }
-        /* A failed lookup retries the file, even if that same backend
-         * was the first one to accept the key. */
+        /* The file is the last resort, even if it has just failed. */
         store = &file_store;
     }
     return read_from(store, key, data, size);

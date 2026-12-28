@@ -15,7 +15,27 @@
 #include "system/pacing.h"
 
 enum { SERVICE_SEARCH = 2, SERVICE_ATTRIBUTE = 4, SEARCH_ATTRIBUTE = 6 };
-enum { HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
+/* Transactions of the HID control channel, with their type in the high nibble. */
+enum { HID_GET_INPUT_REPORT = 0x41, HID_VIRTUAL_CABLE_UNPLUG = 0x15, HID_DATA = 0xa0 };
+enum { HANDSHAKE_SUCCESS = 0, HANDSHAKE_INVALID_REPORT_ID = 2, BATTERY_REPORT = 4 };
+
+/* Offsets in a received SDP request. Its fields are big endian. A search has a
+ * sequence of UUIDs, and an attribute request the handle of a record. */
+enum {
+    RX_TRANSACTION = RX_IDENTIFIER,
+    RX_PARAMETER_SIZE = RX_VALUE,
+    RX_PARAMETERS = RX_PARAMETER_SIZE + 1,
+    RX_UUID = RX_PARAMETERS + 3,
+    RX_LONG_UUID_LOW = RX_UUID + 2,
+    RX_RECORD_GROUP = RX_PARAMETERS + 1,
+    RX_RECORD_NUMBER = RX_PARAMETERS + 3,
+    RX_ATTRIBUTES_SIZE = RX_PARAMETERS + 7,
+    RX_ATTRIBUTES = RX_ATTRIBUTES_SIZE + 1
+};
+
+/* The parameters of a search for one UUID of 32 bits take 10 bytes. */
+enum { LONG_UUID_SEARCH = 10 };
+enum { HID_RECORD = 0x100, PNP_RECORD = 0x101 };
 
 typedef struct {
     uint8_t handle, transaction[2];
@@ -24,21 +44,19 @@ typedef struct {
 static inline void search_channel(SearchReply *reply, uint8_t handle)
 {
     reply->handle = handle;
-    const uint8_t *channel = (const uint8_t *)&classic_session.channels.remote_sdp;
-    reply->channel[0] = channel[0];
-    reply->channel[1] = channel[1];
+    copy_channel(reply->channel, &classic_session.channels.remote_sdp);
 }
 
 static inline void send_search(SearchReply *reply, SearchRequest origin, unsigned size)
 {
     reply->transaction[0] = origin.transaction[0];
     reply->transaction[1] = origin.transaction[1];
-    hci_send_acl((uint8_t *)reply + 1, size - 1);
+    hci_send_acl((uint8_t *)reply + H4_HANDLE, size - H4_HANDLE);
     pacing_set_sent(pacing_state()->sent + 1);
 }
 
-/* Empty replies contain their H4 header. For a match the catalog holds
- * just the SDP PDU, so the host builds the header before copying it. */
+/* The empty replies of classic_templates.h are whole packets, the others just the
+ * PDU. */
 static inline void search_empty(SearchReply *reply, SearchRequest origin, const uint8_t *packet,
                                 unsigned size)
 {
@@ -54,7 +72,7 @@ static inline void search_records(SearchReply *reply, SearchRequest origin, cons
 {
     reply->type = HCI_ACL;
     reply->flags = HCI_ACL_FIRST;
-    reply->acl_size[0] = length + 4;
+    reply->acl_size[0] = length + L2CAP_HEADER;
     reply->acl_size[1] = 0;
     reply->length[0] = length;
     reply->length[1] = 0;
@@ -68,17 +86,17 @@ static inline void search_records(SearchReply *reply, SearchRequest origin, cons
 static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request,
                         SearchReply *reply)
 {
-    /* Short search replies keep the transaction from this packet.
-     * The paged attribute sender uses the shared transfer state. */
+    /* Only sdp_attributes takes the transaction from the session. */
     SearchRequest origin = {.handle = request.handle};
     origin.transaction[0] = request.identifier;
     classic_session.sdp.transaction[0] = origin.transaction[0];
-    origin.transaction[1] = packet[10];
+    origin.transaction[1] = packet[RX_TRANSACTION + 1];
     classic_session.sdp.transaction[1] = origin.transaction[1];
-    switch (packet[8]) {
+    switch (packet[RX_CODE]) {
         case SERVICE_SEARCH:
-            packet[8] = 0;
-            switch (bt_load16(packet + (request.argument[0] == 10 ? 18 : 16))) {
+            packet[RX_CODE] = 0;
+            switch (bt_load16(
+                packet + (request.argument[0] == LONG_UUID_SEARCH ? RX_LONG_UUID_LOW : RX_UUID))) {
                 case SDP_ALL:
                     search_records(reply, origin, both_handles, sizeof both_handles);
                     break;
@@ -94,30 +112,31 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             }
             break;
         case SERVICE_ATTRIBUTE: {
-            /* Of the big-endian record handle only its second and fourth
-             * octets participate in the lookup. */
-            uint8_t size = packet[20];
-            uint8_t group = packet[14];
-            uint8_t continuation = packet[21 + size];
-            uint8_t record = packet[16];
+            /* Two of the four octets of the handle are enough here. */
+            uint8_t size = packet[RX_ATTRIBUTES_SIZE];
+            uint8_t group = packet[RX_RECORD_GROUP];
+            uint8_t continuation = packet[RX_ATTRIBUTES + size];
+            uint8_t record = packet[RX_RECORD_NUMBER];
             if (!continuation)
                 classic_session.sdp_phase = SDP_IDLE;
             unsigned handle = group << 8 | record;
-            if (handle == 0x100)
+            if (handle == HID_RECORD)
                 sdp_attributes(SDP_HID, SDP_ATTRIBUTE_REPLY);
-            else if (handle == 0x101)
+            else if (handle == PNP_RECORD)
                 sdp_attributes(SDP_PNP, SDP_ATTRIBUTE_REPLY);
             break;
         }
         case SEARCH_ATTRIBUTE: {
-            packet[8] = 0;
-            uint8_t low = packet[16], high = packet[17];
+            packet[RX_CODE] = 0;
+            uint8_t low = packet[RX_UUID], high = packet[RX_UUID + 1];
             if (!low && !high) {
-                low = packet[18];
-                high = packet[19];
+                low = packet[RX_LONG_UUID_LOW];
+                high = packet[RX_LONG_UUID_LOW + 1];
             }
             unsigned service = low | high << 8;
-            if (packet[length - 3] != 2 && !packet[length - 1])
+            /* The request ends with a continuation, of either a zero or a size of
+             * two and an offset. */
+            if (packet[length - 3] != SDP_CONTINUATION_SIZE && !packet[length - 1])
                 classic_session.sdp_phase = SDP_IDLE;
             switch (service) {
                 case SDP_ALL:
@@ -135,31 +154,34 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             }
             break;
         }
+        default:
+            break;
     }
 }
 
 static void hid_control(const uint8_t *packet, uint8_t report)
 {
-    if (packet[8] == HID_SUSPEND) {
+    if (packet[RX_CODE] == HID_VIRTUAL_CABLE_UNPLUG) {
         connection_set_wired_requested(1);
-    } else if ((packet[8] & 0xa0) != 0xa0) {
-        if (packet[8] == HID_GET_REPORT && report == 4 && mode_state()->mode == MODE_BLUETOOTH)
-            hid_handshake(2);
+    } else if ((packet[RX_CODE] & HID_DATA) != HID_DATA) {
+        if (packet[RX_CODE] == HID_GET_INPUT_REPORT && report == BATTERY_REPORT &&
+            mode_state()->mode == MODE_BLUETOOTH)
+            hid_handshake(HANDSHAKE_INVALID_REPORT_ID);
         else
-            hid_handshake(0);
+            hid_handshake(HANDSHAKE_SUCCESS);
     }
 }
 
 void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *replies)
 {
-    bt_copy16(&classic_session.channel, packet + 6);
+    bt_copy16(&classic_session.channel, packet + RX_CHANNEL);
     ClassicRequest request = {.handle = handle};
     uint8_t *argument = (uint8_t *)&classic_session.channel_argument;
-    request.identifier = packet[9];
+    request.identifier = packet[RX_IDENTIFIER];
     classic_session.request_id = request.identifier;
-    request.argument[0] = packet[12];
+    request.argument[0] = packet[RX_VALUE];
     argument[0] = request.argument[0];
-    request.argument[1] = packet[13];
+    request.argument[1] = packet[RX_VALUE + 1];
     argument[1] = request.argument[1];
 
     uint16_t channel = classic_session.channel;

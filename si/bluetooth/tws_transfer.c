@@ -10,6 +10,9 @@ typedef struct {
     uint32_t clocks[];
 } ClockList;
 
+/* The newest descriptors that are left for the next exchange. */
+enum { NEWEST_PACKETS = 2 };
+
 _Static_assert(sizeof(ClockList) == 4, "TWS clock list");
 
 void tws_check_rx(void)
@@ -20,6 +23,7 @@ void tws_check_rx(void)
             tws_stream.rx_state = RX_DRAINED;
     }
 }
+
 void tws_resume_rx(void)
 {
     if (tws_stream.rx_state == RX_RESUMED &&
@@ -27,39 +31,65 @@ void tws_resume_rx(void)
         tws_stream.rx_state = 0;
 }
 
-void tws_data_receive(LmpConnection *link, uint8_t *data, int length)
+enum MatchResult { MATCH_NONE, MATCH_FOUND, MATCH_FULL };
+
+/* A later match acknowledges its sequence and requests the clocks of any
+ * descriptors skipped before it, as long as they fit. */
+static enum MatchResult match_later(TwsDataReply *reply, TwsDataDescriptor **next, uint32_t clock)
 {
-    (void)length;
-    TransmitPacket *out;
-    TwsDataReply *reply = (TwsDataReply *)data;
     TwsDataState *state = &tws_stream.data;
-    state->missing_count = 0;
-    tws_check_rx();
+    TwsDataDescriptor *item = *next;
+    for (int index = 1; index < reply->count; ++index) {
+        if (item[index].clock != clock)
+            continue;
+        state->acknowledged = item[index].sequence;
+        for (int skipped = 0; skipped < index; ++skipped) {
+            if (state->missing_count >= TWS_CLOCKS)
+                return MATCH_FULL;
+            state->missing[state->missing_count++] = item[skipped].clock;
+        }
+        *next = item + index + 1;
+        reply->count -= index + 1;
+        return MATCH_FOUND;
+    }
+    return MATCH_NONE;
+}
+
+/* The peer knows about this packet. It may have it already, or have a part. */
+static void settle_announced(LmpConnection *link, ReceivePacket *packet, ListHead *following,
+                             TwsDataReply *reply, TwsDataDescriptor **next)
+{
+    if (reply->received && packet->tws_sequence <= reply->received) {
+        if (packet->tws_sequence == reply->received && reply->offset < packet->length) {
+            packet->offset = reply->offset;
+        } else {
+            packet->tws_flags &= ~TWS_RETRANSMIT;
+            tws_return_packet(link, &packet->queue, following);
+        }
+    } else if (reply->count && packet->clock == (*next)->clock) {
+        packet->tws_flags &= ~TWS_RETRANSMIT;
+        tws_stream.data.acknowledged = (*next)->sequence;
+        --reply->count;
+        ++*next;
+    }
+}
+
+/* Compare the packets of both sides. Mark the ones to send and note the clocks of
+ * the ones to ask for. Return the first descriptor that was not used. */
+static TwsDataDescriptor *compare_packets(LmpConnection *link, TwsDataReply *reply)
+{
     TwsDataDescriptor *item = reply->entries;
     ListHead *head = &tws_stream.pending;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         ReceivePacket *packet = (ReceivePacket *)entry;
         next = entry->next;
         if (packet->tws_flags & TWS_ANNOUNCED) {
-            if (reply->received && packet->tws_sequence <= reply->received) {
-                if (packet->tws_sequence == reply->received && reply->offset < packet->length) {
-                    packet->offset = reply->offset;
-                } else {
-                    packet->tws_flags &= ~TWS_RETRANSMIT;
-                    tws_return_packet(link, entry, next);
-                }
-            } else if (reply->count && packet->clock == item->clock) {
-                packet->tws_flags &= ~TWS_RETRANSMIT;
-                state->acknowledged = item->sequence;
-                --reply->count;
-                ++item;
-            }
+            settle_announced(link, packet, next, reply, &item);
             continue;
         }
 
         packet->tws_flags |= TWS_ANNOUNCED;
-        int count = reply->count;
-        if (!count) {
+        if (!reply->count) {
             if (!reply->ready) {
                 packet->tws_flags &= ~TWS_ANNOUNCED;
                 break;
@@ -68,59 +98,58 @@ void tws_data_receive(LmpConnection *link, uint8_t *data, int length)
             continue;
         }
         if (packet->clock == item->clock) {
-            state->acknowledged = item->sequence;
-            reply->count = count - 1;
+            tws_stream.data.acknowledged = item->sequence;
+            --reply->count;
             ++item;
             packet->tws_flags &= ~TWS_RETRANSMIT;
             continue;
         }
-        /* A later match acknowledges its sequence and requests the
-         * clocks of any descriptors skipped before it. */
-        for (int index = 1; index < count; ++index) {
-            if (item[index].clock == packet->clock) {
-                state->acknowledged = item[index].sequence;
-                for (int j = 0; j < index; ++j) {
-                    if (state->missing_count >= TWS_CLOCKS)
-                        goto send;
-                    state->missing[state->missing_count++] = item[j].clock;
-                }
-                item += index + 1;
-                reply->count = count - (index + 1);
-                goto next_packet;
-            }
-        }
-        packet->tws_flags |= TWS_RETRANSMIT;
-    next_packet:
-        continue;
+        enum MatchResult match = match_later(reply, &item, packet->clock);
+        if (match == MATCH_FULL)
+            break;
+        if (match == MATCH_NONE)
+            packet->tws_flags |= TWS_RETRANSMIT;
     }
-send:
-    out = tws_start_packet(FRAGMENT_LIMIT);
+    return item;
+}
+
+/* Ask for the packets that only the peer has, except for the newest ones, which
+ * may still arrive before the next exchange. */
+static void request_remaining(TwsDataReply *reply, const TwsDataDescriptor *item)
+{
+    TwsDataState *state = &tws_stream.data;
+    while (reply->count > NEWEST_PACKETS && state->missing_count < TWS_CLOCKS) {
+        state->missing[state->missing_count++] = item++->clock;
+        --reply->count;
+    }
+}
+
+/* Append the list of missing clocks and return its size. */
+static unsigned append_clocks(TransmitPacket *out, unsigned offset)
+{
+    const TwsDataState *state = &tws_stream.data;
+    ClockList *list = (ClockList *)(out->data + offset);
+    list->type = CLOCK_LIST;
+    list->count = state->missing_count;
+    for (int i = 0; i < list->count; ++i)
+        list->clocks[i] = state->missing[i];
+    return sizeof *list + list->count * sizeof *list->clocks;
+}
+
+void tws_data_receive(LmpConnection *link, void *data, int length)
+{
+    (void)length;
+    TwsDataReply *reply = data;
+    tws_stream.data.missing_count = 0;
+    tws_check_rx();
+    const TwsDataDescriptor *item = compare_packets(link, reply);
+    TransmitPacket *out = tws_start_packet(FRAGMENT_LIMIT);
     if (!out)
         return;
-    /* Leave the newest two descriptors for the next exchange. */
+    request_remaining(reply, item);
     unsigned size = sizeof(TwsSyncHeader);
-    uint8_t missing = state->missing_count;
-    uint8_t remaining = reply->count;
-    for (uint8_t index = missing; remaining >= 3; ++index) {
-        if (index >= TWS_CLOCKS)
-            goto emit_clocks;
-        uint32_t clock = item++->clock;
-        state->missing_count = ++missing;
-        state->missing[index] = clock;
-        reply->count = --remaining;
-    }
-    if (!missing)
-        goto transmit;
-emit_clocks:
-    {
-        ClockList *list = (ClockList *)(out->data + size);
-        list->type = CLOCK_LIST;
-        list->count = missing;
-        for (int i = 0; i < list->count; ++i)
-            list->clocks[i] = state->missing[i];
-        size += sizeof *list + list->count * sizeof *list->clocks;
-    }
-transmit:
+    if (tws_stream.data.missing_count)
+        size += append_clocks(out, size);
     out->length = size;
     tws_send_pending(out);
     tws_resume_rx();

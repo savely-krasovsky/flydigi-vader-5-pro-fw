@@ -32,7 +32,7 @@ _Static_assert(sizeof(SmpState) == 138 && offsetof(SmpState, request) == 30 &&
 
 struct AclReplies;
 void smp_receive(const uint8_t *pdu, struct AclReplies *replies);
-int smp_encrypt(const uint8_t input[16], uint8_t output[16]);
-int smp_confirm(const uint8_t random[16], uint8_t address_type, uint8_t confirm[16]);
+/* Send a PDU of smp_packets.h. value replaces the sample in it, unless NULL. */
+void smp_send(uint8_t *reply, const void *packet, unsigned size, const void *value);
 
 #endif

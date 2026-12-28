@@ -49,72 +49,26 @@ void mapping_start(int (*random_bytes)(uint8_t *output, uint8_t length))
 
 uint8_t mapping_bank(uint8_t source)
 {
-    unsigned word;
-    if (source < 32) {
-        word = 0;
-    } else if (source < 64) {
-        word = 1;
-        source -= 32;
-    } else if (source < 96) {
-        word = 2;
-        source -= 64;
-    } else if (source < 128) {
-        word = 3;
-        source -= 96;
-    } else
+    if (source >= BANK_WORDS * BANK_BITS)
         return false;
-    return ((1u << source) & mapper.state.bank[word]) != 0;
+    return ((1u << source % BANK_BITS) & mapper.state.bank[source / BANK_BITS]) != 0;
 }
 
 uint8_t mapping_active(int8_t source)
 {
     /* The bank uses unsigned indices. Ordinary controls pass signed
      * source IDs and reserve negative values for unbound controls. */
-    uint8_t id = source;
+    uint8_t id = (uint8_t)source;
     if (mapper.state.use_bank == 1)
         return mapping_bank(id);
-    int8_t chord = source - BUTTON_SOURCES;
-    if (id < BUTTON_SOURCES) {
-        if (mapper.state.buttons & (1u << source))
-            return true;
-    } else if ((uint8_t)chord < CHORD_SOURCES) {
-        if (mapper.chords[chord].active == 1)
-            return true;
-    } else {
-        switch (source) {
-            case RIGHT_DIRECTIONS + AXIS_UP:
-                if (mapper.axis_directions[0] & (1u << AXIS_UP))
-                    return true;
-                break;
-            case RIGHT_DIRECTIONS + AXIS_RIGHT:
-                if (mapper.axis_directions[0] & (1u << AXIS_RIGHT))
-                    return true;
-                break;
-            case RIGHT_DIRECTIONS + AXIS_DOWN:
-                if (mapper.axis_directions[0] & (1u << AXIS_DOWN))
-                    return true;
-                break;
-            case RIGHT_DIRECTIONS + AXIS_LEFT:
-                if (mapper.axis_directions[0] & (1u << AXIS_LEFT))
-                    return true;
-                break;
-            case LEFT_DIRECTIONS + AXIS_UP:
-                if (mapper.axis_directions[1] & (1u << (AXIS_DIRECTIONS + AXIS_UP)))
-                    return true;
-                break;
-            case LEFT_DIRECTIONS + AXIS_RIGHT:
-                if (mapper.axis_directions[1] & (1u << (AXIS_DIRECTIONS + AXIS_RIGHT)))
-                    return true;
-                break;
-            case LEFT_DIRECTIONS + AXIS_DOWN:
-                if (mapper.axis_directions[1] & (1u << (AXIS_DIRECTIONS + AXIS_DOWN)))
-                    return true;
-                break;
-            case LEFT_DIRECTIONS + AXIS_LEFT:
-                if (mapper.axis_directions[1] & (1u << (AXIS_DIRECTIONS + AXIS_LEFT)))
-                    return true;
-                break;
-        }
+    if (id < BUTTON_SOURCES)
+        return (mapper.state.buttons & (1u << id)) != 0;
+    if (id < BUTTON_SOURCES + CHORD_SOURCES)
+        return mapper.chords[id - BUTTON_SOURCES].active == 1;
+    if (id >= RIGHT_DIRECTIONS && id < LEFT_DIRECTIONS + AXIS_DIRECTIONS) {
+        /* The byte of each stick keeps the bit its directions have in this list. */
+        unsigned direction = id - RIGHT_DIRECTIONS;
+        return (mapper.axis_directions[direction / AXIS_DIRECTIONS] & (1u << direction)) != 0;
     }
     return false;
 }

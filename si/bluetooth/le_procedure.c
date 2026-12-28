@@ -1,5 +1,7 @@
 #include "bluetooth/le_procedure.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/format.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_disconnect.h"
@@ -9,13 +11,27 @@
 #include "bluetooth/transport.h"
 #include "kernel/assert.h"
 
-enum { REMOTE_VERSION = 12, LOCAL_TERMINATION = 0x16, RESPONSE_TIMEOUT = 0x22 };
-const char remote_version_fields[] = "1H122";
-
 _Static_assert(sizeof(LeProcedure) == 8 && offsetof(LeProcedure, step) == 4 &&
                    offsetof(LeLink, read) == 104 && offsetof(LeLink, write) == 105 &&
                    offsetof(LeLink, instant) == 114,
                "LE procedure queue");
+
+/* The status of a procedure that the peer can only leave unanswered. */
+static unsigned timeout_or(LeResult result, unsigned status)
+{
+    if (result == LE_SUCCESS)
+        return status;
+    BR23_ASSERT(result == LE_RESPONSE_TIMEOUT);
+    return HCI_LMP_RESPONSE_TIMEOUT;
+}
+
+static void version_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
+{
+    unsigned status = timeout_or(result, HCI_SUCCESS);
+    const uint8_t *version = packet->payload + 1;
+    hci_event(HCI_EVENT_REMOTE_VERSION, remote_version_fields, status, link->handle, version[0],
+              bt_read16(version, 1), bt_read16(version, 3));
+}
 
 void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
@@ -54,17 +70,9 @@ void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult 
         case COMPLETE_PERIPHERAL_FEATURES:
             le_features_complete(link, packet, result);
             break;
-        case COMPLETE_VERSION: {
-            unsigned status = 0;
-            if (result != LE_SUCCESS) {
-                BR23_ASSERT(result == LE_RESPONSE_TIMEOUT);
-                status = RESPONSE_TIMEOUT;
-            }
-            const uint8_t *version = packet->payload + 1;
-            hci_event(REMOTE_VERSION, remote_version_fields, status, link->handle, version[0],
-                      bt_read16(version, 1), bt_read16(version, 3));
+        case COMPLETE_VERSION:
+            version_complete(link, packet, result);
             break;
-        }
         case COMPLETE_START:
         case COMPLETE_KEY_REPLY:
             le_control(link->slot, LE_BLOCK_DATA, 0u);
@@ -75,15 +83,11 @@ void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult 
             le_control(link->slot, LE_BLOCK_DATA, 0u);
             le_refresh_complete(link, packet, result);
             break;
-        case COMPLETE_TERMINATE: {
-            unsigned reason = LOCAL_TERMINATION;
-            if (result != LE_SUCCESS) {
-                BR23_ASSERT(result == LE_RESPONSE_TIMEOUT);
-                reason = RESPONSE_TIMEOUT;
-            }
-            le_disconnected(link, reason);
+        case COMPLETE_TERMINATE:
+            le_disconnected(link, timeout_or(result, HCI_LOCAL_HOST_TERMINATED));
             break;
-        }
+        default:
+            break;
     }
     procedure->actions = NULL;
     link->read = link->read == LE_PROCEDURE_SLOTS - 1 ? 0 : link->read + 1;
@@ -95,7 +99,7 @@ void le_response_expired(void *context)
     if (link) {
         le_cancel_response(link);
         le_finish_procedure(link, NULL, LE_RESPONSE_TIMEOUT);
-        le_disconnected(link, RESPONSE_TIMEOUT);
+        le_disconnected(link, HCI_LMP_RESPONSE_TIMEOUT);
     }
 }
 
@@ -137,6 +141,8 @@ void le_control_action(uint16_t action, LeLink *link, const struct LeReceive *pa
             }
             break;
         }
+        default:
+            break;
     }
     if (procedure->actions[procedure->step] != action)
         return;

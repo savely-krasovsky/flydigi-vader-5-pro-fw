@@ -33,7 +33,5 @@ struct DeviceNode;
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
 /* Provided by control/, which posts the event to the application. */
 void charger_notify(ChargeEvent code);
-void charger_input_wake(void);
-void charger_full_wake(void);
 
 #endif

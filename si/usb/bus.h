@@ -32,8 +32,11 @@ void usb_free_memory(UsbPort *port);
 void usb_prepare_port(UsbPort *ports, uint8_t port);
 void usb_release_port(UsbPort *ports, uint8_t port);
 
+void usb_set_address(unsigned address);
 void usb_bus_reset(UsbDevice *device);
+void usb_resume(void);
 void usb_resume_reset(void);
+void usb_suspend(void);
 
 int mass_start(void);
 int mass_stop(void);

@@ -7,6 +7,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+enum { MCU_MAILBOX_BYTES = 100 };
+
 typedef struct {
     uint8_t subcommand;
     uint8_t report_id;
@@ -20,7 +22,7 @@ typedef struct {
     uint8_t mcu_mode;
     McuResponse mcu;
     uint8_t mcu_length;
-    uint8_t mcu_mailbox[100];
+    uint8_t mcu_mailbox[MCU_MAILBOX_BYTES];
     NfcTransfer nfc;
     uint8_t tag[NFC_TAG_SIZE];
     SwitchUser user;

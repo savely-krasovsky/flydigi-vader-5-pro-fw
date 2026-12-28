@@ -2,6 +2,8 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/hci_codes.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
@@ -11,13 +13,13 @@
 #include "bluetooth/le_pdu.h"
 #include "bluetooth/le_peripheral.h"
 #include "bluetooth/le_timing.h"
+#include "bluetooth/le_watchdog.h"
 #include "bluetooth/le_window.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/transport.h"
 #include "kernel/assert.h"
 #include <string.h>
 
-enum { INSTANT_PASSED = 0x28, MIC_FAILURE = 0x3d, KEY_MISSING = 6, KEY_REQUEST = 5 };
 static const char key_request_fields[] = "Hc08c02";
 static const char key_response_fields[] = "c08c04";
 
@@ -31,7 +33,7 @@ static void receive_update(LeLink *link, const struct LeReceive *packet)
     const uint8_t *data = packet->payload + 1;
     unsigned instant = bt_read16(data, 9);
     if (le_instant_passed(instant, packet->event_count) == 1) {
-        le_disconnected(link, INSTANT_PASSED);
+        le_disconnected(link, HCI_INSTANT_PASSED);
         return;
     }
 
@@ -45,10 +47,12 @@ static void receive_update(LeLink *link, const struct LeReceive *packet)
 
     /* The first window straddles the old interval and the new offset.
      * Subsequent windows use the new interval and peripheral latency. */
-    unsigned ppm = 500 + sleep_accuracy_ppm[parameters->hop_and_accuracy >> 5];
+    unsigned ppm = LE_LOCAL_ACCURACY_PPM +
+                   sleep_accuracy_ppm[parameters->hop_and_accuracy >> LE_ACCURACY_SHIFT];
     unsigned previous_window = parameters->widening;
     parameters->widening = le_window_widening(parameters);
-    uint16_t first = 2 * (1 + ppm * (previous_interval + parameters->window_offset) / 800);
+    uint16_t first =
+        2 * (1 + ppm * (previous_interval + parameters->window_offset) / LE_INTERVALS_PER_US);
     /* When the old window is wider, carry the excess into the first
      * event and cover both sides of the new receive window. */
     if (previous_window > first)
@@ -65,7 +69,7 @@ static void receive_channels(LeLink *link, const struct LeReceive *packet)
     const uint8_t *data = packet->payload + 1;
     unsigned instant = bt_read16(data, 5);
     if (le_instant_passed(instant, packet->event_count) == 1) {
-        le_disconnected(link, INSTANT_PASSED);
+        le_disconnected(link, HCI_INSTANT_PASSED);
         return;
     }
     memcpy(link->parameters.channels, data, sizeof link->parameters.channels);
@@ -79,19 +83,25 @@ static void pause_data(void *context)
     le_control(link->slot, LE_BLOCK_DATA, 1u);
 }
 
-/* Only the encryption response gates ACL traffic on acknowledgement. */
+/* As le_control_pdu, with a callback for the time when the PDU is sent. */
 static void send_response(LeLink *link, void (*sent)(void *), unsigned opcode, const char *format,
                           ...)
 {
     LE_SEND_PDU(link, sent, opcode, format);
 }
 
+typedef struct {
+    uint8_t random[8], diversifier[2], session_diversifier[8], iv[4];
+} LeEncryptionRequest;
+
+_Static_assert(sizeof(LeEncryptionRequest) == 22, "LL_ENC_REQ");
+
 static void receive_key_request(LeLink *link, const uint8_t *data)
 {
-    memcpy(link->master_diversifier, data + 10, sizeof link->master_diversifier);
-    memcpy(link->master_iv, data + 18, sizeof link->master_iv);
-    /* The peripheral response checks the role again after both copies. */
-    BR23_ASSERT(link->role == 1);
+    const LeEncryptionRequest *request = (const LeEncryptionRequest *)data;
+    memcpy(link->master_diversifier, request->session_diversifier, sizeof link->master_diversifier);
+    memcpy(link->master_iv, request->iv, sizeof link->master_iv);
+    BR23_ASSERT(link->role == LE_ROLE_PERIPHERAL);
     uint8_t iv[4], diversifier[8];
     random_bytes(iv, sizeof iv);
     memcpy(link->slave_iv, iv, sizeof iv);
@@ -99,26 +109,23 @@ static void receive_key_request(LeLink *link, const uint8_t *data)
     memcpy(link->slave_diversifier, diversifier, sizeof diversifier);
     send_response(link, pause_data, LL_ENC_RSP, key_response_fields, link->slave_diversifier,
                   link->slave_iv);
-    if (!le_meta_event(KEY_REQUEST, key_request_fields, link->handle, data, data + 8))
-        le_control_pdu(link, LL_REJECT_IND, opcode_only, KEY_MISSING);
+    if (!le_meta_event(LE_META_KEY_REQUEST, key_request_fields, link->handle, request->random,
+                       request->diversifier))
+        le_control_pdu(link, LL_REJECT_IND, opcode_only, HCI_KEY_MISSING);
 }
 
-/* Requests and responses carry the same RX/TX limits. The request
- * queues a reply before reporting the effective lengths to the host. */
-#define READ_PEER_LENGTHS(destination, payload)                                                    \
-    do {                                                                                           \
-        LeDataLength *limits = (destination);                                                      \
-        const uint8_t *fields = (payload);                                                         \
-        limits->peer_rx = bt_read16(fields, 0);                                                    \
-        limits->peer_rx_time = bt_read16(fields, 2);                                               \
-        limits->peer_tx = bt_read16(fields, 4);                                                    \
-        limits->peer_tx_time = bt_read16(fields, 6);                                               \
-    } while (0)
+/* A request and a response have the same fields. */
+static void read_peer_lengths(LeDataLength *limits, const uint8_t *fields)
+{
+    limits->peer_rx = bt_read16(fields, 0);
+    limits->peer_rx_time = bt_read16(fields, 2);
+    limits->peer_tx = bt_read16(fields, 4);
+    limits->peer_tx_time = bt_read16(fields, 6);
+}
 
 static void receive_offset(LeLink *link, const uint8_t *data)
 {
-    /* Sample the offset before checking calibration. */
-    int32_t delta = (uint32_t)data[3] << 24 | data[2] << 16 | data[1] << 8 | data[0];
+    int32_t delta = (int32_t)bt_load32(data);
     if (radio_calibrated())
         return;
     /* The save flag refers to the existing offset, before this adjustment. */
@@ -138,7 +145,6 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             return;
         case LE_CONTROL_LLID:
             break;
-        case 0:
         default:
             return;
     }
@@ -156,7 +162,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             le_disconnected(link, data[0]);
             break;
         case LL_ENC_REQ:
-            BR23_ASSERT(link->role == 1);
+            BR23_ASSERT(link->role == LE_ROLE_PERIPHERAL);
             receive_key_request(link, data);
             break;
         case LL_START_ENC_RSP:
@@ -189,7 +195,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             break;
         case LL_LENGTH_REQ: {
             LeDataLength *length = &link->length;
-            READ_PEER_LENGTHS(length, data);
+            read_peer_lengths(length, data);
             le_negotiate_length(link);
             le_control_pdu(link, LL_LENGTH_RSP, "2222", length->local_rx, length->local_rx_time,
                            length->local_tx, length->local_tx_time);
@@ -197,19 +203,19 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             break;
         }
         case LL_LENGTH_RSP:
-            READ_PEER_LENGTHS(&link->length, data);
+            read_peer_lengths(&link->length, data);
             le_negotiate_length(link);
             le_length_changed(link);
             break;
         case LL_CALIBRATION_REQ: {
             unsigned status = radio_calibrated() == 0 ? 0 : 255;
-            hci_event(0xfe, "11", 1, 1);
+            hci_event(HCI_EVENT_TEST_CONNECTION, "11", 1, 1);
             le_control_pdu(link, LL_CALIBRATION_RSP, "111", status, status, 6);
             break;
         }
         case LL_VENDOR_READY:
             le_control_pdu(link, LL_VENDOR_REQUEST, "111", 6, 1, 0);
-            controller_post(0x40000b, 0);
+            controller_post(CONTROLLER_LE_VENDOR_READY, 0);
             break;
         case LL_OFFSET_IND:
             receive_offset(link, data);
@@ -222,30 +228,24 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             break;
         case LL_CONNECTION_PARAM_REQ:
             le_control_pdu(link, LL_UNKNOWN_RSP, opcode_only, opcode);
-            goto invalid;
+            cpu_assert_debug();
         case LL_ENC_RSP:
         case LL_START_ENC_REQ:
         case LL_REJECT_IND:
         case LL_PERIPHERAL_FEATURE_REQ:
         case LL_CONNECTION_PARAM_RSP:
-            goto invalid;
+            cpu_assert_debug();
         case LL_PING_REQ:
         case LL_PHY_REQ:
             le_control_pdu(link, LL_UNKNOWN_RSP, opcode_only, opcode);
             break;
         default:
             if (link->encrypted)
-                le_disconnect_complete((uint8_t)link->handle, MIC_FAILURE);
+                le_disconnect_complete((uint8_t)link->handle, HCI_MIC_FAILURE);
             else
                 le_control_pdu(link, LL_UNKNOWN_RSP, opcode_only, opcode);
             break;
     }
     le_control_action(LL_RECEIVE | packet->payload[0], link, packet);
     le_run_procedure(link, packet);
-    return;
-
-invalid:
-    cpu_assert_debug();
-    for (;;) {
-    }
 }

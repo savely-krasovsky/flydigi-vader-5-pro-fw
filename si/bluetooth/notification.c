@@ -1,9 +1,10 @@
 #include "bluetooth/notification.h"
-#include "kernel/heap.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
+#include "bluetooth/le_packet.h"
 #include "bluetooth/le_session.h"
+#include "kernel/heap.h"
 #include "system/connection.h"
 
 static int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned length)
@@ -12,16 +13,16 @@ static int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned len
     for (unsigned i = 0; i < length; i++)
         value[i] = data[i];
     AttNotification *packet = malloc(ATT_BUFFER_SIZE);
-    /* The input path checks the subscription after both allocations.
-     * Only the first buffer is released when the subscription is off. */
+    /* Without a subscription the second buffer is lost. */
     if (attribute == ATT_TOUCH_VALUE || le_session.subscribed) {
+        unsigned l2cap_size = sizeof packet->opcode + sizeof packet->attribute + length;
         packet->type = HCI_ACL;
         const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
         packet->handle[0] = handle[0];
         packet->handle[1] = handle[1] | HCI_ACL_FIRST;
-        packet->acl_size[0] = length + 7;
+        packet->acl_size[0] = l2cap_size + L2CAP_HEADER;
         packet->acl_size[1] = 0;
-        packet->size[0] = length + 3;
+        packet->size[0] = l2cap_size;
         packet->size[1] = 0;
         const uint8_t *channel = (const uint8_t *)&le_session.channel;
         packet->channel[0] = channel[0];
@@ -29,14 +30,12 @@ static int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned len
         packet->opcode = ATT_NOTIFY;
         packet->attribute[0] = attribute;
         packet->attribute[1] = 0;
-        /* SI clears the high byte of the 16-bit length for the second
-         * copy only. Both header lengths have their own byte wrap. */
         unsigned payload_size = length & ~0xff00u;
         for (unsigned i = 0; i < payload_size; ++i)
             packet->value[i] = value[i];
-        /* LE consumes the ACL length in the header. The separate size
-         * argument observed at the router is one byte shorter. */
-        controller_route_acl((const uint8_t *)packet + 1, packet->acl_size[0] + 3);
+        /* One byte too few, but LE goes by the size in the header. */
+        controller_route_acl((const uint8_t *)packet + H4_HANDLE,
+                             packet->acl_size[0] + L2CAP_HEADER - 1);
         free(packet);
     }
     free(value);

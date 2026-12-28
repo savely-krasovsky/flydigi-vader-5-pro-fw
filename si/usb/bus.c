@@ -24,10 +24,8 @@ void usb_bus_reset(UsbDevice *device)
     usb_set_address(0);
     /* The controller gates each data endpoint separately. EP0 remains
      * available for setup packets while the interfaces reset. */
-    USB_CONTROL |= USB_EP_DISABLE(1);
-    USB_CONTROL |= USB_EP_DISABLE(2);
-    USB_CONTROL |= USB_EP_DISABLE(3);
-    USB_CONTROL |= USB_EP_DISABLE(4);
+    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; endpoint++)
+        USB_CONTROL |= USB_EP_DISABLE(endpoint);
 
     if (usb_state.workspace)
         for (unsigned i = 0; i < USB_INTERFACES; i++)
@@ -127,8 +125,8 @@ static void bind_setup(uint8_t port, UsbWorkspace *workspace)
 void usb_prepare_port(UsbPort *ports, uint8_t port)
 {
     unsigned first = port * (USB_ENDPOINTS + 1);
-    memset(usb_state.rx + first, 0, sizeof usb_state.rx);
-    memset(usb_state.tx_done + first, 0, sizeof usb_state.tx_done);
+    memset((void *)(usb_state.rx + first), 0, sizeof usb_state.rx);
+    memset((void *)(usb_state.tx_done + first), 0, sizeof usb_state.tx_done);
     if (!usb_reserve_memory(&ports[port]))
         return;
 

@@ -1,29 +1,32 @@
 #include "bluetooth/sniff_offset.h"
-#include "bluetooth/classic_clock.h"
 #include "bluetooth/format.h"
+#include "bluetooth/lmp_reply.h"
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/transport.h"
 #include "kernel/fault.h"
 #include <stdlib.h>
 
-enum { COLLISION_WINDOW = 36, TARGET_SEPARATION = 64 };
+/* Anchors of two links closer than COLLISION_SLOTS are moved SEPARATION_SLOTS apart. */
+enum { COLLISION_SLOTS = 36, SEPARATION_SLOTS = 64 };
+enum { MAX_NEGOTIATIONS = 4 };
+
+/* The parameters of LMP_sniff_req, in slots. */
+typedef struct __attribute__((packed)) {
+    uint8_t timing;
+    uint16_t offset, interval, attempts, timeout;
+} SniffRequest;
+
+_Static_assert(sizeof(SniffRequest) == 9, "LMP sniff request");
 
 uint16_t sniff_next(LmpConnection *connection)
 {
-    SniffConnection *sniff = connection->sniff;
-    if (!sniff) {
+    if (!connection->sniff) {
         cpu_assert_debug();
         for (;;) {
         }
     }
-    uint32_t clock, native;
-    radio_link_clocks(connection->link, &clock, &native);
-    if (sniff->timing & 2)
-        clock ^= 1u << 26;
-    int remaining = sniff->offset - (int)(clock % sniff->interval);
-    if (remaining < 0)
-        remaining += sniff->interval;
-    return remaining;
+    uint32_t native;
+    return sniff_remaining(connection, &native);
 }
 
 uint16_t sniff_separation(LmpConnection *first, LmpConnection *second)
@@ -48,34 +51,34 @@ uint16_t sniff_separation(LmpConnection *first, LmpConnection *second)
             first_anchor += window->interval;
         distance = abs(first_anchor - second_anchor);
     }
-    if (distance >= COLLISION_WINDOW)
+    if (distance >= COLLISION_SLOTS)
         return 0;
     /* Target the first anchor plus the desired gap, wrapping if necessary. */
-    if (first_anchor + TARGET_SEPARATION > second_anchor)
-        return first_anchor + TARGET_SEPARATION - second_anchor;
-    return TARGET_SEPARATION - second_anchor + first_anchor + window->interval;
+    if (first_anchor + SEPARATION_SLOTS > second_anchor)
+        return first_anchor + SEPARATION_SLOTS - second_anchor;
+    return SEPARATION_SLOTS - second_anchor + first_anchor + window->interval;
 }
 
 void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
 {
-    enum { NOT_SUPPORTED = 17, MAX_NEGOTIATIONS = 4 };
     SniffConnection *sniff = connection->sniff;
     if (sniff) {
         /* Only a proposal from the transaction initiator can supersede this one. */
         bool local = connection->transaction == connection->role;
         if ((sniff->state & LOCAL_REQUEST) ? !local : local) {
-            lmp_response(connection, "111", LMP_REJECTED, SNIFF_REQUEST, HCI_COMMAND_DISALLOWED);
+            lmp_reject(connection, LMP_SNIFF_REQUEST, HCI_COMMAND_DISALLOWED);
             return;
         }
     }
     if (connection->mode == MODE_SNIFF)
         return;
     sniff = sniff_open(connection);
-    uint8_t timing = parameters[0];
-    uint16_t offset = parameters[1] | parameters[2] << 8;
-    uint16_t interval = parameters[3] | parameters[4] << 8;
-    uint16_t attempts = parameters[5] | parameters[6] << 8;
-    uint16_t timeout = parameters[7] | parameters[8] << 8;
+    const SniffRequest *request = (const SniffRequest *)parameters;
+    uint8_t timing = request->timing;
+    uint16_t offset = request->offset;
+    uint16_t interval = request->interval;
+    uint16_t attempts = request->attempts;
+    uint16_t timeout = request->timeout;
 
     /* Compare the previous proposals before committing the new parameters. */
     uint16_t delay = 0;
@@ -90,14 +93,14 @@ void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
     sniff->timeout = timeout;
     if (delay == 0) {
         sniff->negotiations = 0;
-        lmp_response(connection, "11", LMP_ACCEPTED, SNIFF_REQUEST);
+        lmp_accept(connection, LMP_SNIFF_REQUEST);
         sniff_schedule(connection);
         connection->mode = MODE_SNIFF;
         uint16_t agreed_interval = sniff->interval;
         mode_change(connection->mode, connection->handle, agreed_interval);
     } else if (++sniff->negotiations >= MAX_NEGOTIATIONS) {
         sniff_close(connection, true);
-        lmp_response(connection, "111", LMP_REJECTED, SNIFF_REQUEST, NOT_SUPPORTED);
+        lmp_reject(connection, LMP_SNIFF_REQUEST, HCI_UNSUPPORTED_PARAMETER);
     } else {
         lmp_response(connection, sniff_fields, LMP_SNIFF_REQUEST, timing, offset, interval,
                      attempts, timeout);

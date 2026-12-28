@@ -8,39 +8,68 @@
 #include "bluetooth/handoff.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/inquiry_rx.h"
+#include "bluetooth/packet_type.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_frame.h"
+#include "bluetooth/radio_link.h"
 #include "bluetooth/radio_switch.h"
 #include "bluetooth/random_page.h"
+#include "bluetooth/scan_start.h"
 #include "bluetooth/slots.h"
 #include "driver/br23.h"
 
+/* When the alarm rings if nothing is received. */
 enum {
-    ACTIVE = 2,
-    SUSPENDED = 3,
-    CONNECTED = 4,
-    RX_GOOD = 0x8f,
-    FHS = 2,
+    PAGE_REPLY_SLOTS = 16,
+    PAGE_ACK_SLOTS = 32,
+    SCAN_REPLY_SLOTS = 16,
+    SCAN_POLL_SLOTS = 2,
+    SCAN_RETRY_SLOTS = 20,
 };
 
-static void answer_scan(RadioFrame *frame, const FhsInfo *peer, unsigned bank, unsigned format)
+/* The first packet of the pager can come anywhere in this window. */
+enum { SCAN_REPLY_WINDOW_US = 440 };
+
+/* How long a page repeats one train: 1.28 s. */
+enum { PAGE_TRAIN_SLOTS = 2048 };
+
+static void answer_scan(RadioFrame *frame, const FhsInfo *peer, unsigned bank, uint8_t procedure)
 {
     /* The alarm can promote another scan. Advance the current request,
      * but reply to the peer selected with the receive descriptor. */
     struct PageScan *scan = page_scan;
     ++scan->substate;
     frame->mode = peer->lt_address;
-    radio_set_format(frame, scan->train, format);
-    frame->link_control[bank] = 0x4010;
-    frame->link_control[bank ^ 1] = 0x4000;
-    frame->tx_header[bank] = FHS;
+    radio_set_format(frame, scan->train, procedure);
+    frame->link_control[bank] = FRAME_ENABLE | FRAME_CONTROL_BIT_4 | PACKET_NULL;
+    frame->link_control[bank ^ 1] = FRAME_ENABLE | PACKET_NULL;
+    frame->tx_header[bank] = FRAME_HEADER_EMPTY;
     scan = page_scan;
-    if (scan->substate >= 3) {
+    if (scan->substate >= PAGE_SCAN_DONE) {
         discovery_cancel_alarm();
-        scan->state = CONNECTED;
+        scan->state = TURN_DONE;
         discovery_enable_link(frame, false);
         scan->frame = NULL;
-        radio_open_link(frame, peer, 1, scan->bit_offset);
+        radio_open_link(frame, peer, LINK_ROLE_SLAVE, scan->bit_offset);
     }
+}
+
+static bool receive_fhs(RadioFrame *frame, struct PageScan *scan, FhsInfo *remote, unsigned status)
+{
+    if (frame_packet_type(status) != PACKET_FHS)
+        return false;
+    RadioPeer *peer = &remote->peer;
+    uint32_t clock = discovery_read_fhs(remote, scan->fhs)->peer.clock;
+    peer->clock_offset = clock - radio_rx_clock(frame);
+    frame->window = BT_RX_WINDOW;
+    scan->rx_bit = discovery_sync_bit(frame);
+    if (scan->rx_bit < SEARCH_EDGE_US)
+        peer->clock_offset++;
+    radio_set_offset(frame, (int32_t)peer->clock_offset);
+    radio_set_address(frame, peer->address);
+    radio_set_parity(frame, peer->parity);
+    discovery_alarm(SCAN_POLL_SLOTS);
+    return true;
 }
 
 static void scan_received(RadioFrame *frame, FhsInfo *peer)
@@ -48,47 +77,33 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
     unsigned rx = (~frame->rx_toggle) & 1;
     unsigned bank = frame->tx_toggle & 1;
     unsigned status = frame->rx_status[rx];
-    unsigned flags = status >> 8;
-    if (flags != RX_GOOD)
+    if (frame_flags(status) != FRAME_RX_GOOD)
         return;
     radio_gain(frame, true, 0);
     struct PageScan *scan = page_scan;
-    unsigned format;
+    uint8_t procedure = FRAME_SLAVE;
     switch (scan->substate) {
-        case 0:
-            radio_frame_phase(frame, 2);
-            frame->window = 440;
+        case PAGE_SCAN_ID:
+            radio_frame_phase(frame, SLOTS_ALL);
+            frame->window = SCAN_REPLY_WINDOW_US;
             discovery_sync_bit(frame);
-            discovery_alarm(16);
-            format = 7;
-            goto reply;
-        case 1: {
-            if ((status & 15) != FHS)
-                return;
-            uint32_t clock = discovery_read_fhs(peer, scan->fhs)->peer.clock;
-            peer->peer.clock_offset = clock - radio_rx_clock(frame);
-            frame->window = BT_RX_WINDOW;
-            scan->rx_bit = discovery_sync_bit(frame);
-            if (scan->rx_bit < 88)
-                peer->peer.clock_offset++;
-            radio_set_offset(frame, peer->peer.clock_offset);
-            radio_set_address(frame, peer->peer.address);
-            radio_set_parity(frame, peer->peer.parity);
-            discovery_alarm(2);
+            discovery_alarm(SCAN_REPLY_SLOTS);
+            procedure = FRAME_PAGE_SCAN_REPLY;
             break;
-        }
-        case 2:
+        case PAGE_SCAN_FHS:
+            if (!receive_fhs(frame, scan, peer, status))
+                return;
+            break;
+        case PAGE_SCAN_POLL:
             discovery_accept_page();
             break;
-        case 3:
+        case PAGE_SCAN_DONE:
             frame->rx_toggle = 0;
             break;
         default:
             return;
     }
-    format = 3;
-reply:
-    answer_scan(frame, peer, bank, format);
+    answer_scan(frame, peer, bank, procedure);
 }
 
 /* Callers check the callback before entering the completion path.
@@ -115,41 +130,40 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
     unsigned bank = frame->tx_toggle & 1;
     uint16_t status = frame->rx_status[rx];
     (void)frame->rx_header[rx];
-    uint8_t flags = status >> 8;
-    if (flags == RX_GOOD)
+    if (frame_flags(status) == FRAME_RX_GOOD)
         radio_gain(frame, true, 0);
-    if (status & 15)
+    if (frame_packet_type(status) != PACKET_NULL)
         return;
     struct Page *request = page;
-    unsigned type = 1;
-    unsigned format = 2;
-    if (!request->substate) {
-        discovery_alarm(16);
-        format = 6;
-        type = FHS;
-    } else if (request->substate == 1) {
+    unsigned type = PACKET_POLL;
+    uint8_t procedure = FRAME_MASTER;
+    if (request->substate == PAGE_REPLY) {
+        discovery_alarm(PAGE_REPLY_SLOTS);
+        procedure = FRAME_PAGE_REPLY;
+        type = PACKET_FHS;
+    } else if (request->substate == PAGE_FHS_ACK) {
         remote->lt_address = request->lt_address;
         radio_set_offset(frame, 0);
         request = page;
         radio_set_address(frame, request->address);
         radio_set_parity(frame, request->parity);
         frame->rx_toggle = 0;
-        frame->rx_status_low |= 0x90;
-        frame->rx_status_high |= 0x90;
-        discovery_alarm(32);
+        frame->rx_status_low |= FRAME_STATUS_BIT_4 | FRAME_STATUS_BIT_7;
+        frame->rx_status_high |= FRAME_STATUS_BIT_4 | FRAME_STATUS_BIT_7;
+        discovery_alarm(PAGE_ACK_SLOTS);
     }
 
     request = page;
     ++request->substate;
     radio_set_lt_address(frame, remote->lt_address);
-    radio_set_format(frame, request->train, format);
-    frame->link_control[bank] = 0x4010 | type;
-    frame->link_control[bank ^ 1] = 0x4000 | type;
+    radio_set_format(frame, request->train, procedure);
+    frame->link_control[bank] = FRAME_ENABLE | FRAME_CONTROL_BIT_4 | type;
+    frame->link_control[bank ^ 1] = FRAME_ENABLE | type;
     radio_tx_clear(frame, bank);
     /* Keep the completed page through cancellation, even if the alarm
      * is handed to the next request before its callback runs. */
     request = page;
-    if (request->substate >= 3) {
+    if (request->substate >= PAGE_DONE) {
         discovery_cancel_alarm();
         remote->peer.clock_offset = 0;
         request->clock_offset = classic_device.clock_base;
@@ -157,40 +171,35 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
         request->frame = NULL;
         if (request->complete)
             complete_page(request, 0);
-        radio_open_link(frame, remote, 0, 0);
+        radio_open_link(frame, remote, LINK_ROLE_MASTER, 0);
     } else {
         page_check_timeout(request);
     }
 }
 
-static inline FhsInfo *active_peer(struct PageScan *scan, RadioFrame *frame)
+static void inquiry_scan_received(RadioFrame *frame)
 {
-    if (!scan)
-        return NULL;
-    FhsInfo *peer = &scan->remote;
-    return scan->frame == frame ? peer : NULL;
+    unsigned bank = (~frame->rx_toggle) & 1;
+    unsigned status = frame->rx_status[bank];
+    if (frame_flags(status) != FRAME_RX_GOOD)
+        return;
+    if (frame_packet_type(status) == PACKET_NULL) {
+        /* The clock latch may outlive this scan's ownership. */
+        struct InquiryScan *scan = inquiry_scan;
+        scan->substate = INQUIRY_SCAN_ANSWERED;
+        scan->rx_clock = classic_clock();
+    }
+    radio_gain(frame, true, 0);
 }
 
 bool discovery_receive(RadioFrame *frame)
 {
-    FhsInfo *peer;
     /* The baseband owns both banks. Select the discovery owner before
      * sampling its toggles, status and (where present) packet header. */
     if (inquiry_scan && frame == inquiry_scan->frame) {
-        unsigned bank = (~frame->rx_toggle) & 1;
-        unsigned status = frame->rx_status[bank];
-        unsigned flags = status >> 8;
-        if (flags == RX_GOOD) {
-            if (!(status & 15)) {
-                /* The clock latch may outlive this scan's ownership. */
-                struct InquiryScan *scan = inquiry_scan;
-                scan->substate = 1;
-                scan->rx_clock = classic_clock();
-            }
-            radio_gain(frame, true, 0);
-        }
-    } else if ((peer = active_peer(page_scan, frame)) != NULL) {
-        scan_received(frame, peer);
+        inquiry_scan_received(frame);
+    } else if (page_scan && frame == page_scan->frame) {
+        scan_received(frame, &page_scan->remote);
     } else if (page && frame == page->frame) {
         page_received(frame, &page->remote);
     } else if (random_page && frame == random_page->frame) {
@@ -211,9 +220,9 @@ bool discovery_receive(RadioFrame *frame)
 static uint8_t next_address(uint8_t current)
 {
     uint8_t first = current + 1;
-    if (first > 7)
+    if (first > LAST_LT_ADDRESS)
         first = 1;
-    for (int address = first; address <= 7; ++address) {
+    for (int address = first; address <= LAST_LT_ADDRESS; ++address) {
         if (!(baseband.addresses & (1u << address))) {
             baseband.addresses |= 1u << address;
             return address;
@@ -228,46 +237,46 @@ static void retry_page(void)
     RadioFrame *frame = request->frame;
     unsigned bank = frame->tx_toggle & 1;
     uint32_t now = classic_clock();
-    discovery_update_train(frame, &request->train, &request->train_clock, now, 2048);
+    discovery_update_train(frame, &request->train, &request->train_clock, now, PAGE_TRAIN_SLOTS);
     /* Retire the LT_ADDR of the outgoing train before the current
      * page chooses a new address and regenerates its FHS packet. */
     radio_release_address(request->lt_address);
     request = page;
     request->lt_address = next_address(request->lt_address);
     radio_fhs(request->address, classic_device.device_class, request->lt_address, request->fhs);
-    radio_set_format(frame, page->train, 4);
-    frame->link_control[bank] = 0x4002;
+    radio_set_format(frame, page->train, FRAME_PAGE);
+    frame->link_control[bank] = FRAME_ENABLE | PACKET_FHS;
     radio_tx_clear(frame, bank);
-    frame->tx_header[bank] = FHS;
-    page->substate = 0;
-    discovery_alarm(18);
+    frame->tx_header[bank] = FRAME_HEADER_EMPTY;
+    page->substate = PAGE_REPLY;
+    discovery_alarm(TRAIN_ALARM_SLOTS);
     page_check_timeout(page);
 }
 
 void discovery_timeout(void)
 {
-    if (page_scan && page_scan->state == ACTIVE) {
+    if (page_scan && page_scan->state == TURN_ACTIVE) {
         switch (page_scan->substate) {
-            case 2:
+            case PAGE_SCAN_POLL:
                 discovery_accept_page();
                 break;
-            case 0:
-                discovery_alarm(20);
+            case PAGE_SCAN_ID:
+                discovery_alarm(SCAN_RETRY_SLOTS);
                 break;
             default:
                 listen_for_page(NULL);
                 break;
         }
     }
-    if (inquiry_scan && inquiry_scan->state == ACTIVE) {
-        inquiry_scan->state = SUSPENDED;
+    if (inquiry_scan && inquiry_scan->state == TURN_ACTIVE) {
+        inquiry_scan->state = TURN_PAUSED;
         radio_frame_suspend(inquiry_scan->frame);
-        BT_CONTROL |= 1u << 31;
+        BT_CONTROL |= CONTROL_UPDATE;
     }
-    if (inquiry && inquiry->state == ACTIVE)
+    if (inquiry && inquiry->state == TURN_ACTIVE)
         inquiry_timeout();
-    if (page && page->state == ACTIVE)
+    if (page && page->state == TURN_ACTIVE)
         retry_page();
-    if (random_page && random_page->state == ACTIVE)
+    if (random_page && random_page->state == TURN_ACTIVE)
         random_page_timeout();
 }

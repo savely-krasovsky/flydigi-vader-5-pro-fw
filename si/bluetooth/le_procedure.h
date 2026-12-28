@@ -39,8 +39,9 @@ typedef enum {
     LL_OFFSET_ACK = 0x50
 } LeOpcode;
 
-/* A procedure alternates control PDUs with peer responses or a local
- * transmit acknowledgement. The last word selects its completion event. */
+/* The actions of a procedure: a control PDU to send, one that has to come from
+ * the peer, or the acknowledgement of the one sent. The last has LL_END and
+ * above it an LeCompletion. */
 enum { LL_RECEIVE = 0x4000, LL_SENT = 0x8000, LL_END = 0xff };
 
 typedef enum {
@@ -62,6 +63,5 @@ typedef enum {
 void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult result);
 void le_control_action(uint16_t action, LeLink *link, const struct LeReceive *packet);
 void le_response_expired(void *context);
-void le_start_response_timer(LeLink *link);
 
 #endif

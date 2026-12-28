@@ -3,6 +3,7 @@
 #include "driver/clock_lookup.h"
 #include "driver/spi_pins.h"
 #include "driver/spi_regs.h"
+#include "driver/usb_pad.h"
 #include "kernel/fault.h"
 
 enum { SPI_FULL_DUPLEX, SPI_NO_MODE = UINT8_MAX };
@@ -11,16 +12,8 @@ enum { SPI_FULL_DUPLEX, SPI_NO_MODE = UINT8_MAX };
  * single-bit full duplex, including the LED port with no input pin. */
 static uint8_t line_mode(int device)
 {
-    uint8_t mode = SPI_NO_MODE;
-    switch (spi_index(device)) {
-        case SPI_MAIN:
-            mode = SPI_FULL_DUPLEX;
-            break;
-        case SPI_LEDS:
-            mode = SPI_FULL_DUPLEX;
-            break;
-    }
-    return mode;
+    uint8_t index = spi_index(device);
+    return index == SPI_MAIN || index == SPI_LEDS ? SPI_FULL_DUPLEX : SPI_NO_MODE;
 }
 
 static unsigned initial_rate(int device)
@@ -32,7 +25,7 @@ static unsigned initial_rate(int device)
         case SPI_LEDS:
             return LED_HZ;
         default:
-            return UINT8_MAX;
+            return UINT8_MAX; /* no device of the board */
     }
 }
 
@@ -50,19 +43,13 @@ static void configure_pins(int device, uint8_t mode)
     const SpiPins *pins = &spi_routes[index].group[route];
     if (index == SPI_LEDS && route == 1) {
         /* SPI2 group B routes clock and output through the USB pads. */
-        enum {
-            GPIO_MODE = 1 << 11,
-            DP_INPUT = 1 << 2,
-            DM_INPUT = 1 << 3,
-            DP_DIGITAL = 1 << 9,
-            DM_DIGITAL = 1 << 10
-        };
+        enum { GPIO_MODE = 1u << 11 };
         USB_IO |= GPIO_MODE;
         spi_pin(pins->input, PIN_INPUT);
-        USB_IO &= ~DP_INPUT;
-        USB_IO &= ~DM_INPUT;
-        USB_IO |= DP_DIGITAL;
-        USB_IO |= DM_DIGITAL;
+        USB_PAD_SET(USB_DP, USB_PAD_INPUT, false);
+        USB_PAD_SET(USB_DM, USB_PAD_INPUT, false);
+        USB_PAD_SET(USB_DP, USB_PAD_DIGITAL, true);
+        USB_PAD_SET(USB_DM, USB_PAD_DIGITAL, true);
         return;
     }
     spi_pin(pins->clock, role == SPI_MASTER_ROLE ? PIN_OUTPUT : PIN_INPUT);
@@ -128,6 +115,7 @@ void spi_disable(int device)
 {
     spi_ports[spi_index(device)]->control &= ~SPI_ENABLE;
 }
+
 void spi_enable(int device)
 {
     spi_ports[spi_index(device)]->control |= SPI_ENABLE;
@@ -150,6 +138,7 @@ void spi_dma(int device, void *buffer, unsigned count, SpiDirection direction)
     spi->address = (uintptr_t)buffer;
     spi->count = count;
 }
+
 uint8_t spi_pending(int device)
 {
     return (spi_ports[spi_index(device)]->control & SPI_PENDING) != 0;

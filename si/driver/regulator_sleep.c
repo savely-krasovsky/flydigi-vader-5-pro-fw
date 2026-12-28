@@ -5,20 +5,18 @@
 #include "driver/p33.h"
 #include "driver/power_state.h"
 #include "driver/regulator.h"
+#include "driver/sleep_source.h"
 #include "driver/standby.h"
 #include "driver/standby_state.h"
 
 MODULE_STATE uint32_t saved_divider;
 
-enum {
-    BT_OSCILLATOR = 2,
-    PLED_LEVEL = 6,
-    VCM_DETECT = 1u << 3,
-    SHUNT = 1u << 4,
-    WLDO06_ENABLE = 1u << 3,
-    KEEP_ANALOG = 0x24,
-    CLOCK_ENABLE = 1u << 8
-};
+/* The least level of the weak regulator that still feeds the LED driver. */
+enum { PLED_LEVEL = 6 };
+
+/* P3_ANA_KEEP */
+enum { KEEP_CHARGER = 1u << 5, KEEP_OSCILLATOR = 1u << 2 | KEEP_CHARGER };
+
 static bool pled_enabled(void)
 {
     return PLED_CONTROL & 1;
@@ -26,25 +24,25 @@ static bool pled_enabled(void)
 
 static void set_shunt(bool sleeping)
 {
-    if (sleeping ? power.source == BT_OSCILLATOR : !power.shunt)
-        p33_or(P3_ANA_CON2, SHUNT);
+    if (sleeping ? power.source == SYSTEM_XTAL : !power.shunt)
+        p33_or(P3_ANA_CON2, D2SH_ENABLE);
     else
-        p33_and(P3_ANA_CON2, ~SHUNT);
+        p33_and(P3_ANA_CON2, (uint8_t)~D2SH_ENABLE);
 }
 
 void regulator_suspend(void)
 {
     standby_voltage(power.weak_level);
-    p33_and(P3_ANA_CON2, ~VCM_DETECT);
-    p33_and(P3_ANA_CON4, 0xfe);
+    p33_and(P3_ANA_CON2, (uint8_t)~VCM_DETECT);
+    p33_and(P3_ANA_CON4, (uint8_t)~PMU_DETECT_ENABLE);
     if (pled_enabled()) {
         standby_voltage(PLED_LEVEL);
-        p33_or(P3_VLD_KEEP, 8);
+        p33_or(P3_VLD_KEEP, KEEP_PWM_LED);
     }
-    p33_and(P3_VLVD_CON, 0xfe);
+    p33_and(P3_VLVD_CON, (uint8_t)~LOW_VOLTAGE_DETECT);
     set_shunt(true);
 
-    bool keep_oscillator = power.source == BT_OSCILLATOR;
+    bool keep_oscillator = power.source == SYSTEM_XTAL;
     uint32_t setting = WIRELESS_ANALOG[9] & ~0x7fffu;
     if (keep_oscillator) {
         WIRELESS_ANALOG[9] = setting | 0x102;
@@ -55,22 +53,22 @@ void regulator_suspend(void)
     }
     if (power.mode == POWER_DCDC15)
         p33_or(P3_ANA_CON0, LDO13_ENABLE);
-    standby_state.vd13_level = p33_read(P3_ANA_CON6) & 7;
+    standby_state.vd13_level = p33_read(P3_ANA_CON6) & VDC13_LEVEL;
 
-    if (power.source == BT_OSCILLATOR) {
+    if (power.source == SYSTEM_XTAL) {
         PMU_CONTROL &= ~(1u << 12);
         PMU_CONTROL |= KEEP_CLOCKS;
-        p33_or(P3_ANA_KEEP, KEEP_ANALOG);
-        p33_and(P3_ANA_CON1, 0x7f);
+        p33_or(P3_ANA_KEEP, KEEP_OSCILLATOR);
+        p33_and(P3_ANA_CON1, (uint8_t)~SYSVDD_BYPASS);
     } else {
         PMU_CONTROL &= ~KEEP_CLOCKS;
-        p33_and(P3_ANA_KEEP, ~KEEP_ANALOG);
-        if (charger_control & 1)
-            p33_or(P3_ANA_KEEP, 1u << 5);
+        p33_and(P3_ANA_KEEP, (uint8_t)~KEEP_OSCILLATOR);
+        if (charger_control & CHARGE_ENABLE)
+            p33_or(P3_ANA_KEEP, KEEP_CHARGER);
         else
             pled_enabled();
-        CLOCK_CONTROL0 |= 3;
-        CLOCK_CONTROL0 &= ~CLOCK_ENABLE;
+        CLOCK_CONTROL0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
+        CLOCK_CONTROL0 &= ~CLOCK_MAIN_OSCILLATOR;
         saved_divider = SYSTEM_DIVIDER;
         SYSTEM_DIVIDER = 0;
     }
@@ -80,25 +78,26 @@ void regulator_resume(void)
 {
     PMU_CONTROL |= KEEP_CLOCKS;
     if (power.mode == POWER_DCDC15)
-        p33_and(P3_ANA_CON0, ~LDO13_ENABLE);
-    if (power.source != BT_OSCILLATOR) {
-        enum { CLEAR = 1u << 14, PENDING = 1u << 15 };
-        TIMER0->control = CLEAR;
+        p33_and(P3_ANA_CON0, (uint8_t)~LDO13_ENABLE);
+    if (power.source != SYSTEM_XTAL) {
+        /* The core runs from the RC oscillator until the crystal is stable. */
+        enum { CRYSTAL_START_CYCLES = 16000 };
+        TIMER0->control = TIMER_CLEAR;
         TIMER0->count = 0;
-        TIMER0->period = 16000;
-        TIMER0->control = 1;
-        while (!(TIMER0->control & PENDING)) {
+        TIMER0->period = CRYSTAL_START_CYCLES;
+        TIMER0->control = TIMER_COUNT;
+        while (!(TIMER0->control & TIMER_ELAPSED)) {
         }
-        TIMER0->control = CLEAR;
+        TIMER0->control = TIMER_CLEAR;
         SYSTEM_DIVIDER = saved_divider;
-        CLOCK_CONTROL0 |= CLOCK_ENABLE;
+        CLOCK_CONTROL0 |= CLOCK_MAIN_OSCILLATOR;
     }
-    p33_and(P3_ANA_CON1, ~WLDO06_ENABLE);
+    p33_and(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
     standby_override(false);
     p33_or(P3_ANA_CON2, VCM_DETECT);
-    p33_or(P3_ANA_CON4, 1);
-    p33_or(P3_VLVD_CON, 1);
+    p33_or(P3_ANA_CON4, PMU_DETECT_ENABLE);
+    p33_or(P3_VLVD_CON, LOW_VOLTAGE_DETECT);
     set_shunt(false);
     if (pled_enabled())
-        p33_and(P3_VLD_KEEP, 0xf7);
+        p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_PWM_LED);
 }

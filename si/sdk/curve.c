@@ -1,8 +1,6 @@
 #include "sdk/ssp.h"
 #include "uECC.h"
 
-/* The BR23 controller archive supplies the standard pairing parameter. */
-extern const uint8_t local_private_key[24];
 _Static_assert(uECC_BYTES == sizeof local_private_key, "BR23 pairing key size");
 
 int ssp_shared_secret(const uint8_t key[48], uint8_t secret[24])

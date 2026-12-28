@@ -9,8 +9,8 @@
 static inline uintptr_t heap_request(uintptr_t base, unsigned bytes)
 {
     if (base == UINTPTR_MAX)
-        return (uintptr_t)((uint8_t *)heap_adjust(UINTPTR_MAX, bytes) + PAGE_SIZE);
-    return heap_adjust(base, bytes);
+        return (uintptr_t)((uint8_t *)heap_adjust(UINTPTR_MAX, (ptrdiff_t)bytes) + PAGE_SIZE);
+    return heap_adjust(base, (ptrdiff_t)bytes);
 }
 
 static void heap_init(void)
@@ -48,7 +48,7 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
         if (boundary == page_start(end_of(block)))
             limit = boundary;
     }
-    ptrdiff_t needed = limit - first;
+    ptrdiff_t needed = (ptrdiff_t)(limit - first);
     if (needed > 0 && heap_request(first, needed) == MAP_FAILED)
         allocation_fault();
 
@@ -75,8 +75,8 @@ void *heap_allocate(size_t bytes)
     critical_enter();
     if (!heap_end)
         heap_init();
-    /* Even for a word-sized request SI advances to the next word after
-     * the payload. A zero-length allocation still consumes a free node. */
+    /* A request that fills its last word gets one more. One of zero bytes
+     * still takes a block. */
     if (!(bytes & ALLOCATED)) {
         unsigned size = bytes + HEADER;
         size += sizeof(uint32_t) - size % sizeof(uint32_t);
@@ -89,7 +89,7 @@ void *heap_allocate(size_t bytes)
             }
             if (block != heap_end) {
                 /* While free, the first payload word links the next block. */
-                void *result = &previous->next->next;
+                void *result = (uint8_t *)previous->next + HEADER;
                 take_block(previous, block, size);
                 interrupt_unlock();
                 return result;
@@ -99,6 +99,7 @@ void *heap_allocate(size_t bytes)
     interrupt_unlock();
     return NULL;
 }
+
 void *heap_zero(size_t bytes)
 {
     trace_caller();
@@ -108,9 +109,28 @@ void *heap_zero(size_t bytes)
     return allocation;
 }
 
-/* Keep the free list in address order. Joining adjacent blocks can make
- * either header redundant. Its page can only be returned to the MMU if
- * no part of the adjacent allocation or the surviving header needs it. */
+/* Append the next free block to this one of the given size. Returns the end of
+ * the memory that no header needs any more, limit if the header of the next
+ * block stays or shares its page with the end of that block. */
+static uintptr_t join_next(Block *block, Block *next, unsigned bytes, uintptr_t limit)
+{
+    if (next == heap_end) {
+        block->next = next;
+        return limit;
+    }
+    uintptr_t next_end = end_of(next);
+    block->size = bytes + next->size;
+    block->next = next->next;
+    /* The low bits are offsets in a page. */
+    const uintptr_t boundary = page_after((uintptr_t)next);
+    if (((uintptr_t)next ^ next_end) > PAGE_SIZE - 1)
+        limit = boundary;
+    return limit;
+}
+
+/* The free list is in the order of the addresses. When adjacent blocks join,
+ * one or two headers go away. Their page returns to the MMU if no part of the
+ * next allocation or of the header that stays is in it. */
 void heap_release(void *allocation)
 {
     if (!allocation)
@@ -127,7 +147,7 @@ void heap_release(void *allocation)
 
     uintptr_t first = page_after((uintptr_t)block);
     uintptr_t limit = (uintptr_t)block + bytes;
-    if ((uint8_t *)previous + previous->size == (uint8_t *)block) {
+    if (end_of(previous) == (uintptr_t)block) {
         previous->size += bytes;
         bytes = previous->size;
         first = (uintptr_t)block;
@@ -138,23 +158,11 @@ void heap_release(void *allocation)
 
     if (first % PAGE_SIZE)
         first = page_align(first);
-    if ((uint8_t *)block + bytes == (uint8_t *)next) {
-        if (next == heap_end)
-            block->next = next;
-        else {
-            uintptr_t next_end = end_of(next);
-            block->size = bytes + next->size;
-            block->next = next->next;
-            /* If the next block crosses a page, the page holding its old
-             * header can be returned too. The low bits are offsets within it. */
-            const uintptr_t boundary = page_after((uintptr_t)next);
-            if (((uintptr_t)next ^ next_end) > PAGE_SIZE - 1)
-                limit = boundary;
-        }
-    } else {
+    if ((uintptr_t)block + bytes == (uintptr_t)next)
+        limit = join_next(block, next, bytes, limit);
+    else
         block->next = next;
-    }
-    ptrdiff_t spare = page_start(limit) - first;
+    ptrdiff_t spare = (ptrdiff_t)(page_start(limit) - first);
     if (spare > 0)
         heap_adjust(first, -spare);
     if (previous != block)
@@ -170,6 +178,5 @@ void free(void *allocation)
 void *malloc(size_t bytes)
 {
     trace_caller();
-    void *memory = heap_allocate(bytes);
-    return memory;
+    return heap_allocate(bytes);
 }

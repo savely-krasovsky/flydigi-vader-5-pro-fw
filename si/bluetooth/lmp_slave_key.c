@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_slave_key.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/link_control.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_encryption.h"
@@ -6,9 +7,8 @@
 #include "bluetooth/lmp_legacy.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_release.h"
+#include "bluetooth/lmp_reply.h"
 #include <string.h>
-
-enum { NOTIFY_KEY = 1 << 1, LOCAL_CHALLENGE = 1 << 10, KEY_MISSING = 6 };
 
 void lmp_cipher_close(LmpConnection *connection)
 {
@@ -44,7 +44,7 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const uint32_t *com
                 lmp_cipher_close(connection);
                 return 1;
             } else if (*command == HCI_LINK_KEY_NEGATIVE_REPLY) {
-                lmp_response(connection, "111", LMP_REJECTED, LMP_AU_RAND >> 1, KEY_MISSING);
+                lmp_reject(connection, LMP_AU_RAND, HCI_KEY_MISSING);
                 connection->step = WAIT_AUTHENTICATION;
                 connection->stage = LMP_CONNECT;
             }
@@ -55,6 +55,8 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const uint32_t *com
                     lmp_wait_mode(connection);
                 lmp_cipher_close(connection);
             }
+            break;
+        default:
             break;
     }
     return 0;

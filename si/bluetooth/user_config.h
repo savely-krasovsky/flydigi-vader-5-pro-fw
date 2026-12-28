@@ -15,7 +15,6 @@ _Static_assert(sizeof(BluetoothSettings) == 49 && offsetof(BluetoothSettings, ad
                    offsetof(BluetoothSettings, pair_code) == 41,
                "BR23 Bluetooth configuration");
 
-/* Fields shared with the board's power and audio services. */
 typedef struct {
     int8_t music_volume, call_volume, tone_volume;
     uint8_t volume_sync, dac_gain, mic_gain, rf_power;

@@ -15,6 +15,8 @@ extern volatile unsigned deleted_count;
 extern volatile unsigned suspend_depth;
 extern volatile uint32_t next_deadline;
 extern volatile uint32_t scheduler_ticks;
+/* Counts from zero with the tasks. jiffies starts at ten with the board. */
+extern volatile uint32_t os_ticks;
 extern volatile unsigned yield_pending;
 extern volatile unsigned deferred_ticks;
 extern volatile uint32_t tick_wraps;

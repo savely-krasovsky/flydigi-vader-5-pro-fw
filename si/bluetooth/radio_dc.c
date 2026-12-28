@@ -1,10 +1,11 @@
 #include "bluetooth/radio_dc.h"
 #include "bluetooth/radio_analog.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_trim.h"
 #include "driver/br23.h"
 #include <stdlib.h>
 
-enum { CAPTURE_WORDS = 64, WARMUP = 10, LAST_ATTEMPT = 2001 };
+enum { CAPTURE_WORDS = 64, WARMUP = 10, LAST_ATTEMPT = 2001, SETTLED_LEVEL = 5 };
 
 #define ADC_CAPTURE(channel)                                                                       \
     do {                                                                                           \
@@ -30,10 +31,10 @@ static int dc_level(const volatile uint32_t *samples)
 
 #define CLEAR_RX_TRIM()                                                                            \
     do {                                                                                           \
-        WIRELESS_ANALOG[1] &= ~0xffu;                                                              \
-        WIRELESS_ANALOG[1] |= 0;                                                                   \
-        WIRELESS_ANALOG[1] &= ~(0xffu << 9);                                                       \
-        WIRELESS_ANALOG[1] |= 0;                                                                   \
+        WIRELESS_ANALOG[ANALOG_RX_TRIM] &= ~RX_TRIM_MASK;                                          \
+        WIRELESS_ANALOG[ANALOG_RX_TRIM] |= 0;                                                      \
+        WIRELESS_ANALOG[ANALOG_RX_TRIM] &= ~(RX_TRIM_MASK << RX_TRIM_Q_SHIFT);                     \
+        WIRELESS_ANALOG[ANALOG_RX_TRIM] |= 0;                                                      \
     } while (0)
 
 static void measure_dc(volatile uint32_t *samples)
@@ -53,26 +54,26 @@ static void measure_dc(volatile uint32_t *samples)
             unsigned mask, trim, shift;
             if (channel == 0) {
                 if (level < 0)
-                    WIRELESS_ANALOG[1] &= ~(1u << 8);
+                    WIRELESS_ANALOG[ANALOG_RX_TRIM] &= ~RX_TRIM_I_POSITIVE;
                 else
-                    WIRELESS_ANALOG[1] |= (1u << 8);
+                    WIRELESS_ANALOG[ANALOG_RX_TRIM] |= RX_TRIM_I_POSITIVE;
                 i_trim += step;
                 trim = i_trim;
                 shift = 0;
-                mask = ~0xffu;
+                mask = ~RX_TRIM_MASK;
             } else {
                 if (level < 0)
-                    WIRELESS_ANALOG[1] &= ~(1u << 17);
+                    WIRELESS_ANALOG[ANALOG_RX_TRIM] &= ~RX_TRIM_Q_POSITIVE;
                 else
-                    WIRELESS_ANALOG[1] |= (1u << 17);
+                    WIRELESS_ANALOG[ANALOG_RX_TRIM] |= RX_TRIM_Q_POSITIVE;
                 q_trim += step;
                 trim = q_trim;
-                shift = 9;
-                mask = ~(0xffu << 9);
+                shift = RX_TRIM_Q_SHIFT;
+                mask = ~(RX_TRIM_MASK << RX_TRIM_Q_SHIFT);
             }
-            WIRELESS_ANALOG[1] &= mask;
-            WIRELESS_ANALOG[1] |= (uint8_t)trim << shift;
-            if (level * level <= 25 || level * previous < 0) {
+            WIRELESS_ANALOG[ANALOG_RX_TRIM] &= mask;
+            WIRELESS_ANALOG[ANALOG_RX_TRIM] |= (uint8_t)trim << shift;
+            if (level * level <= SETTLED_LEVEL * SETTLED_LEVEL || level * previous < 0) {
                 if (abs(level) > abs(previous)) {
                     if (channel)
                         --q_trim;
@@ -87,8 +88,8 @@ static void measure_dc(volatile uint32_t *samples)
             }
         }
     }
-    radio_trim.rx_i = i_trim;
-    radio_trim.rx_q = q_trim;
+    radio_trim.rx_i = (int16_t)i_trim;
+    radio_trim.rx_q = (int16_t)q_trim;
 }
 
 void radio_measure_rx_dc(void)
@@ -101,24 +102,24 @@ void radio_measure_rx_dc(void)
     WIRELESS_ANALOG[2] |= 0x7000;
     WIRELESS_ANALOG[3] &= ~0xf00u;
     WIRELESS_ANALOG[3] |= 0xa01;
-    WIRELESS_ANALOG[1] &= ~(1u << 19);
+    WIRELESS_ANALOG[ANALOG_RX_TRIM] &= ~(1u << 19);
     WIRELESS_ANALOG[2] |= 0x80;
     WIRELESS_ANALOG[2] &= ~(1u << 24);
-    BT_MODEM_ENABLE |= 2;
-    BT_MODEM_OFFSET |= 1 << 16;
-    BT_MODEM_ENABLE |= 16;
+    BT_MODEM_ENABLE |= MODEM_CALIBRATE;
+    BT_MODEM_OFFSET |= MODEM_OFFSET_CALIBRATE;
+    BT_MODEM_ENABLE |= MODEM_CAPTURE;
     BT_MODEM->filter |= 0;
     BT_MODEM->control &= ~(3u << 26);
     BT_CAPTURE_BASE = (uintptr_t)samples;
     for (unsigned i = 0; i < CAPTURE_WORDS; ++i)
         samples[i] = 0;
     CLEAR_RX_TRIM();
-    WIRELESS_ANALOG[1] |= 1 << 18;
+    WIRELESS_ANALOG[ANALOG_RX_TRIM] |= 1 << 18;
     for (uint16_t i = 0; i < WARMUP; ++i)
         ADC_CAPTURE(0);
     measure_dc(samples);
-    BT_MODEM_ENABLE &= ~2u;
-    BT_MODEM_OFFSET &= ~(1u << 16);
-    BT_MODEM_ENABLE &= ~16u;
+    BT_MODEM_ENABLE &= ~MODEM_CALIBRATE;
+    BT_MODEM_OFFSET &= ~MODEM_OFFSET_CALIBRATE;
+    BT_MODEM_ENABLE &= ~MODEM_CAPTURE;
     BT_MODEM->control |= 1 << 26;
 }

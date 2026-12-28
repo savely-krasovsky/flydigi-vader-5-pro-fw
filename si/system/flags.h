@@ -12,10 +12,14 @@ enum {
     SWITCH_PAGE = 1u << 19,
     PEER_CONNECTING = 1u << 20,
     RESUME_CLASSIC = 1u << 27,
+    CABLE_PRESENT = 1u << 28,
     RETRY_DISCONNECT = 1u << 29
 };
 /* What the console has asked for over USB. */
 enum { SWITCH_DETACH = 1u << 18, SWITCH_SUSPEND = 1u << 19 };
+
+/* report_flags(): a Bluetooth link is in sniff mode. */
+enum { REPORT_SNIFF = 1u << 13 };
 
 /* Two words of flags that the tasks and the USB and SPI interrupts share. A
  * change is a read and a write, as in 3.6.0.5: nothing keeps an interrupt out

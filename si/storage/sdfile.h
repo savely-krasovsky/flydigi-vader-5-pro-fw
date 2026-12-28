@@ -7,7 +7,10 @@
 extern const FileSystem sdfile_ops;
 extern const char sdfile_name[];
 
-enum { SD_NAME_SIZE = 16, SD_DIRECTORY = 3, SD_TYPE_MASK = 15 };
+enum { SD_NAME_SIZE = 16 };
+
+/* SdEntry.flags. A start is relative to the parent unless it is absolute. */
+enum { SD_DIRECTORY = 3, SD_TYPE_MASK = 15, SD_ABSOLUTE = 1u << 4 };
 
 typedef struct SdEntry {
     uint16_t header_crc, data_crc;
@@ -37,6 +40,10 @@ typedef struct {
 _Static_assert(sizeof(SdImage) == 24 && offsetof(SdImage, app) == 8 &&
                    offsetof(SdImage, resources) == 12,
                "SDFILE mapping");
+
+/* The names of the two volumes. */
+#define SD_APP       "app"
+#define SD_RESOURCES "res"
 
 extern SdImage sd_image;
 

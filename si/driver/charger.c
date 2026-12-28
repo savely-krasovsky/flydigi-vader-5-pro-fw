@@ -2,7 +2,7 @@
 #include "driver/charger_state.h"
 #include "driver/p33.h"
 
-uint8_t charger_control = 3;
+uint8_t charger_control = CHARGE_ENABLE | CHARGE_BANDGAP;
 
 /* Wake IRQs and timer callbacks share these register shadows. Reload the
  * updated byte for the transfer. Reading P33 itself would include live
@@ -30,8 +30,13 @@ void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t val
         case P3_CHG_CON2:
             WRITE_CHARGER_FIELD(address, charger_state.control2, shift, width, value);
             break;
+        default:
+            break;
     }
 }
 
-ChargerConfig charger_config = {
-    .enabled = 1, .full_voltage = 8, .full_current = 4, .off_filter = 100};
+/* 4.2 V, 15 mA at the end of the charge. */
+ChargerConfig charger_config = {.enabled = 1,
+                                .full_voltage = CHARGE_4202_MV,
+                                .full_current = CHARGE_FULL_15_MA,
+                                .off_filter = 100};

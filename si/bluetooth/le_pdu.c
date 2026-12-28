@@ -1,24 +1,11 @@
 #include "bluetooth/le_pdu.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/commands.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
 #include "driver/crypto.h"
-#include "bluetooth/commands.h"
 #include <string.h>
-
-LeLink *le_find(unsigned handle)
-{
-    if (le_layer.count) {
-        ListHead *head = &le_layer.links;
-        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-            LeLink *link = le_link_from_entry(entry);
-            if (link->handle == handle)
-                return link;
-        }
-    }
-    return NULL;
-}
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...)
 {
@@ -28,11 +15,12 @@ void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...)
 static void start_key_reply(LeLink *link)
 {
     uint8_t result[16], diversifier[16], iv[8];
-    memcpy(iv, link->master_iv, 4);
-    memcpy(iv + 4, link->slave_iv, 4);
+    memcpy(iv, link->master_iv, sizeof link->master_iv);
+    memcpy(iv + sizeof link->master_iv, link->slave_iv, sizeof link->slave_iv);
     le_control(link->slot, LE_SET_IV, iv);
-    memcpy(diversifier, link->master_diversifier, 8);
-    memcpy(diversifier + 8, link->slave_diversifier, 8);
+    memcpy(diversifier, link->master_diversifier, sizeof link->master_diversifier);
+    memcpy(diversifier + sizeof link->master_diversifier, link->slave_diversifier,
+           sizeof link->slave_diversifier);
     memcpy(link->key, le_info.key_reply.key, sizeof link->key);
     aes_encrypt_block(link->key, diversifier, result);
     bt_reverse(result, diversifier, sizeof result);
@@ -50,8 +38,8 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
     if (action & (LL_RECEIVE | LL_SENT))
         return;
 
-    /* Outgoing operations use the handle from the saved HCI parameters.
-     * The procedure that consumes the step stays on the original link. */
+    /* A PDU goes to the link that the last HCI command named, even if the
+     * procedure belongs to another one. */
     unsigned opcode = (uint8_t)action;
     LeLink *target;
     switch (opcode) {
@@ -68,7 +56,7 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
         case LL_FEATURE_REQ:
             target = le_find(le_info.feature_handle);
             if (target) {
-                if (target->role == 1)
+                if (target->role == LE_ROLE_PERIPHERAL)
                     le_control_pdu(target, LL_PERIPHERAL_FEATURE_REQ, "c08", le_info.features);
                 else
                     le_control_pdu(target, LL_FEATURE_REQ, "c08", le_info.features);
@@ -94,6 +82,8 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
             target = le_find(1);
             if (target)
                 le_control_pdu(target, LL_VENDOR_REQUEST, "111", 6, 1, 0);
+            break;
+        default:
             break;
     }
     le_control_action(opcode, link, packet);

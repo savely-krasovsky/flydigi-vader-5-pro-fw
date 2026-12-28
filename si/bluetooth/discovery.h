@@ -2,6 +2,7 @@
 #define SI_DISCOVERY_H
 
 #include "bluetooth/baseband.h"
+#include "driver/br23.h"
 
 typedef struct {
     uint8_t address[6];
@@ -28,6 +29,21 @@ _Static_assert(sizeof(FhsInfo) == 28 && offsetof(FhsInfo, rssi) == 3 &&
                    offsetof(FhsInfo, peer.clock_offset_low) == 20 &&
                    offsetof(FhsInfo, peer.device_class) == 24,
                "Frequency hop synchronization result");
+
+/* Page.substate: what the page waits for. */
+enum { PAGE_REPLY = 0, PAGE_FHS_ACK = 1, PAGE_DONE = 3 };
+
+/* PageScan.substate: what the scan waits for. */
+enum { PAGE_SCAN_ID = 0, PAGE_SCAN_FHS = 1, PAGE_SCAN_POLL = 2, PAGE_SCAN_DONE = 3 };
+
+/* InquiryScan.substate */
+enum { INQUIRY_SCAN_LISTENS = 0, INQUIRY_SCAN_ANSWERED = 1 };
+
+/* A page or inquiry train takes 16 slots. The alarm rings a little later. */
+enum { TRAIN_ALARM_SLOTS = 18 };
+
+/* The receive windows of those who send trains and of the two sides of a role switch. */
+enum { PAGE_WINDOW_US = 80, INQUIRY_WINDOW_US = 70 };
 
 typedef void (*PageCallback)(const uint8_t *address, int reason);
 
@@ -96,18 +112,16 @@ _Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, name_request) 
                    offsetof(PageRequest, clock_offset) == 8 && offsetof(PageRequest, timer) == 12,
                "Page request");
 
-extern const uint8_t general_inquiry_address[6];
-extern const uint8_t general_inquiry_parity[5];
+/* A paging activity that backs off at random takes one or two turns' worth of slots. */
+static inline unsigned random_turn(void)
+{
+    return DISCOVERY_SLOTS + (RANDOM_NUMBER & 1) * DISCOVERY_SLOTS;
+}
+
 void radio_scan_gain(RadioFrame *frame, uint8_t *index);
-unsigned listen_for_page(RadioActivity *activity);
-bool discovery_receive(RadioFrame *frame);
-void discovery_timeout(void);
-void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset);
 void radio_release_address(uint8_t address);
 void radio_stop_page(bool release_address);
 void radio_cancel_page(void);
 void radio_start_page(uint8_t repetition, uint32_t offset);
-void radio_start_page_scan(void);
-void radio_start_inquiry_scan(unsigned mode);
 
 #endif

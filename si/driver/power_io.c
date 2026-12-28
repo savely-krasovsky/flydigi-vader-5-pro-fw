@@ -2,7 +2,12 @@
 #include "driver/br23.h"
 #include "driver/power_state.h"
 
+/* RC_CONTROL and ADC_CONTROL */
 enum { CLEAR_PENDING = 1u << 6 };
+
+/* The first words of the analog blocks, and those of the regulators. */
+enum { WIRELESS_WORDS = 5, WIRELESS_AUX = 8, WIRELESS_AUX_WORDS = 3, AUDIO_ADC_WORDS = 3 };
+
 static void port_save(PortSettings *settings, const Gpio *port)
 {
     settings->direction = port->direction;
@@ -14,12 +19,12 @@ static void port_save(PortSettings *settings, const Gpio *port)
 void power_io_save(void)
 {
     SavedPeripherals *saved = &power.saved;
-    for (unsigned i = 0; i < 5; i++)
+    for (unsigned i = 0; i < WIRELESS_WORDS; i++)
         saved->wireless[i] = WIRELESS_ANALOG[i];
-    for (unsigned i = 0; i < 3; i++)
-        saved->wireless_aux[i] = WIRELESS_ANALOG[8 + i];
+    for (unsigned i = 0; i < WIRELESS_AUX_WORDS; i++)
+        saved->wireless_aux[i] = WIRELESS_ANALOG[WIRELESS_AUX + i];
     WIRELESS_ANALOG[0] &= 0xffff0001;
-    for (unsigned i = 1; i < 5; i++)
+    for (unsigned i = 1; i < WIRELESS_WORDS; i++)
         WIRELESS_ANALOG[i] = 0;
     WIRELESS_ANALOG[10] &= ~(1u << 24);
 
@@ -37,10 +42,10 @@ void power_io_save(void)
     ADC_CONTROL = 0;
     ADC_CONTROL = 0;
     saved->dac = DAC_CONTROL7;
-    for (unsigned i = 0; i < 3; i++)
+    for (unsigned i = 0; i < AUDIO_ADC_WORDS; i++)
         saved->audio_adc[i] = AUDIO_ADC[i];
     DAC_CONTROL7 = 0;
-    for (unsigned i = 0; i < 3; i++)
+    for (unsigned i = 0; i < AUDIO_ADC_WORDS; i++)
         AUDIO_ADC[i] = 0;
     saved->touch[0] = TOUCH_CONTROL[0];
     saved->touch[1] = TOUCH_CONTROL[1];
@@ -64,10 +69,10 @@ static void port_restore(Gpio *port, const PortSettings *settings)
 void power_io_restore(void)
 {
     const SavedPeripherals *saved = &power.saved;
-    for (unsigned i = 0; i < 5; i++)
+    for (unsigned i = 0; i < WIRELESS_WORDS; i++)
         WIRELESS_ANALOG[i] = saved->wireless[i];
-    for (unsigned i = 0; i < 3; i++)
-        WIRELESS_ANALOG[8 + i] = saved->wireless_aux[i];
+    for (unsigned i = 0; i < WIRELESS_AUX_WORDS; i++)
+        WIRELESS_ANALOG[WIRELESS_AUX + i] = saved->wireless_aux[i];
     port_restore(GPIO_A, &saved->ports[0]);
     port_restore(GPIO_B, &saved->ports[1]);
     port_restore(GPIO_C, &saved->ports[2]);
@@ -79,7 +84,7 @@ void power_io_restore(void)
     ADC_CONTROL = saved->adc;
     ADC_CONTROL |= CLEAR_PENDING;
     DAC_CONTROL7 = saved->dac;
-    for (unsigned i = 0; i < 3; i++)
+    for (unsigned i = 0; i < AUDIO_ADC_WORDS; i++)
         AUDIO_ADC[i] = saved->audio_adc[i];
     TOUCH_CONTROL[0] = saved->touch[0];
     TOUCH_CONTROL[1] = saved->touch[1];

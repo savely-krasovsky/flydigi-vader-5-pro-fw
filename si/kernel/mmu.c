@@ -1,9 +1,9 @@
+#include "kernel/mmu.h"
+#include "base/state.h"
 #include "driver/br23.h"
 #include "kernel/context.h"
 #include "kernel/fault.h"
 #include "kernel/kernel_state.h"
-#include "kernel/mmu.h"
-#include "base/state.h"
 #include <string.h>
 
 enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };
@@ -22,9 +22,8 @@ _Static_assert(sizeof(PagePool) == 220 && offsetof(PagePool, groups) == 192 &&
                    offsetof(PagePool, used) == 216,
                "physical RAM");
 
-/* Generic mappings publish the low byte before updating the valid bit
- * in the high byte. Use byte accesses for these packed hardware tags.
- * The context switch replaces aligned entries as complete halfwords. */
+/* The compiler writes a packed tag by bytes, the page before the valid bit.
+ * The context switch writes a whole tag at once. */
 typedef struct __attribute__((packed)) {
     uint16_t page : 13;
     uint16_t valid : 1;
@@ -33,9 +32,6 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(PageTag) == sizeof(uint16_t) && _Alignof(PageTag) == 1, "BR23 page tag");
 
-/* The interrupt vectors and translation table split free physical RAM
- * into a low extent after the application and a high extent after the table. */
-extern uint8_t __heap_start[], __heap_end[], __heap_high_start[], __heap_high_end[];
 static PageTag mmu_table[PAGE_COUNT] __attribute__((section(".mmu_tlb_segment")));
 
 bool mmu_enabled;
@@ -69,7 +65,7 @@ void mmu_init(void)
     uintptr_t low_end = (uintptr_t)__heap_end;
     uintptr_t high = (uintptr_t)__heap_high_start;
     uintptr_t high_end = (uintptr_t)__heap_high_end;
-    int pages = (low_end - low) / PAGE_SIZE;
+    int pages = (int)((low_end - low) / PAGE_SIZE);
     if (pages > PAGE_COUNT)
         memory_layout_fault();
     memset(&page_pool, 0, sizeof page_pool);
@@ -96,9 +92,8 @@ void mmu_init(void)
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
 
-/* Keep both bitmap levels and the allocation count together at each
- * page transfer. Generic mappings open the write gate per entry. The
- * stack switch holds it across the entire mapped prefix. */
+/* These are macros, as they are used in code in flash and in RAM. The highest
+ * free page goes first. */
 #define ACQUIRE_PAGE(result)                                                                       \
     do {                                                                                           \
         const unsigned low = page_pool.groups[0];                                                  \
@@ -193,7 +188,7 @@ void mmu_trim(uintptr_t base, unsigned size)
     unsigned index = PAGE_INDEX(base);
     uint16_t *entry = (uint16_t *)(page_table + index);
     MMU->control |= TABLE_WRITE;
-    /* The stack prefix is contiguous. Only a valid tag advances the cursor. */
+    /* The pages below a saved context have no gap. */
     for (unsigned i = 0; i < page_count(size); i++) {
         if (*entry & VALID) {
             RELEASE_PAGE(*entry & PAGE_MASK);
@@ -203,10 +198,10 @@ void mmu_trim(uintptr_t base, unsigned size)
     MMU->control &= ~TABLE_WRITE;
 }
 
-/* BR23 vcopy_ transfers a batch inside REP so an IRQ cannot observe
- * a tag published at its destination and still present at its source.
- * The read holds the source cursor. Clearing the tag advances it.
- * REP leaves the unprocessed count in its operand, even for zero pages. */
+/* No interrupt comes inside REP, so none can see a page at both places. REP
+ * leaves the count that is still to do in its operand, also for zero pages. */
+/* NOLINTBEGIN(readability-non-const-parameter,bugprone-infinite-loop): the
+ * assembler code writes through both pointers and changes the count */
 static inline void move_tags(uint16_t *to, uint16_t *from, unsigned count)
 {
     uint16_t tag;
@@ -222,6 +217,7 @@ static inline void move_tags(uint16_t *to, uint16_t *from, unsigned count)
             : "memory");
     } while (count);
 }
+/* NOLINTEND(readability-non-const-parameter,bugprone-infinite-loop) */
 
 /* Transfer ownership of physical pages without copying stack data. */
 void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)

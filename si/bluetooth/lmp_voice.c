@@ -1,19 +1,29 @@
 #include "bluetooth/lmp_voice.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp.h"
+#include "bluetooth/lmp_feature.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
-#include "bluetooth/lmp_receive.h"
+#include "bluetooth/lmp_reply.h"
 
-enum {
-    SCO = 0,
-    ESCO = 2,
-    NEGOTIATING = 1,
-    FAILED = 4,
-    INVALID_VOICE_PARAMETERS = 32,
-};
+/* The parameters of LMP_SCO_link_req and LMP_eSCO_link_req. */
+typedef struct {
+    uint8_t handle, timing, offset, interval, packet_type, air_mode;
+} ScoRequest;
 
+typedef struct {
+    uint8_t handle, lt_address, timing, offset, interval, window, tx_type, rx_type;
+    uint16_t tx_length, rx_length;
+    uint8_t air_mode, negotiation;
+} __attribute__((packed)) EscoRequest;
+
+_Static_assert(sizeof(ScoRequest) == 6 && sizeof(EscoRequest) == 14 &&
+                   offsetof(EscoRequest, tx_length) == 8 && offsetof(EscoRequest, air_mode) == 12,
+               "Synchronous link requests");
+
+/* The payload of HV1, HV2 and HV3 */
 static const uint16_t sco_lengths[] = {10, 20, 30};
 
 void lmp_receive_sco(LmpConnection *connection, const uint8_t *payload)
@@ -24,19 +34,20 @@ void lmp_receive_sco(LmpConnection *connection, const uint8_t *payload)
     if (!voice) {
         voice = lmp_esco_open(connection);
         connection->esco = voice;
-        voice->link_type = SCO;
-        voice->state = NEGOTIATING;
+        voice->link_type = LINK_TYPE_SCO;
+        voice->state = ESCO_NEGOTIATING_REMOTE;
     }
     EscoParameters *parameters = &voice->parameters;
-    parameters->handle = payload[0];
-    parameters->timing = payload[1];
-    parameters->offset = payload[2];
-    parameters->interval = payload[3];
-    parameters->tx_type = payload[4];
-    parameters->rx_type = payload[4];
-    parameters->air_mode = payload[5];
-    parameters->tx_length = sco_lengths[payload[4]];
-    parameters->rx_length = sco_lengths[payload[4]];
+    const ScoRequest *request = (const ScoRequest *)payload;
+    parameters->handle = request->handle;
+    parameters->timing = request->timing;
+    parameters->offset = request->offset;
+    parameters->interval = request->interval;
+    parameters->tx_type = request->packet_type;
+    parameters->rx_type = request->packet_type;
+    parameters->air_mode = request->air_mode;
+    parameters->tx_length = sco_lengths[request->packet_type];
+    parameters->rx_length = sco_lengths[request->packet_type];
 }
 
 void lmp_receive_esco(LmpConnection *connection, const uint8_t *payload)
@@ -46,39 +57,38 @@ void lmp_receive_esco(LmpConnection *connection, const uint8_t *payload)
         controller_voice_request();
         voice = lmp_esco_open(connection);
         connection->esco = voice;
-        voice->link_type = ESCO;
-        voice->state = NEGOTIATING;
+        voice->link_type = LINK_TYPE_ESCO;
+        voice->state = ESCO_NEGOTIATING_REMOTE;
     }
     connection->stage = LMP_CONNECTED;
     connection->esco_state = 0;
     EscoParameters *parameters = &voice->parameters;
-    parameters->handle = payload[0];
-    parameters->lt_address = payload[1];
-    parameters->timing = payload[2];
-    parameters->offset = payload[3];
-    parameters->interval = payload[4];
-    parameters->window = payload[5];
-    parameters->tx_type = payload[6];
-    parameters->rx_type = payload[7];
-    parameters->tx_length = payload[8] | payload[9] << 8;
-    parameters->rx_length = payload[10] | payload[11] << 8;
-    parameters->air_mode = payload[12];
-    parameters->negotiation = payload[13];
+    const EscoRequest *request = (const EscoRequest *)payload;
+    parameters->handle = request->handle;
+    parameters->lt_address = request->lt_address;
+    parameters->timing = request->timing;
+    parameters->offset = request->offset;
+    parameters->interval = request->interval;
+    parameters->window = request->window;
+    parameters->tx_type = request->tx_type;
+    parameters->rx_type = request->rx_type;
+    parameters->tx_length = request->tx_length;
+    parameters->rx_length = request->rx_length;
+    parameters->air_mode = request->air_mode;
+    parameters->negotiation = request->negotiation;
 
     /* EV3 and EV5 share the local capability bit for each EDR rate.
-     * Basic-rate EV3 has its own six-slot interval check. */
+     * EV3 at the basic rate is taken at one interval only. */
     uint8_t features = hci_info.features[0][5];
     if ((!(features & ESCO_2_MBPS) && parameters->rx_type == ESCO_2_EV3) ||
         (!(features & ESCO_3_MBPS) && parameters->rx_type == ESCO_3_EV3) ||
         (!(features & ESCO_2_MBPS) && parameters->rx_type == ESCO_2_EV5) ||
         (!(features & ESCO_3_MBPS) && parameters->rx_type == ESCO_3_EV5)) {
-        lmp_response(connection, "b05", LMP_ESCAPE_EXTENDED, LMP_REJECTED_EXT, 127,
-                     LMP_ESCO_LINK_REQUEST, LMP_FEATURE_NOT_SUPPORTED);
+        lmp_reject_extended(connection, LMP_EXT_ESCO_REQUEST, HCI_UNSUPPORTED_REMOTE_FEATURE);
     } else {
-        if (parameters->rx_type != ESCO_EV3 || parameters->interval == 6)
+        if (parameters->rx_type != ESCO_EV3 || parameters->interval == ESCO_EV3_INTERVAL)
             return;
-        lmp_response(connection, "b05", LMP_ESCAPE_EXTENDED, LMP_REJECTED_EXT, 127,
-                     LMP_ESCO_LINK_REQUEST, INVALID_VOICE_PARAMETERS);
+        lmp_reject_extended(connection, LMP_EXT_ESCO_REQUEST, HCI_UNSUPPORTED_LMP_PARAMETER);
     }
-    connection->esco->state = FAILED;
+    connection->esco->state = ESCO_FAILED;
 }

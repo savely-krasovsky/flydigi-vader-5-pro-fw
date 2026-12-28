@@ -8,6 +8,7 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_scan.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
@@ -19,7 +20,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { LINK_ACTIVE = 1 << 4 };
+/* In percent of the receive pool: the other links while a new one is set up. */
+enum { QUOTA_FULL = 100, QUOTA_SHARED = 70 };
+
+enum { CONNECTION_SLOTS = 200, CONNECTION_PRIORITY = 2, MAX_PACKET_SLOTS = 5 };
 
 void radio_receive_limit(unsigned index, uint8_t percent)
 {
@@ -31,7 +35,7 @@ static void restore_quotas(void)
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *link = (RadioLink *)item;
         if (link->frame)
-            radio_receive_limit(link->index, 100);
+            radio_receive_limit(link->index, QUOTA_FULL);
     }
 }
 
@@ -80,12 +84,12 @@ static void release_queues(RadioLink *link)
 void radio_link_release(RadioLink *link)
 {
     if (link) {
-        baseband.state &= ~LINK_ACTIVE;
+        baseband.state &= ~BASEBAND_CONNECTED;
         activity_remove(&link->activity);
         radio_frame_release(link->frame);
         interrupt_lock();
         if (!(link->link_flags & LINK_SLAVE))
-            radio_release_address(link->frame->mode & 7);
+            radio_release_address(link->frame->mode & FRAME_LT_ADDRESS);
         link->supervision_timeout = 0;
         if (link->esco)
             radio_voice_close(link);
@@ -96,11 +100,11 @@ void radio_link_release(RadioLink *link)
         if (link->role_switch)
             release_role_switch(link);
         if (link->test && link->frame) {
-            link->test->scenario = UINT8_MAX;
+            link->test->scenario = TEST_OFF;
             radio_test_configure(link);
-            BT_TEST_PATTERN &= ~1u;
-            BT_CONTROL &= ~(1u << 19);
-            BT_CONTROL &= ~(1u << 16);
+            BT_TEST_PATTERN &= ~PATTERN_ENABLE;
+            BT_CONTROL &= ~CONTROL_TEST_TRANSMIT;
+            BT_CONTROL &= ~CONTROL_FIXED_FREQUENCY;
             link->test = NULL;
         }
         link->frame = NULL;
@@ -122,28 +126,13 @@ static void finish_discovery(unsigned role)
     radio_stop_inquiry_scan();
     /* The initiator keeps its logical transport address. The responder
      * gives up any local page that was still competing for the radio. */
-    if (role == 1) {
+    if (role == LINK_ROLE_SLAVE) {
         radio_stop_page(true);
         radio_stop_page_scan();
     } else {
         radio_stop_page_scan();
         radio_stop_page(false);
     }
-}
-
-void radio_link_clocks(RadioLink *link, uint32_t *adjusted, uint32_t *native)
-{
-    uint32_t now = classic_clock();
-    uint32_t sum = now + frame_clock_offset(link->frame);
-    /* A signed offset can carry into either neighboring clock epoch. */
-    if ((int32_t)sum < 0)
-        sum += CLASSIC_CLOCK_WRAP;
-    else if ((int32_t)sum >= CLASSIC_CLOCK_WRAP)
-        sum -= CLASSIC_CLOCK_WRAP;
-    if (adjusted)
-        *adjusted = sum;
-    if (native)
-        *native = now;
 }
 
 void radio_refresh_supervision(RadioLink *link)
@@ -153,19 +142,15 @@ void radio_refresh_supervision(RadioLink *link)
 
 static void initialize_link(RadioLink *link)
 {
-    link->state = 2;
+    link->state = TURN_ACTIVE;
     link->acl_enabled = 1;
-    link->max_slots = 5;
+    link->max_slots = MAX_PACKET_SLOTS;
     link->afh_timer = UINT8_MAX;
-    link->mode_flags |= 1;
+    link->mode_flags |= MODE_AWAKE;
 
     RadioActivity *activity = &link->activity;
-    activity->kind = RADIO_CONNECTION;
-    activity->slots = 200;
-    activity->quota = 1;
-    activity->priority = 2;
-    activity->ops = &connection_ops;
-    activity->profile = 1;
+    activity_init(activity, RADIO_CONNECTION, CONNECTION_SLOTS, CONNECTION_PRIORITY,
+                  &connection_ops);
     activity->entry.previous = activity->entry.next = &activity->entry;
     link->control.previous = link->control.next = &link->control;
     link->user.previous = link->user.next = &link->user;
@@ -186,8 +171,8 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
     link->device_class = remote->peer.device_class;
     link->test_connection = 0;
     memcpy(link->address, remote->peer.address, sizeof link->address);
-    radio_set_power(link, false, 15);
-    link->frequency_samples = 60;
+    radio_set_power(link, false, RADIO_FULL_POWER);
+    link->frequency_samples = FREQUENCY_SAMPLES;
     link->frequency_error = 0;
     link->supervision_start = classic_clock();
     link->supervision_timeout = classic_device.supervision_timeout * 1000u / BT_SLOT_US;
@@ -195,12 +180,12 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
         radio_prepare_rx(link, bank);
 
     finish_discovery(role);
-    baseband.state |= LINK_ACTIVE;
+    baseband.state |= BASEBAND_CONNECTED;
     radio_idle_disable();
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *other = (RadioLink *)item;
         if (other->frame && !(other->link_flags & LINK_TWS) && other != link)
-            radio_receive_limit(other->index, 70);
+            radio_receive_limit(other->index, QUOTA_SHARED);
     }
     activity_add(&link->activity);
     controller_post_link(link, 2, LINK_OPEN, role);
@@ -214,20 +199,17 @@ static RadioLink *activity_link(RadioActivity *activity)
 static unsigned resume_connection(RadioActivity *activity)
 {
     RadioLink *link = activity_link(activity);
-    link->state = 2;
+    link->state = TURN_ACTIVE;
     RadioFrame *frame = link->frame;
-    if (frame_clock_offset(frame) & 1)
-        radio_frame_select(frame, 1);
-    else
-        radio_frame_select(frame, 0);
+    radio_frame_select(frame, frame_clock_offset(frame) & 1 ? SLOTS_ODD : SLOTS_EVEN);
     return 0;
 }
 
 static unsigned pause_connection(RadioActivity *activity)
 {
     RadioLink *link = activity_link(activity);
-    if (!link->test && link->state != 3) {
-        link->state = 3;
+    if (!link->test && link->state != TURN_PAUSED) {
+        link->state = TURN_PAUSED;
         radio_frame_suspend(link->frame);
     }
     return 0;

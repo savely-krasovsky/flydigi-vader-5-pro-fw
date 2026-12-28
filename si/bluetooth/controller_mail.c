@@ -25,12 +25,16 @@ void controller_post(uint32_t type, int count, ...)
     }
 }
 
+/* The error of a command for a handle without a link. */
+enum { INVALID_ARGUMENT = -22 };
+enum { LINK_COMMAND_WORDS = 8 };
+
 static int post_command(LmpConnection *connection, int count, va_list args)
 {
     if (!connection)
-        return -22;
+        return INVALID_ARGUMENT;
 
-    uint32_t words[8];
+    uint32_t words[LINK_COMMAND_WORDS];
     BR23_ASSERT((unsigned)count + 1 < sizeof words / sizeof words[0]);
     words[0] = (uintptr_t)connection;
     uint32_t *command = &words[1];
@@ -63,8 +67,8 @@ void controller_voice_request(void)
     event_post(&event);
 }
 
-/* The argument cursor follows the four-word BR23 link event. A fourth
- * payload word can reuse that slot after the final argument is read. */
+/* The link and up to four words. The last word takes the place of the cursor,
+ * which is of no use once that word is read. */
 enum { LINK_PREFIX_WORDS = 4 };
 typedef struct {
     uint32_t prefix[LINK_PREFIX_WORDS];
@@ -87,14 +91,13 @@ MessageResult controller_post_link(RadioLink *link, int count, ...)
         uint32_t word = va_arg(event.cursor, uint32_t);
         if (i == count)
             va_end(event.cursor);
-        /* Index the whole record, including the closed cursor slot. */
         __builtin_memcpy((uint8_t *)&event + i * sizeof word, &word, sizeof word);
     }
     if (count <= 0)
         va_end(event.cursor);
 
-    /* An IRQ cannot wait for a mailbox slot. Retrying from the
-     * consumer itself would stall the controller. */
+    /* An interrupt cannot wait for space in the queue, nor can the task that
+     * empties it. */
     MessageResult result;
     while ((result = task_post(controller_name, CONTROLLER_LINK_EVENT, count + 1, &event)) ==
            MESSAGE_FULL) {

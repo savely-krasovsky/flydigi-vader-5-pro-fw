@@ -21,9 +21,7 @@ static const char handle_key[] = "HP";
 #pragma const_seg()
 
 const char handle_four_words[] = "H2222";
-const char word_field[] = "2";
 const char opcode_only[] = "1";
-const char extended_features_fields[] = "1H11c08";
 
 const HciCommand create_connection = {0x0405, create_fields};
 

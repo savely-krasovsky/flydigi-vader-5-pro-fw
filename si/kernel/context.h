@@ -3,11 +3,10 @@
 
 #include <stdint.h>
 
-/* Keep interrupt-driven scheduler operations in internal RAM. Each group
- * is one contiguous linker input, including the small list primitives. */
+/* Code that has to run while the flash is off is in RAM. */
 #define KERNEL_RAM(group) __attribute__((section(".ram_code.os." #group)))
 
-/* This build of the RTOS evaluates checks even with diagnostics disabled. */
+/* The condition is evaluated, but nothing reports a failure. */
 #define kernel_assert(condition) ((void)(condition))
 
 uint8_t leading_zeros(unsigned value);

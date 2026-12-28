@@ -11,7 +11,7 @@ typedef struct {
 
 _Static_assert(sizeof(PacketPool) == 16, "Controller packet pool");
 
-/* Nominal byte budget before packet_alloc rounds each block to a word.
+/* The size of a pool, before packet_alloc rounds each block up to a word.
  * An empty pool holds one free block after the two list heads. */
 enum { PACKET_HEADER_SIZE = 24, PACKET_POOL_OVERHEAD = sizeof(PacketPool) + 20 };
 #define PACKET_POOL_BYTES(count, size)                                                             \
@@ -32,5 +32,7 @@ typedef struct {
 } LePools;
 
 extern LePools le_pools;
+void *le_dma_alloc(bool transmit, unsigned size);
+void le_dma_release(void *data);
 
 #endif

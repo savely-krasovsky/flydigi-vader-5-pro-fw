@@ -1,4 +1,5 @@
 #include "storage/vm.h"
+#include "driver/boot.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
 #include "kernel/interrupt.h"
@@ -9,7 +10,45 @@
 
 VmStore vm_volume;
 
-enum { MAX_PARTITION = 16384, MIN_SECTORS = 8192, COLLECT_PERCENT = 80 };
+enum {
+    MAX_PARTITION_BYTES = 16384,
+    /* A partition of this size is erased by sectors even if pages are possible. */
+    SECTOR_PARTITION_BYTES = 8192,
+    COLLECT_PERCENT = 80
+};
+
+void vm_erase_bank(VmBank *bank)
+{
+    uint32_t address = bank->start;
+    if (vm_volume.state.small_pages) {
+        uint16_t count = bank->size / FLASH_PAGE_BYTES;
+        for (uint16_t i = 0; i < count; i++) {
+            if (!flash_erase(FLASH_PAGE, address))
+                return;
+            address += FLASH_PAGE_BYTES;
+        }
+    } else {
+        uint16_t count = bank->size / FLASH_SECTOR_BYTES;
+        for (uint16_t i = 0; i < count; i++) {
+            if (!flash_erase(FLASH_SECTOR, address))
+                return;
+            address += FLASH_SECTOR_BYTES;
+        }
+    }
+    bank->pending = 0;
+}
+
+void vm_format(void)
+{
+    VmState *vm = &vm_volume.state;
+    uint32_t marker = VM_CURRENT;
+    vm_erase_bank(&vm->banks[0]);
+    vm_erase_bank(&vm->banks[1]);
+    vm->active = 0;
+    flash_write(&marker, vm->banks[0].start, sizeof marker);
+    vm->next = vm->banks[vm->active].start + sizeof marker;
+    memset(vm->offsets, 0, sizeof vm->offsets);
+}
 
 static bool vm_erased(uint32_t offset, unsigned size)
 {
@@ -33,8 +72,8 @@ static void recover_current(VmState *vm, uint32_t second, uint32_t *marker)
 
 static void select_bank(VmState *vm)
 {
-    /* Interrupted erasure writes the previous active bit as a full
-     * word before switching to the bank marked as copied. */
+    /* If an erase was interrupted, the mark of the copied bank is overwritten
+     * with the number of the bank that was active. */
     uint32_t marker;
     uint32_t first, second;
     flash_read(&first, vm->banks[0].start, sizeof first);
@@ -58,6 +97,7 @@ static void select_bank(VmState *vm)
             break;
         default:
             vm_format();
+            break;
     }
 }
 
@@ -67,7 +107,6 @@ static void rebuild_index(VmState *vm)
     const VmBank *bank = &vm->banks[vm->active];
     uint32_t start = bank->start;
     uint32_t offset = start + sizeof(uint32_t);
-    /* The loop compares the next body address with this limit. */
     uint32_t end = offset + bank->size;
     do {
         flash_read(header, offset, sizeof header);
@@ -102,7 +141,7 @@ static int open_vm(uint32_t start, unsigned size, bool small_pages)
         return 0;
     }
     vm->small_pages = small_pages;
-    if (size >= MIN_SECTORS)
+    if (size >= SECTOR_PARTITION_BYTES)
         vm->small_pages = 0;
     memset(vm->offsets, 0, sizeof vm->offsets);
     unsigned bank_size = size / 2;
@@ -131,9 +170,9 @@ int vm_start(void)
 {
     VmPartition partition = read_partition();
     unsigned size = partition.size;
-    if (size > MAX_PARTITION)
-        size = MAX_PARTITION;
-    return open_vm(partition.start, size, partition.alignment == 1);
+    if (size > MAX_PARTITION_BYTES)
+        size = MAX_PARTITION_BYTES;
+    return open_vm(partition.start, size, partition.alignment == ERASE_BY_PAGE);
 }
 
 int vm_accept(RecordKey key)
@@ -172,9 +211,7 @@ int vm_read(RecordKey key, void *data, uint16_t size)
     vm_enter();
     int result = VM_NO_RECORD;
     if (*slot) {
-        /* Resolve the active bank and slot again after each flash or
-         * CRC operation. The CRC covers the entire stored record even
-         * when the caller only requests a prefix. */
+        /* The CRC covers the whole record, also if the caller wants a part. */
         flash_read(header, vm->banks[vm->active].start + *slot, sizeof header);
         uint16_t length = vm_header_length(header);
         if (header[VM_HEADER_CRC] ==

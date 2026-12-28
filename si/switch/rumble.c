@@ -4,6 +4,8 @@
 #include "switch/rumble_usb.h"
 #include "switch/session_state.h"
 
+enum { LEVEL_BIAS = 64, LEVEL_SILENT = 96, MOTOR_FULL = 255 };
+
 /* Both motors on this transport share the low-band history. */
 static uint8_t wireless_level;
 
@@ -40,11 +42,11 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
     uint8_t amplitude = raw_amplitude;
     uint8_t active = 0;
     if (amplitude & 1) {
-        frequency += 256;
+        frequency += FREQUENCY_EXTENSION;
         --amplitude;
     }
     if (amplitude > 2 && !(frequency & 3)) {
-        if (amplitude <= 200)
+        if (amplitude <= HIGH_AMPLITUDE_MAX)
             active = wireless_high(raw_frequency, raw_amplitude);
     } else {
         /* The wireless path tests the history expansion before the
@@ -62,16 +64,16 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
     /* Bit 7 is not part of the frequency. Zero is valid here. USB requires a
      * nonzero decoded frequency. */
     if ((int8_t)low < 0)
-        low -= 128;
+        low -= LOW_FREQUENCY_TOP;
     uint8_t final_level = 0;
-    if (low <= 127) {
-        if (level >= 65 && level <= 114) {
+    if (low <= LOW_FREQUENCY_MAX) {
+        if (level >= LEVEL_FIRST && level <= LEVEL_LAST) {
             /* A preset still updates history when the high band is active. */
             if (low_preset(low_frequency, level, &wireless_level, false) || active)
                 return 1;
             /* Wireless publishes the unbiased amplitude before doubling it. */
-            if (level != 96) {
-                level -= 64;
+            if (level != LEVEL_SILENT) {
+                level -= LEVEL_BIAS;
                 wireless_level = level;
                 active = 1;
                 final_level = level << 1;
@@ -104,11 +106,11 @@ void switch_rumble_apply(void)
     }
     if (left) {
         rumble_extend(MOTOR_LEFT);
-        switch_level = left = 255;
+        switch_level = left = MOTOR_FULL;
     }
     if (right) {
         rumble_extend(MOTOR_RIGHT);
-        right = 255;
+        right = MOTOR_FULL;
     }
     rumble_update(left, right);
 }

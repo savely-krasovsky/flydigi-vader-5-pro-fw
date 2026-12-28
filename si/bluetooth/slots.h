@@ -4,6 +4,9 @@
 #include "bluetooth/baseband.h"
 #include <stdint.h>
 
+/* The slots of a pair in which a frame may start. */
+enum SlotPhase { SLOTS_EVEN = 0, SLOTS_ODD = 1, SLOTS_ALL = 2 };
+
 unsigned radio_allocate_address(void);
 
 uint32_t classic_clock(void);

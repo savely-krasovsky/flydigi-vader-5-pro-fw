@@ -11,6 +11,9 @@ typedef struct {
     uint32_t length : 12;
 } RecordHeader;
 
+/* The largest key and length that the header can hold. */
+enum { RECORD_FIELD_MAX = 0xfff };
+
 _Static_assert(sizeof(RecordHeader) == 4, "configuration record header");
 
 /* VM reads the same format into a byte buffer. The key and the length
@@ -34,7 +37,8 @@ static inline uint16_t vm_header_length(const VmHeader header)
 
 static inline unsigned vm_header_key(const VmHeader header)
 {
-    return ((uint16_t)header[VM_HEADER_KEY_LENGTH] << 8 | header[VM_HEADER_KEY_LOW]) & 0xfff;
+    return ((uint16_t)header[VM_HEADER_KEY_LENGTH] << 8 | header[VM_HEADER_KEY_LOW]) &
+           RECORD_FIELD_MAX;
 }
 
 #endif

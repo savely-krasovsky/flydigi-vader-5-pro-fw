@@ -2,12 +2,12 @@
 #define SI_LE_CONFIG_H
 
 #include "base/list.h"
-#include "bluetooth/le_radio.h"
+#include "bluetooth/le_link.h"
+#include "bluetooth/le_rx.h"
 #include <stddef.h>
 #include <stdint.h>
 
-/* Incoming HCI handles and the pending version and disconnect handles
- * may start at an odd address. The controller is little-endian. */
+/* A handle in a command may start at an odd address. */
 #define LE_COMMAND_HANDLE(bytes) ((bytes)[0] | (bytes)[1] << 8)
 
 typedef struct {
@@ -24,7 +24,6 @@ typedef struct {
     uint8_t key[16];
 } LeKeyReply;
 
-/* The saved length request starts at byte 141 of the controller state. */
 typedef struct {
     uint16_t handle, octets, time;
 } __attribute__((packed)) LeLengthRequest;
@@ -65,20 +64,18 @@ _Static_assert(sizeof(LeInfo) == 168 && offsetof(LeInfo, features) == 34 &&
                "LE controller parameters");
 
 extern LeInfo le_info;
+extern LeLayer le_layer;
+extern const LeDelivery le_central_control;
 extern uint8_t le_accept_count;
+extern uint8_t le_request_rejected;
+void le_start(void);
 void le_set_public_address(const uint8_t address[6]);
 void le_accept_init(void);
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6]);
 void le_accept_add(const uint8_t *parameters);
 uint8_t le_accept_remove(const uint8_t *parameters);
+void le_filter_request(const struct LeReceive *packet);
 uint8_t le_read_channels(uint8_t channels[5], const uint8_t *parameters);
-
-enum { LE_MAX_TIME_US = 2120 };
-
-/* Writes change the suggested pair. Reset clamps each field independently
- * and installs the resulting pair for new connections. */
-extern uint16_t le_suggested_tx_octets, le_suggested_tx_time;
-extern uint16_t le_initial_tx_octets, le_initial_tx_time;
 void le_write_default_length(const uint8_t *parameters);
 
 #endif

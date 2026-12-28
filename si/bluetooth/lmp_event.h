@@ -11,7 +11,8 @@ typedef enum {
     LINK_PACKET_RECEIVED,
     LINK_LIMIT_SLOTS,
     LINK_LIMIT_PEERS,
-    LINK_VOICE_OPEN = 9,
+    LINK_ENCRYPTION_STOP, /* LMP_stop_encryption_req went out. Nothing handles it. */
+    LINK_VOICE_OPEN,
     LINK_PACKET_SENT,
     LINK_POWER_REQUEST,
     LINK_DETACH = 13,

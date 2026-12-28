@@ -8,8 +8,7 @@ enum { TASK_NAME_SIZE = 12, PRIORITIES = 8 };
 typedef void (*TaskEntry)(void);
 typedef enum { TASK_DYNAMIC, TASK_STATIC_STACK, TASK_STATIC } TaskAllocation;
 
-/* SI stores the name before the two list nodes. A blocked task can be
- * waiting on a queue and a timeout at the same time. */
+/* A blocked task can wait for a queue and for a timeout at the same time. */
 struct Task {
     uint32_t *stack_pointer;
     unsigned stack_words;
@@ -38,7 +37,8 @@ int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_byt
 void task_release(Task *task);
 int task_delete(const char *name);
 Task *task_current(void);
+/* Defined in scheduler.c, as the search walks its lists. */
 Task *task_find(const char *name);
-void task_delay(unsigned ticks);
+void task_delay(unsigned duration);
 
 #endif

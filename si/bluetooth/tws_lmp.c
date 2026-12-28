@@ -22,7 +22,10 @@ MODULE_STATE struct {
 
 enum {
     LMP_SNAPSHOT = offsetof(LmpConnection, handle) - offsetof(LmpConnection, stage),
+    /* tws_sync.role */
     TWS_INITIATOR = 1,
+    /* The shortest wait before both sides leave the link, in slots. */
+    MIN_DELAY_SLOTS = 2,
 };
 
 _Static_assert(LMP_SNAPSHOT == 48 && offsetof(LmpConnection, esco_state) == 77,
@@ -30,7 +33,7 @@ _Static_assert(LMP_SNAPSHOT == 48 && offsetof(LmpConnection, esco_state) == 77,
 
 static void tws_timeout(void *context);
 
-int tws_lmp_build(LmpConnection *link, uint8_t *output, int option)
+int tws_lmp_build(LmpConnection *link, void *output, int option)
 {
     (void)option;
     if (tws_sync.role & TWS_INITIATOR) {
@@ -56,7 +59,7 @@ void tws_lmp_sent(LmpConnection *link)
     tws_sync.pending = 0;
 }
 
-int tws_lmp_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+int tws_lmp_exchange(LmpConnection *link, void *data, int length, void *reply)
 {
     (void)reply;
     if (length == sizeof tws_sync.delay) {
@@ -64,7 +67,8 @@ int tws_lmp_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *re
             tws_sync.delay = *(uint32_t *)data;
             int32_t delay = classic_clock_elapsed(0, *(uint32_t *)data);
             uint8_t timer = slot_timer_allocate();
-            slot_timer_set(timer, tws_timeout, (void *)(uintptr_t)timer, delay > 2 ? delay : 2);
+            slot_timer_set(timer, tws_timeout, (void *)(uintptr_t)timer,
+                           delay > MIN_DELAY_SLOTS ? delay : MIN_DELAY_SLOTS);
         }
     } else {
         uint8_t esco = link->esco_state;
@@ -97,8 +101,8 @@ static void tws_timeout(void *context)
     tws_sync.delay = 0;
 }
 
-/* This profile leaves the AFH callbacks registered but inactive. */
-int tws_afh_build(LmpConnection *link, uint8_t *output, int option)
+/* The AFH channel is registered but does nothing here. */
+int tws_afh_build(LmpConnection *link, void *output, int option)
 {
     (void)link;
     (void)output;
@@ -111,7 +115,7 @@ void tws_afh_sent(LmpConnection *link)
     (void)link;
 }
 
-int tws_afh_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+int tws_afh_exchange(LmpConnection *link, void *data, int length, void *reply)
 {
     (void)link;
     (void)data;
@@ -120,7 +124,7 @@ int tws_afh_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *re
     return 0;
 }
 
-void tws_afh_receive(LmpConnection *link, uint8_t *data, int length)
+void tws_afh_receive(LmpConnection *link, void *data, int length)
 {
     (void)link;
     (void)data;
@@ -128,7 +132,7 @@ void tws_afh_receive(LmpConnection *link, uint8_t *data, int length)
 }
 
 REGISTER_TWS_CHANNEL(tws_lmp_channel, 2) = {
-    .id = 2,
+    .id = TWS_LMP_CHANNEL,
     .group = 2,
     .build = tws_lmp_build,
     .sent = tws_lmp_sent,
@@ -136,7 +140,7 @@ REGISTER_TWS_CHANNEL(tws_lmp_channel, 2) = {
 };
 
 REGISTER_TWS_CHANNEL(tws_afh_channel, 3) = {
-    .id = 3,
+    .id = TWS_AFH_CHANNEL,
     .group = 2,
     .build = tws_afh_build,
     .sent = tws_afh_sent,

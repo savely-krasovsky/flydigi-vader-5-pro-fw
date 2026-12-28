@@ -1,5 +1,8 @@
 #include "kernel/task_config.h"
 #include "driver/p33.h"
+#include "kernel/context.h"
+#include "kernel/scheduler_port.h"
+#include "kernel/scheduler_state.h"
 #include <string.h>
 
 typedef struct {
@@ -22,7 +25,6 @@ const char user_name[] = "user_main";
 const char bt_main_name[] = "btmainstack";
 const char update_name[] = "dw_update";
 
-/* SI gives stack sizes in words and queue capacities in bytes. */
 static const TaskConfig task_configs[] = {
     {core_name, 1, 512, 128},       {event_name, 7, 256, 0},
     {controller_name, 5, 512, 512}, {stack_name, 4, 1024, 768},
@@ -41,10 +43,21 @@ const char *task_name(const char *name)
     return name;
 }
 
-/* The SDK task_create wrapper shares a local reset path between missing
- * task metadata and scheduler errors. Both calls use the short form. */
+KERNEL_RAM(core) const char *task_current_name(void)
+{
+    critical_enter();
+    Task *task = task_current();
+    if (!task)
+        READ_CURRENT(task);
+    /* Before the first task runs there is none. The name is then read from
+     * address 8 in RAM, where it is empty. */
+    uintptr_t address = (uintptr_t)task + offsetof(Task, name);
+    const char *name = task_name((const char *)address);
+    interrupt_unlock();
+    return name;
+}
 
-static inline void task_launch_failed(void)
+static void task_launch_failed(void)
 {
     p33_reset();
 }
@@ -52,7 +65,7 @@ static inline void task_launch_failed(void)
 void task_launch(TaskEntry entry, const char *name)
 {
     const TaskConfig *config = task_configs;
-    while (config->name && strcmp(config->name, name))
+    while (config->name && strcmp(config->name, name) != 0)
         ++config;
     if (!config->name) {
         task_launch_failed();
@@ -64,6 +77,5 @@ void task_launch(TaskEntry entry, const char *name)
 
 int task_terminate(const char *name)
 {
-    int result = task_delete(name);
-    return result;
+    return task_delete(name);
 }

@@ -1,4 +1,5 @@
 #include "bluetooth/voice.h"
+#include "bluetooth/packet_type.h"
 #include "bluetooth/slots.h"
 #include "bluetooth/voice_dma.h"
 #include "bluetooth/voice_packet.h"
@@ -6,26 +7,30 @@
 #include "kernel/assert.h"
 #include <string.h>
 
-static const uint8_t sco_types[] = {5, 6, 7};
+/* A new link leaves the radio to its peers for SETTLE_PACKETS packets and drops
+ * the first DISCARD_PACKETS that it receives. */
+enum { SETTLE_PACKETS = 115, DISCARD_PACKETS = 120 };
+
+static const uint8_t sco_types[] = {PACKET_HV1, PACKET_HV2, PACKET_HV3};
 
 uint8_t radio_voice_type(uint8_t type)
 {
     switch (type) {
-        case 0:
-        case 7:
-        case 12:
-        case 13:
+        case ESCO_POLL:
+        case ESCO_EV3:
+        case ESCO_EV4:
+        case ESCO_EV5:
             return type;
-        case 38:
-            return 6;
-        case 55:
-            return 7;
-        case 44:
-            return 12;
-        case 61:
-            return 13;
+        case ESCO_2_EV3:
+            return PACKET_2_EV3;
+        case ESCO_3_EV3:
+            return PACKET_3_EV3;
+        case ESCO_2_EV5:
+            return PACKET_2_EV5;
+        case ESCO_3_EV5:
+            return PACKET_3_EV5;
         default:
-            return 0;
+            return PACKET_NULL;
     }
 }
 
@@ -34,50 +39,48 @@ void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type
     EscoLink *voice = bt_malloc(sizeof *voice);
     BR23_ASSERT(voice);
     link->esco = voice;
-    link->schedule_delay = 115;
+    link->schedule_delay = SETTLE_PACKETS;
     voice->receive.previous = voice->receive.next = &voice->receive;
     voice->transmit.previous = voice->transmit.next = &voice->transmit;
-    baseband.last_sequence = 85;
+    baseband.last_sequence = VOICE_NO_SEQUENCE;
     semaphore_create(&link->voice_ready, 0);
     voice->slot = 1;
     voice->timer = slot_timer_allocate();
     voice->retry_timer = slot_timer_allocate();
     voice->type = type;
-    voice->discard = 120;
+    voice->discard = DISCARD_PACKETS;
     memcpy(&voice->parameters, parameters, sizeof *parameters);
 
     uint8_t transmit, receive;
     uint8_t rx_type = parameters->rx_type;
-    bool enhanced = rx_type > 13;
-    if (type) {
+    bool enhanced = rx_type > ESCO_EV5;
+    if (type != LINK_TYPE_SCO) {
         transmit = radio_voice_type(parameters->tx_type);
         receive = radio_voice_type(rx_type);
     } else {
-        parameters->lt_address = link->frame->mode & 7;
+        parameters->lt_address = link->frame->mode & FRAME_LT_ADDRESS;
         transmit = sco_types[parameters->tx_type];
         receive = sco_types[rx_type];
     }
     VoicePort *port = &BT_VOICE[0];
-    voice_set_interval(port, enhanced, type == 0, parameters->lt_address);
+    voice_set_interval(port, enhanced, type == LINK_TYPE_SCO, parameters->lt_address);
     voice_set_format(port, transmit, parameters->tx_length, receive, parameters->rx_length);
-    port->control |= (uint32_t)parameters->interval << 24;
-    link->frame->format |= VOICE_ACTIVE;
+    port->control |= (uint32_t)parameters->interval << VOICE_INTERVAL_SHIFT;
+    link->frame->format |= FRAME_VOICE;
 
     /* The packet layout is given from the peer's point of view. */
     voice->rx[0] = receive_alloc(link->index, parameters->tx_length);
     voice->rx[1] = receive_alloc(link->index, parameters->tx_length);
     voice->tx[0] = transmit_alloc(parameters->rx_length);
     voice->tx[1] = transmit_alloc(parameters->rx_length);
-    memset(voice->tx[0]->data, 0xaa, parameters->rx_length);
-    memset(voice->tx[1]->data, 0xaa, parameters->rx_length);
+    memset(voice->tx[0]->data, CVSD_SILENCE, parameters->rx_length);
+    memset(voice->tx[1]->data, CVSD_SILENCE, parameters->rx_length);
     port->control = 0;
     WRITE_VOICE_DMA(port->rx, voice->rx[0]->data, voice->rx[1]->data);
     WRITE_VOICE_DMA(port->tx, voice->tx[0]->data, voice->tx[1]->data);
     port->control |= VOICE_ENABLE;
 
-    /* The anchor callback resolves the current voice state through the ACL link. */
-    void *context = link;
-    slot_timer_set(voice->timer, radio_voice_anchor, context, VOICE_LEAD);
+    slot_timer_set(voice->timer, radio_voice_anchor, link, VOICE_LEAD);
 }
 
 void radio_voice_anchor(void *context)

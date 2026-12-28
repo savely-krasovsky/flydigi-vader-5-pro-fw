@@ -1,6 +1,7 @@
 #ifndef SI_LE_EVENT_H
 #define SI_LE_EVENT_H
 
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/le_link.h"
 #include "kernel/assert.h"
 
@@ -11,8 +12,6 @@ typedef enum {
     LE_UNKNOWN_RESPONSE,
     LE_RESPONSE_TIMEOUT
 } LeResult;
-
-enum { LE_UNSUPPORTED_REMOTE_FEATURE = 0x1a, LE_PEER_TIMEOUT = 0x22 };
 
 /* A rejection carries a peer status byte. A lost response has no packet
  * and is legal only when the procedure defines a timeout event. */
@@ -29,10 +28,12 @@ static inline unsigned le_peer_status(const struct LeReceive *packet, LeResult r
             BR23_ASSERT(packet);
             return packet->payload[2];
         case LE_UNKNOWN_RESPONSE:
-            return LE_UNSUPPORTED_REMOTE_FEATURE;
+            return HCI_UNSUPPORTED_REMOTE_FEATURE;
         case LE_RESPONSE_TIMEOUT:
             if (allow_timeout)
-                return LE_PEER_TIMEOUT;
+                return HCI_LMP_RESPONSE_TIMEOUT;
+            break;
+        default:
             break;
     }
     BR23_ASSERT(false);

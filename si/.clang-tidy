@@ -2,39 +2,13 @@
 InheritParentConfig: true
 Checks: >
   -bugprone-not-null-terminated-result,
+  -clang-analyzer-optin.core.FixedAddressDereference,
   -clang-analyzer-optin.performance.Padding,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   -misc-unused-parameters,
-  -performance-no-int-to-ptr,
-  -bugprone-assignment-in-if-condition,
-  -bugprone-branch-clone,
-  -bugprone-infinite-loop,
-  -bugprone-integer-division,
-  -bugprone-macro-parentheses,
-  -bugprone-multi-level-implicit-pointer-conversion,
-  -bugprone-narrowing-conversions,
-  -bugprone-signed-char-misuse,
-  -bugprone-suspicious-string-compare,
-  -bugprone-switch-missing-default-case,
-  -cert-str34-c,
-  -clang-analyzer-core.CallAndMessage,
-  -clang-analyzer-core.DivideZero,
-  -clang-analyzer-core.NullDereference,
-  -clang-analyzer-core.UndefinedBinaryOperatorResult,
-  -clang-analyzer-core.uninitialized.Assign,
-  -clang-analyzer-core.uninitialized.Branch,
-  -clang-analyzer-unix.Malloc,
-  -clang-analyzer-unix.cstring.NullArg,
-  -misc-redundant-expression,
-  -readability-else-after-return,
-  -readability-inconsistent-declaration-parameter-name,
-  -readability-non-const-parameter,
-  -readability-redundant-declaration
-# The first five are off for the reasons that main/.clang-tidy gives: records
-# and frames hold text without a terminator, their layout is fixed, registers
-# sit at fixed addresses, and handlers of one table share its signature.
-#
-# The others still have findings, because the sources were written to compile
-# to the bytes of the factory image. The list only gets shorter: a check
-# leaves it once its findings are resolved.
+  -performance-no-int-to-ptr
+# These are the checks that main/.clang-tidy turns off, for the same reasons:
+# records and frames hold text without a terminator, their layout is fixed,
+# registers sit at fixed addresses, there is no C11 Annex K here, and handlers
+# of one table share its signature.
 HeaderFilterRegex: '(^|si/)(\./)?(base|bluetooth|control|driver|feedback|input|kernel|lighting|link|profile|sdk|storage|switch|system|usb)/[^/]+\.h$'

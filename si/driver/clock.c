@@ -4,9 +4,8 @@
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
 #include "kernel/timer_clock.h"
-#include "kernel/timer_clock_config.h"
 
-/* BR23 keeps each divider in a word-aligned slot even for byte accesses. */
+/* ram.ld places this section. Each divider has a word of its own. */
 #pragma bss_seg(".clock_bss")
 uint32_t pll_rate;
 _Alignas(uint32_t) uint8_t source_divider, flash_divider;
@@ -23,7 +22,7 @@ void clock_read_status(void)
     (void)CACHE_CONTROL;
 }
 
-/* The first two registered clients have empty callbacks on SI. */
+/* The board and its pins do not depend on the system clock. */
 static void board_clock_stop(void) {}
 static void board_clock_restart(void) {}
 static void io_clock_stop(void) {}

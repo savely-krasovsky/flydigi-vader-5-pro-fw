@@ -67,43 +67,6 @@ KERNEL_RAM(core) Task *task_current(void)
     return task;
 }
 
-/* The scheduler is suspended, but an interrupt can still run between
- * list updates. Each access to the current task takes its own mask. */
-KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
-{
-    uint32_t now = scheduler_ticks;
-    Task *task;
-    READ_CURRENT(task);
-    task->delay_aborted = 0;
-    critical_enter();
-    READ_CURRENT(task);
-    if (!list_remove(&task->state)) {
-        READ_CURRENT(task);
-        ready_mask &= ~(1u << task->priority);
-    }
-    interrupt_unlock();
-
-    if (allow_forever && duration == UINT32_MAX) {
-        READ_CURRENT(task);
-        list_append(&suspended_tasks, &task->state);
-        return;
-    }
-    uint32_t deadline = now + duration;
-    READ_CURRENT(task);
-    task->state.link.key = deadline;
-    if (deadline < now) {
-        TaskList *list = overflow_tasks;
-        READ_CURRENT(task);
-        list_insert(list, &task->state);
-    } else {
-        TaskList *list = delayed_tasks;
-        READ_CURRENT(task);
-        list_insert(list, &task->state);
-        if (deadline < next_deadline)
-            next_deadline = deadline;
-    }
-}
-
 KERNEL_RAM(core) void task_delay(unsigned duration)
 {
     if (duration) {
@@ -123,22 +86,22 @@ KERNEL_RAM(core) void task_release(Task *task)
         case TASK_DYNAMIC:
         default:
             stack_release(task->stack);
-            /* Fall through to release the dynamically allocated control block. */
+            /* fall through */
         case TASK_STATIC_STACK:
             heap_release(task);
             break;
     }
 }
 
-/* The RTOS reports success even when the task has already exited. */
+/* A task that has already exited is no error. */
 KERNEL_RAM(core) int task_delete(const char *name)
 {
     Task *task = task_find(name);
     if (!task)
         return 0;
     Queue *queue = mailbox_find(task);
-    /* The registry stores the task address as its key. A task deleting
-     * itself leaves its live stack for the idle task to reclaim. */
+    /* The address is only a key from here on, the task may be gone. The idle
+     * task frees the stack of a task that deletes itself. */
     uintptr_t owner = (uintptr_t)task;
     scheduler_remove(task);
     if (queue)

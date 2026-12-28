@@ -18,6 +18,34 @@ KERNEL_RAM(core) void update_deadline(void)
     next_deadline = delayed_tasks->count ? FIRST_TASK(delayed_tasks)->state.link.key : UINT32_MAX;
 }
 
+/* Make every task ready whose delay ends by now. Returns whether one of them
+ * has to run. */
+static KERNEL_RAM(core) bool end_delays(uint32_t now)
+{
+    bool reschedule = false;
+    critical_enter();
+    for (;;) {
+        if (!delayed_tasks->count) {
+            next_deadline = UINT32_MAX;
+            break;
+        }
+        Task *task = FIRST_TASK(delayed_tasks);
+        uint32_t deadline = task->state.link.key;
+        if (now < deadline) {
+            next_deadline = deadline;
+            break;
+        }
+        list_remove(&task->state);
+        if (task->event.list)
+            list_remove(&task->event);
+        MAKE_READY(task);
+        if (task->priority >= running_tasks[0]->priority)
+            reschedule = true;
+    }
+    interrupt_unlock();
+    return reschedule;
+}
+
 KERNEL_RAM(core) unsigned scheduler_tick(void)
 {
     unsigned reschedule = 0;
@@ -33,28 +61,8 @@ KERNEL_RAM(core) unsigned scheduler_tick(void)
             tick_wraps++;
             update_deadline();
         }
-        if (now >= next_deadline) {
-            critical_enter();
-            for (;;) {
-                if (!delayed_tasks->count) {
-                    next_deadline = UINT32_MAX;
-                    break;
-                }
-                Task *task = FIRST_TASK(delayed_tasks);
-                uint32_t deadline = task->state.link.key;
-                if (now < deadline) {
-                    next_deadline = deadline;
-                    break;
-                }
-                list_remove(&task->state);
-                if (task->event.list)
-                    list_remove(&task->event);
-                MAKE_READY(task);
-                if (task->priority >= running_tasks[0]->priority)
-                    reschedule = 1;
-            }
-            interrupt_unlock();
-        }
+        if (now >= next_deadline && end_delays(now))
+            reschedule = 1;
         Task *current;
         READ_CURRENT(current);
         if (ready_lists[current->priority].count > 1)
@@ -179,6 +187,9 @@ KERNEL_RAM(core) Task *task_find(const char *name)
             ready_mask &= ~(1u << queued->priority);                                               \
     } while (0)
 
+/* The high bit of the sort key of an event says that the key has another use. */
+enum { EVENT_KEY_IN_USE = 1u << 31 };
+
 KERNEL_RAM(core) void scheduler_inherit(Task *owner)
 {
     critical_enter();
@@ -187,8 +198,7 @@ KERNEL_RAM(core) void scheduler_inherit(Task *owner)
         Task *current;
         READ_CURRENT(current);
         if (priority < current->priority) {
-            /* An event group may own the sort key while its high bit is set. */
-            if (!(owner->event.link.key & (1u << 31))) {
+            if (!(owner->event.link.key & EVENT_KEY_IN_USE)) {
                 READ_CURRENT(current);
                 owner->event.link.key = PRIORITIES - current->priority;
             }
@@ -236,6 +246,74 @@ static KERNEL_RAM(core) void init_lists(void)
     list_init(&suspended_tasks);
     delayed_tasks = &delay_bank_a;
     overflow_tasks = &delay_bank_b;
+}
+
+KERNEL_RAM(core) void timeout_start(Timeout *timer)
+{
+    STAMP_TIMEOUT(timer);
+}
+
+KERNEL_RAM(core) bool timeout_expired(Timeout *timer, uint32_t *remaining)
+{
+    critical_enter();
+    uint32_t now = scheduler_ticks;
+    bool expired = false;
+    Task *current;
+    READ_CURRENT(current);
+    if (current->delay_aborted) {
+        READ_CURRENT(current);
+        current->delay_aborted = 0;
+        expired = true;
+    } else if (*remaining != UINT32_MAX) {
+        bool wrapped = tick_wraps != timer->wraps && now >= timer->start;
+        expired = wrapped || now - timer->start >= *remaining;
+        if (!expired) {
+            *remaining -= now - timer->start;
+            timeout_start(timer);
+        }
+    }
+    interrupt_unlock();
+    return expired;
+}
+
+/* The caller has suspended the scheduler, but an interrupt can still run between
+ * list updates. Each access to the current task takes its own mask. */
+KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
+{
+    uint32_t now = scheduler_ticks;
+    Task *task;
+    READ_CURRENT(task);
+    task->delay_aborted = 0;
+    critical_enter();
+    READ_CURRENT(task);
+    if (!list_remove(&task->state)) {
+        READ_CURRENT(task);
+        ready_mask &= ~(1u << task->priority);
+    }
+    interrupt_unlock();
+
+    if (allow_forever && duration == UINT32_MAX) {
+        READ_CURRENT(task);
+        list_append(&suspended_tasks, &task->state);
+        return;
+    }
+    uint32_t deadline = now + duration;
+    READ_CURRENT(task);
+    task->state.link.key = deadline;
+    bool overflow = deadline < now;
+    TaskList *list = overflow ? overflow_tasks : delayed_tasks;
+    READ_CURRENT(task);
+    list_insert(list, &task->state);
+    if (!overflow && deadline < next_deadline)
+        next_deadline = deadline;
+}
+
+KERNEL_RAM(core) void scheduler_wait(TaskList *events, uint32_t ticks)
+{
+    Task *task;
+    READ_CURRENT(task);
+    list_insert(events, &task->event);
+    delay_current(ticks, true);
 }
 
 KERNEL_RAM(core) void scheduler_add(Task *task)

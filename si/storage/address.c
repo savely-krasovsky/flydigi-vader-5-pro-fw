@@ -40,18 +40,6 @@ typedef struct {
 
 _Static_assert(sizeof(AddressRecord) == 8 && offsetof(AddressRecord, data) == 4, "address lookup");
 
-StorageFile *record_file_open(const char *path)
-{
-    StorageFile *file = file_open(path, "r");
-    return file;
-}
-
-void record_file_close(StorageFile *file)
-{
-    if (file)
-        file_close(file);
-}
-
 static int address_find(AddressRecord *record)
 {
     const AddressSlot *slot = address_slots;
@@ -79,8 +67,8 @@ static int address_lookup(AddressRecord *record)
     if (!memcmp(&header, &erased, sizeof erased))
         return ERASED;
 
-    /* The slot position identifies the address. Only the stored length
-     * and the low byte of the body CRC participate in validation. */
+    /* The place of the slot says which address it is, so the stored key is not
+     * checked. */
     const uint8_t *data = entry + sizeof header;
     uint16_t length = header.length;
     if (record->length != length || (uint8_t)crc16(data, length) != header.crc)
@@ -107,7 +95,7 @@ int address_start(void)
         if (status == ERASED || !status)
             continue;
         uint32_t offset = file_flash_offset(addresses.base);
-        unsigned command = boot_state()->vm.alignment == 1 ? ERASE_PAGE : ERASE_SECTOR;
+        unsigned command = boot_state()->vm.alignment == ERASE_BY_PAGE ? ERASE_PAGE : ERASE_SECTOR;
         flash_control(command, offset);
         if (command == ERASE_PAGE)
             flash_control(command, offset + FLASH_PAGE_BYTES);
@@ -142,11 +130,10 @@ int address_read(RecordKey key, void *data, uint16_t size)
 
 static int write_slot(AddressRecord *record, const void *data, uint16_t size)
 {
-    RecordHeader wire = {.crc = 0};
     address_find(record);
     unsigned capacity = record->length;
-    size = size < capacity ? size : capacity;
-    unsigned length = sizeof wire + capacity;
+    size = size < capacity ? size : (uint16_t)capacity;
+    unsigned length = sizeof(RecordHeader) + capacity;
     uint8_t *entry = malloc(length);
     if (!entry)
         return NO_MEMORY;
@@ -154,20 +141,14 @@ static int write_slot(AddressRecord *record, const void *data, uint16_t size)
     StorageFile *file = record_file_open(address_path);
     if (file) {
         memset(entry, 0, length);
-        /* The first copy reserves the header with a zero check byte.
-         * The second seals the same key and length over the padded body. */
-        const AddressRecord slot = *record;
-        RecordHeader header = {.length = slot.length};
-        header.key = slot.key;
-        wire = header;
-        memcpy(entry, &wire, sizeof wire);
-        uint8_t *body = entry + sizeof wire;
+        /* The check covers the padding of a short address too. */
+        uint8_t *body = entry + sizeof(RecordHeader);
         memcpy(body, data, size);
-        header.crc = crc16(body, header.length);
-        wire = header;
-        memcpy(entry, &wire, sizeof wire);
+        RecordHeader header = {
+            .crc = crc16(body, record->length), .key = record->key, .length = record->length};
+        memcpy(entry, &header, sizeof header);
 
-        file_seek(file, record->offset, 0);
+        file_seek(file, (int)record->offset, SEEK_START);
         result = file_write(file, entry, length) == (int)length ? (int)size : WRITE_FAILED;
     }
     free(entry);

@@ -34,10 +34,6 @@ uint32_t __irq_stack_guard[4] __attribute__((used, section(".stack_magic")));
 uint32_t __irq_stack_upper_guard[4] __attribute__((used, section(".stack_magic0")));
 uint32_t __data_guard[16] __attribute__((used, section(".data_magic")));
 
-extern uint8_t __irq_stack_bottom[], __irq_stack_top[];
-extern uint8_t __ram_code_start[], __ram_code_end[];
-extern uint8_t __flash_start[], __flash_end[];
-
 void debug_stack_init(void)
 {
     memset(__irq_stack_guard, GUARD_FILL, sizeof __irq_stack_guard);
@@ -64,6 +60,7 @@ static void debug_lock(void)
         debug_lock();                                                                              \
     } while (0)
 
+/* CACHE_CONTROL, CoreDebug.control and DEBUG_ENABLE */
 enum {
     PERIPHERAL_MMU = 1u << 29,
     INVALID_PERIPHERAL = 1u << 28,
@@ -74,7 +71,15 @@ enum {
     CORE_MISALIGNED = 1u << 0,
     CORE_ILLEGAL = 1u << 1,
     CORE_DIVIDE_ZERO = 1u << 2,
-    PC_TRACE = 1u
+    PC_TRACE = 1u << 0
+};
+
+/* DebugBounds.control. The purpose of the mode bits is not known. */
+enum {
+    RAM_WINDOW = 1u << 8,
+    RAM_WINDOW_MODE = 1u << 9,
+    STACK_WINDOW = 1u << 10,
+    STACK_WINDOW_MODE = 1u << 11
 };
 
 /* The assembly entry always saves a complete exception frame. This
@@ -84,9 +89,8 @@ void fault_reset(void)
     p33_reset();
 }
 
-void debug_start(void)
+static void enable_traps(void)
 {
-    interrupt_register(IRQ_EXCEPTION, 2, fault_entry);
     ENABLE_TRAP(CACHE_CONTROL, PERIPHERAL_MMU);
     ENABLE_TRAP(CACHE_CONTROL, INVALID_PERIPHERAL);
     ENABLE_TRAP(CACHE_CONTROL, INVALID_INSTRUCTION_FETCH);
@@ -97,7 +101,12 @@ void debug_start(void)
     ENABLE_TRAP(CORE_DEBUG->control, CORE_ILLEGAL);
     ENABLE_TRAP(CORE_DEBUG->control, CORE_DIVIDE_ZERO);
     ENABLE_TRAP(DEBUG_ENABLE, PC_TRACE);
+}
 
+/* The ranges that the core watches: the program in flash, the words below the
+ * interrupt stack, the code in RAM and the stack itself. */
+static void set_bounds(void)
+{
     debug_unlock();
     BOUNDS->flash_start = (uintptr_t)__flash_start;
     BOUNDS->flash_end = (uintptr_t)__flash_end;
@@ -105,23 +114,30 @@ void debug_start(void)
 
     memset(__data_guard, 0xff, sizeof __data_guard);
     debug_unlock();
-    BOUNDS->control &= ~(1u << 10);
+    BOUNDS->control &= ~STACK_WINDOW;
     BOUNDS->stack_low = (uintptr_t)__irq_stack_guard;
     BOUNDS->stack_high = (uintptr_t)__irq_stack_guard + sizeof __irq_stack_guard - 1;
-    BOUNDS->control |= 1u << 11;
-    BOUNDS->control |= 1u << 10;
+    BOUNDS->control |= STACK_WINDOW_MODE;
+    BOUNDS->control |= STACK_WINDOW;
     debug_lock();
 
     debug_unlock();
-    BOUNDS->control &= ~(1u << 8);
+    BOUNDS->control &= ~RAM_WINDOW;
     BOUNDS->ram_low = (uintptr_t)__ram_code_start;
     BOUNDS->ram_high = (uintptr_t)__ram_code_end - 1;
-    BOUNDS->control |= 1u << 9;
-    BOUNDS->control |= 1u << 8;
+    BOUNDS->control |= RAM_WINDOW_MODE;
+    BOUNDS->control |= RAM_WINDOW;
     debug_lock();
 
     debug_unlock();
     CORE_DEBUG->stack_high = (uintptr_t)__irq_stack_top;
     CORE_DEBUG->stack_low = (uintptr_t)__irq_stack_bottom;
     debug_lock();
+}
+
+void debug_start(void)
+{
+    interrupt_register(IRQ_EXCEPTION, 2, fault_entry);
+    enable_traps();
+    set_bounds();
 }

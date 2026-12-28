@@ -11,6 +11,9 @@ typedef struct {
 
 enum { INQUIRY_HISTORY = 30 };
 
+/* Inquiry.substate */
+enum { WAIT_FHS, WAIT_EIR, RESULT_READY };
+
 struct Inquiry {
     uint8_t agc, state, substate, train;
     uint8_t fhs[20], eir[240];
@@ -42,7 +45,5 @@ _Static_assert(sizeof(struct Inquiry) == 416 && offsetof(struct Inquiry, result_
                "Classic inquiry");
 
 void radio_start_inquiry(const uint8_t *lap, int milliseconds, uint8_t limit);
-void inquiry_cancel(void);
-int inquiry_complete(InquiryResult *result);
 
 #endif

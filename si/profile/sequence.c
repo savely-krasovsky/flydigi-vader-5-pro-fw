@@ -3,18 +3,42 @@
 #include "profile/mapper.h"
 #include "profile/track.h"
 
+static void follow_stick(MotionTrack *track, unsigned axis, bool reverse)
+{
+    const MappingState *state = &mapper.state;
+    int8_t x = state->x[axis], y = state->y[axis];
+    if (reverse) {
+        x = (int8_t)-x;
+        y = (int8_t)-y;
+    }
+    /* Sample the signed magnitude before engagement can be changed by a
+     * pending profile update. */
+    const volatile int8_t *magnitudes = state->magnitude;
+    int8_t magnitude = magnitudes[axis];
+    volatile MotionTrack *control = track;
+    if (!control->engaged && state->activity[axis] > 0)
+        track->engaged = 1;
+    if (track->engaged)
+        axis_limit(track->ticks, magnitude, &x, &y);
+    else
+        y = x = 0;
+
+    track->x = track->target_x + x * track->scale_x / GAIN_DIVISOR;
+    track->y = track->target_y + y * track->scale_y / GAIN_DIVISOR;
+}
+
 void track_sequence(unsigned index, unsigned type)
 {
     MotionTrack *track = &mapper.tracks[index];
-    if (mapping_active(track->cancel) == 1) {
+    if (mapping_active((int8_t)track->cancel) == 1) {
         track_release(index);
         return;
     }
-    if (type == MAP_SEQUENCE_RELEASE && mapping_active(track->source) == 1) {
+    if (type == MAP_SEQUENCE_RELEASE && mapping_active((int8_t)track->source) == 1) {
         track->ticks = 0;
         return;
     }
-    if (type == MAP_SEQUENCE_HELD && !mapping_active(track->source)) {
+    if (type == MAP_SEQUENCE_HELD && !mapping_active((int8_t)track->source)) {
         track_release(index);
         return;
     }
@@ -26,18 +50,11 @@ void track_sequence(unsigned index, unsigned type)
         track->active = 1;
     }
     if (!track->remaining) {
-        track_load_step(index, track->next);
+        track_load_step(index, (int8_t)track->next);
         return;
     }
 
     track->remaining--;
-    const MappingState *state = &mapper.state;
-    /* Sample the signed magnitude before engagement can be changed by a
-     * pending profile update. */
-    const volatile int8_t *magnitudes = state->magnitude;
-    volatile MotionTrack *control = track;
-    int8_t x, y, magnitude;
-    unsigned axis;
     switch (track->step) {
         case STEP_TOUCH:
             break;
@@ -49,44 +66,17 @@ void track_sequence(unsigned index, unsigned type)
             break;
         case STEP_LEFT:
         case STEP_LEFT_EXCLUSIVE:
-            x = state->x[0];
-            y = state->y[0];
-            magnitude = magnitudes[0];
-            axis = 0;
-            goto motion;
+            follow_stick(track, STICK_LEFT, false);
+            break;
         case STEP_RIGHT:
-            x = state->x[1];
-            y = state->y[1];
-            magnitude = magnitudes[1];
-            axis = 1;
-            goto motion;
+            follow_stick(track, STICK_RIGHT, false);
+            break;
         case STEP_LEFT_REVERSE:
         case STEP_LEFT_REVERSE_EXCLUSIVE:
-            x = -state->x[0];
-            y = -state->y[0];
-            magnitude = magnitudes[0];
-            axis = 0;
-            goto motion;
-        case STEP_RIGHT_REVERSE:
-            x = -state->x[1];
-            y = -state->y[1];
-            magnitude = magnitudes[1];
-            axis = 1;
-            goto motion;
-        motion:
-            if (!control->engaged && state->activity[axis] > 0)
-                track->engaged = 1;
-            if (track->engaged)
-                axis_limit(track->ticks, magnitude, &x, &y);
-            else
-                y = x = 0;
-
-            track->x = track->target_x + (int8_t)x * track->scale_x / 4;
-            track->y = track->target_y + (int8_t)y * track->scale_y / 4;
+            follow_stick(track, STICK_LEFT, true);
             break;
-        case 9:
-        case 10:
-            track_release(index);
+        case STEP_RIGHT_REVERSE:
+            follow_stick(track, STICK_RIGHT, true);
             break;
         default:
             track_release(index);

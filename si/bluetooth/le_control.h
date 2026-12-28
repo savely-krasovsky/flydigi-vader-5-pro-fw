@@ -34,12 +34,10 @@ typedef enum {
 extern LeRadio *le_current_radio;
 
 void le_control(LeSlot *slot, LeControl command, ...);
-void le_peer_address(LeRadio *radio, unsigned kind, const uint8_t address[6]);
 void le_set_period(LeSlot *slot, int duration, unsigned enable);
 void le_set_hop(LeSlot *slot, unsigned hop);
 void le_set_offset(LeSlot *slot, unsigned slots);
 void le_schedule_wrap(unsigned clock, unsigned bits, LeSlot *slot, const LeParameters *parameters);
-
 void le_set_interval(LeSlot *slot, unsigned interval);
 
 #endif

@@ -1,6 +1,7 @@
 #ifndef SI_SWITCH_REQUEST_H
 #define SI_SWITCH_REQUEST_H
 
+/* Bits of report_flags(). */
 enum {
     MCU_RESUME = 1u << 0,
     STANDARD_REQUEST = 1u << 1,
@@ -9,7 +10,6 @@ enum {
     MCU_PENDING = 1u << 7
 };
 
-void switch_end_write(void);
 void switch_requests(void);
 
 #endif

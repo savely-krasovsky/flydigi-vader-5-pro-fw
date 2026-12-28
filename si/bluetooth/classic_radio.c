@@ -1,22 +1,28 @@
+#include "bluetooth/discovery_irq.h"
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_port.h"
 #include "bluetooth/classic_sleep.h"
-#include "bluetooth/discovery.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/role_rx.h"
+#include "bluetooth/slot_timer.h"
+#include "bluetooth/voice.h"
+#include "bluetooth/voice_dma.h"
 #include "bluetooth/voice_port.h"
 #include "driver/br23.h"
 #include <string.h>
 
+enum { CLASSIC_PRIORITY = 2 };
+
+/* The start values below that are written as plain numbers have no known meaning. */
 static void voice_setup(VoicePort *port)
 {
-    port->control = 0x6000000;
+    port->control = ESCO_EV3_INTERVAL << VOICE_INTERVAL_SHIFT;
     port->length = sizeof classic_exchange.voice;
-    port->interval = 8;
-    port->control &= ~(1u << 16);
+    port->interval = VOICE_SCO;
+    port->control &= ~VOICE_ENABLE;
     port->timing = 0x8015;
 }
 
@@ -45,13 +51,13 @@ void classic_radio_start(void)
     BT_RADIO_GUARD = 0xa04;
     radio_voice_buffers();
     radio_fill_channels(true);
-    BT_COMMON_CONTROL |= 1 << 10;
-    interrupt_register(IRQ_CLASSIC_RX, 2, classic_rx_irq);
+    BT_COMMON_CONTROL |= COMMON_BIT_10;
+    interrupt_register(IRQ_CLASSIC_RX, CLASSIC_PRIORITY, classic_rx_irq);
 
-    BT_SLOT_TIMERS->control = 0xff00;
+    BT_SLOT_TIMERS->control = ((1u << CLASSIC_TIMERS) - 1) << TIMER_ACK;
     baseband.timers_used = 0;
     memset(baseband.timers, 0, sizeof baseband.timers);
-    interrupt_register(IRQ_CLASSIC_CLOCK, 2, classic_clock_irq);
+    interrupt_register(IRQ_CLASSIC_CLOCK, CLASSIC_PRIORITY, classic_clock_irq);
 
     baseband.power.client = radio_power_register(&baseband.power, &classic_power_ops);
     baseband.power.deadline = 0;
@@ -71,17 +77,6 @@ void classic_state_reset(void)
     baseband.links.next = &baseband.links;
     baseband.links.previous = &baseband.links;
 }
-
-/* The BR23 controller links the discovery, ACL, DUT and role
- * receive paths into a single Classic RF interrupt handler. */
-
-enum {
-    TX_COMPLETE = 1,
-    RX_COMPLETE = 2,
-    FRAME_END = 4,
-    SLOT_END = 1 << 10,
-    WAKE = 1 << 11,
-};
 
 static void receive_frames(void)
 {
@@ -103,21 +98,21 @@ static void receive_frames(void)
 
 INTERRUPT void classic_rx_irq(void)
 {
-    if (BT_INTERRUPT_STATUS & TX_COMPLETE)
-        BT_INTERRUPT_CLEAR |= TX_COMPLETE;
-    if (BT_INTERRUPT_STATUS & RX_COMPLETE) {
-        BT_INTERRUPT_CLEAR |= RX_COMPLETE;
+    if (BT_INTERRUPT_STATUS & BT_INTERRUPT_BIT_0)
+        BT_INTERRUPT_CLEAR |= BT_INTERRUPT_BIT_0;
+    if (BT_INTERRUPT_STATUS & BT_FRAME_RECEIVED) {
+        BT_INTERRUPT_CLEAR |= BT_FRAME_RECEIVED;
         receive_frames();
     }
-    if (BT_INTERRUPT_STATUS & SLOT_END)
-        BT_INTERRUPT_CLEAR |= SLOT_END;
+    if (BT_INTERRUPT_STATUS & BT_INTERRUPT_BIT_10)
+        BT_INTERRUPT_CLEAR |= BT_INTERRUPT_BIT_10;
     if (BT_INTERRUPT_STATUS & BT_DISCOVERY_ALARM) {
         BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
         discovery_timeout();
         radio_role_timeout();
     }
-    if (BT_INTERRUPT_STATUS & WAKE)
-        BT_INTERRUPT_CLEAR |= WAKE;
-    if (BT_INTERRUPT_STATUS & FRAME_END)
-        BT_INTERRUPT_CLEAR |= FRAME_END;
+    if (BT_INTERRUPT_STATUS & BT_INTERRUPT_BIT_11)
+        BT_INTERRUPT_CLEAR |= BT_INTERRUPT_BIT_11;
+    if (BT_INTERRUPT_STATUS & BT_WOKEN)
+        BT_INTERRUPT_CLEAR |= BT_WOKEN;
 }

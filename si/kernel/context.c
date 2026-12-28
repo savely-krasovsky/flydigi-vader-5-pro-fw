@@ -2,7 +2,6 @@
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 
-/* The BR23 port exports an eight-bit CLZ count to the page allocator. */
 uint8_t leading_zeros(unsigned value)
 {
     return __builtin_pi32v2_clz(value);
@@ -30,8 +29,7 @@ _Noreturn void context_start(void)
                      "context_panic:" ::
                          : "memory");
 
-    /* The port samples registers on an unexpected RTI fallthrough.
-     * Diagnostics are silent in this firmware. */
+    /* RTI does not come here. The registers are for a debugger. */
     uint32_t sample;
 #define TRACE(reg) __asm__ volatile("%0 = " #reg : "=r"(sample))
     TRACE(r4);

@@ -5,7 +5,14 @@
 #include "kernel/message.h"
 #include <string.h>
 
-enum { MEDIA_SENT = 51, MEDIA_LAST, MEDIA_ACK, MEDIA_REQUEST = 2, WINDOW = 3 };
+/* The task number for tws_request(), and the frames that may wait for an answer. */
+enum { MEDIA_REQUEST = 2, WINDOW_FRAMES = 3 };
+
+/* The exchange returns two zero bytes. */
+enum { REPLY_BYTES = 2 };
+
+/* What a frame takes from the pool besides its payload. */
+enum { FRAME_OVERHEAD_BYTES = 32 };
 
 typedef struct {
     uint16_t length;
@@ -30,7 +37,7 @@ void tws_list_append(ListHead *entry, ListHead *head)
     list_insert_tail(entry, head);
 }
 
-static int tws_media_build(LmpConnection *link, uint8_t *output, int option)
+static int tws_media_build(LmpConnection *link, void *output, int option)
 {
     (void)link;
     (void)output;
@@ -48,25 +55,23 @@ static inline MediaFrame *pending(ListHead *node)
     return (MediaFrame *)((ReceivePacket *)node)->data;
 }
 
-static int tws_media_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+static int tws_media_exchange(LmpConnection *link, void *data, int length, void *reply)
 {
     (void)link;
     (void)data;
     (void)length;
-    if (reply) {
-        reply[0] = 0;
-        reply[1] = 0;
-    }
+    if (reply)
+        memset(reply, 0, REPLY_BYTES);
     for (ListHead *node = tws_media_queue.next, *next; node != &tws_media_queue; node = next) {
         next = node->next;
         MediaFrame *frame = pending(node);
         if (!frame->acknowledged)
             frame->acknowledged = 1;
     }
-    return 2;
+    return REPLY_BYTES;
 }
 
-static void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
+static void tws_media_receive(LmpConnection *link, void *data, int length)
 {
     (void)link;
     (void)length;
@@ -80,7 +85,8 @@ static void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
             ++in_flight;
             continue;
         }
-        if (in_flight >= WINDOW || tws_tx_space() < WINDOW * (frame->length + 32u))
+        if (in_flight >= WINDOW_FRAMES ||
+            tws_tx_space() < WINDOW_FRAMES * (unsigned)(frame->length + FRAME_OVERHEAD_BYTES))
             break;
         TransmitPacket *packet = tws_tx_alloc(frame->length + sizeof *frame);
         if (!packet)
@@ -91,17 +97,17 @@ static void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
         out->sequence = frame->sequence;
         memcpy(out->data, frame->data, frame->length);
         bool last = next == &tws_media_queue;
-        packet->event_after = last ? MEDIA_LAST : MEDIA_SENT;
+        packet->event_after = last ? TWS_MEDIA_LAST : TWS_MEDIA_SENT;
         out->last = last;
         unsigned payload = frame->length;
         packet->length = payload + sizeof *out;
-        out->length = payload + 4;
+        out->length = payload + sizeof *out - offsetof(MediaFrame, sequence);
         /* The gamepad build supplies no TWS radio link. */
         radio_enqueue(NULL, packet);
         if (++in_flight)
             tws_request(MEDIA_REQUEST);
     }
-    if (*data)
+    if (*(const uint8_t *)data)
         tws_request(MEDIA_REQUEST);
 }
 
@@ -109,17 +115,19 @@ static void tws_media_event(LmpConnection *link, int event, void *context)
 {
     (void)link;
     switch (event) {
-        case MEDIA_SENT:
-        case MEDIA_LAST: {
+        case TWS_MEDIA_SENT:
+        case TWS_MEDIA_LAST: {
             TransmitPacket *packet = *(TransmitPacket **)context;
-            tws_media_exchange(NULL, packet->data + 4, 1, NULL);
-            task_post(tws_name, MEDIA_ACK, 0, NULL);
+            tws_media_exchange(NULL, packet->data + offsetof(MediaFrame, sequence), 1, NULL);
+            task_post(tws_name, TWS_MEDIA_ACK, 0, NULL);
             break;
         }
-        case MEDIA_ACK:
+        case TWS_MEDIA_ACK:
             interrupt_lock();
             tws_media_exchange(NULL, NULL, 0, NULL);
             interrupt_unlock();
+            break;
+        default:
             break;
     }
 }

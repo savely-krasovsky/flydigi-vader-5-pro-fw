@@ -3,8 +3,8 @@
 #include "driver/p33.h"
 #include "driver/rtc_gpio.h"
 
-/* The report is also the physical sampling order. The two trigger
- * switches are on the RTC port and have no low-speed bus address. */
+/* The keys are sampled in the order of the report. The two trigger switches
+ * are on the RTC port, which has no address on the bus. */
 typedef struct {
     Gpio *port;
     unsigned bit;
@@ -39,11 +39,6 @@ static const ButtonPin pins[] = {
     [MODE] = {GPIO_A, 2},
 };
 
-static inline void init_key(Button button)
-{
-    BUTTON_INPUT_PULLUP(pins[button].port, pins[button].bit);
-}
-
 static inline void init_trigger(unsigned channel)
 {
     rtc_digital(channel, true);
@@ -54,34 +49,17 @@ static inline void init_trigger(unsigned channel)
 
 void buttons_init(void)
 {
-    init_key(UP);
-    init_key(RIGHT);
-    init_key(DOWN);
-    init_key(LEFT);
-    init_key(A);
-    init_key(B);
-    init_key(SELECT_BUTTON);
-    init_key(X);
-    init_key(Y);
-    init_key(START);
-    init_key(LB);
-    init_key(RB);
-    /* Configure PR0 first. Sampling starts with PR1. */
-    init_trigger(0);
-    init_trigger(1);
-    init_key(LS);
-    init_key(RS);
-    init_key(C);
-    init_key(Z);
-    init_key(M1);
-    init_key(M2);
-    init_key(M3);
-    init_key(M4);
-    init_key(M5);
-    init_key(M6);
-    init_key(MENU);
-    init_key(MODE);
+    for (Button key = UP; key <= MODE; key++) {
+        if (key == LT) {
+            /* Configure PR0 first. Sampling starts with PR1. */
+            init_trigger(0);
+            init_trigger(1);
+        } else if (key != RT) {
+            BUTTON_INPUT_PULLUP(pins[key].port, pins[key].bit);
+        }
+    }
 }
+
 bool buttons_pressed(Button button)
 {
     if (button > MODE)
@@ -96,6 +74,8 @@ bool buttons_power_active(PowerPin pin)
 {
     return !(GPIO_A->input & (1u << pin));
 }
+
+/* Samples with the key down before the board wakes. */
 enum { HOLD_SAMPLES = 18 };
 
 void board_wake_init(void)
@@ -162,42 +142,13 @@ static inline uint8_t buttons_power(void)
     return buttons_power_active(POWER_SECOND) ? 2 : 0;
 }
 
-static void sample(uint32_t *buttons, Button key)
-{
-    if (buttons_pressed(key))
-        *buttons |= 1u << key;
-}
-
 /* Each key samples the live pin. Re-reading a port is intentional. */
 ButtonSample buttons_read(void)
 {
     uint32_t buttons = 0;
-    sample(&buttons, UP);
-    sample(&buttons, RIGHT);
-    sample(&buttons, DOWN);
-    sample(&buttons, LEFT);
-    sample(&buttons, A);
-    sample(&buttons, B);
-    sample(&buttons, SELECT_BUTTON);
-    sample(&buttons, X);
-    sample(&buttons, Y);
-    sample(&buttons, START);
-    sample(&buttons, LB);
-    sample(&buttons, RB);
-    sample(&buttons, LT);
-    sample(&buttons, RT);
-    sample(&buttons, LS);
-    sample(&buttons, RS);
-    sample(&buttons, C);
-    sample(&buttons, Z);
-    sample(&buttons, M1);
-    sample(&buttons, M2);
-    sample(&buttons, M3);
-    sample(&buttons, M4);
-    sample(&buttons, M5);
-    sample(&buttons, M6);
-    sample(&buttons, MENU);
-    sample(&buttons, MODE);
+    for (Button key = UP; key <= MODE; key++)
+        if (buttons_pressed(key))
+            buttons |= 1u << key;
     return (ButtonSample){.mask = buttons, .power = buttons_power()};
 }
 

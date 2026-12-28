@@ -24,7 +24,6 @@ typedef struct {
     uint8_t suffix[15];
 } ModelRecord;
 
-/* Startup consumes these four bytes with a single word clear. */
 typedef union {
     uint32_t word;
     struct {

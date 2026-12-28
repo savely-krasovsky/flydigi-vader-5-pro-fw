@@ -3,51 +3,53 @@
 #include "bluetooth/radio_measure_port.h"
 #include "bluetooth/radio_trim.h"
 
+enum { AMPLITUDE_FIRST = 30, AMPLITUDE_END = 90, PHASE_SWEEP = 30, SETTLING = 2 };
+
 void radio_measure_tx_iq(void)
 {
     const uint16_t reference = 64;
     radio_rx_trim_start();
     measure_source(TX_IQ);
     measure_control(TX_IQ);
-    BT_MODEM->tx_iq &= ~0xff00u;
-    BT_MODEM->tx_iq |= reference << 8;
-    radio_trim.tx_pu2 = reference;
-    RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, 2);
+    BT_MODEM->tx_iq &= ~(IQ_MASK << TX_IQ_PU2_SHIFT);
+    BT_MODEM->tx_iq |= reference << TX_IQ_PU2_SHIFT;
+    radio_trim.tx_pu2 = (int16_t)reference;
+    RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, SETTLING);
 
     int16_t setting = 0, value;
     uint32_t best = UINT32_MAX;
-    for (value = 30; value < 90; ++value) {
-        BT_MODEM->tx_iq &= ~0xffu;
+    for (value = AMPLITUDE_FIRST; value < AMPLITUDE_END; ++value) {
+        BT_MODEM->tx_iq &= ~IQ_MASK;
         BT_MODEM->tx_iq |= (uint8_t)value;
         uint32_t error;
-        RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, 2);
+        RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, SETTLING);
         RADIO_READ_ENERGY(error, &BT_CALIBRATION->tx);
         if (error < best) {
             best = error;
             setting = value;
         }
     }
-    BT_MODEM->tx_iq &= ~0xffu;
+    BT_MODEM->tx_iq &= ~IQ_MASK;
     BT_MODEM->tx_iq |= (uint8_t)setting;
     uint16_t amplitude = setting;
 
-    BT_MODEM->tx_iq &= ~0xff0000u;
+    BT_MODEM->tx_iq &= ~(IQ_MASK << TX_IQ_PS3_SHIFT);
     BT_MODEM->tx_iq |= 0;
 
     uint32_t phase_error = UINT32_MAX;
-    for (value = -30; value < 30; ++value) {
-        BT_MODEM->tx_iq &= ~(0xffu << 16);
-        BT_MODEM->tx_iq |= (uint8_t)value << 16;
+    for (value = -PHASE_SWEEP; value < PHASE_SWEEP; ++value) {
+        BT_MODEM->tx_iq &= ~(IQ_MASK << TX_IQ_PS3_SHIFT);
+        BT_MODEM->tx_iq |= (uint8_t)value << TX_IQ_PS3_SHIFT;
         uint32_t error;
-        RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, 2);
+        RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, SETTLING);
         RADIO_READ_ENERGY(error, &BT_CALIBRATION->tx);
         if (error < phase_error) {
             phase_error = error;
             setting = value;
         }
     }
-    BT_MODEM->tx_iq &= ~(0xffu << 16);
-    BT_MODEM->tx_iq |= ((uint32_t)setting << 16) & 0xff0000u;
+    BT_MODEM->tx_iq &= ~(IQ_MASK << TX_IQ_PS3_SHIFT);
+    BT_MODEM->tx_iq |= ((uint32_t)setting << TX_IQ_PS3_SHIFT) & (IQ_MASK << TX_IQ_PS3_SHIFT);
     int16_t phase = setting;
 
     /* The ratio is integer before conversion to tenths. That makes
@@ -65,11 +67,11 @@ void radio_measure_tx_iq(void)
         gain /= 10;
 
     radio_trim.tx_ps3 = phase;
-    BT_MODEM->tx_iq &= ~0xff00u;
-    BT_MODEM->tx_iq |= target << 8;
-    BT_MODEM->tx_iq &= ~0xffu;
+    BT_MODEM->tx_iq &= ~(IQ_MASK << TX_IQ_PU2_SHIFT);
+    BT_MODEM->tx_iq |= target << TX_IQ_PU2_SHIFT;
+    BT_MODEM->tx_iq &= ~IQ_MASK;
     BT_MODEM->tx_iq |= (uint8_t)gain;
-    radio_trim.tx_pu1 = gain;
-    radio_trim.tx_pu2 = target;
+    radio_trim.tx_pu1 = (int16_t)gain;
+    radio_trim.tx_pu2 = (int16_t)target;
     measure_stop(TX_IQ);
 }

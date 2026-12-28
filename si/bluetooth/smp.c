@@ -1,22 +1,24 @@
 #include "bluetooth/smp.h"
-#include "storage/router.h"
 #include "base/state.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/le_session.h"
+#include "bluetooth/smp_block.h"
 #include "bluetooth/smp_packets.h"
+#include "storage/router.h"
 #include "system/connection.h"
 #include "system/peers.h"
+#include <stdbool.h>
 #include <string.h>
 
 MODULE_STATE struct {
-    uint8_t address[6];
+    uint8_t address[BT_ADDRESS_BYTES];
     uint8_t slot;
 } bonding;
 
-/* The host copies individual wire fields one byte at a time. Keep these
- * distinct from the record and PDU snapshots taken by the ROM routines. */
+/* The comparison with the factory image watches the calls of memcpy, and these
+ * copies are not among them. */
 static inline void copy_octets(void *output, const void *input, unsigned count)
 {
     uint8_t *to = output;
@@ -25,14 +27,12 @@ static inline void copy_octets(void *output, const void *input, unsigned count)
         to[i] = from[i];
 }
 
-static inline void send_security(uint8_t *reply, const void *packet, unsigned size,
-                                 const void *value)
+void smp_send(uint8_t *reply, const void *packet, unsigned size, const void *value)
 {
     copy_octets(reply, packet, size);
     const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
     reply[H4_HANDLE] = handle[0];
     reply[H4_HANDLE + 1] = handle[1];
-    /* Refresh the bearer and channel in the host copy of each H4 template. */
     reply[L2CAP_CHANNEL] = SMP_CID;
     reply[L2CAP_CHANNEL + 1] = 0;
     if (value)
@@ -51,17 +51,22 @@ static inline void copy_features(PairingFeatures *to, const void *from)
     to->responder_keys = bytes[5];
 }
 
+enum { NO_INPUT_NO_OUTPUT = 3, BONDING = 1 };
+enum { ENCRYPTION_KEY = 1 << 0, IDENTITY_KEY = 1 << 1 };
+
 static const FeatureResponse pairing_features = {
     .header = {LE_PACKET(SMP_CID, sizeof(PairingPacket))},
-    .response = {
-        PAIRING_RESPONSE,
-        {.io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3}}};
+    .response = {PAIRING_RESPONSE,
+                 {.io = NO_INPUT_NO_OUTPUT,
+                  .authentication = BONDING,
+                  .key_size = SMP_BLOCK_SIZE,
+                  .initiator_keys = ENCRYPTION_KEY | IDENTITY_KEY,
+                  .responder_keys = ENCRYPTION_KEY | IDENTITY_KEY}}};
 
 static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
 {
     SmpState *state = &le_session.smp;
-    /* Publish the received PDU first. The second snapshot below uses
-     * the features read back from the wire after this copy. */
+    /* The request is stored as received and then again from its fields. */
     memcpy(&state->request, pdu, sizeof state->request);
     copy_features(&state->peer, pdu + 1);
     state->temporary_key_set = 0;
@@ -79,20 +84,20 @@ static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
     if (!state->temporary_key_set)
         memset(state->temporary_key, 0, sizeof state->temporary_key);
     smp_confirm(state->local_random, le_session.peer_address_type, state->local_confirm);
-    send_security((*reply->main), (const uint8_t *)&pairing_features, sizeof pairing_features,
-                  NULL);
+    smp_send(*reply->main, (const uint8_t *)&pairing_features, sizeof pairing_features, NULL);
 }
 
 static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confirm)
 {
     SmpState *state = &le_session.smp;
     copy_octets(state->peer_random, random, sizeof state->peer_random);
-    /* Bluetooth legacy s1 uses the low eight octets of each random. */
-    memcpy(le_session.local_key, state->peer_random, 8);
-    memcpy(le_session.local_key + 8, state->local_random, 8);
+    /* The function s1 of legacy pairing takes half of each random number. */
+    enum { HALF = SMP_BLOCK_SIZE / 2 };
+    memcpy(le_session.local_key, state->peer_random, HALF);
+    memcpy(le_session.local_key + HALF, state->local_random, HALF);
     smp_encrypt(le_session.local_key, le_session.local_key);
     smp_confirm(state->peer_random, le_session.peer_address_type, confirm);
-    send_security(reply, smp_random_reply, sizeof smp_random_reply, state->local_random);
+    smp_send(reply, smp_random_reply, sizeof smp_random_reply, state->local_random);
 }
 
 static inline void save_peer(LePeer *peer)
@@ -104,8 +109,8 @@ static inline void save_peer(LePeer *peer)
 
 static void save_identity(const uint8_t *address, uint8_t history[sizeof(PeerHistory)])
 {
-    /* As in profiles_load_peers, a short read preserves the untouched
-     * suffix of this byte record, including any missing header bytes. */
+    /* If the record is short, the rest of the buffer keeps what it had. */
+    enum { STORED = 0x55 };
     enum {
         SIGNATURE = offsetof(PeerHistory, signature),
         LAST = offsetof(PeerHistory, last),
@@ -114,24 +119,21 @@ static void save_identity(const uint8_t *address, uint8_t history[sizeof(PeerHis
     copy_octets(bonding.address, address, sizeof bonding.address);
     records_read(RECORD_LE_PEERS, history, sizeof(PeerHistory));
     memcpy(peers_le(), history + PEERS, sizeof peers_state()->le);
-    uint8_t slot = history[SIGNATURE] == 0x55 ? history[LAST] : 0;
+    uint8_t slot = history[SIGNATURE] == STORED ? history[LAST] : 0;
     bonding.slot = slot;
-    /* SI compares only the first address. It publishes a new slot before
-     * filling it, but resets the cursor after replacing slot zero. */
-    if (!memcmp(bonding.address, peers_state()->le[0].address, sizeof bonding.address)) {
+    /* Only the first slot is searched for the address. */
+    bool replaces_first =
+        !memcmp(bonding.address, peers_state()->le[0].address, sizeof bonding.address);
+    if (replaces_first || history[SIGNATURE] != STORED) {
         save_peer(&peers_le()[0]);
         bonding.slot = slot = 0;
-    } else if (history[SIGNATURE] == 0x55) {
+    } else {
         if (++slot >= LE_PEERS)
             slot = 0;
         bonding.slot = slot;
         save_peer(&peers_le()[slot]);
-    } else {
-        /* The empty-history and matched-address paths each fill slot zero. */
-        save_peer(&peers_le()[0]);
-        bonding.slot = slot = 0;
     }
-    history[SIGNATURE] = 0x55;
+    history[SIGNATURE] = STORED;
     history[LAST] = slot;
     copy_octets(history + PEERS, peers_state()->le, sizeof peers_state()->le);
     records_write(RECORD_LE_PEERS, history, sizeof(PeerHistory));
@@ -147,11 +149,11 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
-            send_security((*replies->primary->main), smp_confirm_reply, sizeof smp_confirm_reply,
-                          state->local_confirm);
+            smp_send(*replies->primary->main, smp_confirm_reply, sizeof smp_confirm_reply,
+                     state->local_confirm);
             break;
         case PAIRING_RANDOM:
-            pairing_random(value, (*replies->primary->main), *replies->primary->main + SHORT_REPLY);
+            pairing_random(value, *replies->primary->main, *replies->primary->main + SHORT_REPLY);
             break;
         case IDENTITY_INFORMATION:
             copy_octets(flashplay_profile()->peer_key, value, sizeof flashplay_profile()->peer_key);
@@ -159,6 +161,8 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
             break;
         case IDENTITY_ADDRESS_INFORMATION:
             save_identity(value + 1, replies->history);
+            break;
+        default:
             break;
     }
 }

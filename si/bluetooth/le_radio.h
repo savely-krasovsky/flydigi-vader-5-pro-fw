@@ -7,16 +7,95 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { LE_INSTANCES = 8, LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
+enum { LE_INSTANCES = 8, LE_SLOTS = 2, LE_MAX_PAYLOAD = 251 };
+enum { LE_DATA_CHANNELS = 37, LE_CHANNELS = 40 };
 enum { LE_MIC_SIZE = 4, LE_RX_CAPACITY = LE_MAX_PAYLOAD + LE_MIC_SIZE };
+/* The nonce of the cipher is a packet counter of 39 bits, a bit for the direction
+ * and the vector of the session. */
+enum { LE_NONCE_SIZE = 13, LE_NONCE_FROM_CENTRAL = 0x80 };
+
+/* LeRadio.state, which the radio also gets in the mode word. */
 enum {
-    LE_SCANNING = 1,
+    LE_STANDBY,
+    LE_SCANNING,
     LE_ADVERTISING = 2,
     LE_INITIATING = 3,
     LE_CENTRAL = 6,
     LE_PERIPHERAL = 7,
     LE_CLOSED = 8
 };
+
+/* LeRadio.substate of a scanner or initiator, which share the radio. */
+enum { LE_SUSPENDED = 1, LE_RESUMED };
+
+/* LeRadio.latency_state: whether the radio may skip events. */
+enum { LE_LATENCY_ALLOWED, LE_LATENCY_DISABLED };
+
+/* The words behind the anchor port of a slot. */
+enum {
+    ANCHOR_CLOCK_LOW,
+    ANCHOR_PERIOD_LOW,
+    ANCHOR_MODE,
+    ANCHOR_EVENT,
+    ANCHOR_OFFSET,
+    ANCHOR_INSTANT,
+    ANCHOR_HOP,
+    ANCHOR_BIT_OFFSET,
+    ANCHOR_TIMEOUT,
+    ANCHOR_LATENCY,
+    ANCHOR_CLOCK_HIGH = 14,
+    ANCHOR_PERIOD_HIGH,
+    ANCHOR_ADVANCE,
+    ANCHOR_WORDS
+};
+
+enum { ANCHOR_VALID = 1 << 15, ANCHOR_HIGH_BITS = 255 };
+enum { ANCHOR_USE_LATENCY = 1 << 11, ANCHOR_LATENCY_COUNT = 511 };
+enum { ANCHOR_LATCH_LATENCY = 1 << 6, ANCHOR_LATENCY_SHIFT = 7 };
+enum { ANCHOR_HOP_SHIFT = 8, ANCHOR_HOP_BITS = 31 };
+
+/* LE_PORT->status */
+enum {
+    LE_SLEEP_REQUEST = 1 << 0,
+    LE_RADIO_BUSY = 1 << 1,
+    LE_CLOCK_RESTORED = 1 << 2,
+    LE_CLOCK_STOPPED = 1 << 3,
+    LE_SLEEP_ENABLE = 1 << 5,
+    LE_WAKE_ACKNOWLEDGE = 1 << 6,
+    LE_WAKE_PENDING = 1 << 7,
+    LE_CHECK_STATE = 1 << 8
+};
+
+/* The interrupt registers have the event of slot n in bit n and its
+ * received packet in bit n + 8. */
+enum { LE_RX_INTERRUPT = 8 };
+
+/* LE_PORT->event_trigger selects a debug signal. */
+#define LE_DEBUG_SIGNAL(index) ((index) << 8 | 1)
+
+/* LeRadio.priority. A held slot keeps the priority that the radio has. */
+enum { LE_PRIORITY_LEVEL = 31, LE_PRIORITY_HELD = 1 << 5, LE_PRIORITY_RESERVED = 1 << 6 };
+enum {
+    LE_PRIORITY_LOW = 19,
+    LE_PRIORITY_ADVERTISING = 26,
+    LE_PRIORITY_CONNECTED = 28,
+    LE_PRIORITY_HIGH = 30
+};
+
+/* LeFrame.tx0_control and its three siblings: software owns the bank. */
+enum { LE_BUFFER_FREE = 1 };
+
+/* LeFrame.filter */
+enum {
+    LE_FILTER_ADDRESS = 1 << 0,
+    LE_FILTER_SCAN = 1 << 3,
+    LE_FILTER_CONNECTION = 1 << 4,
+    LE_FILTER_RANDOM = 1 << 8
+};
+
+/* LeFrame.adv_index has the bits between two packets of an advertising
+ * event and above them the number of packets. */
+enum { LE_ADV_COUNT_SHIFT = 14 };
 
 typedef struct {
     uint8_t kind, address[6];
@@ -67,6 +146,8 @@ typedef struct {
     uint8_t payload[];
 } LePacket;
 
+/* The LLID of a packet. */
+enum { LE_ACL_CONTINUATION = 1, LE_ACL_FIRST, LE_CONTROL_LLID };
 enum { LE_TYPE = 15, LE_LLID_SHIFT = 4, LE_ADDRESSES = 0xc0, LE_MORE_DATA = 1 << 9 };
 
 struct LeReceive {
@@ -83,6 +164,12 @@ struct LeReceive {
     uint16_t event_count;
     uint8_t dma_header[7], acl_header[4], payload[];
 };
+
+/* An empty continuation only acknowledges the previous packet. */
+static inline bool le_has_content(const struct LeReceive *packet)
+{
+    return ((packet->header >> LE_LLID_SHIFT) & 3) != LE_ACL_CONTINUATION || packet->length;
+}
 
 typedef struct {
     void (*received)(void *context, struct LeReceive *packet);
@@ -200,6 +287,7 @@ _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
 _Static_assert(offsetof(LeExchange, receive_pool) == 0x4f0 &&
                    offsetof(LeExchange, transmit_pool) == 0xeac && sizeof(LeExchange) == 0x2140,
                "LE DMA memory");
+
 static inline void le_advertising_access(volatile LeFrame *frame)
 {
     enum { ADVERTISING_ACCESS = 0x8e89bed6, ADVERTISING_CRC = 0x555555 };
@@ -221,17 +309,13 @@ void le_enable(LeSlot *slot, unsigned start);
 void le_disable(LeSlot *slot);
 void le_suspend(LeSlot *slot);
 void le_resume(LeSlot *slot);
-void le_standby(LeSlot *slot);
 void le_latency_disable(LeSlot *slot);
 void le_set_priority(LeRadio *radio, uint8_t priority);
 void le_hold(LeRadio *radio, unsigned count);
 bool le_event_pending(void);
 void le_prepare_tx(LeSlot *slot, const LePacket *packet, unsigned index);
-LeRadio *le_radio_alloc(void);
-LeSlot *le_slot_alloc(void);
-void le_attach(uint8_t index, LeRadio *radio);
 void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks);
-
+void le_arbitrate(void);
 LeSlot *le_slot(unsigned index);
 
 #endif

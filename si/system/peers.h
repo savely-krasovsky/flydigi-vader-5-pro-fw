@@ -36,6 +36,10 @@ typedef struct {
     uint8_t local_key[16], identity_key[16], peer_key[16];
 } FlashplayProfile;
 
+/* FlashplayProfile.connect: an application waits for a phone that pairs or for
+ * one that has paired before. */
+enum { LE_CONNECT_PAIR = 1, LE_CONNECT_KNOWN = 3 };
+
 _Static_assert(sizeof(ClassicPeer) == 22 && offsetof(ClassicPeer, address) == 16,
                "Classic pairing slot");
 _Static_assert(sizeof(LePeer) == 38 && offsetof(LePeer, local_key) == 22, "LE pairing slot");

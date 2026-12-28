@@ -3,9 +3,11 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/afh.h"
 #include "bluetooth/classic_clock.h"
-#include "bluetooth/lmp_opcode.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_receive.h"
+#include "bluetooth/lmp_reply.h"
 #include "bluetooth/radio_frame.h"
+#include "bluetooth/radio_sleep.h"
 #include "bluetooth/tws.h"
 #include <string.h>
 
@@ -14,24 +16,35 @@ MODULE_STATE struct {
     uint32_t hash;
 } tws_link_check;
 
-enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, ESCO_INTERVAL = 5, SLOT_US = 625 };
+/* The state goes out when it changes, and every REFRESH_POLLS polls otherwise.
+ * With a voice link it goes out in each ESCO_POLLS-th poll of the countdown. */
+enum { SUPERVISION_UNIT_SLOTS = 800, REFRESH_POLLS = 30, ESCO_POLLS = 5 };
 
 static uint8_t tws_repeats;
 uint8_t tws_esco_countdown;
 
-int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
+/* The hash of Bernstein, h * 33 + c. */
+static uint32_t state_hash(const uint8_t *state)
+{
+    uint32_t hash = 5381;
+    for (unsigned i = 0; i < sizeof(TwsLinkState); ++i)
+        hash = hash * 33 + state[i];
+    return hash;
+}
+
+int tws_link_build(LmpConnection *connection, void *output, int option)
 {
     RadioLink *link = connection->link;
     RadioFrame *frame = link->frame;
-    TwsLinkState *state = (TwsLinkState *)output;
-    state->edr = (frame->mode >> 3) & 1;
+    TwsLinkState *state = output;
+    state->edr = (frame->mode & FRAME_EDR) != 0;
     /* The radio can update the control halfword between these samples. */
-    state->rx_enabled = frame->link_control[0] >> 15;
-    state->tx_enabled = (frame->link_control[0] >> 7) & 1;
-    state->afh = (frame->format >> 6) & 1;
+    state->rx_enabled = frame->link_control[0] >> FRAME_RX_ENCRYPTION_SHIFT;
+    state->tx_enabled = (frame->link_control[0] >> FRAME_TX_ENCRYPTION_SHIFT) & 1;
+    state->afh = (frame->format & FRAME_AFH) != 0;
     state->instant = link->link_clock;
-    state->supervision =
-        classic_clock_elapsed(link->supervision_start, radio_native_clock()) / SUPERVISION_UNIT;
+    state->supervision = classic_clock_elapsed(link->supervision_start, radio_native_clock()) /
+                         SUPERVISION_UNIT_SLOTS;
     memcpy(state->channels, link->channel_map, sizeof state->channels);
     memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
     state->offset = 0;
@@ -42,13 +55,11 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
             return 0;
         if (!tws_esco_countdown)
             return 0;
-        return --tws_esco_countdown % ESCO_INTERVAL == 0 ? sizeof *state : 0;
+        return --tws_esco_countdown % ESCO_POLLS == 0 ? sizeof *state : 0;
     }
 
-    uint32_t hash = 5381;
-    for (unsigned i = 0; i < sizeof *state; ++i)
-        hash = hash * 33 + output[i];
-    if (tws_link_check.hash != hash || tws_repeats >= REFRESH_INTERVAL) {
+    uint32_t hash = state_hash(output);
+    if (tws_link_check.hash != hash || tws_repeats >= REFRESH_POLLS) {
         tws_link_check.hash = hash;
         tws_link_check.pending = 1;
         tws_repeats = 0;
@@ -75,27 +86,27 @@ static void synchronize_offset(RadioFrame *frame, const TwsLinkState *state)
     uint32_t offset = (uint32_t)peer->clock_offset_high << 16;
     offset |= peer->clock_offset_low;
     offset += state->offset;
-    int phase = state->phase + (peer->bit_offset & 0x3ff);
-    if (phase >= SLOT_US) {
-        phase -= SLOT_US;
+    int phase = state->phase + (peer->bit_offset & FRAME_BIT_MASK);
+    if (phase >= BT_SLOT_US) {
+        phase -= BT_SLOT_US;
         --offset;
     }
     frame->bit_offset = phase;
-    radio_set_offset(frame, offset);
+    radio_set_offset(frame, (int32_t)offset);
 }
 
-int tws_link_exchange(LmpConnection *connection, uint8_t *data, int length, uint8_t *reply)
+int tws_link_exchange(LmpConnection *connection, void *data, int length, void *reply)
 {
     (void)length;
     (void)reply;
     RadioLink *link = connection->link;
-    const TwsLinkState *state = (const TwsLinkState *)data;
+    const TwsLinkState *state = data;
     radio_frame_edr(link->frame, state->edr);
     uint8_t rx = state->rx_enabled, tx = state->tx_enabled;
     radio_frame_encryption(link->frame, rx, tx);
     memcpy((void *)link->frame->key, state->key, sizeof state->key);
-    int32_t now = radio_native_clock();
-    int32_t elapsed = state->supervision * SUPERVISION_UNIT;
+    int32_t now = (int32_t)radio_native_clock();
+    int32_t elapsed = state->supervision * SUPERVISION_UNIT_SLOTS;
     if (now >= elapsed && classic_clock_ahead(now - elapsed, link->supervision_start))
         link->supervision_start = now - elapsed;
     uint32_t instant = state->instant;
@@ -106,7 +117,7 @@ int tws_link_exchange(LmpConnection *connection, uint8_t *data, int length, uint
     return 0;
 }
 
-int tws_slot_build(LmpConnection *connection, uint8_t *output, int option)
+int tws_slot_build(LmpConnection *connection, void *output, int option)
 {
     (void)connection;
     (void)output;
@@ -114,7 +125,7 @@ int tws_slot_build(LmpConnection *connection, uint8_t *output, int option)
     return 0;
 }
 
-int tws_slot_exchange(LmpConnection *connection, uint8_t *data, int length, uint8_t *reply)
+int tws_slot_exchange(LmpConnection *connection, void *data, int length, void *reply)
 {
     (void)connection;
     (void)data;
@@ -132,29 +143,27 @@ typedef struct {
 
 _Static_assert(offsetof(SlotRequest, opcode) == 4 && sizeof(SlotRequest) == 8, "TWS slot request");
 
-void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length)
+void tws_slot_receive(LmpConnection *connection, void *data, int length)
 {
-    enum { INVALID_LMP_PARAMETERS = 0x1e };
     (void)length;
-    const SlotRequest *request = (const SlotRequest *)data;
+    const SlotRequest *request = data;
     if (!request->active)
         return;
     if (request->opcode == LMP_MAX_SLOTS_REQUEST)
-        lmp_response(connection, "111", LMP_REJECTED, LMP_MAX_SLOTS_REQUEST >> 1,
-                     INVALID_LMP_PARAMETERS);
+        lmp_reject(connection, LMP_MAX_SLOTS_REQUEST, HCI_INVALID_LMP_PARAMETERS);
     else if (request->opcode == LMP_INCREASE_POWER)
         lmp_power_increase(connection);
 }
 
 REGISTER_TWS_CHANNEL(tws_link_channel, 1) = {
-    .id = 1,
+    .id = TWS_LINK_CHANNEL,
     .group = 2,
     .build = tws_link_build,
     .exchange = tws_link_exchange,
 };
 
 REGISTER_TWS_CHANNEL(tws_slot_channel, 13) = {
-    .id = 13,
+    .id = TWS_SLOT_CHANNEL,
     .group = 3,
     .build = tws_slot_build,
     .exchange = tws_slot_exchange,

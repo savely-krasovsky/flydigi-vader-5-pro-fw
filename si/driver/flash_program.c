@@ -2,6 +2,7 @@
 #include "driver/flash.h"
 #include "driver/flash_state.h"
 #include "driver/nor_spi.h"
+#include "kernel/mutex.h"
 
 unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma)
 {
@@ -15,7 +16,7 @@ unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dm
     if (first > size)
         first = size;
     nor_program(bytes, offset, first, dma);
-    int remaining = size - first;
+    int remaining = (int)(size - first);
     bytes += first;
     offset += first;
 

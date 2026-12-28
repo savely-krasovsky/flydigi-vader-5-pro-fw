@@ -1,5 +1,8 @@
+#include "bluetooth/sniff_window.h"
+#include "kernel/interrupt.h"
+#include "driver/wake_timer.h"
+#include "driver/power.h"
 #include "bluetooth/radio_sleep.h"
-#include "bluetooth/baseband.h"
 #include "driver/rc_clock.h"
 
 uint32_t radio_elapsed(uint32_t usec)
@@ -14,7 +17,8 @@ uint32_t radio_elapsed(uint32_t usec)
         uint32_t ticks = (uint64_t)hz * usec / (32000u << shift) / 1000;
         uint32_t expected = (UINT64_C(32) << shift) * 480000000 / hz;
         int32_t drift = (int32_t)((rc_clock()->period - expected) * ticks) / 480;
-        correction = drift - (usec / 12500 - 2.5);
+        uint32_t periods = usec / 12500;
+        correction = (int)(drift - (periods - 2.5));
     }
     return usec + correction + radio_phase_us();
 }
@@ -22,4 +26,17 @@ uint32_t radio_elapsed(uint32_t usec)
 bool radio_all_sleeping(void)
 {
     return classic_all_sniff() != 0;
+}
+
+void radio_rearm_sleep(void)
+{
+    critical_enter();
+    sleep_timer_rearm();
+    interrupt_unlock();
+}
+
+ListHead *radio_power_register(void *context, const PowerOps *ops)
+{
+    radio_rearm_sleep();
+    return power_add_client(context, ops);
 }

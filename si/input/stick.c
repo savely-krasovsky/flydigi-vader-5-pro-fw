@@ -1,9 +1,7 @@
 #include "input/stick.h"
 #include "base/state.h"
-#include "base/wire.h"
 #include "input/pad_input.h"
 #include "input/sample.h"
-#include "link/exchange.h"
 #include "storage/router.h"
 #include "system/settings.h"
 
@@ -14,36 +12,6 @@ MODULE_STATE struct {
     StickCalibration calibration;
     int16_t history[STICK_AXES][STICK_SAMPLES];
 } stick_state;
-
-/* The SPI receive IRQ can replace the Main frame between axis reads.
- * Repeat the same eight bits in both halves of the 16-bit range. */
-unsigned sample_lx(void)
-{
-    const volatile MainSample *input = main_sample();
-    unsigned axis = input->lx;
-    return axis | (axis << 8);
-}
-
-unsigned sample_ly(void)
-{
-    const volatile MainSample *input = main_sample();
-    unsigned axis = 255 - input->ly;
-    return axis | (axis << 8);
-}
-
-unsigned sample_rx(void)
-{
-    const volatile MainSample *input = main_sample();
-    unsigned axis = input->rx;
-    return axis | (axis << 8);
-}
-
-unsigned sample_ry(void)
-{
-    const volatile MainSample *input = main_sample();
-    unsigned axis = 255 - input->ry;
-    return axis | (axis << 8);
-}
 
 enum { LX, LY, RX, RY };
 
@@ -68,17 +36,17 @@ uint16_t stick_average(const int16_t samples[STICK_SAMPLES])
 
 void stick_filter(void)
 {
-    /* The SI board has no local stick input. The original sampling path
+    /* The SI board has no local stick input. The sampling path
      * feeds a fixed value into each channel before Main takes over. */
     pad_input.axes[LX] = SAMPLE_IDLE;
     pad_input.axes[LY] = SAMPLE_IDLE;
     pad_input.axes[RX] = SAMPLE_IDLE;
     pad_input.axes[RY] = SAMPLE_IDLE;
     unsigned index = stick_state.index;
-    stick_state.history[LX][index] = pad_input.axes[LX];
-    stick_state.history[LY][index] = pad_input.axes[LY];
-    stick_state.history[RX][index] = pad_input.axes[RX];
-    stick_state.history[RY][index] = pad_input.axes[RY];
+    stick_state.history[LX][index] = (int16_t)pad_input.axes[LX];
+    stick_state.history[LY][index] = (int16_t)pad_input.axes[LY];
+    stick_state.history[RX][index] = (int16_t)pad_input.axes[RX];
+    stick_state.history[RY][index] = (int16_t)pad_input.axes[RY];
     pad_input.axes[LX] = stick_average(stick_state.history[LX]);
     pad_input.axes[LY] = stick_average(stick_state.history[LY]);
     pad_input.axes[RX] = stick_average(stick_state.history[RX]);

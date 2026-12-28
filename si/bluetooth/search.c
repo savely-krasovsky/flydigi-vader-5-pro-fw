@@ -9,20 +9,15 @@
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/random_page.h"
 #include "bluetooth/slots.h"
-#include "driver/br23.h"
 #include <string.h>
+
+enum { SEARCH_POWER = 4, SEARCH_SLOTS = 100 };
 
 void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
 {
     if (random_page)
         return;
-    int active = 0;
-    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
-        RadioLink *link = (RadioLink *)entry;
-        if (link->frame)
-            ++active;
-    }
-    if (active >= BR_EDR_LINKS)
+    if (radio_active_links() >= BR_EDR_LINKS)
         return;
     RadioFrame *frame = radio_frame_alloc();
     if (!frame)
@@ -34,7 +29,7 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
     }
     /* The controller clears just the four leading control bytes here. */
     memset(random_page, 0, offsetof(struct RandomPage, attempts));
-    radio_frame_power(frame, 4);
+    radio_frame_power(frame, SEARCH_POWER);
     /* Both LMP descriptors share the first RX buffer. Bank one can
      * belong to a new request after publishing the first pointer. */
     uint8_t *received = random_page->received;
@@ -53,11 +48,11 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
     parity[1] ^= 0xff;
     parity[2] ^= 0xff;
     parity[3] ^= 0xff;
-    request->found = 0;
+    request->found = SEARCH_PROBE;
     request->lt_address = radio_allocate_address();
     request->clock_offset = classic_device.clock_base;
     request->frame = frame;
-    request->state = SEARCH_PENDING;
+    request->state = TURN_PENDING;
     memset(request->response, 0, sizeof request->response);
     request = random_page;
     /* A probe sends four parity octets. Neither buffer is word-aligned. */
@@ -70,13 +65,8 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
      * request's timeout and activity before scheduling the live owner. */
     if (timeout_ms)
         request->timeout = classic_clock_add(classic_clock(), timeout_ms * 1000 / BT_SLOT_US);
-    baseband.state |= 0x80;
-    request->activity.kind = RADIO_TWS_SEARCH;
-    request->activity.slots = 100;
-    request->activity.quota = 1;
-    request->activity.priority = 1;
-    request->activity.ops = &search_ops;
-    request->activity.profile = 1;
+    baseband.state |= BASEBAND_SEARCH;
+    activity_init(&request->activity, RADIO_TWS_SEARCH, SEARCH_SLOTS, 1, &search_ops);
     radio_idle_disable();
     activity_add(&random_page->activity);
 }

@@ -1,16 +1,12 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller_log.h"
-#include "bluetooth/format.h"
+#include "bluetooth/hci_command.h"
 #include "bluetooth/transport.h"
 #include <string.h>
 
 enum { BLUETOOTH_5_1 = 10, JIELI = 0x05d6 };
-
-const char local_name_fields[] = "1C248";
-const char local_version_fields[] = "112122";
-const char feature_page_fields[] = "111c08";
-const char qos_fields[] = "1H114444";
+enum { DEFAULT_POLICY = LINK_POLICY_ROLE_SWITCH | LINK_POLICY_SNIFF };
 
 HciInfo hci_info = {
     .hci_version = BLUETOOTH_5_1,
@@ -26,7 +22,7 @@ HciInfo hci_info = {
         },
     .address = {0x57, 0x74, 0x78, 0xa2, 0x5a, 0xab},
     .features = {{0xbf, 0xfe, 0x8d, 0xfe, 0xc8, 0x2d, 0x79, 0x83}},
-    .default_policy = 5,
+    .default_policy = DEFAULT_POLICY,
     .encryption_required = 1,
 };
 
@@ -39,7 +35,7 @@ void hci_init_version(void)
 void hci_set_address(const uint8_t address[6])
 {
     memcpy(hci_info.address, address, sizeof hci_info.address);
-    /* Repeated calls accumulate across addresses. */
+    /* The sum is never reset, so that it covers all addresses so far. */
     for (unsigned i = 0; i < sizeof hci_info.address; i++)
         hci_info.address_sum += hci_info.address[i];
 }
@@ -48,8 +44,7 @@ static const char buffer_fields[] = "12122";
 
 int hci_read_buffers(uint16_t opcode)
 {
-    enum { READ_BUFFER_SIZE = 0x1005 };
-    if (opcode != READ_BUFFER_SIZE)
+    if (opcode != HCI_READ_BUFFER_SIZE)
         return 0;
 
     enum { ACL_SIZE = 640, SCO_SIZE = 64, ACL_PACKETS = 10, SCO_PACKETS = 8 };
@@ -61,25 +56,21 @@ int hci_read_buffers(uint16_t opcode)
 
 int hci_read_status(uint16_t opcode, const uint8_t *parameters)
 {
-    enum {
-        READ_LINK_QUALITY = 0x1403,
-        READ_RSSI = 0x1405,
-        READ_AFH_MAP = 0x1406,
-        READ_ENCRYPTION_KEY_SIZE = 0x1408
-    };
+    enum { BEST_LINK_QUALITY = 100 };
     switch (opcode) {
-        case READ_LINK_QUALITY:
+        case HCI_READ_LINK_QUALITY:
             HCI_LMP_INFO("Read link quality");
-            hci_command_complete(opcode, "1H1", 0, bt_read16(parameters, 0) & HANDLE_MASK, 100);
+            hci_command_complete(opcode, "1H1", 0, bt_read16(parameters, 0) & HANDLE_MASK,
+                                 BEST_LINK_QUALITY);
             break;
-        case READ_RSSI:
+        case HCI_READ_RSSI:
             HCI_LMP_INFO("Read RSSI");
             hci_command_complete(opcode, "1H1", 0, bt_read16(parameters, 0) & HANDLE_MASK, 0);
             break;
-        case READ_AFH_MAP:
+        case HCI_READ_AFH_MAP:
             HCI_LMP_INFO("Read AFH channel map");
             break;
-        case READ_ENCRYPTION_KEY_SIZE:
+        case HCI_READ_ENCRYPTION_KEY_SIZE:
             HCI_LMP_INFO("Read encryption key size");
             break;
         default:

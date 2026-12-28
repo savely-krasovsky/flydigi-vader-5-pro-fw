@@ -14,8 +14,8 @@
         interrupt_unlock();                                                                        \
     } while (0)
 
-/* BR23 requests a software interrupt only for a changed selection. The
- * hardware defers the switch until the outermost interrupt mask is gone. */
+/* The software interrupt that switches the tasks waits for the end of the
+ * outermost lock. */
 #define PORT_YIELD()                                                                               \
     do {                                                                                           \
         critical_enter();                                                                          \
@@ -29,7 +29,7 @@
         interrupt_unlock();                                                                        \
     } while (0)
 
-/* Both fields are sampled with interrupts masked. */
+/* The caller holds the interrupt lock. */
 #define STAMP_TIMEOUT(timer)                                                                       \
     do {                                                                                           \
         Timeout *const stamp = (timer);                                                            \
@@ -45,8 +45,5 @@
         ready_mask |= 1u << queued->priority;                                                      \
         list_append(&ready_lists[queued->priority], &queued->state);                               \
     } while (0)
-
-void update_deadline(void);
-void delay_current(uint32_t duration, bool allow_forever);
 
 #endif

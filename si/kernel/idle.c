@@ -3,9 +3,8 @@
 #include "driver/power.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
-#include "kernel/tick_state.h"
 
-enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2, WATCHDOG_CLEAR = 1u << 6 };
+enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2 };
 
 static char idle_name[] = "IDLE";
 
@@ -15,8 +14,8 @@ KERNEL_RAM(idle) uint32_t idle_ticks(void)
     critical_enter();
     Task *current = running_tasks[0];
     interrupt_unlock();
-    /* Bit zero represents the idle priority. Any other bit means either
-     * a higher priority is ready or more than one idle-priority task is. */
+    /* Bit zero stands for the idle priority. Another bit means that a higher
+     * priority is ready, or a second task of the idle priority. */
     if (current->priority | ((ready | ready_lists[0].count) & ~1u))
         return 0;
     return next_deadline - scheduler_ticks;
@@ -75,6 +74,13 @@ void scheduler_start(void)
     suspend_depth = 0;
     os_ticks = 0;
     context_start();
+}
+
+/* linker/ramcode.ld puts this in RAM. */
+void idle_advance(uint32_t ticks)
+{
+    kernel_assert(scheduler_ticks + ticks <= next_deadline);
+    scheduler_ticks += ticks;
 }
 
 KERNEL_RAM(idle) SleepState idle_state(void)

@@ -40,11 +40,11 @@ _Static_assert(sizeof(VmState) == 368 && offsetof(VmState, offsets) == 24 &&
 int vm_start(void);
 int vm_accept(RecordKey key);
 int vm_read(RecordKey key, void *data, uint16_t size);
-int vm_write(RecordKey key, const void *data, uint16_t size);
-int vm_write_dma(RecordKey key, const void *data, uint16_t size);
 
-/* Bank operations shared by startup recovery and appending records. */
+/* The appending in vm_write.c uses these. */
 void vm_enter(void);
 void vm_leave(void);
+void vm_erase_bank(VmBank *bank);
+void vm_format(void);
 
 #endif

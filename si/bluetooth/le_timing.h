@@ -23,7 +23,6 @@ void le_clear_timeout(LeSlot *slot);
 void le_adv_timeout(LeSlot *slot);
 void le_update_compensation(LeSlot *slot);
 void le_prepare_rx(LeRadio *radio, const struct LeReceive *packet, unsigned bank);
-
 bool le_advance_window(LeSlot *slot, unsigned advance, unsigned width);
 
 #endif

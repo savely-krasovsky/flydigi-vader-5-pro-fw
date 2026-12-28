@@ -13,10 +13,10 @@ typedef struct {
 
 _Static_assert(sizeof(HciEvent) == 258 && offsetof(HciEvent, parameters) == 2, "HCI event packet");
 
+/* Messages of the host task. */
 enum { HOST_EVENT = 0x400001, HOST_ACL = 0x400002 };
 
-/* ACL ownership crosses the task boundary as two PI32v2 words. The
- * transport narrows the byte count to 16 bits before posting the word. */
+/* The arguments of HOST_ACL. The host task releases the packet. */
 typedef struct {
     uint8_t *packet;
     uint32_t length;
@@ -49,8 +49,6 @@ _Static_assert(sizeof(HciTransport) == 40 && offsetof(HciTransport, write) == 24
 
 extern const HciTransport h4_controller;
 extern const HciTransport *hci_transport;
-/* HCI commands and ACL frames use the sender supplied by the transport. */
-extern HciSend send_packet;
 void transport_send(unsigned type, const uint8_t *data, unsigned size);
 void hci_event(unsigned event, const char *format, ...);
 void lmp_emit_event(unsigned event, const char *format, ...);

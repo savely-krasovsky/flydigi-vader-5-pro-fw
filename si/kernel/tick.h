@@ -5,7 +5,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { TICKS_PER_SECOND = 100, TICK_ENABLE = 1u, TICK_CLEAR = 1u << 6 };
+enum { SECOND_US = 1000000, TICKS_PER_SECOND = 100, TICK_US = SECOND_US / TICKS_PER_SECOND };
+
+/* The control register of the tick timer. */
+enum { TICK_ENABLE = 1u << 0, TICK_CLEAR = 1u << 6 };
 
 void tick_pause(void *context, uint32_t usec);
 void tick_resume(void *context, uint32_t usec);

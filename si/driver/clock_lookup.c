@@ -6,22 +6,22 @@ int clock_lookup(const char *name)
 {
     enum { NO_CLOCK = -22 };
     if (!strcmp(name, "sys"))
-        return system_rate;
+        return (int)system_rate;
     if (!strcmp(name, "lsb"))
-        return peripheral_rate;
+        return (int)peripheral_rate;
     if (!strcmp(name, "uart"))
-        return timer_rate;
+        return (int)timer_rate;
     if (!strcmp(name, "timer"))
-        return timer_rate;
+        return (int)timer_rate;
     if (!strcmp(name, "sd"))
-        return peripheral_rate;
+        return (int)peripheral_rate;
     if (!strcmp(name, "spi"))
-        return peripheral_rate;
+        return (int)peripheral_rate;
     if (!strcmp(name, "adc"))
-        return peripheral_rate;
+        return (int)peripheral_rate;
     if (!strcmp(name, "mcpwm"))
-        return peripheral_rate;
+        return (int)peripheral_rate;
     if (!strcmp(name, "plnk"))
-        return peripheral_rate;
+        return (int)peripheral_rate;
     return NO_CLOCK;
 }

@@ -1,5 +1,4 @@
 #include "bluetooth/le_slot.h"
-#include "kernel/heap.h"
 #include "bluetooth/le_queue.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_timing.h"
@@ -7,9 +6,8 @@
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_sleep.h"
 #include "kernel/fault.h"
+#include "kernel/heap.h"
 #include <string.h>
-
-enum { ANCHOR_COUNT = 17, ANCHOR_ENABLE = 1 << 15 };
 
 LeSlot *le_slot_alloc(void)
 {
@@ -18,13 +16,11 @@ LeSlot *le_slot_alloc(void)
             continue;
         LeSlot *slot = &le_controller.exchange.slots[i];
         memset(slot, 0, sizeof *slot);
-        for (uint8_t word = 0; word < ANCHOR_COUNT; ++word)
+        for (uint8_t word = 0; word < ANCHOR_WORDS; ++word)
             le_anchor_write(slot, word, 0);
         return slot;
     }
     cpu_assert_debug();
-    for (;;) {
-    }
 }
 
 LeRadio *le_radio_alloc(void)
@@ -38,29 +34,29 @@ LeRadio *le_radio_alloc(void)
         }
     }
     cpu_assert_debug();
-    for (;;) {
-    }
 }
 
 void le_attach(uint8_t index, LeRadio *radio)
 {
-    le_controller.exchange.instances[index] = le_offset(radio) | ANCHOR_ENABLE;
+    le_controller.exchange.instances[index] = le_offset(radio) | ANCHOR_VALID;
 }
 
 void le_standby(LeSlot *slot)
 {
-    slot->radio->state = 0;
+    slot->radio->state = LE_STANDBY;
     le_disable(slot);
 }
 
 static void setup_frame(LeSlot *slot)
 {
+    enum { ADV_PACKETS = 3, ADV_SPACING_SLOTS = 8 };
+    enum { GAIN_SHIFT = 8, GAIN_BITS = 63 };
     LeRadio *radio = slot->radio;
     /* The radio observes each halfword write in exchange RAM. */
     volatile LeFrame *frame = &radio->frame;
     frame->anchor = 0;
     frame->bit_offset = 0;
-    frame->adv_index = 0xd388;
+    frame->adv_index = ADV_PACKETS << LE_ADV_COUNT_SHIFT | ADV_SPACING_SLOTS * BT_SLOT_US;
     frame->widen[0] = 0;
     frame->widen[1] = 0x51e7;
     le_advertising_access(frame);
@@ -70,13 +66,13 @@ static void setup_frame(LeSlot *slot)
     frame->options |= 1 << 9;
     frame->interframe |= 2;
     frame->interframe |= 4;
-    frame->rx0_control &= ~1;
-    frame->rx1_control &= ~1;
+    frame->rx0_control &= ~LE_BUFFER_FREE;
+    frame->rx1_control &= ~LE_BUFFER_FREE;
 
     /* Read the high half of the gain report before the low half. */
     unsigned high = frame->rssi[3];
     unsigned gain = high << 16 | frame->rssi[2];
-    radio->configured_gain = (gain >> 8) & 63;
+    radio->configured_gain = (gain >> GAIN_SHIFT) & GAIN_BITS;
     unsigned level = radio_config.maximum.le;
     if (level >= RADIO_LEVELS)
         level = RADIO_LEVELS - 1;
@@ -84,14 +80,14 @@ static void setup_frame(LeSlot *slot)
     frame->tx_power = radio_tx_power(level);
     frame->tx_settings = radio_tx_settings(level);
     frame->pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
-    frame->priority = 282;
-    frame->priority_status = 26;
+    frame->priority = 1 << 8 | LE_PRIORITY_ADVERTISING;
+    frame->priority_status = LE_PRIORITY_ADVERTISING;
     frame->tx_toggle = 0;
     frame->rx_toggle = 0;
     frame->tx0_adv = 0;
-    frame->tx0_data = 1;
+    frame->tx0_data = LE_ACL_CONTINUATION;
     frame->tx1_adv = 0;
-    frame->tx1_data = 1;
+    frame->tx1_data = LE_ACL_CONTINUATION;
     frame->rx_limit = 255;
     frame->frame_spacing = 0x8295;
     frame->filter = 0;
@@ -176,8 +172,8 @@ void le_slot_close(LeSlot *slot)
             continue;
         LeSlot *other = &le_controller.exchange.slots[i];
         LeRadio *peer = other->radio;
-        if ((peer->state == LE_SCANNING && peer->substate == 1) ||
-            (peer->state == LE_INITIATING && peer->substate == 1)) {
+        if ((peer->state == LE_SCANNING || peer->state == LE_INITIATING) &&
+            peer->substate == LE_SUSPENDED) {
             le_resume(other);
             return;
         }

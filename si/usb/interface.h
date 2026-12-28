@@ -18,8 +18,6 @@ void usb_set_part(uint8_t port, unsigned slot, UsbPart builder);
 unsigned usb_configuration(unsigned port, uint8_t *output);
 
 unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface);
-unsigned hid_setup(UsbDevice *device, UsbRequest *request);
-unsigned hid_aux_setup(UsbDevice *device, UsbRequest *request);
 void hid_reset(UsbDevice *device, unsigned interface);
 
 #endif

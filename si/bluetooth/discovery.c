@@ -7,21 +7,20 @@
 #include "bluetooth/discovery_port.h"
 #include "bluetooth/handoff.h"
 #include "bluetooth/lmp_scan.h"
+#include "bluetooth/packet_type.h"
 #include "bluetooth/radio_config.h"
+#include "bluetooth/radio_control.h"
 #include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/slots.h"
 #include "driver/br23.h"
-#include "kernel/fault.h"
 #include <string.h>
 
 void radio_release_address(uint8_t address)
 {
     baseband.addresses &= ~(1u << address);
 }
-
-/* The public cancellation entry always returns the address. */
 
 void radio_stop_page(bool release_address)
 {
@@ -45,14 +44,6 @@ void radio_cancel_page(void)
     radio_stop_page(true);
 }
 
-enum {
-    ACTIVE = 2,
-    SUSPENDED = 3,
-    SCAN_WINDOW = 0x8022,
-    FHS_TYPE = 2,
-    PAGE_DURATION = 18,
-};
-
 static const int8_t scan_gains[] = {8, 8, 21, 21, 27, 27};
 
 void radio_scan_gain(RadioFrame *frame, uint8_t *index)
@@ -64,206 +55,6 @@ void radio_scan_gain(RadioFrame *frame, uint8_t *index)
     radio_gain(frame, false, scan_gains[next]);
 }
 
-unsigned listen_for_page(RadioActivity *activity)
-{
-    (void)activity;
-    RadioFrame *frame = page_scan->frame;
-    if (!frame)
-        return 0;
-    unsigned tx = frame->tx_toggle & 1;
-    BT_CONTROL &= ~(1u << 8);
-    BT_CONTROL |= 1 << 8;
-    memset(&page_scan->remote, 0, sizeof page_scan->remote);
-    frame->mode = 0;
-    frame->window = SCAN_WINDOW;
-    frame->bit_offset = 0;
-    radio_set_offset(frame, 0);
-    struct PageScan *scan = page_scan;
-    if (++scan->index >= scan->count)
-        scan->index = 0;
-    radio_set_address(frame, scan->address[scan->index]);
-    radio_set_parity(frame, scan->parity[scan->index]);
-    radio_set_format(frame, scan->train, 5);
-    frame->link_control[tx] = 0x4000;
-    frame->tx_header[tx] = FHS_TYPE;
-    frame->tx_header[tx ^ 1] = FHS_TYPE;
-    radio_scan_gain(frame, &page_scan->agc);
-    radio_frame_select(frame, 0);
-    page_scan->substate = 0;
-    page_scan->state = ACTIVE;
-    discovery_alarm(PAGE_DURATION);
-    return 0;
-}
-
-static unsigned pause_page_scan(RadioActivity *activity)
-{
-    RadioFrame *frame = page_scan->frame;
-    if (frame) {
-        radio_frame_suspend(frame);
-        BT_CONTROL |= 1u << 31;
-        discovery_cancel_alarm();
-        if (page_scan->random)
-            activity->slots = 32 + (RANDOM_NUMBER & 1) * 32;
-        BT_CONTROL |= 1 << 10;
-    }
-    return 0;
-}
-
-static const ActivityOps page_scan_ops = {listen_for_page, pause_page_scan};
-
-static void start_page_scan(const uint8_t (*addresses)[6], unsigned count, uint8_t random)
-{
-    if (page_scan)
-        return;
-    RadioFrame *frame = radio_frame_alloc();
-    if (!frame)
-        return;
-    page_scan = bt_malloc(sizeof *page_scan);
-    if (!page_scan) {
-        radio_frame_release(frame);
-        return;
-    }
-    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(page_scan->fhs);
-    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(page_scan->fhs);
-    radio_rx_pointer(frame, 0, page_scan->fhs);
-    radio_rx_pointer(frame, 1, page_scan->fhs);
-    memcpy(page_scan->address, addresses, sizeof *addresses * count);
-    struct PageScan *scan = page_scan;
-    unsigned used = 0;
-    while (count) {
-        radio_access_parity(scan->parity[used], addresses[used]);
-        --count;
-        ++used;
-    }
-    scan->substate = 0;
-    scan->clock_offset = 0;
-    scan->frame = frame;
-    scan->random = random;
-    scan->count = used;
-    scan->index = 0;
-    scan->state = 1;
-    scan->activity.kind = RADIO_PAGE_SCAN;
-    scan->activity.slots = 32;
-    scan->activity.quota = 1;
-    scan->activity.priority = 1;
-    scan->activity.ops = &page_scan_ops;
-    scan->activity.profile = 1;
-    baseband.state |= BASEBAND_PAGE_SCAN;
-    activity_add(&scan->activity);
-    radio_idle_enable();
-}
-
-void radio_start_page_scan(void)
-{
-    /* This controller listens on its own address only. */
-    start_page_scan(&hci_info.address, 1, 0);
-}
-
-static unsigned listen_for_inquiry(RadioActivity *activity)
-{
-    (void)activity;
-    RadioFrame *frame = inquiry_scan->frame;
-    radio_scan_gain(frame, &inquiry_scan->agc);
-    radio_frame_select(frame, 0);
-    inquiry_scan->substate = 0;
-    inquiry_scan->state = ACTIVE;
-    discovery_alarm(inquiry_scan->activity.slots - 8);
-    return 0;
-}
-
-static unsigned pause_inquiry_scan(RadioActivity *activity)
-{
-    (void)activity;
-    struct InquiryScan *scan = inquiry_scan;
-    if (scan->state == SUSPENDED)
-        return 0;
-    discovery_cancel_alarm();
-    uint32_t now = classic_clock();
-    radio_frame_suspend(scan->frame);
-    BT_CONTROL |= 1u << 31;
-    inquiry_scan->state = SUSPENDED;
-    /* Keep the radio quiet after an inquiry response. The delay can be
-     * split over several scheduler turns at the native clock boundary. */
-    enum { GUARD = 32 };
-    int delay = 0;
-    if (inquiry_scan->substate) {
-        uint32_t until = inquiry_scan->rx_clock + GUARD;
-        if (until >= now) {
-            if (until >= CLASSIC_CLOCK_WRAP) {
-                if (now > CLASSIC_CLOCK_WRAP / 2) {
-                    delay = until - now;
-                } else {
-                    until -= CLASSIC_CLOCK_WRAP;
-                    if (until > now)
-                        delay = until - now;
-                }
-            } else if (until - now < GUARD) {
-                delay = until - now;
-            }
-        }
-    }
-    return delay < 8 ? delay : 8;
-}
-
-static const ActivityOps inquiry_scan_ops = {listen_for_inquiry, pause_inquiry_scan};
-const uint8_t general_inquiry_address[6] = {0x33, 0x8b, 0x9e};
-const uint8_t general_inquiry_parity[5] = {0xe2, 0x3a, 0x1a, 0x33, 0x02};
-
-void radio_start_inquiry_scan(unsigned mode)
-{
-    if (inquiry_scan)
-        return;
-    RadioFrame *frame = radio_frame_alloc();
-    if (!frame)
-        return;
-    inquiry_scan = bt_malloc(sizeof *inquiry_scan);
-    if (!inquiry_scan) {
-        radio_frame_release(frame);
-        return;
-    }
-    frame->mode = 0;
-    frame->window = SCAN_WINDOW;
-    frame->bit_offset = 0;
-    radio_set_offset(frame, 0);
-    radio_set_address(frame, general_inquiry_address);
-    radio_set_parity(frame, general_inquiry_parity);
-    InquiryResponse *response = &classic_device.response;
-    memcpy(inquiry_scan->eir, response->data, response->length);
-    if (response->enabled) {
-        /* Capture the metadata before either exchange-base read. */
-        uint8_t length = response->length;
-        uint8_t type = response->packet_type;
-        if (RADIO_DMA_OFFSET(inquiry_scan->eir) >= 0xffff) {
-            cpu_assert_debug();
-            for (;;) {
-            }
-        }
-        BT_INQUIRY_RESPONSE =
-            RADIO_DMA_OFFSET(inquiry_scan->eir) | (unsigned)type << 16 | (unsigned)length << 20;
-        frame->tx_header[0] = (length << 3) | 3;
-        frame->tx_header[1] = (length << 3) | 3;
-    }
-    radio_fhs(hci_info.address, classic_device.device_class, 0, inquiry_scan->fhs);
-    radio_tx_pointer(frame, 0, inquiry_scan->fhs);
-    radio_tx_pointer(frame, 1, inquiry_scan->fhs);
-    radio_set_format(frame, inquiry_scan->train, 11);
-    frame->link_control[0] = 0x4002 | response->enabled << 8;
-    frame->link_control[1] = 0x4012 | response->enabled << 8;
-    inquiry_scan->substate = 0;
-    inquiry_scan->clock_offset = mode;
-    inquiry_scan->frame = frame;
-    inquiry_scan->state = 1;
-    inquiry_scan->activity.kind = RADIO_INQUIRY_SCAN;
-    inquiry_scan->activity.slots = 26;
-    inquiry_scan->activity.quota = 1;
-    inquiry_scan->activity.priority = 1;
-    inquiry_scan->activity.ops = &inquiry_scan_ops;
-    inquiry_scan->activity.profile = 1;
-    baseband.state |= BASEBAND_INQUIRY_SCAN;
-    activity_add(&inquiry_scan->activity);
-    radio_idle_enable();
-}
-
 static unsigned send_page(RadioActivity *activity)
 {
     (void)activity;
@@ -272,27 +63,27 @@ static unsigned send_page(RadioActivity *activity)
     if (!frame)
         return 0;
     unsigned tx = frame->tx_toggle & 1;
-    request->substate = 0;
+    request->substate = PAGE_REPLY;
     request->clock_offset = classic_device.clock_base;
-    radio_set_offset(frame, request->remote.peer.clock_offset);
+    radio_set_offset(frame, (int32_t)request->remote.peer.clock_offset);
     radio_set_address(frame, request->remote.peer.address);
     radio_set_parity(frame, request->remote.peer.parity);
     frame->mode = 0;
-    frame->window = 80;
+    frame->window = PAGE_WINDOW_US;
     /* The transmit bank keeps the original FHS buffer. The train and
      * gain settings belong to the page active after the DMA update. */
     radio_tx_pointer(frame, tx, request->fhs);
-    radio_set_format(frame, page->train, 4);
-    frame->link_control[tx] = 0x4002;
-    frame->link_control[tx ^ 1] = 0x4001;
+    radio_set_format(frame, page->train, FRAME_PAGE);
+    frame->link_control[tx] = FRAME_ENABLE | PACKET_FHS;
+    frame->link_control[tx ^ 1] = FRAME_ENABLE | PACKET_POLL;
     radio_tx_clear(frame, tx);
     radio_tx_clear(frame, tx ^ 1);
-    frame->tx_header[tx] = FHS_TYPE;
-    frame->tx_header[tx ^ 1] = FHS_TYPE;
+    frame->tx_header[tx] = FRAME_HEADER_EMPTY;
+    frame->tx_header[tx ^ 1] = FRAME_HEADER_EMPTY;
     radio_scan_gain(frame, &page->agc);
-    radio_frame_select(frame, 0);
-    page->state = ACTIVE;
-    discovery_alarm(PAGE_DURATION);
+    radio_frame_select(frame, SLOTS_EVEN);
+    page->state = TURN_ACTIVE;
+    discovery_alarm(TRAIN_ALARM_SLOTS);
     return 0;
 }
 
@@ -300,30 +91,25 @@ static unsigned pause_page(RadioActivity *activity)
 {
     RadioFrame *frame = page->frame;
     if (frame) {
-        page->state = SUSPENDED;
+        page->state = TURN_PAUSED;
         radio_frame_suspend(frame);
-        BT_CONTROL |= 1u << 31;
+        BT_CONTROL |= CONTROL_UPDATE;
         discovery_cancel_alarm();
         if (page->random)
-            activity->slots = 32 + (RANDOM_NUMBER & 1) * 32;
+            activity->slots = random_turn();
     }
     return 0;
 }
 
 static const ActivityOps page_ops = {send_page, pause_page};
+/* How often a page repeats its train, for the scan repetition modes R0 to R2. */
 static const uint16_t train_repetitions[] = {1, 128, 256};
 
 static void start_page(uint8_t repetition, uint32_t peer_offset, uint16_t timeout)
 {
     if (page)
         return;
-    int active = 0;
-    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
-        RadioLink *link = (RadioLink *)entry;
-        if (link->frame)
-            ++active;
-    }
-    if (active >= BR_EDR_LINKS)
+    if (radio_active_links() >= BR_EDR_LINKS)
         return;
 
     RadioFrame *frame = radio_frame_alloc();
@@ -345,7 +131,7 @@ static void start_page(uint8_t repetition, uint32_t peer_offset, uint16_t timeou
     radio_access_parity(request->remote.peer.parity, page_request.address);
     radio_access_parity(request->parity, hci_info.address);
 
-    request->substate = 0;
+    request->substate = PAGE_REPLY;
     request->train_clock = classic_clock();
     request->lt_address = radio_allocate_address();
     /* The repetition counter wraps after 256 trains in mode R2. */
@@ -357,24 +143,19 @@ static void start_page(uint8_t repetition, uint32_t peer_offset, uint16_t timeou
     request->random = 0;
     request->complete = lmp_page_complete;
     request->timeout = classic_clock_add(classic_clock(), timeout * 1000 / BT_SLOT_US);
-    request->state = 1;
+    request->state = TURN_PENDING;
     radio_fhs(request->address, classic_device.device_class, request->lt_address, request->fhs);
     baseband.state |= BASEBAND_PAGING;
-    request->activity.kind = RADIO_PAGE;
-    request->activity.slots = 32;
-    request->activity.quota = 1;
-    request->activity.priority = 1;
-    request->activity.ops = &page_ops;
-    request->activity.profile = 1;
+    activity_init(&request->activity, RADIO_PAGE, DISCOVERY_SLOTS, 1, &page_ops);
     radio_idle_disable();
     activity_add(&page->activity);
 }
 
 void radio_start_page(uint8_t repetition, uint32_t offset)
 {
-    /* The host's valid bit is outside the 15-bit slot offset. Take
-     * the timeout with the request, before allocating radio resources. */
-    uint16_t peer_offset = offset & 0x8000 ? (uint16_t)(offset << 1) : 0;
+    /* HCI gives bits 16 to 2 of the peer's clock and a flag above them. */
+    enum { CLOCK_OFFSET_VALID = 1 << 15 };
+    uint16_t peer_offset = offset & CLOCK_OFFSET_VALID ? (uint16_t)(offset << 1) : 0;
     uint16_t timeout = classic_device.page_timeout;
     start_page(repetition, peer_offset, timeout);
 }

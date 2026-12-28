@@ -6,6 +6,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* What the schedule words tell the voice channel. */
+enum { VOICE_SLOTS_WINDOW = 0, VOICE_SLOTS_IDLE = 3 };
+
 void radio_voice_buffers(void);
 void radio_voice_disable(unsigned channel);
 void radio_voice_slots(unsigned mask);

@@ -5,10 +5,9 @@
 #include "bluetooth/slots.h"
 
 enum {
-    SWITCH_PENDING = 1 << 5,
-    CLOCK_LIMIT = 0x41eb000,
     PREPARE_SLOTS = 2,
-    MINIMUM_DELAY = 7,
+    MINIMUM_DELAY_SLOTS = 7,
+    ACTIVITY_SLOTS = 128,
 };
 
 void lmp_switch_prepare(void *context)
@@ -19,7 +18,7 @@ void lmp_switch_prepare(void *context)
         slot_timer_release(connection->role_switch->timeout);
         connection->role_switch->timeout = UINT8_MAX;
     }
-    activity_run_for(&connection->link->activity, 128);
+    activity_run_for(&connection->link->activity, ACTIVITY_SLOTS);
     interrupt_unlock();
 }
 
@@ -37,7 +36,7 @@ void lmp_switch_schedule(void *context)
         uint32_t instant = connection->role_switch->instant;
         if (instant > now)
             delay = instant - now;
-        else if (now - instant > CLOCK_LIMIT)
+        else if (now - instant > CLASSIC_CLOCK_HORIZON)
             delay = CLASSIC_CLOCK_WRAP - now + instant;
         else
             delay = PREPARE_SLOTS;
@@ -47,13 +46,13 @@ void lmp_switch_schedule(void *context)
         uint32_t instant = connection->role_switch->instant - PREPARE_SLOTS;
         if (instant > now)
             delay = instant - now;
-        else if (now - instant > CLOCK_LIMIT)
+        else if (now - instant > CLASSIC_CLOCK_HORIZON)
             delay = CLASSIC_CLOCK_WRAP - (now - instant);
         else
             delay = PREPARE_SLOTS;
     }
-    connection->state |= SWITCH_PENDING;
-    if (delay >= MINIMUM_DELAY) {
+    connection->state |= ROLE_SWITCH_PENDING;
+    if (delay >= MINIMUM_DELAY_SLOTS) {
         slot_timer_set(connection->role_switch->timer, lmp_switch_begin, connection, delay);
         slot_timer_set(connection->role_switch->timeout, lmp_switch_prepare, connection,
                        delay - PREPARE_SLOTS);

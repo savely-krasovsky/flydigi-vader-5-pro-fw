@@ -1,6 +1,7 @@
 #include "bluetooth/lmp_pin.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/format.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/link_control.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_authentication.h"
@@ -14,13 +15,6 @@
 #include "kernel/fault.h"
 #include "sdk/classic.h"
 #include <string.h>
-
-enum {
-    USE_LINK_KEY = 1,
-    KEY_MISSING = 6,
-    PIN_REQUEST = 22,
-    REMOTE_USER_TERMINATED = 0x13,
-};
 
 static inline void pin_reply(LmpConnection *connection, const LmpRequest *request, uint8_t *random)
 {
@@ -57,20 +51,20 @@ void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
     LinkResponse result;
     switch (connection->step) {
         case REQUEST_PIN:
-            lmp_emit_event(PIN_REQUEST, address_fields, connection->link->address);
+            lmp_emit_event(HCI_EVENT_PIN_REQUEST, address_fields, connection->link->address);
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:
             if (*command == HCI_PIN_REPLY)
                 pin_reply(connection, lmp_host_request(command), random);
             else if (*command == HCI_PIN_REJECT)
-                lmp_detach(connection, KEY_MISSING);
+                lmp_detach(connection, HCI_KEY_MISSING);
             break;
         case WAIT_INITIAL_ACCEPTED:
             if (extended != LMP_IN_RAND)
                 break;
             if (opcode == LMP_REJECTED) {
-                lmp_detach(connection, REMOTE_USER_TERMINATED);
+                lmp_detach(connection, HCI_REMOTE_USER_TERMINATED);
                 break;
             }
             /* fall through */
@@ -102,6 +96,8 @@ void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             connection->stage = LMP_LOCAL_ENCRYPTION;
             lmp_key_notification(connection);
             lmp_cipher_close(connection);
+            break;
+        default:
             break;
     }
 }

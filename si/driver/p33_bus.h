@@ -17,9 +17,9 @@ enum {
 
 uint8_t p33_transfer(uint8_t value);
 
-/* Keep the P33 select and release sequences at each call site. The bank
- * comes from bit 15, the ten register bits span the first two bytes.
- * Each selected transaction owns one level of the IRQ mask. */
+/* A transaction starts with the operation and ten bits of the register.
+ * Bit 15 of the address selects the bank of the RTC. Between P33_BEGIN and
+ * P33_END the caller owns one level of the IRQ mask. */
 #define P33_BEGIN(address, operation)                                                              \
     do {                                                                                           \
         uint16_t reg_address = (address);                                                          \

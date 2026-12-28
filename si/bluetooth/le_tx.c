@@ -1,21 +1,15 @@
 #include "bluetooth/le_queue.h"
 #include "bluetooth/le_submit.h"
 #include "driver/ccm.h"
-#include "kernel/fault.h"
+#include "kernel/assert.h"
 #include "kernel/interrupt.h"
 #include <string.h>
-
-enum { BUFFER_FREE = 1 };
 
 void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length)
 {
     LeRadio *radio = slot->radio;
     LePacket *packet = le_build_packet(radio, NULL, llid, length);
-    if (length > UINT8_MAX) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(length <= UINT8_MAX);
     memcpy(packet->payload, payload, length);
     le_queue_push(&radio->data, &packet->entry);
     le_tx_service(slot);
@@ -25,9 +19,8 @@ void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length
 
 static void protect_packet(LeRadio *radio, LePacket *packet)
 {
-    /* The controller clears both DMA buffers even for plaintext frames. */
     uint8_t result[16] = {0};
-    uint8_t nonce[13];
+    uint8_t nonce[LE_NONCE_SIZE];
     uint8_t output[UINT8_MAX + sizeof result] = {0};
     uint8_t header = packet->llid;
     if (!radio->tx_enabled)
@@ -38,15 +31,12 @@ static void protect_packet(LeRadio *radio, LePacket *packet)
     nonce[3] = radio->tx_counter >> 24;
     nonce[4] = radio->tx_counter_high;
     if (radio->state == LE_CENTRAL)
-        nonce[4] |= 0x80;
+        nonce[4] |= LE_NONCE_FROM_CENTRAL;
     memcpy(nonce + 5, radio->iv, sizeof radio->iv);
     ccm_transfer(radio->session_key, nonce, &header, 1, packet->payload, packet->length, output,
                  result, LE_MIC_SIZE, CCM_TRANSMIT);
-    if (++radio->tx_counter == UINT32_MAX) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    ++radio->tx_counter;
+    BR23_ASSERT(radio->tx_counter != UINT32_MAX);
     memcpy(packet->payload, output, packet->length);
     memcpy(packet->payload + packet->length, result, LE_MIC_SIZE);
     packet->length += LE_MIC_SIZE;
@@ -88,10 +78,13 @@ void le_tx_refresh(LeSlot *slot, uint8_t index, uint8_t available)
     frame->interframe =
         (frame->interframe & ~DATA_PENDING) | (packet->more_data ? DATA_PENDING : 0);
     volatile uint8_t *control = index ? &frame->tx1_control : &frame->tx0_control;
-    *control &= ~BUFFER_FREE;
+    *control &= ~LE_BUFFER_FREE;
     if (packet->sent)
         packet->sent(radio->context);
 }
+
+/* The same bits by name and as the value that le_tx_service compares. */
+enum { TOGGLED = 1, EMPTY0 = 2, EMPTY1 = 4 };
 
 typedef union {
     struct {
@@ -110,7 +103,7 @@ void le_tx_service(LeSlot *slot)
     if (radio->state != LE_CENTRAL && radio->state != LE_PERIPHERAL)
         return;
     critical_enter();
-    /* The radio path adds a second barrier before sampling the shared lock. */
+    /* Finish pending writes before the lock is read. */
     __builtin_pi32v2_csync();
     if (radio->tx_lock == 1) {
         interrupt_unlock();
@@ -123,26 +116,20 @@ void le_tx_service(LeSlot *slot)
      * the first one unless the observed transition selects the second. */
     TxSnapshot samples[2] = {{.value = 0}};
     samples[0].bit.bank = radio->frame.tx_toggle & 1;
-    samples[0].bit.empty0 = radio->frame.tx0_control & BUFFER_FREE;
-    samples[0].bit.empty1 = radio->frame.tx1_control & BUFFER_FREE;
+    samples[0].bit.empty0 = radio->frame.tx0_control & LE_BUFFER_FREE;
+    samples[0].bit.empty1 = radio->frame.tx1_control & LE_BUFFER_FREE;
 
     samples[1].bit.bank = radio->frame.tx_toggle & 1;
-    samples[1].bit.empty0 = radio->frame.tx0_control & BUFFER_FREE;
-    samples[1].bit.empty1 = radio->frame.tx1_control & BUFFER_FREE;
+    samples[1].bit.empty0 = radio->frame.tx0_control & LE_BUFFER_FREE;
+    samples[1].bit.empty1 = radio->frame.tx1_control & LE_BUFFER_FREE;
 
     uint8_t selected;
     switch (samples[0].value ^ samples[1].value) {
-        case 1:
-        case 3:
-        case 7:
+        case TOGGLED:
+        case TOGGLED | EMPTY0:
+        case TOGGLED | EMPTY0 | EMPTY1:
             selected = 1;
             break;
-        /* Bank 1 changed its empty flag without a toggle. */
-        case 6:
-        case 4:
-            selected = 0;
-            break;
-        /* Stable samples and all other transitions use the first read. */
         default:
             selected = 0;
             break;

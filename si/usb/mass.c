@@ -15,9 +15,13 @@
 #include <string.h>
 
 MassState mass_state;
-static const uint8_t mass_interface[] = {USB_INTERFACE(0, 2, 8, 6, 0x50, 0),
-                                         USB_ENDPOINT(USB_IN | 1, USB_BULK, USB_PACKET_SIZE, 1),
-                                         USB_ENDPOINT(1, USB_BULK, USB_PACKET_SIZE, 1)};
+
+enum { STORAGE_CLASS = 8, SCSI_COMMANDS = 6, BULK_ONLY = 0x50 };
+
+static const uint8_t mass_interface[] = {
+    USB_INTERFACE(0, 2, STORAGE_CLASS, SCSI_COMMANDS, BULK_ONLY, 0),
+    USB_ENDPOINT(USB_IN | USB_MASS_ENDPOINT, USB_BULK, USB_PACKET_SIZE, 1),
+    USB_ENDPOINT(USB_MASS_ENDPOINT, USB_BULK, USB_PACKET_SIZE, 1)};
 
 unsigned mass_notify(MassNotify notify)
 {
@@ -42,7 +46,7 @@ void mass_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    USB_CONTROL |= USB_EP_DISABLE(1);
+    USB_CONTROL |= USB_EP_DISABLE(USB_MASS_ENDPOINT);
 }
 
 void mass_receive(UsbDevice *device, unsigned endpoint)
@@ -51,8 +55,6 @@ void mass_receive(UsbDevice *device, unsigned endpoint)
     if (mass_state.storage && mass_state.storage->notify)
         mass_state.storage->notify(device);
 }
-
-/* Shutdown waits for the worker to acknowledge a stop request. */
 
 bool mass_launch(void)
 {
@@ -63,12 +65,10 @@ bool mass_launch(void)
 
     /* HID-only mode still starts the worker. Report whether the storage
      * interface accepted its wake callback. */
-    bool attached = false;
-    if (notified)
-        attached = true;
-    return attached;
+    return notified != 0;
 }
 
+/* Shutdown waits for the worker to acknowledge a stop request. */
 int mass_shutdown(void)
 {
     mass_lock_destroy();
@@ -77,8 +77,7 @@ int mass_shutdown(void)
     task_post_user(usb_msd_name, 2, (uint32_t)MASS_STOP, (uintptr_t)stopped);
     semaphore_wait(stopped, 0);
     free(stopped);
-    int result = task_terminate(usb_msd_name);
-    return result;
+    return task_terminate(usb_msd_name);
 }
 
 KERNEL_RAM(core) void mass_lock_destroy(void)
@@ -88,33 +87,48 @@ KERNEL_RAM(core) void mass_lock_destroy(void)
 
 enum { GET_MAX_LUN = 0xfe, BULK_RESET = 0xff };
 
+static void standard_request(UsbDevice *device, const UsbRequest *request)
+{
+    switch (request->request) {
+        case USB_GET_STATUS:
+        case USB_SET_INTERFACE:
+            device->phase = USB_IDLE;
+            break;
+        case USB_GET_INTERFACE: {
+            uint8_t alternate = 0;
+            usb_stage(device, request->length, &alternate, 1);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+/* The host asks for the number of units first, which opens the endpoints. */
+static void open_storage(UsbDevice *device, const UsbRequest *request)
+{
+    uint8_t *lun = device->buffer;
+    usb_open_endpoint(USB_IN | USB_MASS_ENDPOINT, USB_BULK, false, usb_bulk.tx);
+    usb_open_endpoint(USB_MASS_ENDPOINT, USB_BULK, true, usb_bulk.rx);
+    usb_state.rx[USB_MASS_ENDPOINT] = mass_receive;
+    USB_CONTROL &= ~USB_EP_DISABLE(USB_MASS_ENDPOINT);
+    *lun = 0;
+    usb_stage(device, request->length, lun, 1);
+}
+
 unsigned mass_setup(UsbDevice *device, UsbRequest *request)
 {
     switch (request->type & USB_TYPE_MASK) {
         case USB_STANDARD:
-            switch (request->request) {
-                case USB_GET_STATUS:
-                case USB_SET_INTERFACE:
-                    device->phase = USB_IDLE;
-                    break;
-                case USB_GET_INTERFACE: {
-                    uint8_t alternate = 0;
-                    usb_stage(device, request->length, &alternate, 1);
-                    break;
-                }
-            }
+            standard_request(device, request);
             break;
         case USB_CLASS:
-            if (request->request == GET_MAX_LUN) {
-                uint8_t *lun = device->buffer;
-                usb_open_endpoint(USB_IN | 1, USB_BULK, false, usb_bulk.tx);
-                usb_open_endpoint(1, USB_BULK, true, usb_bulk.rx);
-                usb_state.rx[1] = mass_receive;
-                USB_CONTROL &= ~USB_EP_DISABLE(1);
-                *lun = 0;
-                usb_stage(device, request->length, lun, 1);
-            } else if (request->request == BULK_RESET)
+            if (request->request == GET_MAX_LUN)
+                open_storage(device, request);
+            else if (request->request == BULK_RESET)
                 device->phase = USB_IDLE;
+            break;
+        default:
             break;
     }
     return 0;
@@ -154,9 +168,12 @@ void mass_task(void)
                 mutex_unlock(&mass_state.lock);
                 break;
             case MASS_STOP:
+                /* The caller terminates this task. */
                 semaphore_post(message.payload.stopped);
                 for (;;)
                     task_delay(10000);
+            default:
+                break;
         }
     }
 }

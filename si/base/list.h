@@ -10,14 +10,13 @@ struct ListHead {
 
 _Static_assert(sizeof(ListHead) == 8, "list head");
 
-/* Retain the successor before entering a loop that may unlink and free
- * the current list entry. The head must be an initialized circular list. */
+/* The body may unlink and free the current entry. */
+/* NOLINTBEGIN(bugprone-macro-parentheses): item is a name that the macro declares */
 #define LIST_FOR_EACH_SAFE(item, head)                                                             \
     for (ListHead *item = (head)->next, *item##_next = item->next; item != (head);                 \
          item = item##_next, item##_next = item->next)
+/* NOLINTEND(bugprone-macro-parentheses) */
 
-/* The power manager and the link layer each expose a tail insertion
- * entry point. Queue operations also use this inside a critical section. */
 static inline void list_insert_tail(ListHead *entry, ListHead *head)
 {
     ListHead *previous = head->previous;

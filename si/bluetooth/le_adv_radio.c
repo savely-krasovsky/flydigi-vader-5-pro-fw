@@ -2,8 +2,8 @@
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_rx.h"
 #include "bluetooth/le_sleep.h"
+#include "bluetooth/le_submit.h"
 #include "bluetooth/le_timing.h"
-#include "bluetooth/le_tx.h"
 #include "bluetooth/radio_sleep.h"
 #include <string.h>
 
@@ -32,29 +32,25 @@ void le_adv_packet(const LeRadio *radio, LePacket *packet, uint8_t type, uint8_t
             packet->rx_random = radio->peer.kind;
             memcpy(packet->payload + ADDRESS_SIZE, radio->peer.address, ADDRESS_SIZE);
             break;
+        default:
+            break;
     }
 }
 
 int le_adv_start(LeSlot *slot, const LeAdvSchedule *schedule)
 {
-    enum {
-        ADV_PRIORITY = 26,
-        ADDRESS_AND_DATA = 37,
-        NO_BUFFER = -2,
-        INSTANT = 5,
-        OFFSET = 4,
-        LATENCY = 9
-    };
+    enum { ADDRESS_AND_DATA = ADDRESS_SIZE + 31, NO_BUFFER = -2 };
+    enum { WINDOW_US = 50, LEAD_US = 50 };
     LeRadio *radio = slot->radio;
     LeFrame *frame = &radio->frame;
-    le_set_priority(radio, ADV_PRIORITY);
+    le_set_priority(radio, LE_PRIORITY_ADVERTISING);
     le_advertising_access(frame);
-    le_set_window(radio, 50, 50);
+    le_set_window(radio, LEAD_US, WINDOW_US);
     le_set_period(slot, schedule->interval * BT_SLOT_US, 1);
     le_set_mode(slot, LE_ADVERTISING, 0, 0);
     uint8_t policy = schedule->filter;
     le_set_filter(slot->radio, policy);
-    frame->adv_index = (schedule->spacing * BT_SLOT_US) | schedule->count << 14;
+    frame->adv_index = (schedule->spacing * BT_SLOT_US) | schedule->count << LE_ADV_COUNT_SHIFT;
     if (schedule->type != ADV_NONCONN_IND && schedule->interval >= 11)
         le_adv_timeout(slot);
     le_set_adv_channels(slot, schedule->channels);
@@ -90,9 +86,9 @@ int le_adv_start(LeSlot *slot, const LeAdvSchedule *schedule)
     le_prepare_tx(slot, radio->tx[1], 1);
     frame->options &= ~16;
     le_register_power(slot);
-    le_anchor_write(slot, INSTANT, 0);
-    le_anchor_write(slot, OFFSET, 0x7ff);
-    le_anchor_write(slot, LATENCY, 16);
+    le_anchor_write(slot, ANCHOR_INSTANT, 0);
+    le_anchor_write(slot, ANCHOR_OFFSET, 0x7ff);
+    le_anchor_write(slot, ANCHOR_LATENCY, 16);
     le_enable(slot, 1);
     frame->format |= 4;
     return 0;

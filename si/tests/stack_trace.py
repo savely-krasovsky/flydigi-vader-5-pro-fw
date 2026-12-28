@@ -57,6 +57,10 @@ class StackTrace:
                 own = *stacks, range(FLASH, machine.flash_code_end)
                 args = ["own" if any(arg in area for area in own) else machine.origin(arg)
                         for arg in args]
+                # A copy made on the stack is a choice of the compiler. What is
+                # done with it shows in the other calls and in the memory.
+                if service in (MEMCPY, MEMSET) and args[0] == "own":
+                    return
             self.calls.append((service, args))
 
     def switched(self, machine):

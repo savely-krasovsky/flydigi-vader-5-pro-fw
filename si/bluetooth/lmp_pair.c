@@ -2,10 +2,11 @@
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/hci_codes.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_legacy.h"
 #include "bluetooth/lmp_opcode.h"
-#include "bluetooth/lmp_receive.h"
+#include "bluetooth/lmp_reply.h"
 #include "bluetooth/transport.h"
 #include "kernel/fault.h"
 #include "sdk/ssp.h"
@@ -19,6 +20,9 @@ enum {
     MITM_REQUIRED = 1,
     PUBLIC_KEY_FRAGMENT = 16,
 };
+
+/* The type of the encapsulated PDU that carries a P-192 public key. */
+enum { ENCAPSULATED_KEY_MAJOR = 1, ENCAPSULATED_KEY_P192 = 1 };
 
 void lmp_select_protocol(struct PairingState *pairing)
 {
@@ -49,8 +53,8 @@ void lmp_select_protocol(struct PairingState *pairing)
 void lmp_prepare_public_key(LmpConnection *connection)
 {
     struct PairingState *pairing = connection->pairing;
-    pairing->major_type = 1;
-    pairing->minor_type = 1;
+    pairing->major_type = ENCAPSULATED_KEY_MAJOR;
+    pairing->minor_type = ENCAPSULATED_KEY_P192;
     pairing->length = sizeof pairing->local_key;
     radio_block_rx(connection->link);
     ssp_public_key(connection->pairing->local_key);
@@ -68,20 +72,18 @@ void lmp_receive_public_key(LmpConnection *connection, const uint8_t *payload)
     memcpy(connection->pairing->remote_key + connection->pairing->remote_key_size, payload,
            PUBLIC_KEY_FRAGMENT);
     connection->pairing->remote_key_size += PUBLIC_KEY_FRAGMENT;
-    lmp_response(connection, "11", LMP_ACCEPTED, LMP_ENCAPSULATED_PAYLOAD >> 1);
+    lmp_accept(connection, LMP_ENCAPSULATED_PAYLOAD);
     if (connection->pairing->remote_key_size != connection->pairing->length)
         return;
 
     uint8_t key[connection->pairing->length];
     bt_reverse(connection->pairing->remote_key, key, connection->pairing->length / 2);
-    unsigned half = connection->pairing->length / 2;
+    int half = connection->pairing->length / 2;
     bt_reverse(connection->pairing->remote_key + half, key + half, half);
     if (!ssp_shared_secret(key, connection->pairing->shared_key))
         cpu_assert_debug();
     endian_change(connection->pairing->shared_key, sizeof connection->pairing->shared_key);
 }
-
-enum { PEER_CHECK_RECEIVED = 1u << 13 };
 
 void lmp_local_check(LmpConnection *connection, uint8_t output[16])
 {
@@ -102,7 +104,7 @@ void lmp_accept_check(LmpConnection *connection)
 {
     uint8_t check[16];
     lmp_local_check(connection, check);
-    lmp_response(connection, "11", LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
+    lmp_accept(connection, LMP_DHKEY_CHECK);
     lmp_response(connection, lmp_block_fields, LMP_DHKEY_CHECK, check);
 }
 
@@ -118,11 +120,9 @@ bool lmp_verify_check(LmpConnection *connection, const uint8_t *payload)
     pair = connection->pairing;
     f3_function(pair->shared_key, pair->remote_random, pair->local_random, random, io,
                 connection->link->address, hci_info.address, expected);
-    connection->encryption_status |= PEER_CHECK_RECEIVED;
+    connection->encryption_status |= MUTUAL_AUTHENTICATION;
     return memcmp(received, expected, sizeof received) == 0;
 }
-
-enum { USER_CONFIRMATION_REQUEST = 51, AUTHENTICATION_FAILURE = 5 };
 
 void lmp_request_check(LmpConnection *connection)
 {
@@ -142,18 +142,18 @@ enum PairingAction lmp_verify_number(LmpConnection *connection)
         confirm_bit = 0;
     }
     f1_function(pair->remote_key, pair->local_key, pair->remote_random, &confirm_bit, expected);
-    if (memcmp(expected, connection->pairing->remote_commitment, sizeof expected)) {
-        lmp_response(connection, "111", LMP_REJECTED, LMP_SIMPLE_PAIRING_NUMBER >> 1,
-                     AUTHENTICATION_FAILURE);
+    if (memcmp(expected, connection->pairing->remote_commitment, sizeof expected) != 0) {
+        lmp_reject(connection, LMP_SIMPLE_PAIRING_NUMBER, HCI_AUTHENTICATION_FAILURE);
         return PAIR_REJECT;
     }
 
-    lmp_response(connection, "11", LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
+    lmp_accept(connection, LMP_SIMPLE_PAIRING_NUMBER);
     pair = connection->pairing;
     if (pair->protocol != PAIR_PASSKEY) {
         uint32_t number =
             g_function(pair->local_key, pair->remote_key, pair->local_random, pair->remote_random);
-        lmp_emit_event(USER_CONFIRMATION_REQUEST, "A4", connection->link->address, number);
+        lmp_emit_event(HCI_EVENT_USER_CONFIRMATION_REQUEST, "A4", connection->link->address,
+                       number);
         return PAIR_ASK_USER;
     }
 

@@ -12,17 +12,11 @@
 #include "usb/usb_state.h"
 #include <string.h>
 
-unsigned usb_register_reset(unsigned interface, UsbReset handler)
-{
-    if (interface > USB_INTERFACES)
-        return 0;
-    UsbWorkspace *usb = usb_state.workspace;
-    if (usb) {
-        uintptr_t slot = (uintptr_t)usb->reset + interface * sizeof(handler);
-        *(UsbReset *)slot = handler;
-    }
-    return interface;
-}
+/* Where a configuration keeps the bytes that depend on the mode. */
+enum { INTERFACE_NUMBER = 2, REPORT_LENGTH = 16 };
+
+/* Half the current in milliamperes that the pad may take from the port. */
+#define MAX_POWER(milliamperes) ((milliamperes) / 2)
 
 unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface)
 {
@@ -31,7 +25,7 @@ unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface)
         memcpy(output, xinput_interfaces, sizeof xinput_interfaces);
     else
         memcpy(output, hid_interface, sizeof hid_interface);
-    output[2] = *interface;
+    output[INTERFACE_NUMBER] = *interface;
     if (usb_register_setup(*interface, hid_setup) != *interface ||
         usb_register_reset(*interface, hid_reset) != *interface)
         cpu_assert_debug();
@@ -42,8 +36,8 @@ unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface)
     }
     bool xinput = mode_state()->mode == MODE_XINPUT;
     unsigned size = xinput ? sizeof xinput_report_descriptor : sizeof switch_report_descriptor;
-    output[16] = size;
-    output[17] = size >> 8;
+    output[REPORT_LENGTH] = size;
+    output[REPORT_LENGTH + 1] = size >> 8;
     ++*interface;
     return xinput ? sizeof xinput_interfaces : sizeof hid_interface;
 }
@@ -52,26 +46,21 @@ void hid_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    USB_CONTROL |= USB_EP_DISABLE(2);
+    USB_CONTROL |= USB_EP_DISABLE(USB_REPORT_OUT);
     /* Reset runs in the USB interrupt and clears the shared flags in two writes. */
     link_flags_clear(1u << 9);
     link_flags_clear(USB_ADDRESS_SET);
 }
 
-unsigned hid_aux_setup(UsbDevice *device, UsbRequest *request)
-{
-    return dispatch_hid(device, request, false);
-}
-
 MODULE_STATE UsbPart usb_parts[1][USB_INTERFACES + 1];
 static const uint8_t configuration_headers[][9] = {
-    {9, USB_DESC_CONFIGURATION, 0, 0, 2, 1, 0, 0x80, 350 / 2},
-    {9, USB_DESC_CONFIGURATION, 0, 0, 0, 1, 0, 0x80, 500 / 2}};
+    {9, USB_DESC_CONFIGURATION, 0, 0, 2, 1, 0, 0x80, MAX_POWER(350)},
+    {9, USB_DESC_CONFIGURATION, 0, 0, 0, 1, 0, 0x80, MAX_POWER(500)}};
 
 void usb_set_part(uint8_t port, unsigned slot, UsbPart builder)
 {
     if (slot > USB_INTERFACES) {
-        memset(usb_parts[port], 0, sizeof usb_parts[port]);
+        memset((void *)usb_parts[port], 0, sizeof usb_parts[port]);
         return;
     }
     usb_parts[port][slot] = builder;
@@ -114,10 +103,5 @@ UsbEndpointRole usb_endpoint_role(uint8_t endpoint)
 
 bool usb_accepts_output(UsbEndpointRole role, uint8_t endpoint)
 {
-    return role == EP_OUT && endpoint != 1;
-}
-
-unsigned hid_setup(UsbDevice *device, UsbRequest *request)
-{
-    return dispatch_hid(device, request, true);
+    return role == EP_OUT && endpoint != USB_REPORT_IN;
 }
