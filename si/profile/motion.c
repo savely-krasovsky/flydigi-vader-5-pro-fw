@@ -14,7 +14,7 @@ static int16_t stick_delta(int16_t position, int8_t gain)
     return position * gain / STICK_SCALE;
 }
 
-static int16_t gyro_delta(int16_t rate, int8_t gain)
+static int gyro_delta(int16_t rate, int8_t gain)
 {
     return rate * gain / GYRO_SCALE;
 }
@@ -60,12 +60,17 @@ static inline bool read_stick(int16_t *dx, int16_t *dy, bool held)
     return true;
 }
 
+/* Complete the scratch pair before adding the gyro. */
+static inline void store_curve_y(volatile int16_t *dy, int16_t y)
+{
+    *dy = y;
+}
+
 static void held_motion(int16_t *dx, int16_t *dy, Movement gyro, const MotionTrack *track)
 {
     if (read_stick(dx, dy, true)) {
         *dx = stick_delta(*dx, track->curve_x);
-        /* The held curve publishes Y to the scratch pair before the gyro addition. */
-        *(volatile int16_t *)dy = stick_delta(*dy, track->curve_y);
+        store_curve_y(dy, stick_delta(*dy, track->curve_y));
     } else {
         *dx = 0;
         *dy = 0;
@@ -78,14 +83,14 @@ static inline void profile_stick(int16_t *dx, int16_t *dy, const MotionBinding *
 {
     if (read_stick(dx, dy, false)) {
         *dx = stick_delta(*dx, binding->curve_x);
-        *dy = stick_delta(*dy, binding->curve_y);
+        store_curve_y(dy, stick_delta(*dy, binding->curve_y));
     } else {
         *dx = 0;
         *dy = 0;
     }
 }
 
-static inline void bound_motion(int16_t *dx, int16_t *dy, Movement gyro,
+static inline void bound_motion(int16_t *dx, int16_t *dy, int16_t rate,
                                 const MotionBinding *binding)
 {
     /* A priority binding adds its curve bytes as offsets. An ordinary
@@ -105,11 +110,10 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, Movement gyro,
     } else {
         profile_stick(dx, dy, binding);
     }
-    *dx += gyro_delta(gyro.x, binding->scale_x);
-    *dy += gyro_delta(gyro.y, binding->scale_y);
+    *dx += gyro_delta(rate, binding->scale_x);
 }
 
-static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, Movement gyro)
+static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate)
 {
     const MappingState *state = &controller.mapping;
     bool locked = state->anchor.locked == 1;
@@ -125,15 +129,15 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, Movement gyr
         if (toggle && startup.mapping.motion[index].type == MAP_TOGGLE) {
             const MotionBinding *binding = &startup.mapping.motion[index];
             profile_stick(dx, dy, binding);
-            /* Sample both gains after the curve, before updating either axis. */
-            int8_t scale_x = binding->scale_x, scale_y = binding->scale_y;
-            *dx += gyro_delta(gyro.x, scale_x);
-            *dy += gyro_delta(gyro.y, scale_y);
+            /* The latch finishes the horizontal gain on its own path. */
+            int gain = gyro_delta(rate, binding->scale_x);
+            __asm__("" : "+r"(gain));
+            *dx += gain;
             return binding;
         }
         const MotionBinding *binding = &startup.mapping.motion[index];
         if (mapping_active(binding->source) == 1) {
-            bound_motion(dx, dy, gyro, binding);
+            bound_motion(dx, dy, rate, binding);
             return binding;
         }
     }
@@ -153,9 +157,10 @@ static bool stick_suppressed(bool active)
 static void open_motion(unsigned x, unsigned y)
 {
     MappingState *state = &controller.mapping;
-    /* Carry the reload value through the free-track scan. */
+    /* Carry the reload value and horizontal origin through the free-track scan. */
     register unsigned ticks __asm__("r1") = 10;
-    __asm__("" : "+r"(ticks));
+    register unsigned origin __asm__("r10") = x;
+    __asm__("" : "+r"(ticks) : "r"(origin));
     if (!state->motion_cooldown) {
         unsigned i = track_available();
         if (i < TRACK_COUNT) {
@@ -165,10 +170,7 @@ static void open_motion(unsigned x, unsigned y)
             track->active = 0;
             track->type = MAP_MOTION;
             track->source = MOTION_SOURCE;
-            /* Keep the scaled origin for the two horizontal stores. */
-            register unsigned start_x __asm__("r8") = (uint8_t)x * TRACK_SCALE;
-            __asm__("" : : "r"(start_x));
-            track->x = start_x;
+            track->x = (uint8_t)origin * TRACK_SCALE;
             track->y = (uint8_t)y * TRACK_SCALE;
             track->target_x = track->x;
             track->target_y = track->y;
@@ -238,9 +240,13 @@ consume_held:
     /* Only an accepted sample replaces the published movement. */
     Movement movement = {0, 0};
     uint8_t x = 0, y = 0;
-    const MotionBinding *binding = select_motion(&dx, &dy, gyro);
+    const MotionBinding *binding = select_motion(&dx, &dy, gyro.x);
     bool active = binding != NULL;
     if (binding) {
+        /* Both paths retain the vertical curve result until the final gain. */
+        unsigned curve_y = (uint16_t)dy;
+        __asm__("" : : "r"(curve_y));
+        dy += gyro_delta(gyro.y, binding->scale_y);
         movement = (Movement){dx, dy};
         /* Read the contact origin in Y, X order after the curve. */
         const volatile MotionBinding *origin = binding;
