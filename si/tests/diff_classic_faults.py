@@ -11,6 +11,16 @@ from kernel import check_assert_halt
 from machine import require
 
 
+def deny_malloc(pair):
+    """Fail the heap request and record its size for each controller."""
+    for cpu in pair.both:
+        def deny(size, *_, machine=cpu):
+            machine.events.append(size)
+            return 0
+
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+
+
 def halt(pair, name, address, *args):
     """Run an ordinary function entry and stop only after its assertion has halted."""
     class Halted(Exception):
@@ -46,6 +56,13 @@ def compare(elf, app):
         for cpu in pair.both:
             cpu.store(DATA, PEER[::-1])
         check(pair, name, address, DATA, DATA+32)
+
+    pair, _ = connected(elf, app, DecoderPort)
+    deny_malloc(pair)
+    check(pair, "lmp_role_open", 0x1E1CF7E, FIRST)
+    for cpu in pair.both:
+        require(cpu.events == [20] and cpu.read(FIRST+132, "I") == (0,),
+                "No partial role change on allocation failure")
 
     pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
