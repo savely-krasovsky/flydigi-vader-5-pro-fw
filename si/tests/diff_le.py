@@ -84,6 +84,22 @@ class LePair(KernelPair):
             machine.accesses.clear()
 
 
+def expect_le_assert(pair, name, entry, *args):
+    """Observe the real assertion handler, including its permanent interrupt lock."""
+    from kernel import LOCK_DEPTH
+
+    for cpu in pair.both:
+        def asserting(*_, cpu=cpu):
+            cpu.terminated = True
+
+        cpu.observe_call(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserting)
+        cpu.cpu.set_reg("icfg", 0x300)
+    pair.call(name, entry, *args, budget=50000)
+    for cpu in pair.both:
+        require(cpu.terminated and cpu.read(LOCK_DEPTH, "I") == (1,) and
+                cpu.cpu.get_reg("icfg") == 0x100, f"Expected assertion lock in {name}")
+
+
 def compare_radio(elf, app):
     pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 512)), LePort)
     rng = random.Random(0x1E18530)
@@ -1110,7 +1126,28 @@ def compare_slots(elf, app):
         require(pair.factory.read(RADIOS+596+339, "B") == (resumed,), "Resume suspended slot")
         pair.call("le_slot_close", 0x1E19FE8, second, budget=20000)
         require(pair.factory.read(0x11320, "B") == (0,), "LE active slot count")
-    return pair.results()
+    counts, coverage = pair.results()
+    # There are two hardware slots and two radio descriptors. A third
+    # request must not displace either active connection.
+    for name, entry in (("le_slot_alloc", 0x1E1A0C4), ("le_radio_alloc", 0x1E1A108)):
+        pair = slot_pair(elf, app)
+        for index in range(2):
+            slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+            require(slot == SLOTS + index*28, "Fill the two hardware slots")
+        before = pair.factory.load(EXCHANGE, 1272)
+        expect_le_assert(pair, name, entry)
+        require(pair.factory.load(EXCHANGE, 1272) == before, "Existing LE descriptors preserved")
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+
+    pair = slot_pair(elf, app)
+    for offset in (0, 0xfffe):
+        actual = pair.call("le_offset", 0x1E1855A, EXCHANGE+offset, result=True)
+        require(actual == offset, "Representable LE DMA offset")
+    expect_le_assert(pair, "le_offset", 0x1E1855A, EXCHANGE+0xffff)
+    extra, visited = pair.results()
+    return counts + extra, coverage | visited
 
 
 class ConnectionSetup(RadioExchange):
