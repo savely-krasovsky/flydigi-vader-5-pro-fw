@@ -286,20 +286,35 @@ def compare(elf, app):
                     require(reports[0][5*count:15] == scratch[5*count:15], "Untouched slots")
 
     # A press tests a bit modulo 32. Holding a key shifts a 32-bit word
-    # and drops the bit entirely above 31. Both ignore the unbound marker.
-    for source, mode in product(range(256), (0, 1)):
-        buttons = 1 << (source & 31)
+    # and drops the bit entirely above 31. Check all four transitions.
+    # When the selected bit is clear, every other bit is set. Seed a running
+    # timer to distinguish unbound, decremented, reloaded and cleared states.
+    for source, mode, before, down in product(range(256), (0, 1), (0, 1), (0, 1)):
+        bit = 1 << (source % 32)
+        other = 0xffffffff ^ bit
+        buttons = bit if down else other
         for cpu in pair.both:
             prepare_flashplay(cpu)
             cpu.write(CONTROLLER+131, "B", 1)
+            cpu.write(CONTROLLER+252, "I", bit if before else other)
             cpu.store(CONTROLLER+724, b"\x01"+b"\xff"*15)
             cpu.write(CONTROLLER+725, "5B", source, mode, 90, 2, 0)
             cpu.write(CONTROLLER+949, "I", buttons)
+            cpu.write(0x6A00, "B3xB3xB", 5, 32, 33)
         service()
-        active = source != 255 and (mode == 0 or source < 32)
-        levels = bytes((90, 90)) if active else bytes(2)
-        require(pair.factory.load(BOARD+105, 2) == levels,
-                f"Feedback index {source} in mode {mode}")
+        expected = (5, 32, 33)
+        if source != 255 and mode == 0:
+            expected = (2, 90, 90) if down and not before else (4, 32, 33)
+        elif source < 32:
+            if down:
+                expected = (2, 90, 90)
+            elif before:
+                expected = (0, 0, 0)
+        for cpu in pair.both:
+            require(cpu.read(0x6A00, "B3xB3xB") == expected and
+                    cpu.load(BOARD+105, 2) == bytes(expected[1:]) and
+                    cpu.read(CONTROLLER+252, "I") == (buttons,),
+                    f"Feedback index {source}, mode {mode}, {before} to {down}")
 
     # Exercise a real contact and its feedback binding in the same pass.
     # Press and hold for two samples, then release for two. Direct reports
