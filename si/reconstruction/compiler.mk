@@ -93,8 +93,9 @@ $(OUT)/bluetooth/serial.o: CFLAGS += -mllvm -likely-branch-weight=20 -mllvm -unl
 $(OUT)/profile/command.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Keep control acknowledgements close to the HID handlers.
 $(OUT)/bluetooth/classic_acl.o: CFLAGS += -mllvm -likely-branch-weight=3
-# Keep the HID profile on the main ATT request path.
-$(addprefix $(OUT)/bluetooth/,le_acl.o attributes.o gatt.o): CFLAGS += \
+# Keep the HID profile on the main ATT request path. The same bias
+# places the extended feature reply before the fixed channel list.
+$(addprefix $(OUT)/bluetooth/,le_acl.o attributes.o gatt.o signaling.o): CFLAGS += \
     -mllvm -likely-branch-weight=4 -mllvm -unlikely-branch-weight=3
 # Preserve the host inbox and four saved reply pointers in the BR23 task frame.
 $(OUT)/bluetooth/host.o: CFLAGS += -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=7
