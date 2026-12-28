@@ -4,6 +4,7 @@ from struct import pack
 
 from board import CONTROLLER
 from diff_acl_receive import RECEIVED, enqueue
+from diff_le import list_entries
 from diff_radio_rx import notification
 from diff_sniff import FIRST, LINKS
 from diff_tws import DATA, OUTPUT, PENDING, tws_setup
@@ -217,30 +218,38 @@ def respond(pair, clocks=(), ready=1, received=0, offset=0):
     pair.call("tws_data_receive", 0x1E2905C, FIRST, REPLY, size, budget=100000)
 
 
-def capture_fragment(pair, length):
-    """Observe the controller's next packet before the absent peer's queue."""
-    class FragmentReady(Exception):
-        pass
+class FragmentReady(Exception):
+    """The controller handed off a packet to the absent peer."""
 
+
+def watch_fragments(pair):
     def stop(node, head, *_):
         if head == QUEUE:
             raise FragmentReady(node-12)
 
-    captured = []
     for cpu in pair.both:
         cpu.observe_call(cpu.symbols.get("tws_list_append", 0x1E0EC66), stop)
+
+
+def capture_fragment(pair, name, address, *args):
+    """Observe one packet at the list boundary without resuming the producer."""
+    captured = []
+    for cpu in pair.both:
         try:
-            cpu.call(cpu.symbols.get("tws_data_receive", 0x1E2905C), FIRST, REPLY, length,
-                     budget=100000)
+            cpu.call(cpu.symbols.get(name, address), FIRST, *args, budget=100000)
         except FragmentReady as fragment:
             ptr, = fragment.args
             size, = cpu.read(ptr+8, "H")
             captured.append((ptr, size))
         else:
             raise AssertionError("Missing transmit fragment")
-    pair.check("tws_data_receive")
+    pair.check(name)
     require(captured[0] == captured[1], "Fragment pointer and length")
     return captured[0]
+
+
+def capture_reply(pair, clocks=()):
+    return capture_fragment(pair, "tws_data_receive", 0x1E2905C, REPLY, reply_data(pair, clocks))
 
 
 def compare_receive(elf, app):
@@ -267,9 +276,8 @@ def compare_receive(elf, app):
     pair = transfer(elf, app)
     payload = bytes(range(212))*3
     packet = pending(pair, 303, 3, payload=payload, size=len(payload))
-    length = reply_data(pair, (300, 301, 302))
-
-    ptr, size = capture_fragment(pair, length)
+    watch_fragments(pair)
+    ptr, size = capture_reply(pair, (300, 301, 302))
     for cpu in pair.both:
         require(POOL < ptr < POOL+8192 and size == 679, "Pending transmit extent")
         frame = cpu.load(ptr+24, size)
@@ -329,55 +337,100 @@ def complete(pair, ptr):
     pair.call("transmit_release", 0x1E1CC3C, ptr)
 
 
-def compare_completion(elf, app):
-    # Deliver the last-fragment callback directly with the descriptor
-    # prepared by the firmware. The consumer owns a separate list for
-    # transmit_release to unlink from, without using the peer's RAM slot.
+def check_completion(elf, app, *, more):
+    # Each handoff ends the producing call. The consumer has a separate
+    # list for transmit_release to unlink from, without using the peer slot.
     pair = transfer(elf, app)
+    watch_fragments(pair)
     before = [(cpu.load(0, 8), cpu.load(QUEUE, 8)) for cpu in pair.both]
     pair.windows += ((CONSUMER, 8),)
-    for cpu in pair.both:
-        cpu.write(CONSUMER, "II", CONSUMER, CONSUMER)
     free = pair.call("buffer_largest", 0x1E2AF84, POOL, result=True)
-    prefix = pending(pair, 99, 6, size=5, payload=b"prior")
-    first = pending(pair, 100, 7, size=5, payload=b"hello")
-    ptr, size = capture_fragment(pair, reply_data(pair, (99,)))
-    require(POOL < ptr < POOL+8192 and size == 41, "Final fragment size")
-    require(pair.factory.read(ptr+3, "B") == (31,) and pair.factory.read(ptr+20, "I") == (7,),
-            "Completion event and sequence")
-    require(pair.factory.load(ptr+56, 9) == pack("<HH", 5, AUDIO)+b"hello", "Complete payload")
-    require(pair.factory.read(ptr+44, "III") == (100, 7, 99), "Previous acknowledged clock")
-    node = ptr+12
-    pair.call("tws_list_append", 0x1E0EC66, node, CONSUMER)
-    for cpu in pair.both:
-        require(cpu.read(CONSUMER, "II") == (node, node) and
-                cpu.read(node, "II") == (CONSUMER, CONSUMER), "Consumer owns TX packet")
-    # A packet arrives after the fragment is prepared. Completion must
-    # leave it pending and wake the receiver once for both earlier packets.
-    second = pending(pair, 101, 8, size=5, payload=b"world")
     posts = [[], []]
     detached = [[], []]
+    sent = []
+
+    def check_delivery(received, waiting):
+        require(posts[0] == posts[1] == [(LINKS, 1, 5)], "Single receive notification")
+        for cpu in pair.both:
+            require(list(list_entries(cpu, RECEIVED)) == received and
+                    list(list_entries(cpu, PENDING)) == waiting, "Retire completed packets")
+
+    def check_list(cpu, log):
+        require(list(list_entries(cpu, CONSUMER)) == [ptr+12 for ptr in sent[len(log):]],
+                "Consumer owns outstanding TX packets in order")
+
     for cpu, seen, released in zip(pair.both, posts, detached, strict=True):
+        cpu.write(CONSUMER, "II", CONSUMER, CONSUMER)
+
         def observe_release(address, *_, cpu=cpu, log=released):
-            if POOL < address < POOL+8192:
-                log.append((address, cpu.read(address+12, "II"), cpu.read(CONSUMER, "II")))
+            # Buffer shrink may release a split-off tail as well.
+            if address in sent:
+                require(cpu.read(address+12, "II") == (address+12, address+12),
+                        "Detach TX packet before returning it to the pool")
+                log.append(address)
+                check_list(cpu, log)
 
         cpu.observe_call(cpu.symbols.get("buffer_release", 0x1E2AD56), observe_release)
         cpu.observe_call(cpu.symbols.get("controller_post_link", 0x1E17F6C),
                          lambda link, count, event, *_, log=seen: log.append((link, count, event)))
+
+    def accept(fragment, event, clock, sequence, previous, payload):
+        ptr, size = fragment
+        data = pack("<HH", len(payload), AUDIO)+payload
+        require(POOL < ptr < POOL+8192 and size == 32+len(data), "TX fragment size")
+        require(pair.factory.read(ptr+3, "B") == (event,) and
+                pair.factory.read(ptr+20, "I") == (sequence,), "Completion event and sequence")
+        require(pair.factory.read(ptr+24, "HBBB3xI") ==
+                (size-4, 6, 1, event == 31, 1000 if event == 31 else 0), "Data channel header")
+        require(pair.factory.read(ptr+36, "BBHH2xIII") ==
+                (0, 2, len(data), 0, clock, sequence, previous), "Extent and clock chain")
+        require(pair.factory.load(ptr+56, len(data)) == data, "Complete payload")
+        pair.call("tws_list_append", 0x1E0EC66, ptr+12, CONSUMER)
+        sent.append(ptr)
+        for cpu, log in zip(pair.both, detached, strict=True):
+            check_list(cpu, log)
+        return ptr
+
+    prefix = pending(pair, 99, 6, size=5, payload=b"prior")
+    first = pending(pair, 100, 7, size=5, payload=b"hello")
+    expected = [prefix, first]
+    if more:
+        second = pending(pair, 101, 8, size=4, payload=b"good")
+        third = pending(pair, 102, 9, size=5, payload=b"world")
+        expected += [second, third]
+    ptr = accept(capture_reply(pair, (99,)), 29 if more else 31, 100, 7, 99, b"hello")
+    if more:
+        # The first MORE callback must allocate and fill a new TX packet.
+        for cpu in pair.both:
+            cpu.write(CONTEXT, "I", ptr)
+        fragment = capture_fragment(pair, "tws_data_event", 0x1E292CA, 29, CONTEXT)
+        pair.call("transmit_release", 0x1E1CC3C, ptr)
+        middle = accept(fragment, 29, 101, 8, 0, b"good")
+        check_delivery([prefix, first], [second, third])
+        # Another reply arrives while the middle packet is still in flight.
+        # The second MORE callback must not retransmit the copied last packet.
+        ptr = accept(capture_reply(pair), 31, 102, 9, 0, b"world")
+        complete(pair, middle)
+        check_delivery([prefix, first, second], [third])
+
+    # A late arrival must remain pending after the last callback.
+    late = pending(pair, 103, 10, size=4, payload=b"late")
     complete(pair, ptr)
-    require(detached[0] == detached[1] == [(ptr, (node, node), (CONSUMER, CONSUMER))],
-            "Detach TX packet before returning it to the pool")
-    require(posts[0] == posts[1] == [(LINKS, 1, 5)], "Single receive notification")
-    require(pair.factory.read(RECEIVED, "II") == (prefix, first) and
-            pair.factory.read(PENDING, "II") == (second, second), "Retire completed packets")
+    require(detached[0] == detached[1] == sent, "Release each TX packet once in order")
+    check_delivery(expected, [late])
     notification(pair)
-    require(pair.call("buffer_largest", 0x1E2AF84, POOL, result=True) == free, "Released TX packet")
+    require(pair.call("buffer_largest", 0x1E2AF84, POOL, result=True) == free, "Released TX pool")
     for cpu, (zero, code) in zip(pair.both, before, strict=True):
         if cpu.ram_order is not None:
             require(cpu.ram_order.writes == cpu.ram_order.transfers == 0, "Access to low RAM")
         require(cpu.load(0, 8) == zero and cpu.load(QUEUE, 8) == code, "Low RAM or P33 changed")
     return pair.results()
+
+
+def compare_completion(elf, app):
+    counts, hits = check_completion(elf, app, more=False)
+    more, extra = check_completion(elf, app, more=True)
+    return counts + more, hits | extra
 
 
 def compare_transfer(elf, app):
