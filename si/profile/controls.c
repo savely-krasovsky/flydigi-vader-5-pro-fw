@@ -102,11 +102,12 @@ static inline void buttons_update(uint32_t buttons)
         buttons = chord_buttons(buttons, source, chord);
     }
 
-    for (uint8_t source = 0; source < BUTTON_SOURCES; source++) {
-        uint32_t bit = 1u << source;
+    for (unsigned key = 0; key < BUTTON_SOURCES; key++) {
+        uint8_t source = key;
+        uint32_t bit = 1u << key;
         if (!(buttons & bit) || (state->buttons & bit))
             continue;
-        if (source == RT && state->anchor.locked == 1)
+        if (key == RT && state->anchor.locked == 1)
             continue;
         if (source == SELECT_BUTTON || source == LS)
             state->direct_ticks = 2;
@@ -124,11 +125,17 @@ static inline bool blocks_follow(unsigned axis)
              (axis == STICK_RIGHT && type == MAP_RIGHT_AXIS) || type == MAP_AXIS_SWITCH) &&
             (track->duration & 2))
             return true;
-        if (axis == STICK_LEFT && type >= MAP_SEQUENCE && type <= MAP_SEQUENCE_HELD &&
-            (__builtin_expect(track->step == STEP_LEFT_EXCLUSIVE, false) ||
-             track->step == STEP_LEFT_REVERSE_EXCLUSIVE) &&
-            track->active == 1)
-            return true;
+        if (axis == STICK_LEFT && type >= MAP_SEQUENCE && type <= MAP_SEQUENCE_HELD) {
+            unsigned step = track->step;
+            if (step != STEP_LEFT_REVERSE_EXCLUSIVE) {
+                /* Keep the step address live through the second exclusive test. */
+                __asm__("" : : "r"(&track->step));
+                if (step != STEP_LEFT_EXCLUSIVE)
+                    continue;
+            }
+            if (track->active == 1)
+                return true;
+        }
     }
     return false;
 }
