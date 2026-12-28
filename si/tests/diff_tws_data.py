@@ -188,7 +188,7 @@ def compare_recovery(elf, app):
     return pair.results()
 
 
-REPLY, CONTEXT, POOL = 0x19800, 0x19F00, 0x1A000
+REPLY, CONTEXT, CONSUMER, POOL = 0x19800, 0x19F00, 0x19F04, 0x1A000
 
 
 def transfer(elf, app, pool_size=8192):
@@ -217,6 +217,32 @@ def respond(pair, clocks=(), ready=1, received=0, offset=0):
     pair.call("tws_data_receive", 0x1E2905C, FIRST, REPLY, size, budget=100000)
 
 
+def capture_fragment(pair, length):
+    """Observe the controller's next packet before the absent peer's queue."""
+    class FragmentReady(Exception):
+        pass
+
+    def stop(node, head, *_):
+        if head == QUEUE:
+            raise FragmentReady(node-12)
+
+    captured = []
+    for cpu in pair.both:
+        cpu.observe_call(cpu.symbols.get("tws_list_append", 0x1E0EC66), stop)
+        try:
+            cpu.call(cpu.symbols.get("tws_data_receive", 0x1E2905C), FIRST, REPLY, length,
+                     budget=100000)
+        except FragmentReady as fragment:
+            ptr, = fragment.args
+            size, = cpu.read(ptr+8, "H")
+            captured.append((ptr, size))
+        else:
+            raise AssertionError("Missing transmit fragment")
+    pair.check("tws_data_receive")
+    require(captured[0] == captured[1], "Fragment pointer and length")
+    return captured[0]
+
+
 def compare_receive(elf, app):
     # The reply needs a full-size TX buffer. Even when allocation fails,
     # the controller has already processed its pending acknowledgements.
@@ -237,27 +263,14 @@ def compare_receive(elf, app):
     counts, visited = pair.results()
 
     # Stop before the first queue operation. There is no transmit peer on
-    # this board, but the complete first fragment is observable at shrink.
+    # this board, but the complete first fragment is observable after shrink.
     pair = transfer(elf, app)
     payload = bytes(range(212))*3
     packet = pending(pair, 303, 3, payload=payload, size=len(payload))
     length = reply_data(pair, (300, 301, 302))
 
-    class FragmentReady(Exception):
-        pass
-
-    def stop(ptr, size, *_):
-        raise FragmentReady(ptr, size)
-
+    ptr, size = capture_fragment(pair, length)
     for cpu in pair.both:
-        cpu.hook(cpu.symbols.get("transmit_shrink", 0x1E1F906), stop)
-        try:
-            cpu.call(cpu.symbols.get("tws_data_receive", 0x1E2905C), FIRST, REPLY, length,
-                     budget=100000)
-        except FragmentReady as fragment:
-            ptr, size = fragment.args
-        else:
-            raise AssertionError("Missing transmit fragment")
         require(POOL < ptr < POOL+8192 and size == 679, "Pending transmit extent")
         frame = cpu.load(ptr+24, size)
         require(frame[12:14] == bytes((1, 1)) and frame[16:20] == pack("<I", 300),
@@ -265,7 +278,6 @@ def compare_receive(elf, app):
         require(frame[20:26] == pack("<BBHH", 0, 2, 640, 0), "First fragment after clocks")
         require(frame[40:] == pack("<HH", len(payload), AUDIO)+payload[:-1], "First payload")
         require(cpu.read(packet+18, "H") == (639,), "One byte left for the continuation")
-    pair.check("tws_data_receive")
     more, hits = pair.results()
     return counts + more, visited | hits
 
@@ -315,6 +327,57 @@ def complete(pair, ptr):
         cpu.write(CONTEXT, "I", ptr)
     pair.call("tws_data_event", 0x1E292CA, FIRST, event, CONTEXT, budget=50000)
     pair.call("transmit_release", 0x1E1CC3C, ptr)
+
+
+def compare_completion(elf, app):
+    # Deliver the last-fragment callback directly with the descriptor
+    # prepared by the firmware. The consumer owns a separate list for
+    # transmit_release to unlink from, without using the peer's RAM slot.
+    pair = transfer(elf, app)
+    before = [(cpu.load(0, 8), cpu.load(QUEUE, 8)) for cpu in pair.both]
+    pair.windows += ((CONSUMER, 8),)
+    for cpu in pair.both:
+        cpu.write(CONSUMER, "II", CONSUMER, CONSUMER)
+    free = pair.call("buffer_largest", 0x1E2AF84, POOL, result=True)
+    prefix = pending(pair, 99, 6, size=5, payload=b"prior")
+    first = pending(pair, 100, 7, size=5, payload=b"hello")
+    ptr, size = capture_fragment(pair, reply_data(pair, (99,)))
+    require(POOL < ptr < POOL+8192 and size == 41, "Final fragment size")
+    require(pair.factory.read(ptr+3, "B") == (31,) and pair.factory.read(ptr+20, "I") == (7,),
+            "Completion event and sequence")
+    require(pair.factory.load(ptr+56, 9) == pack("<HH", 5, AUDIO)+b"hello", "Complete payload")
+    require(pair.factory.read(ptr+44, "III") == (100, 7, 99), "Previous acknowledged clock")
+    node = ptr+12
+    pair.call("tws_list_append", 0x1E0EC66, node, CONSUMER)
+    for cpu in pair.both:
+        require(cpu.read(CONSUMER, "II") == (node, node) and
+                cpu.read(node, "II") == (CONSUMER, CONSUMER), "Consumer owns TX packet")
+    # A packet arrives after the fragment is prepared. Completion must
+    # leave it pending and wake the receiver once for both earlier packets.
+    second = pending(pair, 101, 8, size=5, payload=b"world")
+    posts = [[], []]
+    detached = [[], []]
+    for cpu, seen, released in zip(pair.both, posts, detached, strict=True):
+        def observe_release(address, *_, cpu=cpu, log=released):
+            if POOL < address < POOL+8192:
+                log.append((address, cpu.read(address+12, "II"), cpu.read(CONSUMER, "II")))
+
+        cpu.observe_call(cpu.symbols.get("buffer_release", 0x1E2AD56), observe_release)
+        cpu.observe_call(cpu.symbols.get("controller_post_link", 0x1E17F6C),
+                         lambda link, count, event, *_, log=seen: log.append((link, count, event)))
+    complete(pair, ptr)
+    require(detached[0] == detached[1] == [(ptr, (node, node), (CONSUMER, CONSUMER))],
+            "Detach TX packet before returning it to the pool")
+    require(posts[0] == posts[1] == [(LINKS, 1, 5)], "Single receive notification")
+    require(pair.factory.read(RECEIVED, "II") == (prefix, first) and
+            pair.factory.read(PENDING, "II") == (second, second), "Retire completed packets")
+    notification(pair)
+    require(pair.call("buffer_largest", 0x1E2AF84, POOL, result=True) == free, "Released TX packet")
+    for cpu, (zero, code) in zip(pair.both, before, strict=True):
+        if cpu.ram_order is not None:
+            require(cpu.ram_order.writes == cpu.ram_order.transfers == 0, "Access to low RAM")
+        require(cpu.load(0, 8) == zero and cpu.load(QUEUE, 8) == code, "Low RAM or P33 changed")
+    return pair.results()
 
 
 def compare_transfer(elf, app):

@@ -176,19 +176,7 @@ def compare_all(probes, app, jobs):
             yield result.result()
 
 
-def run(elf, application, *, component=None, sdk=False, jobs=1):
-    standalone = component is None
-    if standalone != (elf.name == "application.elf") or (standalone and not sdk):
-        raise ValueError("Standalone comparisons require application.elf and --sdk")
-    report = elf.with_name("application-execution.json" if standalone else "execution.json")
-    report.unlink(missing_ok=True)
-    inputs = [elf] if standalone else [elf, component]
-    digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
-    app = reference(application)
-    visited = set()
-    tws_queue = set()
-    tws_groups = {}
-    cases = 0
+def comparisons_for(*, sdk, standalone):
     comparisons = (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
                     diff_input_loop.compare, diff_input_loop.compare_switch,
                     diff_input_loop.compare_update_pause, diff_input_loop.compare_pending_usb,
@@ -288,7 +276,7 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                     diff_tws.compare_keys, diff_tws.compare_sbc, diff_tws.compare_link,
                     diff_tws.compare_power, diff_tws.compare_media, diff_tws.compare_lmp,
                     diff_tws_data.compare_requests, diff_tws_data.compare_recovery,
-                    diff_tws_data.compare_receive,
+                    diff_tws_data.compare_receive, diff_tws_data.compare_completion,
                     *TWS_QUEUE_TESTS,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_link_control.compare, diff_link_control.compare_requests,
@@ -374,13 +362,34 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
         raise ValueError("Missing gamepad stage comparison")
     if standalone:
         comparisons = tuple(test for test in comparisons if test not in GAMEPAD_STAGES)
+    return comparisons
+
+
+def group_name(test):
+    return f"{test.__module__}.{test.__name__}"
+
+
+def run(elf, application, *, component=None, sdk=False, jobs=1):
+    standalone = component is None
+    if standalone != (elf.name == "application.elf") or (standalone and not sdk):
+        raise ValueError("Standalone comparisons require application.elf and --sdk")
+    report = elf.with_name("application-execution.json" if standalone else "execution.json")
+    report.unlink(missing_ok=True)
+    inputs = [elf] if standalone else [elf, component]
+    digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
+    app = reference(application)
+    visited = set()
+    tws_queue = set()
+    tws_groups = {}
+    cases = 0
+    comparisons = comparisons_for(sdk=sdk, standalone=standalone)
     probes = [(check, component if check in GAMEPAD_STAGES else elf) for check in comparisons]
     groups = {}
     results = compare_all(probes, app, jobs)
     stage_cases = 0
     for compare, (counts, offsets) in zip(comparisons, results, strict=True):
         print(compare.__module__, dict(counts), flush=True)
-        group = f"{compare.__module__}.{compare.__name__}"
+        group = group_name(compare)
         if group in groups:
             raise ValueError(f"Duplicate comparison {group}")
         groups[group] = sum(counts.values())
