@@ -534,6 +534,19 @@ def compare_power_down(elf, app):
         require(cpu.hits == cpu.cached * 100, "Only previously fetched USB code")
         require(cpu.events == [("clear", 0x1E1900, 244)] * 101, "Analog shutdown on every retry")
         require(cpu.p33.regs[0xA0] & 16 and not cpu.regs[SFC] & 1, "Reset after failed shutdown")
+
+        # Delay the effect of the reset by one more PMU transaction.
+        # Continue from the interrupted P33 command with flash still off.
+        cpu.reset_at = None
+        try:
+            cpu.resume(cpu.cpu.pc, 4000)
+        except ResetRequested:
+            pass
+        else:
+            raise AssertionError("Expected a repeated reset request")
+        require(cpu.reset_at == 102 and cpu.read(0x6D8C, "B") == (102,), "Second reset request")
+        require(cpu.hits == cpu.cached * 101 and not cpu.regs[SFC] & 1, "Retry using retained code")
+        require(cpu.events == [("clear", 0x1E1900, 244)] * 102, "Analog shutdown after reset request")
     pair.check("shutdown with USB code retained")
     calls, seen = pair.results()
     return counts + calls, reached | seen

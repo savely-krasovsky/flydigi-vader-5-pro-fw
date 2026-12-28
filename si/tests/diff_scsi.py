@@ -360,6 +360,27 @@ def compare(elf, app):
             require(not pair.factory.out and pair.factory.disk[start:start + SECTOR_SIZE] == data,
                     "Bulk write before deadline")
 
+    # A failed sector-buffer allocation leaves the storage context in
+    # place. Model a command arriving before teardown, with no media.
+    # The worker drains all eight EP1 packets without copying to RAM.
+    before = bytes(pair.factory.disk)
+    banks = {cpu: (cpu.load(0, SECTOR_SIZE), cpu.load(SECTORS, SECTOR_SIZE)) for cpu in pair.both}
+    for cpu in pair.both:
+        cpu.write(STORAGE+52, "I", 0)
+        cpu.write(STORAGE+60, "I", 0)
+        cpu.write(JIFFIES, "I", 100)
+    command(0x2a, SECTOR_SIZE, flags=0, count=1, payload=bytes([0xA5])*SECTOR_SIZE)
+    for cpu in pair.both:
+        require(not cpu.out and not cpu.ready, "Discard unbuffered OUT packets")
+        require(cpu.read(TRANSFER+16, "I") == (SECTOR_SIZE,), "Complete discarded sector")
+        require((cpu.load(0, SECTOR_SIZE), cpu.load(SECTORS, SECTOR_SIZE)) == banks[cpu],
+                "Neither low RAM nor the old sector buffer receives the discarded packets")
+        require(cpu.read(STORAGE+39, "IBB") == (0, 1, 3), "No medium after the data phase")
+        require(cpu.disk == before and not any(event[0] == "write" for event in cpu.events),
+                "No media write without a sector buffer")
+        cpu.write(STORAGE+52, "I", HANDLE)
+        cpu.write(STORAGE+60, "I", SECTORS)
+
     # WRITE(10) keeps the task name published until the CSW and error
     # byte have been updated. Exhausting the residue only changes status.
     for reason in ("no residue", "timeout", "offline", "short write"):
