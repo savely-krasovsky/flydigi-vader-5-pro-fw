@@ -63,7 +63,7 @@ static inline void request_power(RadioLink *link, enum LinkPowerAdjustment direc
 
 static void power_control(RadioLink *link)
 {
-    enum LinkPowerAdjustment direction = radio_frame_agc(link->frame);
+    uint8_t direction = radio_frame_agc(link->frame);
     RadioPowerControl *power = &link->power_control;
     uint8_t decreases = power->decreases;
     bool reversed = (decreases && direction == POWER_INCREASE) ||
