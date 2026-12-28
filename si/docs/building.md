@@ -349,7 +349,9 @@ assembly modules and the pinned compiler libraries. It needs no factory
 files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](../reconstruction/imports.ld)
 lists fallback services for builds without the SDK. [rom.ld](../reconstruction/rom.ld)
-defines mask ROM and shared memory addresses. The test CPU traps on an imported
+defines mask ROM entries. The [RAM script](../reconstruction/ram.ld)
+places shared memory and checks that the LED and wake state do not overlap
+the pending mode record or controller workspace. The test CPU traps on an imported
 flash service unless the test explicitly models its effects. A matched caller can still refer to an
 unimplemented service at its known address. The linker owns one controller
 workspace at `0x7310`. [controller.h](../reconstruction/controller.h) describes
@@ -483,7 +485,16 @@ interleaves native objects and the merged LTO module. Within one selector
 ld visits matching sections in input order. To force an order between two
 inputs, use separate selectors. The link rejects any unclaimed allocated
 section or common symbol and checks the boundary with the RAM copy.
-Without the SDK, three groups leave space for the imported services.
+Without the SDK, the script reserves the space normally occupied by the
+libraries and checks both ends of the imported function ranges.
+
+Run `make -C si SDK=1 check-layout` to [test these section rules](../tests/layout_sections.py)
+without a reference image. It repeats the native link using the existing
+LTO object and checks rejection of an extra function, an unknown allocated
+section and a common symbol. It also extends the LED and USB state up to
+the reserved RAM boundaries, then by one byte too many. Omit `SDK=1` for
+the link with imports.
+
 The [independent application](#independent-application) has its own
 subsystem order and room for private data. Use the [development
 image](#offline-development-image) for code growth.
