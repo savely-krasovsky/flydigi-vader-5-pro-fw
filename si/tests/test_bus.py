@@ -23,35 +23,25 @@ class BusTests(unittest.TestCase):
         for line, name in ((PORT_IRQ, "bus_port_irq"), (DMA_IRQ, "bus_dma_irq")):
             self.assertEqual(bus.read(VECTORS + 4 * line, "I"), (bus.symbols[name],))
 
-    def test_clock_names(self):
+    def test_spi_clock_sources(self):
         bus = self.bus
-        bus.write(CLOCKS, "III", 192000000, 64000000, 24000000)
-        for rate, names in ((192000000, ("sys",)), (24000000, ("timer", "uart")),
-                            (64000000, ("lsb", "spi", "adc", "sd", "plnk", "mcpwm")),
-                            (-22 & 0xffffffff, ("UART", "sys1", ""))):
-            for name in names:
-                bus.store(0x18000, name.encode() + b"\0")
-                self.assertEqual(bus.call("clock_rate", 0x18000), rate, name)
+        for system, peripheral, timer in ((192, 64, 24), (120, 40, 20), (96, 32, 16)):
+            bus.write(CLOCKS, "III", system * 1000000, peripheral * 1000000, timer * 1000000)
+            self.assertEqual(bus.call("spi_set_rate", 1, 4000000), 0)
+            self.assertEqual(bus.regs[SPI + 4], peripheral // 4 - 1)
 
-    def test_clock_lookup_order(self):
+    def test_spi_clock_lookup_order(self):
         bus = self.bus
-        # A miss walks all nine BR23 names, including UART and PLNK
-        # immediately after the short PIN. Each hit ends the walk.
-        names = ("sys", "lsb", "uart", "timer", "sd", "spi", "adc", "mcpwm", "plnk")
-        offsets = (80, 68, 168, 240, 0, 72, 76, 234, 173)
         base = bus.symbols["literals"]
         reads = []
 
         def compare(left, right, *_):
-            reads.append(right - base)
+            reads.append((left - base, right - base))
             return bus.strcmp(left, right)
 
         bus.hook(STRCMP, compare)
-        for count, name in enumerate((*names, "missing"), 1):
-            reads.clear()
-            bus.store(0x18000, name.encode() + b"\0")
-            bus.call("clock_rate", 0x18000)
-            self.assertEqual(reads, list(offsets[:count]), name)
+        self.assertEqual(bus.call("spi_set_rate", 1, 4000000), 0)
+        self.assertEqual(reads, [(72, offset) for offset in (80, 68, 168, 240, 0, 72)])
 
     def test_clock_and_route(self):
         bus = self.bus

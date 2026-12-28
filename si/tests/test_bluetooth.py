@@ -37,7 +37,7 @@ class LibraryTests(unittest.TestCase):
     def test_sdk(self):
         import hashlib
         si = Machine(elf=ELF)
-        if "ssp_confirm" not in si.symbols:
+        if "sha256Compute" not in si.symbols:
             self.skipTest("Build with SDK=1 to include the BR23 toolbox")
         self.assertFalse(si.imports, "Unexpected call into the factory flash layout")
         output = DATA + 512
@@ -59,7 +59,7 @@ class LibraryTests(unittest.TestCase):
         si.call("bulk_start")
         contents = bytes(range(128))
         si.store(DATA, contents)
-        si.call("classic_authenticate", DATA, DATA + 16, DATA + 32, DATA + 64, budget=150000)
+        si.call("function_E1", DATA, DATA + 16, DATA + 32, DATA + 64, budget=150000)
         output = si.load(DATA + 64, 16)
         self.assertNotEqual(output, contents[64:80])
         self.assertEqual(si.load(DATA, 64), contents[:64])

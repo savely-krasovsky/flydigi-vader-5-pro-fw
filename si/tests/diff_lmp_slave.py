@@ -155,7 +155,7 @@ def compare_pin(elf, app):
     require(pop(pair, link)[0] == 24, "Response")
     require(pop(pair, link) == b"\x16"+pack("<I", RANDOM_WORD)*4, "Challenge")
     cipher, = pair.factory.read(FIRST+128, "I")
-    pair.call("classic_authenticate", 0x1E2159C, link+187, cipher, FIRST+58, DATA+104, budget=50000)
+    pair.call("function_E1", 0x1E2159C, link+187, cipher, FIRST+58, DATA+104, budget=50000)
     require(process(pair, b"\x18"+pair.factory.load(DATA+104, 4)) == (8, 44), "Both sides agreed")
     require(event(pair) == bytes([24, 23])+PEER+pair.factory.load(FIRST+58, 16)+b"\0", "New key")
     enable(pair, link)

@@ -51,6 +51,6 @@ PUBLIC_API := ccm_transfer aes_encrypt_block radio_voice_disable radio_voice_slo
           usb_rx_status
 PUBLIC_API += $(USB_CONTROL_API) $(NOR_API)
 
-# Component-only entry points expose individual stages of the gamepad loop.
-STAGES := rumble_tick flashplay_frame mapping_controls mapping_motion mapping_tick \
+# Component tests need the dynamic clock query and individual input stages.
+STAGES := clock_rate rumble_tick flashplay_frame mapping_controls mapping_motion mapping_tick \
           flashplay_output switch_requests switch_update xbox_update
