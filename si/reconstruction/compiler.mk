@@ -85,7 +85,7 @@ $(OUT)/bluetooth/smp.o: CFLAGS += -mllvm -unroll-full-max-count=6
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Preserve the host inbox and four saved reply pointers in the BR23 task frame.
-$(OUT)/bluetooth/host.o: CFLAGS += -mllvm -likely-branch-weight=16
+$(OUT)/bluetooth/host.o: CFLAGS += -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=7
 # Use a moderate bias toward the active Classic report path.
 $(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=5
 # Small biases in the sampling path keep the four report modes in order.
