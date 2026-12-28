@@ -133,4 +133,32 @@ def compare(elf, app):
         extra, visited = pair.results()
         counts.update(extra)
         coverage.update(visited)
+
+    # The radio power client cannot be published after allocation
+    # failure. Keep power on past the P33 request to observe the LE guard.
+    from diff_le import LePort
+    from p33 import WRITE
+
+    class DelayedReset(LePort):
+        def p33_access(self, op, address, value):
+            if op == WRITE and address == 0xA0 and value & 16:
+                self.events.append("reset")
+            else:
+                super().p33_access(op, address, value)
+
+    pair = slot_pair(elf, app, DelayedReset)
+    slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+    for cpu in pair.both:
+        def deny(size, *_, machine=cpu):
+            machine.events.append(size)
+            return 0
+
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+    expect_le_assert(pair, "le_register_power", 0x1E1A42A, slot)
+    for cpu in pair.both:
+        require(cpu.events == [16, "reset"] and cpu.read(slot+20, "I") == (0,) and
+                cpu.read(POWER, "II") == (POWER, POWER), "Failed LE power registration")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
     return counts, coverage
