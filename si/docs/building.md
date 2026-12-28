@@ -295,7 +295,15 @@ for comparisons and reference tests.
 Instruction locations follow the C source. Variable locations in the
 scheduled functions are suppressed because registers can change. For a separate
 build with the original LTO debug information and register allocation,
-run `make -C si SDK=1 OUT=out/native LTO_SCHEDULE=0 image`.
+run `make -C si SDK=1 OUT=out/native LTO_SCHEDULE=0 image`. Switching
+`LTO_SCHEDULE` in one output directory relinks the requested final images.
+The native layout differs in the four scheduled functions.
+
+The linker feeds the prepared IR to Clang on standard input, keeping the
+temporary directory out of the ELF file symbols. Debug paths for built-in
+headers also use the checkout layout when `F5_TOOLS` is a symbolic link.
+Use the same relative `OUT` path when comparing ELF files across checkouts.
+Some generated source names in the debugging information include that path.
 
 ### ACL dispatch
 

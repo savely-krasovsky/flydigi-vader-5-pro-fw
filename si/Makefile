@@ -113,6 +113,14 @@ SCHEDULE_INPUTS := tools/lto_link.py tools/lto_assembly.py tools/predicate.py \
                    tools/gamepad_schedule.py tools/irq_schedule.py tools/radio_schedule.py
 endif
 
+# Switching modes in one OUT directory invalidates only the three final links.
+LTO_MODE := $(OUT)/.lto-$(if $(SCHEDULE_INPUTS),scheduled,native)
+SCHEDULE_INPUTS += $(LTO_MODE)
+$(LTO_MODE):
+	@mkdir -p $(@D)
+	@$(RM) $(OUT)/.lto-scheduled $(OUT)/.lto-native
+	@touch $@
+
 define link
 $(CODEGEN) $(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@
