@@ -114,7 +114,8 @@ def compare(elf, app):
 
     for n in (0, 1, 2, 4, 8, 16, 32, 63):
         packet = custom("YX", n, DATA)
-        require(packet[3:] == bytes([n]) + bytes(range(4*n)), "HCI word array through byte 255")
+        require(packet == bytes([1, 0xFC, 1+4*n, n]) + bytes(range(4*n)),
+                "HCI header and word array through byte 255")
         custom("LZV", n, DATA, DATA+32)
         custom("LX", n, DATA)
         if n <= 16:
@@ -315,6 +316,8 @@ def compare_controller(elf, app):
     from diff_classic_faults import deny_malloc, halt
     from kernel import RUNNING
 
+    queue = pair.call("mailbox_find", 0x1552, pair.factory.read(RUNNING, "I")[0], result=True)
+    require(queue and pair.factory.read(queue+56, "I") == (0,), "Drained controller mailbox")
     snapshot = pair.factory.load(pool, 512)
     for cpu in pair.both:
         cpu.store(DATA, bytes((1, 0xFC, 252)) + bytes(252))
@@ -324,6 +327,8 @@ def compare_controller(elf, app):
     require(pair.factory.load(pool, 512) == snapshot and
             pair.factory.read(0xE574, "B") == (0,) and
             pair.factory.read(0xE594+21, "BB") == (0, 3), "Rejected HCI command")
+    for cpu in pair.both:
+        require(cpu.read(queue+56, "I") == (0,), "Worker notified for a rejected HCI command")
     counts, coverage = pair.results()
 
     # A readiness request needs an 80-byte semaphore. Fail its allocation

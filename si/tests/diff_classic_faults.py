@@ -61,7 +61,10 @@ def compare(elf, app):
             pair.call(name, entry, frame, bank, EXCHANGE+0x7FFE, *args)
             require(pair.factory.read(frame+24+2*bank, "H") == (0x7FFE,), "Last TX offset")
             before = pair.factory.load(frame, 180)
-            check(pair, name, entry, frame, bank, EXCHANGE+0x7FFF, *args)
+            # A premature header or link-control write must be visible
+            # even if the DMA pointer itself has not yet been published.
+            changed = (17, 1, 6) if args else ()
+            check(pair, name, entry, frame, bank, EXCHANGE+0x7FFF, *changed)
             require(pair.factory.load(frame, 180) == before, "Reject TX offset before publication")
 
     # No connection matches the requested handle or address.
