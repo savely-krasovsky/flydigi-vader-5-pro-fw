@@ -34,12 +34,8 @@ class Configuration(TimedInputLoop):
         return left, len(reports), delay
 
 
-def compare(elf, app, *, check_known=False):
-    # Report both differences in the practical suite and fail on any
-    # new one. A direct run is strict, including these two first-tick
-    # arrivals. The factory expectations below are always checked.
-    known = {2272: (0, 1, 0), 2275: (0, 0, 0)} if check_known else {}
-    differences = total = failures = 0
+def compare(elf, app):
+    differences = total = 0
     # On the first tick xinput_update also tries to send the changed
     # report. The periodic report reads USB_HOST after that attempt.
     for first, quiet, periodic, windows in (
@@ -57,20 +53,15 @@ def compare(elf, app, *, check_known=False):
                     print(f"IRQ after {when} steps, quiet count, reports and IRQ delay "
                           f"factory {factory}, rebuilt {rebuilt}")
                     differences += 1
-                    if not first or known.get(when) != rebuilt:
-                        failures += 1
                 total += 1
-    print(f"XInput configuration timing: {total-differences}/{total} agree, "
-          f"{differences} differences, {failures} outside the selected baseline")
-    return failures
+    print(f"XInput configuration timing: {total-differences}/{total} agree")
+    return differences
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elf")
     parser.add_argument("reference")
-    parser.add_argument("--check-known", action="store_true",
-                        help="report two known first-tick differences and fail on new ones")
     args = parser.parse_args()
-    failures = compare(args.elf, reference(args.reference), check_known=args.check_known)
-    raise SystemExit(int(failures != 0))
+    differences = compare(args.elf, reference(args.reference))
+    raise SystemExit(int(differences != 0))

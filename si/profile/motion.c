@@ -218,6 +218,9 @@ void mapping_motion(void)
     }
     /* Recheck right-stick ownership after the selected binding runs. */
     if (!stick_suppressed(active)) {
+        /* An unsuppressed stick starts a fresh selection. Reset the
+         * flag before checking both axes in the same order as BR23. */
+        active = false;
         if (startup.mapping.axes[STICK_LEFT].type == MAP_MOTION &&
             state->activity[STICK_LEFT] > 0) {
             axis_movement(&dx, &dy, STICK_LEFT, state->activity[STICK_LEFT]);

@@ -11,6 +11,7 @@
 #include "lighting/indicator.h"
 #include "lighting/render.h"
 #include "reconstruction/ram.h"
+#include "system/arithmetic.h"
 #include "system/message.h"
 #include "system/task_config.h"
 #include <stdbool.h>
@@ -35,7 +36,7 @@ static void indicator_tick(void)
      * and idle checks. Each check samples the shared flags. */
     const volatile Controller *pad = &controller;
     ++controller.indicator_ticks;
-    if (pad->flags & INDICATOR_DISABLED)
+    if (__builtin_expect(pad->flags & INDICATOR_DISABLED, 0))
         return;
     ++controller.indicator_time;
     /* The pending mode and the indicator byte are sampled together,
@@ -82,9 +83,9 @@ static void indicator_tick(void)
             return;
         controller.indicator_ticks = 0;
     } else {
-        if (controller.battery_level > 1)
-            indicator_refresh();
-        else if (controller.indicator_ticks >= 26) {
+        if (controller.battery_level <= 1) {
+            if (controller.indicator_ticks < 26)
+                return;
             controller.indicator_ticks = 0;
             if (controller.indicator_reverse) {
                 controller.indicator_reverse = 0;
@@ -92,6 +93,8 @@ static void indicator_tick(void)
             } else {
                 controller.indicator_reverse = 1;
             }
+        } else {
+            indicator_refresh();
         }
         return;
     }
@@ -135,8 +138,8 @@ static uint8_t retry_timeout(void)
             /* The radio can update the shared delay after each
              * disconnect sample, even before the count expires. */
             const volatile Controller *pad = &controller;
-            bool ready = !(pad->disconnect_pending & 1);
-            if (!remaining && ready) {
+            bool ready = pi32_low_bit_clear(pad->disconnect_pending);
+            if (ready && !remaining) {
                 bluetooth_disconnect();
                 controller.flags |= RETRY_DISCONNECT;
                 controller.retry_action = RETRY_CONNECT;
@@ -240,7 +243,7 @@ void user_task(void)
     for (;;) {
         if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
-        if (message[0] == USER_START) {
+        if (__builtin_expect(message[0] == USER_START, 0)) {
             controller.stopping = 0;
             task_delay(1);
         } else if (message[0] == USER_TICK) {
@@ -260,6 +263,9 @@ void user_task(void)
                     controller.input_paused_for_update = 0;
                 }
             } else {
+                /* Keep the stop message live across input processing.
+                 * BR23 loads its ID before the zero used by the tick handlers. */
+                __asm__ volatile("" : : "r"(USER_STOP));
                 service_inputs(page_address);
             }
         } else {

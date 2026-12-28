@@ -27,8 +27,10 @@ The [running LE host test](../tests/diff_hci_host.py) requests Main SPI DMA
 completion between the two byte stores of a short motor command. The PI32v2
 model leaves the interrupt pending until the end of the conditional block.
 The handler samples both new levels and the next SPI transaction sees the
-same pair. Instruction offsets from the radio interrupt are measured in
-emulator steps. This checks interrupt ordering in the model and does not
+same pair. On the first command after connection, the [host task](../bluetooth/host.c)
+restores four registers after its delay. The test samples the old levels
+at step 14,075 and the new pair after four deferred steps at 14,076.
+Instruction offsets from the radio interrupt are measured in emulator steps. This checks interrupt ordering in the model and does not
 establish cycle timing or interrupt latency on the physical chip.
 
 ## Input and touch notifications
@@ -73,9 +75,11 @@ immediately before publication. On the second, a poll at step 15,206
 waits four steps and returns both new levels, `19 06`. The input task
 consumes the pending three-byte command between updates. Each poll uses
 the same centered sample and the test compares the entire SPI reply.
-These offsets describe this emulator schedule only. The first command
-has the same overall latency even though the rebuilt gamepad service
-takes one fewer step and the caller takes one more.
+These offsets describe this emulator schedule only. The [user task](../link/user.c)
+now matches in full. The [motion selector](../profile/motion.c) starts
+with a cleared activity flag when neither a binding nor the anchor
+suppresses the sticks. This restores the missing step before the
+selector publishes the two motion deltas.
 
 ## Using a profile from Main
 

@@ -263,8 +263,11 @@ Hardware cycle counts remain unverified.
 [USB report delivery](../usb/endpoint.c) reads the pause byte first. If it
 equals 1, the compiled code skips the configuration byte. Otherwise bit 0
 of the configuration byte selects transmission. Both builds reach the
-send at the same guest step as the factory code. With input active but USB
-unconfigured, the rebuilt path returns in eight steps instead of nine.
+send at the same guest step as the factory code. When input is active and USB is
+unconfigured, both return in nine steps. All three users of the
+[configuration bit](../system/arithmetic.h) invert it before testing it.
+Keeping the inversion separate lets the compiler predicate the call
+to `usb_send` instead of branching around it.
 
 Run this check on its own from the repository root or as part of `make -C si practical`.
 
@@ -283,17 +286,13 @@ supplied a sample in both cases.
 | --- | ---: | ---: |
 | Both idle counters advance | 1933 | 1929 |
 | Send the changed report | 2269 | No change |
-| Send the periodic report in the original | 2275 | 2245 |
+| Send the periodic report | 2275 | 2245 |
 
-**Two of the 27 comparisons differ.** At step 2272 the original defers
-IRQ entry by one step inside the conditional call. The reconstruction
-enters immediately. At step 2275 the original still sends a periodic
-report and the reconstruction waits until the next tick. The next report
-and both idle counters agree in all cases.
-
-`practical` uses `--check-known` to print both differences and fail on
-any new result outside those two observations. They receive no matching
-credit. Run the strict comparison below to fail on either difference.
+All 27 comparisons agree. At step 2272 both processors defer IRQ entry
+by one step inside the conditional call. At step 2275 both still send the
+periodic report. One step later both wait until the next tick. The test
+checks the next report and both idle counters at every arrival.
+Run this test separately or as part of `practical`.
 
 ```sh
 PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \

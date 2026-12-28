@@ -2,6 +2,7 @@
 #include "driver/buttons.h"
 #include "reconstruction/startup.h"
 #include "reconstruction/ram.h"
+#include "system/arithmetic.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -14,7 +15,7 @@ FrameResult exchange_report(void)
     const volatile Controller *pad = &controller;
     ButtonSample keys = buttons_read();
     bool powered = pad->input_power;
-    bool configured = controller.link_state & 1;
+    bool configured = !pi32_low_bit_clear(controller.link_state);
     bool report_host = !powered || configured;
     uint8_t link = report_host ? (pad->flags & USB_HOST ? LINK_HOST : LINK_NONE) : LINK_POWER;
 

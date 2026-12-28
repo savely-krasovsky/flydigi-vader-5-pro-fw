@@ -174,7 +174,7 @@ def compare(elf, app):
             cpu.usb[1, TX+1] = 0
         size = pair.call("usb_send", 0x1E00E6A, DATA, 32, result=True)
         require(size == (0 if now == 0x7fffffff else 32), "Signed deadline comparison")
-    for paused, link in product((0, 1, 2), range(4)):
+    for paused, link in product((0, 1, 2), range(256)):
         for cpu in pair.both:
             cpu.write(CONTROLLER+96, "B", paused)
             cpu.write(CONTROLLER+224, "B", link)
