@@ -51,7 +51,7 @@ in Space Station 4.2.2.3. The script checks the container before running
 [jl-misctools](https://github.com/kagaimiq/jl-misctools) and keeps just
 `work/si/app.bin`. Both files belong to their respective owners. Keep them
 outside version control. To skip extraction, pass `REF=/path/to/app.bin`
-to `audit`, `diff`, `practical` or `match`.
+to `audit`, `diff`, `practical`, `match`, `regions` or `verify`.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -64,15 +64,19 @@ To reproduce the factory layout after setup, run the following from
 the repository root. Only the comparison needs the reference.
 
 ```sh
-make -C si SDK=1 image
 make -C si SDK=1 match
-cmp si/out/sdk/layout.bin work/si/app.bin
 ```
 
 All **1,697 of 1,697 ranges** agree in address, size and contents.
 They cover 213,151 bytes. The [whole-file comparison](docs/verification.md#factory-image-identity)
 also checks the other 4,797 bytes, including alignment and zero-initialized
 storage. The resulting `layout.bin` has the application SHA-256 above.
+The final `cmp` checks that file directly against `work/si/app.bin`.
+
+For the [full test run](docs/verification.md#verify-both-builds), use
+`make -C si verify DIFF_JOBS=4`. Both suites reach all **1,350 code
+ranges**, including all 45 SDK code ranges. A range counts when the trace
+reaches at least one of its instructions.
 
 The independently linked application reaches [186,314 of 188,452 mapped
 instruction bytes](research/coverage.md#standalone-application) in the
@@ -82,6 +86,7 @@ include unconditionally skipped code. These bytes stay in the denominator.
 
 | Target | Evidence |
 | --- | --- |
+| `verify` | Tests both builds, checks the output files and requires execution in every code range with and without the isolated TWS queue. |
 | `practical` | Tests the independent ELF and flat image, including ARM interoperation, cold boots and differential runs with ordered RAM observations. |
 | `SDK=1 match` | Checks all ranges at their original addresses in `layout.elf` and every byte of its load image. |
 | `SDK=1 diff` | Runs the layout build and separately linked components. The latter expose stages that the compiler inlines into the input loop. |

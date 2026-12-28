@@ -2,6 +2,33 @@
 
 [SI 3.6.0.5](../README.md)
 
+## Verify both builds
+
+After [setting up SI](../README.md#tools-and-reference) and
+[Main](../../main/README.md), run this command from the repository root.
+
+```sh
+make -C si verify DIFF_JOBS=4
+```
+
+This selects the SDK build. It runs the unit, Main interoperation and
+development tests, compares the factory layout, boots both flat images
+and runs both differential suites with ordered RAM observations. Set
+`DIFF_JOBS` to the number of emulator workers to run in parallel.
+
+The final check reconstructs both flat files from their respective ELFs,
+checks the reference and ELF hashes recorded by each suite and compares
+the names and case counts of the shared test groups. The component probes
+must be present only in the layout run. In each run, every mapped code
+range must have at least one executed instruction, even after excluding
+the extra bytes from the isolated TWS queue.
+
+In `si/out/sdk/regions.json`, `verified_traces` gives the results for
+`layout` and `application`. Each has separate `all` and `without_tws_queue`
+counts. The [coverage report](../research/coverage.md) accounts for the
+remaining unvisited instructions. The shorter `regions` target only
+analyzes the layout and component run.
+
 ## Test the independent application
 
 After obtaining the reference and [setting up Main](../../main/README.md),
@@ -55,12 +82,12 @@ SHA-256 and the matching and differing byte counts. It also checks the
 beginning at file offset `0x2f1c8`. A difference anywhere fails this test.
 The independent application has its own section order.
 
-To verify the file produced by the image target directly, run the following
-after fetching the reference. Both commands should exit with status 0.
+In SDK mode, `match` also builds `layout.bin` and compares that file with
+the reference using `cmp`. This catches a stale binary even when the ELF
+is correct. For a quick identity check after fetching the reference, run
 
 ```sh
-make -C si SDK=1 image match
-cmp si/out/sdk/layout.bin work/si/app.bin
+make -C si SDK=1 match
 ```
 
 `diff` compares the layout link and factory PI32v2
@@ -310,6 +337,9 @@ without emitting instructions.
 Run `make -C si SDK=1 diff-rumble` to sweep the wire fields.
 
 ## Static comparisons
+
+The SDK report has an empty `open_code` list when every range matches.
+The following fields appear only for open C ranges.
 
 For C functions linked at their original addresses, `calls` compares
 PC-relative call destinations in address order. `original` and `built`

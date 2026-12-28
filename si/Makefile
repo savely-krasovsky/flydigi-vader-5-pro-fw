@@ -9,7 +9,7 @@ WORK := ../work/si
 PYTHON ?= $(WORK)/venv/bin/python
 REF ?= $(WORK)/app.bin
 BIN := $(dir $(PI32_CLANG))
-ifneq ($(filter image check-image compare-image check-development practical,$(MAKECMDGOALS)),)
+ifneq ($(filter image check-image compare-image check-development practical verify,$(MAKECMDGOALS)),)
 SDK ?= 1
 endif
 include sdk/Makefile.inc
@@ -170,8 +170,11 @@ $(OUT)/probe.elf $(OUT)/layout.elf: $(OUT)/%.elf: $(OUT)/%.ld $(LAYOUT_OBJECTS) 
 
 $(OUT)/layout.elf: $(SCHEDULE_INPUTS)
 
-match: $(OUT)/layout.elf
+match: $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/layout.bin)
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
+ifeq ($(SDK),1)
+	cmp "$(REF)" $(OUT)/layout.bin
+endif
 
 .PHONY: venv reference audit
 venv:
