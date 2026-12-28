@@ -1,6 +1,6 @@
 """Use the power manager to suspend and resume a live LE slot."""
 
-from diff_le import PHASE, POWER, RADIOS, SLOTS, WAKE, slot_pair
+from diff_le import PHASE, POWER, RADIOS, SLOTS, WAKE, expect_le_assert, slot_pair
 from machine import require
 
 
@@ -102,4 +102,35 @@ def compare(elf, app):
                     require(pair.factory.regs[40] == high, "Signed high clock")
     pair.call("le_slot_close", 0x1E19FE8, slot, budget=20000)
     require(pair.factory.read(POWER, "II") == (POWER, POWER), "BLE power release")
-    return pair.results()
+    counts, coverage = pair.results()
+
+    # The power manager can encounter a stale clock between a successful
+    # timeout query and suspension. Use a fresh device for each terminal path.
+    for stage in ("prepare", "suspend", "resume"):
+        pair = slot_pair(elf, app)
+        slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        pair.call("le_register_power", 0x1E1A42A, slot)
+        prepare(30, 12, 0, 8, None)
+        duration = timeout()
+        require(duration == 26*625, "Initial sleep budget")
+        if stage == "resume":
+            for cpu in pair.both:
+                cpu.regs[28] = 8
+            pair.call("power_suspend", 0x1E0DBE8, POWER, duration)
+            for cpu in pair.both:
+                cpu.regs[28] = 0
+                cpu.anchors[0, 0] = 0
+            expect_le_assert(pair, "power_resume_clients", 0x1E0D8F2, duration)
+            require(pair.factory.regs[28] == 0, "No restored clock after a zero countdown")
+        else:
+            for cpu in pair.both:
+                cpu.regs[28] = 0x104 if stage == "prepare" else 8
+                cpu.anchors[0, 0] = 27
+            expect_le_assert(pair, "power_suspend", 0x1E0DBE8, POWER, duration)
+            expected = 0x121 if stage == "prepare" else 0x29
+            require(pair.factory.regs[28] == expected, "Stop with the sleep request pending")
+        require(pair.factory.anchors[0, 3] == 8, "Fault does not advance the event counter")
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+    return counts, coverage
