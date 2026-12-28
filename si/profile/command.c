@@ -100,7 +100,9 @@ static void short_command(const uint8_t *data)
     if (data[0] == FLASHPLAY_SET_MODE) {
         controller.mapping_mode = data[1] & 1;
         report_status();
-    } else if (data[0] == READ_STATUS && data[1] == 0xc0) {
+    }
+    /* Each status request has its own ID slot in the host frame. */
+    if (data[0] == READ_STATUS && data[1] == 0xc0) {
         report_status();
     } else if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION) {
         send_version();

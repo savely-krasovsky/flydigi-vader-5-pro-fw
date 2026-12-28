@@ -176,7 +176,7 @@ static void distribute_keys(void)
 static void connection_complete(const HciConnectionComplete *event)
 {
     controller.connection_handle = event->link.handle[0];
-    if (event->link.status) {
+    if (__builtin_expect(event->link.status != 0, 1)) {
         /* The user task counts down the retry delay while the host
          * publishes the retry action. Preserve the separate byte writes. */
         volatile Controller *pad = &controller;
@@ -275,7 +275,7 @@ static void mode_changed(const HciModeChange *event)
     enum { ACTIVE = 0, SNIFF = 2 };
     controller.report_pending = 1;
     controller.report_delay = 0;
-    if (event->link.status)
+    if (__builtin_expect(event->link.status != 0, 0))
         return;
     if (event->mode == SNIFF) {
         controller.report_flags |= REPORT_SNIFF;
@@ -357,7 +357,7 @@ static void le_event(const void *event)
             controller.host->state = HOST_ACTIVE;
             hci_command(&catalog.hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
                         key);
-            if (controller.flashplay.connect == 1)
+            if (__builtin_expect(controller.flashplay.connect == 1, 1))
                 distribute_keys();
             break;
         }

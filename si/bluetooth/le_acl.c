@@ -28,7 +28,9 @@ void le_parameter_update(uint16_t handle, uint8_t identifier, uint8_t *reply)
  * wire order. The shared receive flag goes up after the final byte. */
 static inline void receive_value(const uint8_t *value, int length)
 {
-    for (uint16_t i = 0; i < length; i++)
+    /* The host tests the low half of its word index against a signed
+     * length. Both callers derive it from a single L2CAP length byte. */
+    for (unsigned i = 0; (uint16_t)i < length; ++i)
         controller.le_write.bytes[i] = value[i];
     controller.le_received = 1;
 }
