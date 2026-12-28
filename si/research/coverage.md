@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,456 bytes
-(98.41% of that map). The table groups the remaining 2,996 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,468 bytes
+(98.42% of that map). The table groups the remaining 2,984 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,726 | 46 |
+| C | 2,714 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -63,6 +63,12 @@ before publishing the first task. The retry still finds an empty slot.
 Adding the name offset gives address `0x8`, where the initial RAM copy
 contains a zero byte. Both the direct call and the call under an outer
 interrupt lock return that address.
+
+The [pool tests](../tests/diff_buffer.py) also exercise the two debugger
+triggers on release. A bad successor and a block that spans the next
+allocation both leave the free list intact. The emulator treats
+`trigger` as a no-op and continues to the unlock. A debugger on hardware
+may halt at that instruction.
 
 ### C code outside exact ranges
 

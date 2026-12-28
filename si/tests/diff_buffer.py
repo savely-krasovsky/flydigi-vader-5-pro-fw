@@ -79,6 +79,26 @@ def compare(elf, app):
                 pair.call("buffer_release", 0x1E2AD56, ptr)
             maximum = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
             require(maximum == (POOL + shift + capacity - pool - 72) & ~3, "Lost buffers")
+
+    # When the free list is inconsistent the BR23 signals a debugger
+    # trigger. The emulator resumes at the next instruction. Neither a
+    # bad successor nor an overlapping block may absorb the freed packet.
+    for fault in ("head", "past", "overlap"):
+        pool = pair.call("buffer_init", 0x1E2AFD6, POOL, 256, result=True)
+        first = pair.call("buffer_alloc", 0x1E2AC18, pool, 32, result=True)
+        packet = pair.call("buffer_alloc", 0x1E2AC18, pool, 32, result=True)
+        require(first == pool+72 and packet == first+60, "Adjacent pool allocations")
+        pair.call("buffer_release", 0x1E2AD56, first)
+        block = first - 28
+        for cpu in pair.both:
+            if fault == "overlap":
+                cpu.write(block+8, "I", 64)
+            else:
+                cpu.write(pool+12, "I", pool if fault == "head" else pool+260)
+        before = pair.factory.load(pool, packet-28-pool)
+        pair.call("buffer_release", 0x1E2AD56, packet)
+        require(pair.factory.load(pool, len(before)) == before, f"Changed free list after {fault}")
+        require(pair.factory.read(packet-28, "I") == (0x01234567,), "Released buffer marker")
     return pair.results()
 
 
