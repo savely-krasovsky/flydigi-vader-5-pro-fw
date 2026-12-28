@@ -2,8 +2,10 @@
 
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from elftools.elf.elffile import ELFFile
+from diff_kernel import KernelPair
 from machine import DATA_SIZE, ELF, load_elf
 
 from tools.image import assemble
@@ -95,6 +97,19 @@ class ImageTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_pointer_checks_follow_the_link_even_after_renaming(self):
+        with Path(ELF).open("rb") as stream:
+            fixed = ELFFile(stream).get_section_by_name(".text.startup") is not None
+        with TemporaryDirectory() as tmp:
+            alias = Path(tmp) / ("application.elf" if fixed else "layout.elf")
+            alias.symlink_to(Path(ELF).resolve())
+            pair = KernelPair(alias, bytes(DATA_SIZE), ())
+            if fixed:
+                with self.assertRaisesRegex(AssertionError, "Layout pointer"):
+                    pair.address(FLASH, FLASH + 4)
+            else:
+                self.assertEqual(pair.address(FLASH, FLASH + 4), (FLASH, FLASH + 4))
+
     def test_copied_zero_state_excludes_alignment_gaps(self):
         # Reset also copies the padding. Only bytes occupied by named
         # scheduler and radio objects belong to the zero-state subtotal.

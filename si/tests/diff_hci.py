@@ -7,7 +7,7 @@ from board import Board, CONTROLLER, HCI_SEND
 from controller_start import GROUP, H4, bind_workers, check_transport
 from diff_kernel import KernelPair
 from diff_memory import MemoryPair
-from machine import DATA as FLASH_END, FLASH, require
+from machine import FLASH, require
 
 CREATE_CONNECTION, COMMANDS = 0x1E14474, 0x1E146E4
 DESCRIPTOR, FORMAT, DATA = 0x18000, 0x18010, 0x18100
@@ -69,7 +69,7 @@ def compare(elf, app):
 
     for machine in pair.both:
         machine.store(DATA, bytes(range(256)) + bytes(256))
-    relocated = Path(elf).name == "application.elf"
+    relocated = pair.relocated
     addresses = linked_formats(pair.rebuilt.symbols) if relocated else {}
     for pc in (CREATE_CONNECTION, *range(COMMANDS, COMMANDS+39*8, 8)):
         opcode, fields = pair.factory.read(pc, "HxxI")
@@ -83,7 +83,7 @@ def compare(elf, app):
         if relocated and not length:
             # The linker pools the empty format with the terminator of
             # the diagnostic string. Check its owner and every alias.
-            require(FLASH+6 <= pointer < FLASH_END and
+            require(FLASH+6 <= pointer < pair.rebuilt.flash_code_end and
                     pair.rebuilt.load(pointer-6, 7) == pair.factory.load(fields-6, 7) == b"(null)\0",
                     "Pooled empty HCI format")
             addresses.setdefault(fields, pointer)
@@ -704,5 +704,6 @@ if __name__ == "__main__":
     image, factory = sys.argv[1], reference(sys.argv[2])
     commands, sent = compare(image, factory)
     transport, received = compare_transport(image, factory)
-    print(f"HCI and H4 transport {sum(commands.values()) + sum(transport.values())} calls, "
-          f"{len(sent | received)} instruction bytes visited")
+    controller, queued = compare_controller(image, factory)
+    calls = sum(commands.values()) + sum(transport.values()) + sum(controller.values())
+    print(f"HCI and H4 transport {calls} calls, {len(sent | received | queued)} instruction bytes visited")
