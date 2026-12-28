@@ -57,10 +57,25 @@ def compare(elf, app):
     pair = search_pair(elf, app)
     change_search_owner(pair, BASE)
     change_search_owner(pair, CLOCK)
-    for index in range(2):
-        open_link(pair, index, index)
+    open_link(pair, 0, 0)
+    second = open_link(pair, 1, 1)
     pair.call("radio_random_page", 0x1E21C3E, DATA, 100)
     require(pair.factory.read(SEARCH, "I") == (0,), "Two links exclude search")
+    # A link without a frame no longer occupies a search slot. Deny the
+    # request storage once, then retry with the same active connection.
+    frame, = pair.factory.read(second+228, "I")
+    for cpu in pair.both:
+        cpu.write(second+228, "I", 0)
+    pair.call("radio_frame_release", 0x1E21AC0, frame)
+    reservation = pair.call("bt_malloc", 0x1E1C952, 2960, result=True)
+    require(reservation, "Reserve the TX pool")
+    pair.call("radio_random_page", 0x1E21C3E, DATA, 100)
+    require(pair.factory.read(SEARCH, "I") == (0,), "No search without storage")
+    require(pair.factory.read(ALLOCATED, "B") == (1,), "Search returned its frame")
+    pair.call("bt_free", 0x1E1E05C, reservation)
+    pair.call("radio_random_page", 0x1E21C3E, DATA, 100)
+    require(pair.factory.read(SEARCH, "I")[0] and pair.factory.read(ALLOCATED, "B") == (3,),
+            "Search alongside one active link")
     return counts+pair.counts, coverage | pair.factory.coverage()
 
 
