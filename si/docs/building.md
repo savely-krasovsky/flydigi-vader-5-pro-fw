@@ -566,10 +566,10 @@ buffer its own storage. The [boot checks](../tests/boot_contract.py)
 verify the four addresses and sizes within `.bss.usb_dma`.
 
 In the older BR23 SDK, the compiler splits the clock state in
-`cpu.a:clock.o` into word-aligned variables in
+`cpu.a:clock.o` into separate variables in
 [`.clock_bss`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld#L21-L27).
-The [divider declarations](../driver/clock.c) keep their byte and halfword
-types with the same alignment. Two LTO variables remain separate. The
+The [divider declarations](../driver/clock.c) retain word alignment for
+the byte and halfword fields. Two LTO variables remain separate. The
 voltage scaling flag sits between the dividers and the selected profile,
 and the last requested rate follows the published rates. The
 [clock tests](../tests/diff_clock.py) compare accesses to the entire 56-byte

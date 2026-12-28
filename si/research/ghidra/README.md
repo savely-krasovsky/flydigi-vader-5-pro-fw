@@ -44,11 +44,12 @@ initial RAM contents to address zero and marks the hardware registers
 volatile. It reads mask ROM addresses from [rom.ld](../../reconstruction/rom.ld)
 and register names from the BR23 header.
 
-For RAM labels the script looks for the linker output `si/out/sdk/layout.map`
-first, then `si/out/layout.map`. It uses individual BSS object names and the
-two ACL pool labels, as well as the boot, mode and controller symbols.
-For a custom `OUT`, append the directory or full path to the linker map
-after `"$PWD/si/reconstruction"`.
+For RAM labels the script looks for `si/out/sdk/layout.elf` first, then
+`si/out/layout.elf`. It reads global and local object symbols directly
+from the ELF, including private buffers grouped in the same SDK section.
+The imported bytes all come from `app.bin`. For a custom `OUT`, append
+the directory or full path to the layout ELF after `"$PWD/si/reconstruction"`.
+The script rejects the component and independent links.
 Without a build the same import command uses just the fixed RAM addresses
 in [ram.ld](../../reconstruction/ram.ld).
 
