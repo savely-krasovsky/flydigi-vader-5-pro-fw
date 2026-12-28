@@ -148,6 +148,19 @@ def compare(elf, app):
         pair.call("lmp_scan_enable", 0x1E1F398, mask, budget=50000)
         require(intervals(pair) == [d for bit, d in ((1, 10), (2, 300)) if bit & mask],
                 "Scan delays")
+    # Replacing an outstanding connection with a name lookup cancels the
+    # old page before publishing the new peer and its setup timer.
+    other = PEER[::-1]
+    for cpu in pair.both:
+        cpu.store(DATA+32, other)
+    pair.call("lmp_page", 0x1E1FDEC, 0, DATA, 2, 0x8421)
+    pair.call("lmp_page", 0x1E1FDEC, 1, DATA+32, 1, 0x1234, budget=50000)
+    require(event(pair) == bytes.fromhex("03 0b fd 0000") + PEER + b"\x01\0", "Previous page cancelled")
+    require(pair.factory.read(REQUEST, "6sBBI") == (other, 1, 1, 0x1234) and intervals(pair) == [20],
+            "Only the replacement page remains active")
+    pair.call("lmp_cancel_page", 0x1E1FDC4, budget=50000)
+    require(not event(pair) and not intervals(pair), "Quietly cancel replacement lookup")
+
     for name in (0, 1):
         pair.call("lmp_page", 0x1E1FDEC, name, DATA, 2, 0x8421)
         require(pair.call("lmp_name_pending", 0x1E1F6AC, result=True) == name, "Name request")

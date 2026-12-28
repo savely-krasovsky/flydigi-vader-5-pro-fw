@@ -344,7 +344,10 @@ def compare_heap(elf, app):
 def compare_faults(elf, app):
     """Stop at the first P33 reset write unless explicitly testing a delayed reset."""
     from collections import Counter
+    from events import CURRENT, DISPATCHER, QUEUE, prepare_events
+    from kernel import seed_scheduler
     from memory import POOL, STACKS, Stacks
+    from nor import LOCK
     from p33 import WRITE
 
     class Reset(Exception):
@@ -481,6 +484,39 @@ def compare_faults(elf, app):
     check(pair, "application_start", 0x1E2B32E, (), "p33_reset", 0x198)
     for cpu in pair.both:
         require(cpu.events == [80], "Completion semaphore allocation")
+
+    # The event task needs one persistent semaphore and another for
+    # each dispatched event. Deny either allocation at the heap boundary.
+    for pending in (False, True):
+        ready = 0x1D000
+        pair = start((DISPATCHER, 36), (CURRENT, 20), (QUEUE, 292), (ready, 80))
+        if pending:
+            for cpu in pair.both:
+                prepare_events(cpu)
+                cpu.write(ready, "5I", 4, 0x43484700, 1, 2, 3)
+            pair.call("event_post", 0x1E2A1F8, ready)
+        for cpu in pair.both:
+            def allocate(size, *_, m=cpu):
+                m.events.append(size)
+                return ready if pending and len(m.events) == 1 else 0
+
+            cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), allocate)
+        check(pair, "event_task", 0x1E2A274, (), "event_abort", 0x1E2A14E)
+        for cpu in pair.both:
+            require(cpu.events == [80]*(1+pending), "Event semaphore allocation")
+            require(cpu.read(DISPATCHER+20, "I") == (ready if pending else 0,),
+                    "Only an allocated wake semaphore is published")
+            if pending:
+                require(cpu.read(CURRENT, "5I") == (4, 0x43484700, 1, 2, 3),
+                        "Event received before completion allocation")
+
+    # A missing flash configuration must request reset while the driver
+    # owns its mutex, before the partition map is read.
+    pair = start((LOCK, 80))
+    for cpu in pair.both:
+        seed_scheduler(cpu)
+    pair.call("mutex_create", 0x21C2, LOCK)
+    check(pair, "flash_control", 0x1E0CE2C, (0x40045601, 0), "flash_reset", 0x1E0CE28)
 
     # A missing configuration must bypass the scheduler. A configured
     # worker can also fail in task_spawn. Both paths request a warm reset.

@@ -104,7 +104,17 @@ def compare_requests(elf, app):
         cpu.write(STATE, "B", 0)
     require(not build(pair), "Channel off")
 
-    pending(pair, 100, 1, 1)
+    # A pending discard is processed even when the data channel is off.
+    # An already announced packet stays queued for its acknowledgment.
+    announced = pending(pair, 100, 1, 1)
+    pending(pair, 20, 2)
+    for cpu in pair.both:
+        cpu.write(STATE+3, "B", 1)
+        cpu.write(STATE+8, "I", 20)
+    require(not build(pair), "Disabled channel has no request")
+    require(pair.factory.read(STATE+3, "B") == (0,) and
+            pair.factory.read(PENDING, "II") == (announced, announced), "Discard before channel check")
+
     remaining = pending(pair, 200, 2, 1, AUDIO+1)
     pending(pair, 300, 3)
     pending(pair, 400, 4)

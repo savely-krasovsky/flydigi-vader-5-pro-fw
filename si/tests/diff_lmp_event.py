@@ -94,6 +94,18 @@ def compare(elf, app):
     pair.call("lmp_power_increase", 0x1E1CF14, FIRST)
     require(pop(pair, first) == b"\x42", "Maximum power reached")
 
+    # In DUT mode a power step below the limit returns immediately.
+    # Saturating the next step reports the limit on the test link.
+    for cpu in pair.both:
+        cpu.write(first+276, "I", DATA)
+        cpu.write(first+184, "b", 3)
+    pair.call("lmp_power_increase", 0x1E1CF14, FIRST)
+    require(pop(pair, first) is None, "Test link still below its limit")
+    pair.call("lmp_power_increase", 0x1E1CF14, FIRST)
+    require(pop(pair, first) == b"\x42", "Test link reached maximum power")
+    for cpu in pair.both:
+        cpu.write(first+276, "I", 0)
+
     # The power callback may publish the next link before the queue check.
     for cpu in pair.both:
         def increase(link, relative, step, _, machine=cpu):
