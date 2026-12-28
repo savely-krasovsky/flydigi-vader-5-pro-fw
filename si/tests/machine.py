@@ -85,6 +85,7 @@ class Machine:
         if self.ram_order is None:
             c.alias(0x2000000, 0)
         self.symbols = {}
+        self.flash_code_end = DATA
         self.imports = {}
         self.hooks = {}
         self.call_observers = {}
@@ -103,6 +104,10 @@ class Machine:
             for address, data in contents:
                 c.poke(address, data)
             self.symbols.update(symbols)
+            self.flash_code_end = symbols["__ram_load"] or high
+        # The independent links carry the cfg_tool relocation switch.
+        # The component link has a separate code area and no reset copy.
+        self.relocated = "__relocate_cfg" in self.symbols or self.symbols.get("__ram_load") == 0
         c.add_breakpoint(RETURN)
         c.set_mmio(self.mmio)
         self.hook(MEMCPY, self.copy)

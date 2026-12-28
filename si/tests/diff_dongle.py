@@ -3,7 +3,6 @@
 import itertools
 from binascii import crc_hqx
 import random
-from pathlib import Path
 
 from board import BOARD, CONTROLLER
 from board_io import WAKE_SAMPLES
@@ -342,13 +341,12 @@ def compare_boot(elf, app):
     from diff_reset import load_image
 
     Boot = boot_model()
-    relocated = Path(elf).name == "application.elf"
     counts, coverage = Counter(), set()
     populated = itertools.product((15, 18, 19, 20), (1, 3), (True,))
     for mode, action, calibrated in itertools.chain(populated, [(18, 3, False)]):
         a, b = Boot(app=app), Boot(elf=elf)
         load_image(b, elf)
-        pointers = boot_pointers(b.symbols, relocated=relocated)
+        pointers = boot_pointers(b.symbols, relocated=b.relocated)
         for cpu in (a, b):
             cpu.launch(mode, action, calibrated=calibrated)
         compare_state(a, b, pointers)

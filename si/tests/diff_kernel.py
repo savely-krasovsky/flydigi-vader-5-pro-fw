@@ -3,7 +3,6 @@
 import itertools
 import random
 from collections import Counter
-from pathlib import Path
 from typing import NamedTuple
 
 from kernel import ITEMS, LIST, LOCK_DEPTH, QUEUE, STORAGE, members
@@ -21,7 +20,7 @@ class KernelPair:
         self.factory = model(app=app)
         self.rebuilt = model(elf=elf)
         self.both = self.factory, self.rebuilt
-        self.relocated = Path(elf).name == "application.elf"
+        self.relocated = self.rebuilt.relocated
         self.pointer_bindings = PointerBindings()
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))

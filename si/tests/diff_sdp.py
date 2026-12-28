@@ -1,6 +1,5 @@
 """Reassemble the five SDP query variants for both Bluetooth HID modes."""
 
-from pathlib import Path
 from struct import pack, unpack_from
 
 from board import Board, CONTROLLER
@@ -92,14 +91,13 @@ def check_records(mode, data):
 
 
 class SdpPair(KernelPair):
-    """Only the independent application can relocate the Classic records."""
+    """Validate each relocated Classic record before translating its pointers."""
 
     records = 0x1E15EC5
     pointer = CONTROLLER+456
 
     def __init__(self, elf, app, windows, model):
         super().__init__(elf, app, windows, model)
-        self.relocated = Path(elf).name == "application.elf"
         if self.relocated:
             self.base = self.rebuilt.symbols["sdp_services"]
             self.size = 0

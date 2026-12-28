@@ -91,6 +91,13 @@ SHA-256 and the matching and differing byte counts. It also checks the
 beginning at file offset `0x2f1c8`. A difference anywhere fails this test.
 The independent application has its own section order.
 
+When a comparison binds a pointer to a linked symbol, the [emulator](../tests/machine.py)
+uses the linker's symbols to identify the profile. The component link has
+no RAM copy. The independent links define `__relocate_cfg`. The factory
+layout always requires the original pointer value, even if the ELF has
+been renamed. On the other links only the explicitly bound fields may
+refer to relocated symbols.
+
 In SDK mode, `match` also builds `layout.bin` and compares that file with
 the reference using `cmp`. This catches a stale binary even when the ELF
 is correct. For a quick identity check after fetching the reference, run

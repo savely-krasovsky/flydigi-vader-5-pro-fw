@@ -6,7 +6,6 @@ transmit completions, without modelling RF propagation or on-air timing.
 """
 
 from collections import Counter
-from pathlib import Path
 from struct import pack
 
 from board import BOARD, CONTROLLER, packet as board_packet
@@ -215,7 +214,7 @@ class Mailboxes:
 def compare(elf, app):
     a, b = MotorTransfer(app=app), MotorTransfer(elf=elf)
     load_image(b, elf)
-    relocated = Path(elf).name == "application.elf"
+    relocated = b.relocated
     pointers = boot_pointers(b.symbols, relocated=relocated)
     check_tables(a, False)
     check_tables(b, relocated)
