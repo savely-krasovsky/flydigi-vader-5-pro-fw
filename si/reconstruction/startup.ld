@@ -11,7 +11,7 @@ __external_start = 0x800000;
 __external_size = 0;
 
 __bss_start = ABSOLUTE(ADDR(.bss.feedback));
-__bss_size = ADDR(.bss.control_dma) - __bss_start;
+__bss_size = ADDR(.bss.usb_dma) - __bss_start;
 __extra_bss_start = __heap_high_start;
 __extra_bss_size = 0;
 

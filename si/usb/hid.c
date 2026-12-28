@@ -20,7 +20,9 @@ enum {
     GET_COLORS = 0xa1
 };
 
+#pragma bss_seg(".usb_hid_dma")
 uint8_t hid_rx[USB_DMA_STRIDE];
+uint8_t usb_aux_tx[USB_PACKET_SIZE + 2];
 
 const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
 const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};

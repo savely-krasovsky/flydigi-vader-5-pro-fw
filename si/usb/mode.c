@@ -18,8 +18,6 @@ enum {
     USB_HIGH_SPEED_ENABLE = 1u << 6
 };
 
-static uint8_t control_dma[USB_DMA_STRIDE];
-
 #pragma code_seg(".text.mass_start")
 static void disconnect(uint8_t port)
 {

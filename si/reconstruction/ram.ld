@@ -88,10 +88,9 @@ ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
     *(.bss.requested_rate)
 }
 
-.bss.control_dma (NOLOAD) : { *(.bss.control_dma) }
-.bss.usb_bulk (NOLOAD) : { *(.bss.usb_bulk) }
-.bss.hid_rx (NOLOAD) : { *(.bss.hid_rx) }
-.bss.usb_aux_tx (NOLOAD) : { *(.bss.usb_aux_tx) }
+.bss.usb_dma (NOLOAD) : {
+    *(.usb_ep0) *(.usb_msd_dma) *(.usb_hid_dma)
+}
 __heap_start = ABSOLUTE(.);
 
 /* The interrupt vectors occupy the last 256 bytes of low RAM.
