@@ -220,7 +220,7 @@ void mapping_motion(void)
         y = binding->y;
     }
     /* Recheck right-stick ownership after the selected binding runs. */
-    if (!stick_suppressed(active)) {
+    if (__builtin_expect(!stick_suppressed(active), false)) {
         /* An unsuppressed stick starts a fresh selection. Reset the
          * flag before checking both axes in the same order as BR23. */
         active = false;
