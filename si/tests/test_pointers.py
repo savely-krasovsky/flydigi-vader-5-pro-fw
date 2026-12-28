@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from pointers import ALIAS, PointerBindings
+from pointers import ALIAS, PointerBindings, moved_pointers
 from test_diff_kernel import KernelPair, LinkedAddress
 
 
@@ -30,6 +30,8 @@ def test_only_complete_known_fields(targets):
 
 def test_linked_arguments_and_results(monkeypatch):
     class Echo:
+        image = None
+
         def __init__(self, *, elf=None, app=None):
             self.handler = 0x1e00120 if elf else 0x1e000c0
 
@@ -66,3 +68,14 @@ def test_table_window_compares_both_locations():
     pair.rebuilt.load.return_value = pair.factory.load.return_value
     with pytest.raises(AssertionError, match="table RAM at 0x1e000c0"):
         pair.check("table")
+
+
+def test_pointer_to_moved_state():
+    def moved(address):
+        return address + 0x100 if address == 0x7310 else address
+
+    before = pack("<3I", 0x7310, 0x7310, 7)
+    assert moved_pointers(64, before, pack("<3I", 0x7410, 5, 7), moved) == \
+        pack("<3I", 0x7410, 0x7310, 7)
+    # Only whole words hold pointers.
+    assert moved_pointers(66, before, pack("<3I", 0x7410, 5, 7), moved) == before

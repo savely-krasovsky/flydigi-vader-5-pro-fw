@@ -10,6 +10,10 @@ Makefile.inc writes the types and variables of each ELF beside it as
 <name>.layout.json, because reading the debug information takes seconds:
 
     python tests/addresses.py out/application.elf out/application.layout.json
+
+The variables of factory_state.py exist only in the factory image. An Address
+within one of them means the same in both: a Machine finds each field of it
+where the module that owns the state now has it.
 """
 
 import json
@@ -18,14 +22,21 @@ import re
 import sys
 from functools import cache, cached_property
 from pathlib import Path
+from types import SimpleNamespace
 from zlib import crc32
 
 from elftools.elf.elffile import ELFFile
+
+from factory_state import VARIABLES
 
 SCALARS = {"DW_TAG_base_type", "DW_TAG_enumeration_type"}
 QUALIFIERS = {"DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_restrict_type"}
 RECORDS = {"DW_TAG_structure_type", "DW_TAG_union_type"}
 STEP = re.compile(r"\.?(\w+)|\[(\d+)\]")
+# Bytes of a factory variable that this image has no use for are kept outside
+# its memory, where a test sees that the factory code did not change them.
+UNUSED = 0x4000000
+UNUSED_SIZE = 0x4000
 
 
 class Types:
@@ -121,6 +132,7 @@ class Image:
     def __init__(self, path):
         self.path = Path(path)
         self.resolved = {}
+        self.located = {}
 
     @cached_property
     def symbols(self):
@@ -134,6 +146,90 @@ class Image:
     @cached_property
     def layout(self):
         return json.loads(self.path.with_suffix(".layout.json").read_text())
+
+    @cached_property
+    def is_reference(self):
+        return str(self.path) == os.environ.get("SI_REFERENCE_ELF")
+
+    @cached_property
+    def places(self):
+        """Where the pieces of each factory variable are in this image, as
+        (offset, size, address) in the order of the factory layout."""
+        places, spare = {}, UNUSED
+        for name, variable in VARIABLES.items():
+            pieces, end = [], 0
+            for offset, length, place in sorted(variable.fields.values()):
+                if offset < end:  # Two fields shared this memory.
+                    continue
+                if offset > end:
+                    pieces.append((end, offset - end, spare + end))
+                pieces.append((offset, length, self.address(*place)))
+                end = offset + length
+            if end < variable.size:
+                pieces.append((end, variable.size - end, spare + end))
+            places[name] = pieces
+            spare += variable.size
+        return places
+
+    def locate(self, name, path):
+        """The field of a factory variable that a path starts with, or None
+        for the whole variable, and the offset that the rest of it adds."""
+        key = name, path
+        if key not in self.located:
+            variable = VARIABLES[name]
+            path = path.removeprefix(variable.member)
+            step = STEP.match(path)
+            if step:
+                field = variable.fields[step[1]]
+                symbol, place = field.place
+                kind = self.follow(self.layout["variables"][symbol], place)[1]
+                self.located[key] = field, self.follow(kind, path[step.end():])[0]
+            else:
+                self.located[key] = None, 0
+        return self.located[key]
+
+    def spans(self, address, size):
+        """The memory of this image that an Address and a size stand for, as
+        (address, size) pairs."""
+        if self.is_reference or address.symbol not in VARIABLES:
+            yield address.within(self), size
+            return
+        field, start = self.locate(address.symbol, address.path)
+        start += address.offset
+        if field:
+            # Of two fields that shared memory, the test means this one.
+            if 0 <= start and start + size <= field.size:
+                yield self.address(*field.place) + start, size
+                return
+            start += field.offset
+        # The memory around these variables is the same in both images.
+        base = VARIABLES[address.symbol].address
+        if start < 0:
+            taken = min(size, -start)
+            yield base + start, taken
+            start += taken
+            size -= taken
+        for offset, length, place in self.places[address.symbol]:
+            skipped = start - offset
+            if 0 <= skipped < length and size:
+                taken = min(size, length - skipped)
+                yield place + skipped, taken
+                start += taken
+                size -= taken
+        if size:
+            yield base + start, size
+
+    def moved(self, address):
+        """Where the target of a pointer of the factory image is in this one,
+        if it is state that has moved."""
+        alias = address & 0x2000000
+        for name, variable in VARIABLES.items():
+            start = address - alias - variable.address
+            if 0 <= start < variable.size:
+                for offset, length, place in self.places[name]:
+                    if offset <= start < offset + length:
+                        return place + start - offset + alias
+        return address
 
     def follow(self, kind, path):
         """The offset and the type of what path names within a type."""
@@ -200,11 +296,14 @@ class Address(int):
     a Machine resolves it in its own image."""
 
     def __new__(cls, symbol, path="", offset=0):
-        address = super().__new__(cls, default_image().address(symbol, path) + offset)
+        named = SimpleNamespace(symbol=symbol, path=path, offset=offset)
+        address = super().__new__(cls, cls.within(named, default_image()))
         address.symbol, address.path, address.offset = symbol, path, offset
         return address
 
     def within(self, image):
+        if self.symbol in VARIABLES and not image.is_reference:
+            return next(image.spans(self, 1))[0]
         return image.address(self.symbol, self.path) + self.offset
 
     def __add__(self, other):

@@ -42,3 +42,15 @@ class PointerBindings:
                         translated = bytearray(data)
                     pack_into("<I", translated, offset, choices[target])
         return data if translated is None else bytes(translated)
+
+
+def moved_pointers(start, before, after, moved):
+    """What the factory image left at start, with each pointer to state that
+    has moved translated where this image holds that very translation."""
+    translated = bytearray(before)
+    for offset in range(-start % 4, len(before) - 3, 4):
+        target, = unpack_from("<I", before, offset)
+        found, = unpack_from("<I", after, offset)
+        if target != found and moved(target) == found:
+            pack_into("<I", translated, offset, found)
+    return bytes(translated)

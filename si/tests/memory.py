@@ -99,21 +99,13 @@ class Stacks(Memory):
         return address
 
     def spans(self, address, size):
-        """Split virtual ROM arguments at page boundaries."""
-        address = self.at(address)
-        if not BASE <= address < BASE + 0x30000:
-            yield address, size
-            return
-        while size:
-            length = min(size, PAGE - address % PAGE)
-            yield self.physical(address), length
-            address += length
-            size -= length
-
-    def load(self, address, size):
-        return b"".join(self.cpu.peek(a, n) for a, n in self.spans(address, size))
-
-    def store(self, address, data):
-        for a, n in self.spans(address, len(data)):
-            self.cpu.poke(a, data[:n])
-            data = data[n:]
+        """Split virtual ROM arguments at page boundaries too."""
+        for start, length in super().spans(address, size):
+            if not BASE <= start < BASE + 0x30000:
+                yield start, length
+                continue
+            while length:
+                taken = min(length, PAGE - start % PAGE)
+                yield self.physical(start), taken
+                start += taken
+                length -= taken

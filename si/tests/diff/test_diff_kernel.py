@@ -9,7 +9,7 @@ from kernel import (ITEMS, LIST, LOCK_DEPTH, MAX, PENDING_READY, QUEUE, RUNNING,
                     SCHEDULER_WINDOWS, STORAGE, TICKS, TIMER, WRAPS, empty, members, seed_scheduler,
                     switch)
 from machine import Machine, require
-from pointers import LinkedAddress, PointerBindings
+from pointers import LinkedAddress, PointerBindings, moved_pointers
 
 ABORTED = field("Task.delay_aborted")
 COUNT = field("Queue.count")
@@ -49,7 +49,7 @@ class KernelPair:
         if isinstance(result, LinkedAddress):
             require((left, right) == result, f"{name}{args}: {(left, right)} != {result}")
         elif result:
-            require(left == right, f"{name}{args}: {left} != {right}")
+            require(right in (left, self.moved(left)), f"{name}{args}: {left} != {right}")
         self.check(name)
         return left
 
@@ -57,8 +57,13 @@ class KernelPair:
         """Expect a saved stack pointer that depends on the frames of each image."""
         self.tasks |= {task, self.factory.physical(task)}
 
-    def snapshot(self, cpu, start, size):
-        data = cpu.load(start, size)
+    def moved(self, address):
+        """What a pointer of the factory image to state is in this image."""
+        return self.rebuilt.image.moved(address) if self.rebuilt.image else address
+
+    def snapshot(self, cpu, address, size):
+        data = cpu.load(address, size)
+        start = cpu.at(address)
         for task in self.tasks:
             offset = task + field("Task.stack_pointer") - start
             if 0 <= offset <= size - 4:
@@ -71,13 +76,13 @@ class KernelPair:
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
         require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
         for start, size in self.windows:
-            if isinstance(start, LinkedAddress):
-                start, linked = start
-            else:
-                start, linked = (machine.at(start) for machine in self.both)
+            start, linked = start if isinstance(start, LinkedAddress) else (start, start)
             before = self.snapshot(self.factory, start, size)
             after = self.snapshot(self.rebuilt, linked, size)
+            start = self.factory.at(start)
             before = self.pointer_bindings.expected(start, before)
+            if before != after:
+                before = moved_pointers(start, before, after, self.moved)
             if before != after:
                 offset = next(i for i in range(size) if before[i] != after[i])
                 raise AssertionError(f"{name} RAM at {start+offset:#x}: "

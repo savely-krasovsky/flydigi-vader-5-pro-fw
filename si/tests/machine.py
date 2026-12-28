@@ -10,8 +10,12 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from pi32v2_emu import BREAK, IDLE, OK, Core
 
-from addresses import image, reference_image, resolve
+from addresses import UNUSED, UNUSED_SIZE, Address, image, reference_image, resolve
 
+RAM_SIZE = 0x30000
+# The core maps 16 regions. Watched windows leave one more than their number
+# around them, and the rest are for the flash and what a test maps.
+WATCHED_WINDOWS = 6
 ELF = os.environ.get("SI_ELF", "out/si.elf")
 FLASH = 0x1E000C0
 DATA = 0x1E2F288
@@ -84,8 +88,7 @@ class Machine:
         self.ram_size = DATA_SIZE if self.factory or not names else self.symbols["__ram_size"]
         if self.watched:
             from watched_ram import WatchedCore
-            windows = [(self.at(start), length) for start, length in self.watched]
-            c = self.cpu = self.watch = WatchedCore(windows)
+            c = self.cpu = self.watch = WatchedCore(self.watched_words())
         else:
             c = self.cpu = Core()
             c.map(0, 0x30000)
@@ -114,6 +117,8 @@ class Machine:
             for address, data in contents:
                 c.poke(address, data)
             self.flash_code_end = symbols["__ram_load"]
+        if self.image and not self.image.is_reference:
+            c.map(UNUSED, UNUSED_SIZE)
         c.add_breakpoint(RETURN)
         c.set_mmio(self.mmio)
         self.hook(MEMCPY, self.copy)
@@ -121,6 +126,26 @@ class Machine:
         self.hook(MEMSET, self.fill)
         self.hook(STRCMP, self.strcmp)
         self.hook(STRLEN, self.strlen)
+
+    def watched_words(self):
+        """The watched windows in this image, in whole words. If they are too
+        many for the core, the nearest neighbours become one window."""
+        windows = []
+        for address, length in self.watched:
+            for start, size in self.spans(address, length):
+                start, end = start & ~3, (start + size + 3) & ~3
+                if start < RAM_SIZE:
+                    windows.append((start, end))
+        merged = []
+        for start, end in sorted(windows):
+            if merged and start <= merged[-1][1]:
+                merged[-1][1] = max(end, merged[-1][1])
+            else:
+                merged.append([start, end])
+        while len(merged) > WATCHED_WINDOWS:
+            i = min(range(1, len(merged)), key=lambda i: merged[i][0] - merged[i - 1][1])
+            merged[i - 1:i + 1] = [[merged[i - 1][0], merged[i][1]]]
+        return [(start, end - start) for start, end in merged]
 
     def at(self, address):
         """What an Address, or the name of a symbol, is in this image."""
@@ -153,15 +178,24 @@ class Machine:
     def mmio(self, address, width, write, value):
         raise AssertionError(f"Unexpected I/O at {address:#x} width {width} write {write}")
 
+    def spans(self, address, size):
+        """The memory that an address and a size stand for, in pieces."""
+        if type(address) is Address:
+            yield from self.image.spans(address, size)
+        else:
+            yield address, size
+
     def load(self, address, size):
-        return self.cpu.peek(resolve(address, self.image), size)
+        return b"".join(self.cpu.peek(a, n) for a, n in self.spans(address, size))
 
     def text(self, address):
         """A short string of the image, without its terminator."""
         return self.load(address, 16).split(b"\0")[0]
 
     def store(self, address, data):
-        self.cpu.poke(resolve(address, self.image), data)
+        for a, n in self.spans(address, len(data)):
+            self.cpu.poke(a, data[:n])
+            data = data[n:]
 
     def copy(self, dst, src, size, _):
         require(size <= 0x30000, "Unbounded copy")

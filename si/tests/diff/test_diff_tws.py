@@ -23,8 +23,8 @@ SBC, STATE, BANK = at("sbc_messages"), at("sbc_state"), at("sbc_bank")
 
 
 # The part of the Controller with the state of the TWS link, up to its media pool.
-LINK_STATE = (controller("before_tws_role"),
-              field("Controller.tws_tx") + 4 - field("Controller.before_tws_role"))
+LINK_STATE = (controller("tws_role"),
+              field("Controller.tws_tx") + 4 - field("Controller.tws_role"))
 
 
 class KeySync(Stacks):
