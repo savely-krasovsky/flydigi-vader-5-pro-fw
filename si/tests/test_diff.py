@@ -2,12 +2,15 @@
 
 import hashlib
 import json
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import diff
+from research import regions
+from tools.layout import FLASH, Range
 
 
 class ExecutionReportTests(unittest.TestCase):
@@ -84,6 +87,63 @@ class ExecutionReportTests(unittest.TestCase):
         self.assertEqual(queue["instruction_bytes_without_queue"], 2)
         self.assertEqual(queue["additional_bytes"], 4)
         self.assertEqual(queue["ranges"], [[2, 6]])
+
+    @patch.dict(os.environ, SI_RAM_ORDER="1")
+    def test_verify_binds_traces_to_the_current_images(self):
+        def results(probes, app, jobs):
+            for check, _ in probes:
+                offsets = {2, 3} if check in diff.TWS_QUEUE_TESTS else {0, 1}
+                yield {"entry": 1}, offsets
+
+        with patch.object(diff, "compare_all", results):
+            diff.run(self.layout, None, component=self.component, sdk=True)
+            diff.run(self.application, None, sdk=True)
+
+        layout = json.loads((self.directory / "execution.json").read_text())
+        app = b"reference"
+        self.layout.with_suffix(".bin").write_bytes(app)
+        binary = self.application.with_suffix(".bin")
+        binary.write_bytes(b"standalone")
+        self.enterContext(patch("tools.image.build",
+                                side_effect=lambda path: app if path == self.layout else b"standalone"))
+        self.enterContext(patch.object(regions, "Machine"))
+        self.enterContext(patch.object(regions, "parallel_slots", return_value=set()))
+        self.enterContext(patch.object(regions, "print"))
+        spans = [Range(FLASH, FLASH+4, ".text.entry", "exact")]
+        self.enterContext(patch("tools.layout.ranges", return_value=spans))
+
+        def verify():
+            rows = [dict(section=r.section, address=r.start, offset=r.offset, size=r.size,
+                         status="exact", placed_bytes=r.size, different_bytes=0) for r in spans]
+            flat = dict(sha256=hashlib.sha256(app).hexdigest(), equal_bytes=len(app), different_bytes=0)
+            matches = dict(flat_image=flat, ranges=rows, counts=dict(exact=len(rows)))
+            return regions.verify_reports(app, self.directory, {"Test": set(range(6))}, matches, layout)
+
+        summary = verify()
+        self.assertEqual(summary["application"]["all"]["complete"], 1)
+        self.assertEqual(summary["application"]["without_tws_queue"]["complete"], 0)
+        with patch.dict(layout, ordered_ram=False), self.assertRaisesRegex(AssertionError, "Incomplete"):
+            verify()
+        with patch.dict(layout, component_sha256="old"), self.assertRaisesRegex(AssertionError, "Stale"):
+            verify()
+        with patch.dict(layout["isolated_tws_queue"], cases=0), self.assertRaisesRegex(
+                AssertionError, "Isolated TWS"):
+            verify()
+        with patch.dict(layout, groups={}), self.assertRaisesRegex(AssertionError, "comparison groups"):
+            verify()
+        original = self.report.read_text()
+        self.report.write_text(json.dumps(dict(json.loads(original), areas={})))
+        with self.assertRaisesRegex(AssertionError, "standalone instruction map"):
+            verify()
+        self.report.write_text(original)
+        binary.write_bytes(b"old binary")
+        with self.assertRaisesRegex(AssertionError, "Stale binary"):
+            verify()
+        binary.write_bytes(b"standalone")
+        spans[:] = [Range(FLASH, FLASH+2, ".text.first", "exact"),
+                    Range(FLASH+2, FLASH+4, ".text.queue_only", "exact")]
+        with self.assertRaisesRegex(AssertionError, "without_tws_queue.*queue_only"):
+            verify()
 
     def test_changing_input_invalidates_previous_report(self):
         self.report.write_text("old result")

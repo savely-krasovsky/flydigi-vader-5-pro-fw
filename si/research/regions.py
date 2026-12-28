@@ -1,6 +1,7 @@
 """Survey factory instruction bytes independently of matches and test coverage."""
 
 import argparse
+import hashlib
 import json
 import struct
 from collections import Counter
@@ -11,9 +12,9 @@ from elftools.elf.elffile import ELFFile
 from pi32v2_emu.encoding import TABLE
 
 from diff_reset import copied_zeros
-from factory_code import branch_target, instructions, survey
+from factory_code import branch_target, coverage_by_area, instructions, survey
 from machine import DATA, FLASH, Machine, reference, require
-from trace_slots import byte_ranges
+from trace_slots import byte_ranges, parallel_slots
 
 
 def direct_calls(cpu, start, length):
@@ -185,16 +186,99 @@ def execution_gaps(rows, instructions, visited):
     return sorted(gaps, key=lambda g: (g["status"] == "exact", -g["bytes"], g["ranges"][0][0]))
 
 
-def report(app, output):
-    regions, count, tables = survey(app)
-    mapped = set().union(*regions.values())
-    matches = json.loads((output / "matches.json").read_text())
-    execution = json.loads((output / "execution.json").read_text())
+def trace_offsets(execution, mapped):
     visited = {i for start, end in execution["ranges"] for i in range(start, end)}
     require(len(visited) == execution["instruction_bytes"] and visited <= mapped, "Execution map")
     paired = {i for start, end in execution["parallel_ranges"] for i in range(start, end)}
     require(paired <= visited and len(paired) == execution["parallel_bytes"] and
             len(visited - paired) == execution["pc_bytes"], "Parallel slot accounting")
+    return visited, paired
+
+
+def verify_trace(execution, rows, areas, cpu):
+    """Check all code ranges, including a second pass without the isolated peer queue."""
+    mapped = set().union(*areas.values())
+    visited, paired = trace_offsets(execution, mapped)
+    if execution["elf"] == "application.elf":
+        require(execution["mapped_bytes"] == len(mapped) and
+                execution["areas"] == coverage_by_area(areas, visited, paired),
+                "Inconsistent standalone instruction map")
+    require(parallel_slots(cpu, visited - paired) == paired, "Incorrect parallel slot addresses")
+    queue = execution["isolated_tws_queue"]
+    extra = {i for start, end in queue["ranges"] for i in range(start, end)}
+    require(extra <= visited and len(extra) == queue["additional_bytes"] and
+            len(visited - extra) == queue["instruction_bytes_without_queue"], "TWS queue accounting")
+    counts = {}
+    for scope, offsets in (("all", visited), ("without_tws_queue", visited - extra)):
+        coverage = code_range_coverage(rows, mapped, offsets)
+        missed = coverage["missed"]
+        label = f"{execution['elf']} {scope}"
+        require(coverage["total"] and not missed, f"{label} missed code ranges {missed}")
+        print(f"{label}: {coverage['reached']}/{coverage['total']} code ranges, "
+              f"{len(offsets)}/{len(mapped)} instruction bytes")
+        counts[scope] = coverage
+    return counts
+
+
+def verify_reports(app, output, areas, matches, execution):
+    """Bind both differential runs to the same reference and current build products."""
+    from diff import GAMEPAD_STAGES, TWS_QUEUE_TESTS, comparisons_for, group_name
+    from tools.image import build
+    from tools.layout import ranges
+
+    reference_sha = hashlib.sha256(app).hexdigest()
+    flat = matches["flat_image"]
+    require(flat["sha256"] == reference_sha and flat["equal_bytes"] == len(app) and
+            flat["different_bytes"] == 0, "Inconsistent factory image comparison")
+    rows = matches["ranges"]
+    require(matches["counts"]["exact"] == len(rows), "Inconsistent exact range count")
+    for span, row in zip(ranges(True), rows, strict=True):
+        require((row["section"], row["address"], row["offset"], row["size"]) ==
+                (span.section, span.start, span.offset, span.size) and row["status"] == "exact" and
+                row["placed_bytes"] == span.size and row["different_bytes"] == 0,
+                f"Layout mismatch for {span.section}")
+    standalone = json.loads((output / "application-execution.json").read_text())
+    stages = {group_name(test) for test in GAMEPAD_STAGES}
+    expected = {group_name(test) for test in comparisons_for(sdk=True, standalone=False)}
+    require(execution["groups"].keys() == expected, "Missing or unexpected comparison groups")
+    shared = {k: v for k, v in execution["groups"].items() if k not in stages}
+    require(shared == standalone["groups"] and standalone["gamepad_stage_cases"] == 0 and
+            execution["gamepad_stage_cases"] == sum(execution["groups"][k] for k in stages),
+            "Standalone and component test groups disagree")
+    queued = {group_name(test): shared[group_name(test)] for test in TWS_QUEUE_TESTS}
+
+    def digest(name):
+        return hashlib.sha256((output / name).read_bytes()).hexdigest()
+
+    require(execution["component"] == "component.elf" and
+            execution["component_sha256"] == digest("component.elf"), "Stale component trace")
+    cpu = Machine(app=app).cpu
+    result = {}
+    for name, trace in (("layout", execution), ("application", standalone)):
+        elf = name + ".elf"
+        require(trace["elf"] == elf and trace["elf_sha256"] == digest(elf) and
+                trace["reference_sha256"] == reference_sha, f"Stale trace for {elf}")
+        require(trace["ordered_ram"] is True and trace["cases"] == sum(trace["groups"].values()),
+                f"Incomplete differential run for {elf}")
+        queue = trace["isolated_tws_queue"]
+        require(queue["groups"] == queued and queue["cases"] == sum(queued.values()),
+                f"Isolated TWS comparisons disagree for {elf}")
+        image = (output / (name + ".bin")).read_bytes()
+        require(build(output / elf) == image, f"Stale binary for {elf}")
+        if name == "layout":
+            require(image == app, "Layout binary differs from the factory application")
+        result[name] = verify_trace(trace, rows, areas, cpu)
+    return result
+
+
+def report(app, output, *, verify=False):
+    destination = output / "regions.json"
+    destination.unlink(missing_ok=True)
+    regions, count, tables = survey(app)
+    mapped = set().union(*regions.values())
+    matches = json.loads((output / "matches.json").read_text())
+    execution = json.loads((output / "execution.json").read_text())
+    visited, paired = trace_offsets(execution, mapped)
     identical = set()
     for row in matches["ranges"]:
         if row["status"] == "exact":
@@ -261,12 +345,16 @@ def report(app, output):
     summary = dict(instructions=count, table_bytes=len(tables), instruction_bytes=len(mapped),
                    regions=areas, gaps=gaps, open_code=pending, file_inventory=inventory,
                    code_range_coverage=coverage)
-    (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
+    if verify:
+        summary["verified_traces"] = verify_reports(app, output, regions, matches, execution)
+    destination.write_text(json.dumps(summary, indent=2) + "\n")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--verify", action="store_true",
+                        help="check the current binaries and both ordered execution reports")
     args = parser.parse_args()
-    report(reference(args.app), args.output)
+    report(reference(args.app), args.output, verify=args.verify)

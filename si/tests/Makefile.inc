@@ -1,7 +1,7 @@
 # Offline emulator, ARM interoperation and reference comparisons.
 export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
 EMU := $(WORK)/test-cpu/pi32v2_emu/emu.c
-TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image check-development practical)
+TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image check-development practical verify)
 $(TESTS): export PYTHONPATH := $(abspath $(WORK)/test-cpu)$(if $(PYTHONPATH),:$(PYTHONPATH))
 $(TESTS): | $(EMU)
 $(EMU): tools/emulator.py tools/requirements.txt
@@ -10,7 +10,8 @@ $(EMU): tools/emulator.py tools/requirements.txt
 .PHONY: diff
 DIFF_FLAGS := $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
 diff: $(OUT)/layout.elf $(ELF)
-	$(PYTHON) tests/diff.py $< "$(REF)" --component $(ELF) $(DIFF_FLAGS)
+	$(if $(filter verify,$(MAKECMDGOALS)),SI_RAM_ORDER=1) $(PYTHON) tests/diff.py $< "$(REF)" \
+	    --component $(ELF) $(DIFF_FLAGS)
 ifeq ($(SDK),1)
 	$(PYTHON) tests/diff_bluetooth.py $(ELF) "$(REF)"
 endif
@@ -43,7 +44,12 @@ regions: match diff
 	PYTHONPATH=tests $(PYTHON) research/regions.py "$(REF)" $(OUT)
 
 ifeq ($(SDK),1)
-.PHONY: check-image compare-image
+.PHONY: check-image compare-image verify
+# Exercise the layout image even if IMAGE selects another build for separate goals.
+verify: check check-main check-development match diff practical
+	$(PYTHON) tests/image_boot.py $(OUT)/layout.elf $(OUT)/layout.bin "$(REF)"
+	PYTHONPATH=.:tests:$(PYTHONPATH) $(PYTHON) research/regions.py "$(REF)" $(OUT) --verify
+
 # Run every comparison with a public entry point on the same ELF.
 .PHONY: practical
 practical: $(OUT)/application.bin | main-elf
