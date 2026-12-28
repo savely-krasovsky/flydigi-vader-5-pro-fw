@@ -94,6 +94,13 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
     profile = 1
+    # The HID service table accepts only the open-ended discovery range.
+    # A finite end still fails when it covers all published handles.
+    for start in (1, 17, 22, 34, 41, 42, 47):
+        require(query(16, start, 65534, 0x2800) == pack("<BBHB", 1, 16, start, 10),
+                "Primary service discovery requires the last ATT handle")
+    require(query(16, 1, 65534, 0x2801) == pack("<BBHB", 1, 16, 1, 10),
+            "Secondary service discovery requires the last ATT handle")
     for first, last, width, count, workspace in (
             (22, 40, 7, 6, "standard"), (41, 49, 21, 2, "standard"),
             (16, 21, 21, 2, "standard"), (12, 16, 7, 2, "secondary"),
