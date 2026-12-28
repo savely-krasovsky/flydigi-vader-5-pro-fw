@@ -192,6 +192,13 @@ for the native C modules. It enables hardware repeat loops for memory
 operations such as copying the USB control state in
 [`hid_set_report`](../usb/features.c).
 
+The [link event sender](../bluetooth/link_event.c) closes the variadic cursor
+before the fourth argument reuses its slot. Clang normally keeps a pointer
+to the record in a register across the loop. The [cursor pass](../tools/cursor.py)
+repeats the same field address calculation at `va_arg` in the optimized LLVM
+input. The backend can then use the stack pointer directly. The pass adds
+no memory access and reads no firmware or layout data.
+
 Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 

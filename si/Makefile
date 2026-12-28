@@ -24,6 +24,15 @@ include reconstruction/compiler.mk
 include reconstruction/exports.mk
 
 COMPILE_RULES := Makefile reconstruction/objects.mk reconstruction/compiler.mk
+# Keep the PI32v2 link event's argument cursor stack-relative. Run the
+# scalar optimizer once, then lower the local address directly to machine code.
+$(OUT)/bluetooth/link_event.o: bluetooth/link_event.c tools/cursor.py $(COMPILE_RULES)
+	@mkdir -p $(@D)
+	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -MT $@ -MF $(@:.o=.d) -S -emit-llvm $< -o $(@:.o=.ll)
+	$(PYTHON) tools/cursor.py < $(@:.o=.ll) > $(@:.o=.local.ll)
+	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -ffunction-sections $(OPT) -Xclang -disable-llvm-passes \
+	    -x ir -c $(@:.o=.local.ll) -o $@
+
 $(OUT)/%.o: %.c $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -c $< -o $@

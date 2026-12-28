@@ -95,7 +95,8 @@ and successful allocation in the opposite direction.
 
 ## Controller queues and startup
 
-The [controller mailbox](../bluetooth/controller_mail.c) stages a link event
+The [controller mailbox](../bluetooth/controller_mail.c) stages a
+[link event](../bluetooth/link_event.c)
 48 bytes below the caller's stack pointer. The link and three arguments
 precede a copy of the PI32v2 argument cursor. A fourth argument reuses that
 slot once the cursor has been closed. [Mailbox tests](../tests/diff_hci.py)
