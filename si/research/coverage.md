@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,468 bytes
-(98.42% of that map). The table groups the remaining 2,984 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,586 bytes
+(98.48% of that map). The table groups the remaining 2,866 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,714 | 46 |
+| C | 2,596 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -57,6 +57,14 @@ its queue until a stable snapshot. A zero slot budget, a reserved LLID
 and a TWS control packet each reach the assertion at `0x1e003ac`.
 The two bytes at `0x1e2258a` after that call remain unvisited because
 the handler masks interrupts and loops.
+
+The [sleep clock tests](../tests/diff_sleep_clock.py) start after flash
+routing in the inlined board initialization. The stock board selects the
+system crystal. The fixture also supplies the low-speed crystal and the
+internal RC oscillator. It checks the two P33 clock selectors and the
+rounded wake margins. The RC branch installs IRQ 26 and its calibration
+callback, leaving a running timer untouched. These checks add 118 bytes
+at file offsets `0x2c030` to `0x2c0a5`.
 
 The [scheduler test](../tests/diff_tasks.py) queries the current name
 before publishing the first task. The retry still finds an empty slot.
