@@ -137,5 +137,6 @@ The flash controller is still disabled. The ordinary model stops before
 that fetch. A separate test assumes that the previously executed
 instructions in `board_disconnect_usb` and `usb_disable` remain cached.
 It checks every retry against the first pass and observes the P33 reset
-request after 101 power-down writes. Actual cache retention and supply
-timing remain unverified.
+request after 101 power-down writes. Delaying the effect of that reset
+allows a 102nd write and a second reset request, with the flash controller
+still off. Actual cache retention and supply timing remain unverified.

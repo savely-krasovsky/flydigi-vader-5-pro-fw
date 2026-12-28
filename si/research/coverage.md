@@ -262,8 +262,8 @@ shutdown path. The following bytes still have no observed execution.
   in RAM. The two-byte loop at `0x1e0c19c` would require that call to
   return. The callee repeats its power-down request until the supply is
   lost or the chip resets.
-* At RAM PC `0x396`, the two-byte branch would begin another retry after
-  the P33 reset request on attempt 101. The delayed-supply model in
-  [the power tests](../tests/diff_power_cycle.py) stops when that request
-  completes. The initial supply cut model stops at the first power-down
-  write at `0x37a`.
+
+The two-byte branch at RAM PC `0x396` begins another retry after
+the P33 reset request on attempt 101. The [delayed-supply test](../tests/diff_power_cycle.py)
+now resumes at the end of the first reset transaction. It executes
+that branch and checks a second reset request on attempt 102.

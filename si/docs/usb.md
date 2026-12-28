@@ -80,7 +80,11 @@ count, then updates the transfer direction. They check the order of
 status and error writes and all three sense bytes. WRITE(10) keeps its
 task name published until the status and media error are visible.
 An exhausted residue changes the status alone. A bulk timeout, offline
-medium or short write also records a media error.
+medium or short write also records a media error. If the
+[sector buffer allocation](../usb/memory.c) fails, the storage context
+can still exist. A [test](../tests/diff_scsi.py) submits WRITE(10) in
+that state with no medium. The worker consumes all eight OUT packets,
+leaves low RAM and the previous buffer untouched, then reports failure.
 
 The [bulk status path](../usb/status.c) writes a failed command status
 before stalling the endpoint, then completes the status in the active

@@ -75,7 +75,7 @@ class Startup(ClockPort):
         spin = handler+16
         core.add_breakpoint(spin)
         self.resume(handler, 8000, (spin,))
-        require(core.pc == spin and core.step() == 1 and core.pc == spin, "Exception wait loop")
+        require(core.pc == spin and self.run(1) == 1 and core.pc == spin, "Exception wait loop")
         require(self.events == ["reset"], "Processor reset")
         require(core.get_reg("sp") == IRQ_STACK-24*4, "Exception frame")
 
