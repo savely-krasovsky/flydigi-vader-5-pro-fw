@@ -3,6 +3,11 @@ CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
           -std=c11 -ffreestanding -fno-common -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
 
+# Clang resolves its builtin headers through the toolchain's physical path.
+ifneq ($(realpath $(F5_TOOLS)),)
+CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/
+endif
+
 # Keep short calls within complete, contiguous translation units. Other
 # modules have one section per function for the layout comparison.
 MODULES := bluetooth/aes128 bluetooth/classic_irq \
