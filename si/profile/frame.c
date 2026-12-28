@@ -1,8 +1,8 @@
 #include "profile/report.h"
 #include "base/wire.h"
 #include "input/sample.h"
-#include "link/board.h"
 #include "reconstruction/ram.h"
+#include "reconstruction/startup.h"
 #include <string.h>
 
 uint8_t feedback_ticks, feedback_left, feedback_right;
@@ -46,7 +46,9 @@ static void feedback(void)
     if (!profile->enabled || profile->enabled == UNBOUND)
         return;
     const volatile Controller *input = &controller;
-    uint32_t previous = input->feedback_buttons;
+    /* Keep the previous sample available throughout the three bindings. */
+    register uint32_t previous __asm__("r11") = input->feedback_buttons;
+    __asm__("" : : "r"(previous));
     uint32_t buttons = input->flashplay_input.buttons;
     for (unsigned i = 0; i < FEEDBACK_BINDINGS; i++) {
         const FeedbackBinding *binding = &profile->bindings[i];
@@ -66,7 +68,9 @@ static void feedback(void)
                 break;
             }
             case FEEDBACK_HELD: {
-                uint32_t mask = binding->source < BUTTON_SOURCES ? 1u << binding->source : 0;
+                /* The PI32v2 register shift returns zero above 31. */
+                uint32_t mask;
+                __asm__("%0 = %1 << %2" : "=r"(mask) : "r"(1u), "r"((unsigned)binding->source));
                 if (buttons & mask)
                     start_feedback(binding);
                 else if (previous & mask)
@@ -75,8 +79,8 @@ static void feedback(void)
             }
         }
     }
-    board.left = feedback_left;
-    board.right = feedback_right;
+    startup.board.left = feedback_left;
+    startup.board.right = feedback_right;
     controller.feedback_buttons = buttons;
 }
 

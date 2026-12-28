@@ -191,8 +191,15 @@ keep their type across the source check and use the current delay.
 An idle frame also publishes the zero delta before decrementing the timer.
 
 The [Flashplay frame](../profile/frame.c) reads the uncalibrated Main axes
-and forwards the selected feedback levels to the SPI reply. During
-[output](../profile/output.c) a contact packet carries three five-byte
+and forwards the selected feedback levels to the SPI reply. Each feedback
+binding has a one-byte button index. Both modes skip `0xff`. A press tests
+the low five bits of the index. A held binding uses a PI32v2 register shift
+that yields zero for every index above 31. The explicit shift keeps the
+poll timing and avoids shifting a C word by its width or more. The
+[full input loop tests](../tests/diff_gamepad.py) compare all 256 indices
+in each mode against the original.
+
+During [output](../profile/output.c) a contact packet carries three five-byte
 records and a count. The builder overwrites only the selected slots.
 [Tests](../tests/diff_controls.py) compare all 17 workspace bytes when the
 initial contents are identical. Across whole frames they compare the
