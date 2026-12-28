@@ -5,13 +5,16 @@
 void track_sequence(unsigned index, unsigned type)
 {
     MotionTrack *track = &controller.tracks[index];
-    if (mapping_active(track->cancel) == 1 ||
-        (type == MAP_SEQUENCE_HELD && !mapping_active(track->source))) {
+    if (mapping_active(track->cancel) == 1) {
         track_release(index);
         return;
     }
     if (type == MAP_SEQUENCE_RELEASE && mapping_active(track->source) == 1) {
         track->ticks = 0;
+        return;
+    }
+    if (type == MAP_SEQUENCE_HELD && !mapping_active(track->source)) {
+        track_release(index);
         return;
     }
     if (!track->active) {

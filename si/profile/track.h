@@ -11,7 +11,8 @@ enum { AXIS_SOURCE = 0xf0, MOTION_SOURCE = 0xf3, TRACK_SCALE = 32 };
     ((kind) == MAP_EASE || (kind) == MAP_LEFT_AXIS || (kind) == MAP_RIGHT_AXIS ||                  \
      (kind) == MAP_AXIS_SWITCH || (kind) == MAP_THRESHOLD || (kind) == MAP_LOCK_AXIS)
 
-static inline void track_advance(MotionTrack *track)
+/* Keep the age in the caller so the duration check and increment use one sample. */
+static inline __attribute__((always_inline)) void track_advance(MotionTrack *track)
 {
     if (track->ticks < UINT8_MAX)
         track->ticks++;

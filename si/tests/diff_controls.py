@@ -691,6 +691,26 @@ def compare_tick(elf, app):
             require(cpu.read(TRACKS+1, "B") == (int(released),), "Sequence cancellation")
             age = 3 if released else 0 if waiting else 4
             require(cpu.read(TRACKS+20, "H") == (age,), "Sequence age after rebind")
+    # The source lookup normally returns 0 or 1. Inject other register
+    # values to distinguish an exact press from a nonzero or masked result.
+    for result in (0, 1, 2, 255, 256, 257):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.events.clear()
+            cpu.store(STATE, bytes(148))
+            cpu.write(TRACKS, "4B", 0, 0, 6, 7)
+            cpu.write(TRACKS+20, "H", 4)
+
+            def release_source(source, *_):
+                require(source == 6, "Release input source")
+                return result
+
+            cpu.hook(cpu.symbols.get("mapping_active", 0x1E07BBA), release_source)
+        pair.tick()
+        started = int(result != 1)
+        for cpu in pair.both:
+            require(cpu.read(TRACKS, "B") == (started,), "Only an exact press cancels a release")
+            require(cpu.read(TRACKS+20, "H") == (started,), "First tick after release")
     return pair.results()
 
 

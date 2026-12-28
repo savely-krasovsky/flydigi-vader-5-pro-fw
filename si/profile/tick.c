@@ -161,7 +161,7 @@ static void tick(unsigned index)
     MappingState *state = &controller.mapping;
     MotionTrack *track = &controller.tracks[index];
     /* A rebind during the source check takes effect at the next dispatch. */
-    uint8_t type = track->type;
+    int8_t type = track->type;
     switch (type) {
         case MAP_DIRECT:
             if (!pressed(track))
@@ -174,10 +174,11 @@ static void tick(unsigned index)
         case MAP_TAP: {
             uint8_t sample;
             controller.random_bytes(&sample, 1);
-            if (track->ticks >= 4 + (sample >> 6))
+            sample >>= 6;
+            if (track->ticks >= 4 + sample)
                 break;
             track->active = 1;
-            track->ticks++;
+            track_advance(track);
             return;
         }
         case MAP_DELAYED:
@@ -202,7 +203,7 @@ static void tick(unsigned index)
             cancel(index);
             return;
         case MAP_RELEASE:
-            if (pressed(track)) {
+            if (mapping_active(track->source) == 1) {
                 track->active = 0;
                 track->ticks = 0;
             } else if (!track->active) {
@@ -233,8 +234,11 @@ static void tick(unsigned index)
             track->y += state->motion_dy;
             if (track_clamp(index))
                 track_release(index);
-            else
-                track->active = 1;
+            else {
+                /* Publish the active byte of this slot after clamping. */
+                unsigned offset = offsetof(Controller, tracks[0].active) + index * sizeof(*track);
+                controller_memory.bytes[offset] = 1;
+            }
             track_advance(track);
             return;
         case MAP_EASE:
@@ -292,14 +296,15 @@ static void tick(unsigned index)
             }
             return;
         case MAP_CENTER:
+            if (!state->anchor.locked)
+                break;
+            goto move_anchor;
         case MAP_CENTER_HELD:
-            if (type == MAP_CENTER) {
-                if (!state->anchor.locked)
-                    break;
-            } else if (!pressed(track)) {
+            if (!pressed(track)) {
                 state->anchor.locked = 0;
                 break;
             }
+        move_anchor:
             center(index);
             return;
         case MAP_DRAG:
@@ -314,7 +319,7 @@ static void tick(unsigned index)
         case MAP_SEQUENCE:
         case MAP_SEQUENCE_RELEASE:
         case MAP_SEQUENCE_HELD:
-            track_sequence(index, type);
+            track_sequence(index, (uint8_t)type);
             return;
     }
     track_release(index);
