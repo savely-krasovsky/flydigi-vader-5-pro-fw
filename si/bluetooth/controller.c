@@ -19,7 +19,10 @@ const uint8_t log_tag_const_i_HCI_LMP = 0;
 
 volatile uint8_t controller_pending;
 HciController hci_controller;
-static uint8_t command_memory[512];
+/* BR23 hci_controller.o reserves 2560 bytes for pHci_buffer_static.
+ * Only its first 512 bytes are passed to the command queue. */
+enum { HCI_BUFFER_BYTES = 2560, HCI_COMMAND_BYTES = 512 };
+static uint8_t command_memory[HCI_BUFFER_BYTES];
 static const char hci_worker_name[] = "hci_controller";
 
 /* These workers share the existing btctrler task. The first registration
@@ -73,7 +76,7 @@ static void controller_prepare(void)
             hci_transport->set_sender(controller_receive);
     }
     hci_controller.memory = command_memory;
-    hci_controller.commands = packet_pool_init(command_memory, sizeof command_memory);
+    hci_controller.commands = packet_pool_init(command_memory, HCI_COMMAND_BYTES);
     BR23_ASSERT(hci_controller.commands);
     worker_register(&hci_controller.worker, hci_worker_name, controller_process,
                     &controller_workers);

@@ -11,6 +11,8 @@ from machine import DATA as FLASH_END, FLASH, require
 
 CREATE_CONNECTION, COMMANDS = 0x1E14474, 0x1E146E4
 DESCRIPTOR, FORMAT, DATA = 0x18000, 0x18010, 0x18100
+COMMAND_MEMORY, COMMAND_BYTES = 0xE5AC, 512
+COMMAND_TAIL = bytes(range(256)) * 8
 
 
 def linked_formats(symbols):
@@ -266,14 +268,18 @@ def start_controller(elf, app):
             self.start_stacks()
 
     windows = (*TASK_WINDOWS, (GROUP, 24), (0xE570, 56),
-               (0xE5A8, 516), (DESCRIPTOR, 1024))
+               (0xE5A8, 4 + COMMAND_BYTES), (DESCRIPTOR, 1024))
     pair = TransportPair(elf, app, windows, Controller)
     bind_workers(pair)
     pair.call("mailbox_init", 0x279C)
     launch_hci_task(pair, controller=True)
     pair.attach()
     for cpu in pair.both:
+        # BR23 reserves 2560 bytes here. Only the first 512 belong to the queue.
+        cpu.store(COMMAND_MEMORY + COMMAND_BYTES, COMMAND_TAIL)
         prepare_controller(cpu)
+        require(cpu.load(COMMAND_MEMORY + COMMAND_BYTES, len(COMMAND_TAIL)) == COMMAND_TAIL,
+                "HCI startup wrote past the command queue")
         require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
                 "HCI callback registration")
         worker, = cpu.read(0xE5A0, "I")
@@ -288,7 +294,7 @@ def start_controller(elf, app):
 def compare_controller(elf, app):
     pair = start_controller(elf, app)
     rng = random.Random(0x1E181D8)
-    pool, message = 0xE5AC, DESCRIPTOR
+    pool, message = COMMAND_MEMORY, DESCRIPTOR
     for length in (0, 1, 3, 4, 5, 17, 32, 127, 226, 240, 254):
         packets = []
         for _ in range(20):
@@ -318,17 +324,19 @@ def compare_controller(elf, app):
 
     queue = pair.call("mailbox_find", 0x1552, pair.factory.read(RUNNING, "I")[0], result=True)
     require(queue and pair.factory.read(queue+56, "I") == (0,), "Drained controller mailbox")
-    snapshot = pair.factory.load(pool, 512)
+    snapshot = pair.factory.load(pool, COMMAND_BYTES)
     for cpu in pair.both:
         cpu.store(DATA, bytes((1, 0xFC, 252)) + bytes(252))
         cpu.write(0xE574, "B", 0)
         cpu.write(0xE594+21, "BB", 0, 3)
     halt(pair, "controller_receive", 0x1E181D8, 1, DATA, 255)
-    require(pair.factory.load(pool, 512) == snapshot and
+    require(pair.factory.load(pool, COMMAND_BYTES) == snapshot and
             pair.factory.read(0xE574, "B") == (0,) and
             pair.factory.read(0xE594+21, "BB") == (0, 3), "Rejected HCI command")
     for cpu in pair.both:
         require(cpu.read(queue+56, "I") == (0,), "Worker notified for a rejected HCI command")
+        require(cpu.load(pool + COMMAND_BYTES, len(COMMAND_TAIL)) == COMMAND_TAIL,
+                "HCI traffic wrote past the command queue")
     counts, coverage = pair.results()
 
     # A readiness request needs an 80-byte semaphore. Fail its allocation

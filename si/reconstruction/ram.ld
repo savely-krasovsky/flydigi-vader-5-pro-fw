@@ -60,7 +60,7 @@ ASSERT(controller_memory == 0x7310, "Wake state moved controller workspace")
     *(.bss.radio_trim) *(.bss.hci_transport) *(.bss.controller_pending)
     *(.bss.send_packet) *(.bss.hci_controller) *(.bss.command_memory)
 }
-.bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
+.bss.le_layer (NOLOAD) : { *(.bss.le_layer) }
 .bss.le_event_memory (NOLOAD) : { *(.bss.le_event_memory) }
 ASSERT(SIZEOF(.bss.le_event_memory) == 512, "LE event buffer")
 .bss.le_requests (NOLOAD) : { *(.bss.le_request_rejected) *(.bss.le_accept_count) }
