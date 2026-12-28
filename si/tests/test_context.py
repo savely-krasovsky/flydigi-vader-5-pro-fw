@@ -16,6 +16,21 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(si.regs[TIMER + 8], 959999)
         self.assertEqual(si.regs[TIMER], 65)
 
+    def test_context_panic(self):
+        # RTI transfers control to the task. Exercise the diagnostic that
+        # follows it in isolation, outside the task execution trace.
+        si = Contexts(elf=ELF)
+        core = si.cpu
+        core.pc = si.symbols["context_panic"]
+        for i, reg in enumerate((4, 5, 6, 7, "sp", "usp", "ssp", "reti")):
+            value = 0x21000 + 0x100 * i
+            core.set_reg(reg, value)
+            self.assertEqual(si.run(1), 1)
+            self.assertEqual(core.r[0], value, reg)
+        halt = core.pc
+        self.assertEqual(si.run(16), 16)
+        self.assertEqual(core.pc, halt)
+
     def test_time_slice(self):
         si = Contexts(elf=ELF)
         si.prepare()
