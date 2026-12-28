@@ -10,7 +10,8 @@
 
 /* The host copies individual wire fields one byte at a time. Keep these
  * distinct from the record and PDU snapshots taken by the ROM routines. */
-static void copy_octets(void *output, const void *input, unsigned count)
+static inline __attribute__((always_inline)) void copy_octets(void *output, const void *input,
+                                                              unsigned count)
 {
     uint8_t *to = output;
     const uint8_t *from = input;
@@ -18,8 +19,8 @@ static void copy_octets(void *output, const void *input, unsigned count)
         to[i] = from[i];
 }
 
-static inline void send_security(uint8_t *reply, const void *packet, unsigned size,
-                                 const void *value)
+static inline __attribute__((always_inline)) void send_security(uint8_t *reply, const void *packet,
+                                                                unsigned size, const void *value)
 {
     copy_octets(reply, packet, size);
     copy_octets(reply + H4_HANDLE, &controller.le_handle.value, sizeof controller.le_handle.value);
@@ -39,11 +40,11 @@ static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
     memcpy(&state->request, pdu, sizeof state->request);
     copy_octets(&state->peer, pdu + 1, sizeof state->peer);
     state->temporary_key_set = 0;
-    bt_reverse(controller.peer_address, state->address, sizeof state->address);
+    bt_reverse_copy(controller.peer_address, state->address, sizeof state->address);
     for (unsigned i = 0; i < sizeof state->local_random; ++i)
         state->local_random[i] = 0;
     state->local = pairing_features.response.features;
-    PairingPacket *packet = &reply->packet;
+    PairingPacket *packet = &reply->scratch->packet;
     packet->command = PAIRING_REQUEST;
     copy_octets(&packet->features, &state->peer, sizeof packet->features);
     memcpy(&state->request, packet, sizeof *packet);
@@ -53,7 +54,7 @@ static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
     if (!state->temporary_key_set)
         memset(state->temporary_key, 0, sizeof state->temporary_key);
     smp_confirm(state->local_random, controller.peer_address_type, state->local_confirm);
-    send_security(reply->standard, catalog.pairing_features, sizeof catalog.pairing_features, NULL);
+    send_security((*reply->main), catalog.pairing_features, sizeof catalog.pairing_features, NULL);
 }
 
 static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confirm)
@@ -69,7 +70,7 @@ static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confi
                   state->local_random);
 }
 
-static inline void save_peer(LePeer *peer)
+static inline __attribute__((always_inline)) void save_peer(LePeer *peer)
 {
     copy_octets(peer->address, controller.remote_address, sizeof peer->address);
     copy_octets(peer->peer_key, controller.flashplay.peer_key, sizeof peer->peer_key);
@@ -122,12 +123,11 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
-            send_security(replies->primary->standard, catalog.smp_confirm_reply,
+            send_security((*replies->primary->main), catalog.smp_confirm_reply,
                           sizeof catalog.smp_confirm_reply, state->local_confirm);
             break;
         case PAIRING_RANDOM:
-            pairing_random(value, replies->primary->standard,
-                           replies->primary->transfer.confirmation);
+            pairing_random(value, (*replies->primary->main), *replies->primary->main + SHORT_REPLY);
             break;
         case IDENTITY_INFORMATION:
             copy_octets(controller.flashplay.peer_key, value, sizeof controller.flashplay.peer_key);

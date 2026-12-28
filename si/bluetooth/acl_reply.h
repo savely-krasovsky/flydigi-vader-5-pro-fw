@@ -19,7 +19,8 @@ enum {
     SIGNAL_INFORMATION_RESPONSE
 };
 
-static inline void copy_channel(uint8_t destination[2], const void *channel)
+static inline __attribute__((always_inline)) void copy_channel(uint8_t destination[2],
+                                                               const void *channel)
 {
     const uint8_t *bytes = channel;
     destination[0] = bytes[0];
@@ -64,28 +65,31 @@ typedef union {
     uint8_t serial[FLASHPLAY_SERIAL_SIZE];
 } AclTransfer;
 
-/* The short reply is followed by a 16-byte transfer slot. The three
- * largest declarations borrow its first three octets. Keep both views
- * in the union so every copied H4 packet fits its destination. */
-struct AclPrimary {
-    /* Both ATT write forms leave these bytes before the first reply untouched. */
+/* The host leaves the first three bytes at the bottom of the frame
+ * alone. Pairing packets and version text never overlap in time. */
+typedef struct {
     uint8_t reserved[3];
     union {
         PairingPacket packet;
         char version[ATT_VERSION_LENGTH];
     };
-    union {
-        struct {
-            uint8_t standard[SHORT_REPLY];
-            AclTransfer transfer;
-        };
-        uint8_t declarations[ATT_TEMPLATE_CAPACITY];
-    };
+} AclScratch;
+
+/* One byte array covers the short H4 reply, a 16-byte transfer slot,
+ * and the two unused octets before the history buffer. The three
+ * longest declarations can borrow the first three transfer octets
+ * because these requests never send a transfer in the same frame. */
+typedef uint8_t AclMain[SHORT_REPLY + sizeof(AclTransfer) + 2];
+struct AclPrimary {
+    AclScratch *scratch;
+    AclMain *main;
 };
 
-_Static_assert(offsetof(AclPrimary, packet) == 3 && offsetof(AclPrimary, standard) == 10 &&
-                   offsetof(AclPrimary, transfer) == 60 && sizeof(AclPrimary) == 76,
-               "ACL features and transfer buffers");
+_Static_assert(offsetof(AclScratch, packet) == 3 && sizeof(AclScratch) == 10 &&
+                   sizeof(AclScratch) + SHORT_REPLY == 60 &&
+                   sizeof(AclScratch) + sizeof(AclMain) == 78 &&
+                   ATT_TEMPLATE_CAPACITY <= SHORT_REPLY + sizeof(AclTransfer),
+               "ACL features, short reply and transfer slots");
 _Static_assert(sizeof(AclSecondary) == CLASSIC_REPLY_CAPACITY && sizeof(AclTransfer) == 16,
                "ACL reply workspaces");
 

@@ -59,7 +59,7 @@ static uint16_t start_image(void)
     } else {
         length = controller.serial_length;
         frame = controller.serial_request;
-        for (unsigned i = 0; i < HEADER_SIZE + length; ++i)
+        for (uint16_t i = 0; i < HEADER_SIZE + length; ++i)
             reply->bytes[i] = frame->bytes[i];
     }
     reply->opcode = BEGIN_IMAGE + 1;
@@ -100,25 +100,34 @@ static void fragment(void)
         controller.fragment_error = 1;
 
     bool full = controller.fragment_bytes == UPDATE_BUFFER;
-    bool valid = (controller.fragment_error & 1) == 0;
-    /* Check both block size and status. Only a complete valid block
-     * can be handed off without sampling the final-fragment flag. */
-    if ((full & valid) || ((frame->sequence & FINAL_FRAGMENT) && valid)) {
-        controller.update_bytes += controller.fragment_bytes;
-        if (!update_submit(UPDATE_DATA, update_buffer.data, controller.fragment_bytes)) {
-            int status = update_wait();
-            SerialFrame *reply = &controller.le_reply;
-            reply->opcode = WRITE_IMAGE + 1;
-            reply->length = STATUS_SIZE;
-            reply->data[0] = status;
-            reply->sequence = controller.serial_request->sequence;
-            att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
-        }
-        controller.fragment_bytes = 0;
-    } else if (!valid) {
-        controller.fragment_bytes = 0;
-        controller.fragment_error = 0;
+    bool error = (controller.fragment_error & 1) != 0;
+    /* A complete, valid block goes straight to storage. Otherwise the
+     * host samples the final-fragment bit, even on a checksum error. */
+    if (full && !error)
+        goto submit;
+    if (frame->sequence & FINAL_FRAGMENT) {
+        /* A final fragment can close a partial buffer. */
+        if (!(error | full))
+            goto submit;
+    } else if (!error) {
+        return;
     }
+    controller.fragment_bytes = 0;
+    controller.fragment_error = 0;
+    return;
+
+submit:
+    controller.update_bytes += controller.fragment_bytes;
+    if (!update_submit(UPDATE_DATA, update_buffer.data, controller.fragment_bytes)) {
+        int status = update_wait();
+        SerialFrame *reply = &controller.le_reply;
+        reply->opcode = WRITE_IMAGE + 1;
+        reply->length = STATUS_SIZE;
+        reply->data[0] = status;
+        reply->sequence = controller.serial_request->sequence;
+        att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
+    }
+    controller.fragment_bytes = 0;
 }
 
 /* Return the reply size for the shared notification path. A rejected
@@ -143,7 +152,7 @@ static uint16_t verify_image(void)
     /* The update task can publish completion while the reply is being
      * assembled. Sample its status again after writing the header. */
     const volatile uint8_t *status = &controller.update_status;
-    for (unsigned i = 0; i < 101 && !*status; i++)
+    for (uint8_t i = 0; i < 101 && !*status; i++)
         task_delay(2);
     frame = controller.serial_request;
     for (unsigned i = 0; i < HEADER_SIZE + STATUS_SIZE; ++i)
@@ -176,8 +185,7 @@ static inline __attribute__((always_inline)) uint16_t profile(unsigned command)
         reply->data[1] = controller.rumble.profile;
         /* The read response publishes a nine-byte status prefix,
          * clearing its last seven bytes again after the two live fields. */
-        reply->data[2] = 0;
-        for (unsigned i = 3; i < 9; ++i)
+        for (unsigned i = 2; i < 9; ++i)
             reply->data[i] = 0;
     }
     controller.serial_length = HEADER_SIZE + PROFILE_SIZE;

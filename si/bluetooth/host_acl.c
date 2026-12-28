@@ -6,11 +6,13 @@
 #include "reconstruction/ram.h"
 #include "storage/profiles.h"
 
-void host_acl(uint8_t *packet, uint16_t length)
+__attribute__((minsize)) void host_acl(uint8_t *packet, uint16_t length)
 {
     AclSecondary secondary;
     uint8_t history[sizeof(PeerHistory)];
-    AclPrimary primary;
+    AclMain main;
+    AclScratch scratch;
+    AclPrimary primary = {&scratch, &main};
     AclReplies replies = {
         .primary = &primary,
         .history = history,
@@ -55,7 +57,7 @@ void host_acl(uint8_t *packet, uint16_t length)
             break;
         case LE_SIGNALING:
             if (packet[8] == UPDATE_REQUEST)
-                le_parameter_update(connection, first, primary.standard);
+                le_parameter_update(connection, first, main);
             break;
         default: {
             AttQuery query = {

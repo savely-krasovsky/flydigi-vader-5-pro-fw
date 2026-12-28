@@ -16,15 +16,15 @@ _Static_assert(offsetof(Controller, advertisement.text) + sizeof controller.adve
                    ATT_VALUE + sizeof controller.advertisement.text < ATT_READ_CAPACITY,
                "Full name and spare octet");
 
-static AttBearer current_bearer(void)
+static inline __attribute__((always_inline)) AttBearer current_bearer(void)
 {
     const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
     const uint8_t *channel = (const uint8_t *)&controller.att_channel;
     return (AttBearer){{handle[0], handle[1]}, {channel[0], channel[1]}};
 }
 
-static inline void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *value,
-                              uint8_t length, AttBearer bearer)
+static inline __attribute__((always_inline)) void
+read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *value, uint8_t length, AttBearer bearer)
 {
     att_set_bearer(reply, bearer);
     reply[ACL_SIZE] = length + 5;
@@ -32,7 +32,7 @@ static inline void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *v
     reply[L2CAP_SIZE] = length + 1;
     reply[L2CAP_SIZE + 1] = (length + 1) >> 8;
     reply[ATT_OPCODE] = ATT_READ_REPLY;
-    for (unsigned i = 0; i < length + 1u; ++i)
+    for (uint8_t i = 0; i < length + 1u; ++i)
         reply[ATT_VALUE + i] = value[i];
     hci_send_acl(reply + 1, length + 9);
 }
@@ -40,7 +40,7 @@ static inline void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *v
 static void read_version(AclPrimary *reply)
 {
     uint16_t version = startup.runtime.main_version;
-    char *text = reply->version;
+    char *text = reply->scratch->version;
     text[0] = '0' | (version >> 12);
     text[1] = '.';
     text[2] = '0' | ((version >> 8) & 15);
@@ -50,13 +50,13 @@ static void read_version(AclPrimary *reply)
     text[6] = '0' | (version & 15);
     /* Publish all seven bytes, including the separators, before sampling
      * the connection and channel again for the response. */
-    memcpy(startup.version.text, text, sizeof reply->version);
+    memcpy(startup.version.text, text, sizeof reply->scratch->version);
     /* The complete template is copied even though its writable ACL
      * header supplies the transmitted length. */
     uint16_t size = (uint8_t)(startup.version.header[ACL_SIZE] + 5) |
                     (startup.version.header[ACL_SIZE + 1] << 8);
-    ATT_LOAD_REPLY(reply->standard, startup.version, current_bearer());
-    hci_send_acl(reply->standard + 1, size - 1);
+    ATT_LOAD_REPLY((*reply->main), startup.version, current_bearer());
+    hci_send_acl((*reply->main) + 1, size - 1);
 }
 
 static void read_name(uint8_t *value)
@@ -89,70 +89,70 @@ void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
             read_name(value);
             break;
         case 5:
-            ATT_SEND_REPLY(reply->standard, catalog.gamepad_appearance, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.gamepad_appearance, *bearer);
             break;
         case 7:
-            ATT_SEND_REPLY(reply->standard, catalog.preferred_parameters, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.preferred_parameters, *bearer);
             break;
         case 11:
-            ATT_SEND_REPLY(reply->standard, catalog.manufacturer_name, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.manufacturer_name, *bearer);
             break;
         case 14:
             read_version(reply);
             break;
         case 15:
-            ATT_SEND_REPLY(reply->standard, catalog.pnp_value, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.pnp_value, *bearer);
             break;
         case 19:
-            ATT_SEND_REPLY(reply->standard, catalog.hid_information, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.hid_information, *bearer);
             break;
         case 20:
-            ATT_SEND_REPLY(reply->standard, catalog.empty_report, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.empty_report, *bearer);
             break;
         case REPORT_MAP_HANDLE:
         case 28:
             read_value(value, catalog.reports.touch_report, READ_PAYLOAD, *bearer);
             break;
         case 25:
-            ATT_SEND_REPLY(reply->standard, catalog.touch_input_id, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.touch_input_id, *bearer);
             break;
         case 29:
-            ATT_SEND_REPLY(reply->standard, catalog.touch_output_id, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.touch_output_id, *bearer);
             break;
         case 30:
-            ATT_SEND_REPLY(reply->standard, catalog.first_contact, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.first_contact, *bearer);
             break;
         case 31:
         case 35:
-            ATT_SEND_REPLY(reply->standard, catalog.word_reply, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.word_reply, *bearer);
             break;
         case 34:
-            ATT_SEND_REPLY(reply->standard, catalog.second_contact, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.second_contact, *bearer);
             break;
         case 38:
-            ATT_SEND_REPLY(reply->standard, catalog.third_contact, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.third_contact, *bearer);
             break;
         case 39:
             att_read_word(1);
             break;
         case 40:
-            ATT_LOAD_REPLY(reply->standard, catalog.touch_output_id, *bearer);
-            reply->standard[ATT_VALUE] = 4;
-            hci_send_acl(reply->standard + 1, sizeof catalog.touch_output_id - 1);
+            ATT_LOAD_REPLY((*reply->main), catalog.touch_output_id, *bearer);
+            (*reply->main)[ATT_VALUE] = 4;
+            hci_send_acl((*reply->main) + 1, sizeof catalog.touch_output_id - 1);
             break;
         case 44:
         case 48:
             att_read_word(0);
             break;
         case 45:
-            ATT_SEND_REPLY(reply->standard, catalog.image_identity_name, *bearer);
+            ATT_SEND_REPLY((*reply->main), catalog.image_identity_name, *bearer);
             break;
         case 49:
-            ATT_LOAD_REPLY(reply->standard, catalog.image_block_name, *bearer);
+            ATT_LOAD_REPLY((*reply->main), catalog.image_block_name, *bearer);
             /* This handle returns the battery value in the first byte
              * of an image block label and retains the rest of the label. */
-            reply->standard[ATT_VALUE] = controller.host_enabled ? 100 : 0;
-            hci_send_acl(reply->standard + 1, sizeof catalog.image_block_name - 1);
+            (*reply->main)[ATT_VALUE] = controller.host_enabled ? 100 : 0;
+            hci_send_acl((*reply->main) + 1, sizeof catalog.image_block_name - 1);
             break;
         default:
             att_read_zero();

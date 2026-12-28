@@ -21,7 +21,7 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
                             __VA_ARGS__};                                                          \
     _Static_assert(sizeof name == sizeof catalog.name, "ATT catalog entry")
 
-static inline void att_set_bearer(uint8_t *reply, AttBearer bearer)
+static inline __attribute__((always_inline)) void att_set_bearer(uint8_t *reply, AttBearer bearer)
 {
     reply[H4_HANDLE] = bearer.handle[0];
     reply[H4_HANDLE + 1] = bearer.handle[1];

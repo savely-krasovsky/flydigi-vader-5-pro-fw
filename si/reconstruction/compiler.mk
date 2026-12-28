@@ -45,7 +45,7 @@ OPT_SIZE := bluetooth/classic_radio.o \
         usb/report_select.o usb/standard.o
 
 # Unroll fixed-size register transfers, record copies and the two motors.
-OPT_SPEED := bluetooth/smp.o bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o driver/ccm.o \
+OPT_SPEED := bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o driver/ccm.o \
          driver/crypto.o driver/power_io.o driver/power_restore.o driver/rtc_gpio.o \
          feedback/rumble.o storage/profiles.o switch/rumble.o
 
@@ -82,14 +82,14 @@ $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-
 # Keep the USB and SPI reply tails within short-jump range. The same
 # bias makes both invalid chord keys join at the common loop advance.
 $(OUT)/switch/subcommand.o $(OUT)/profile/controls.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
-# Expand two-byte H4 handles and six-byte fields. Larger transfers stay in loops.
-$(OUT)/bluetooth/smp.o: CFLAGS += -mllvm -unroll-full-max-count=6
 # Check the initial bank before advancing the pending RX snapshot.
 $(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
-# Leave the serial command default path ahead of the individual replies.
-$(OUT)/bluetooth/serial.o: CFLAGS += -mllvm -likely-branch-weight=7
+# Keep the verification wait ahead of the descriptor and fragment callbacks.
+$(OUT)/bluetooth/serial.o: CFLAGS += -mllvm -likely-branch-weight=20 -mllvm -unlikely-branch-weight=3
+# Check the profile write family before the sparse configuration commands.
+$(OUT)/profile/command.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Keep control acknowledgements close to the HID handlers.
 $(OUT)/bluetooth/classic_acl.o: CFLAGS += -mllvm -likely-branch-weight=3
 # Keep the HID profile on the main ATT request path.

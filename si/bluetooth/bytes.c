@@ -30,6 +30,5 @@ uint32_t bt_read32(const uint8_t *packet, unsigned offset)
 
 void bt_reverse(const uint8_t *source, uint8_t *target, int length)
 {
-    for (int i = 0; i < length; ++i)
-        target[length - 1 - i] = source[i];
+    bt_reverse_copy(source, target, length);
 }
