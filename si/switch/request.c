@@ -87,7 +87,7 @@ static void continue_write(const McuRequest *request)
     volatile NfcTransfer *section = transfer;
     unsigned page = section->write_page;
     unsigned length = ((const volatile McuRequest *)request)->length;
-    uint8_t size = section->write_size;
+    uint8_t size = transfer->write_size;
     for (unsigned i = 0; i < length;) {
         controller.tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
         if (++transfer->write_offset != size)
