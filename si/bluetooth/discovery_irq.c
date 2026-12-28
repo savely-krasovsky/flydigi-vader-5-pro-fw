@@ -191,8 +191,10 @@ bool discovery_receive(RadioFrame *frame)
 
 static uint8_t next_address(uint8_t current)
 {
-    unsigned first = current < 7 ? current + 1 : 1;
-    for (unsigned address = first; address <= 7; ++address) {
+    uint8_t first = current + 1;
+    if (first > 7)
+        first = 1;
+    for (int address = first; address <= 7; ++address) {
         if (!(baseband.addresses & (1u << address))) {
             baseband.addresses |= 1u << address;
             return address;

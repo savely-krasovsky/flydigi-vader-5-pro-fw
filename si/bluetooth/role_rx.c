@@ -232,8 +232,14 @@ void radio_role_received(RadioFrame *frame, RadioLink *link)
  * restores the scan window and enables the low buffer-control bits. */
 static inline void restore_receive(RadioLink *link, RadioFrame *frame, enum RoleSide side)
 {
-    for (unsigned i = 0; i < RADIO_RX_BANKS; ++i)
-        radio_prepare_rx(link, i);
+    /* Test the bank index at the top of both rollback loops. */
+    unsigned i = 0;
+    for (;;) {
+        __asm__ volatile("" : : "r"(i));
+        if (i == RADIO_RX_BANKS)
+            break;
+        radio_prepare_rx(link, i++);
+    }
     frame->bit_offset = 0;
     if (side == ROLE_SCAN)
         frame->window = ROLE_WINDOW;
@@ -250,6 +256,8 @@ static inline void restore_receive(RadioLink *link, RadioFrame *frame, enum Role
 static void restore_page(RadioLink *link, struct Page *request, unsigned bank)
 {
     RadioFrame *frame = link->frame;
+    /* Select the DMA bank before reprogramming the frame. */
+    __asm__ volatile("" : : "r"(bank));
     radio_set_offset(frame, 0);
     radio_set_lt_address(frame, request->remote.lt_address);
     radio_set_format(frame, request->train, 2);
@@ -262,6 +270,7 @@ static void restore_page(RadioLink *link, struct Page *request, unsigned bank)
 static void restore_scan(RadioLink *link, struct PageScan *scan, unsigned bank)
 {
     RadioFrame *frame = link->frame;
+    __asm__ volatile("" : : "r"(bank), "r"(link));
     radio_set_offset(frame, 0);
     scan->remote.lt_address = scan->backup_address;
     radio_set_lt_address(frame, scan->backup_address);
@@ -288,13 +297,10 @@ void radio_role_timeout(void)
             continue;
         /* Retain the pending role while sampling the DMA toggles. */
         struct Page *request = change->page;
-        struct PageScan *scan = request ? NULL : change->scan;
-        if (!request && !scan)
-            continue;
-        RadioFrame *frame = link->frame;
-        (void)frame->rx_toggle;
-        unsigned bank = frame->tx_toggle & 1;
         if (request) {
+            RadioFrame *frame = link->frame;
+            (void)frame->rx_toggle;
+            unsigned bank = frame->tx_toggle & 1;
             if (!change->timeout) {
                 restore_page(link, request, bank);
                 continue;
@@ -313,6 +319,12 @@ void radio_role_timeout(void)
             role_headers(frame, bank);
             radio_frame_phase(frame, 0);
         } else {
+            struct PageScan *scan = change->scan;
+            if (!scan)
+                continue;
+            RadioFrame *frame = link->frame;
+            (void)frame->rx_toggle;
+            unsigned bank = frame->tx_toggle & 1;
             switch (change->timeout) {
                 case 1:
                     change->timeout = 0;
