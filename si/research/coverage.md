@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,296 bytes
-(98.33% of that map). The table groups the remaining 3,156 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,354 bytes
+(98.36% of that map). The table groups the remaining 3,098 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,886 | 46 |
+| C | 2,828 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -34,6 +34,13 @@ create. For example, the [queue tests](../tests/diff_tasks.py) transfer a
 heap allocation to a queue before destroying it. The [memory tests](../tests/diff_memory.py)
 delay a reset to check the page count or buffer contents. These probes
 count only the original instructions that the emulator executes.
+
+The [TWS clock tests](../tests/diff_tws.py) supply a nonzero offset from
+an incoming link state. This board has no second radio. The emulator
+answers the three halfword reads for the peer clock and phase, including
+the 625 µs slot boundary. The instruction bytes and the pointer read from
+RAM at `0xe4` are unchanged. This checks the arithmetic in the controller.
+Communication with a second device remains untested.
 
 ### C code outside exact ranges
 

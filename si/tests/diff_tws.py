@@ -157,6 +157,7 @@ def compare_link(elf, app):
 
         switch_control = False
         update_clock = False
+        peer_words = None
 
         def run(self, count):
             if not self.switch_control:
@@ -170,6 +171,10 @@ def compare_link(elf, app):
             return steps
 
         def mmio(self, address, width, write, value):
+            if self.peer_words and address == self.peer_words[0][0]:
+                _, word = self.peer_words.pop(0)
+                require(width == 2 and not write, "Peer clock sample")
+                return word
             if self.update_clock and address == CLOCK and not write:
                 # The supervision timestamp has already been sampled.
                 self.write(LINKS+60, "I", self.regs[CLOCK])
@@ -257,6 +262,27 @@ def compare_link(elf, app):
         require(all(word & 0x8080 == mode for word in pair.factory.read(FRAMES+32, "HH")),
                 "Restore both link control words")
     require(pair.factory.load(FRAMES+60, 16) == bytes(range(16)), "State restored to exchange RAM")
+
+    # This board has no sibling link. The local state builder always sends
+    # zero offset. For an incoming nonzero offset the controller reads the
+    # frame pointer at 0xe4, inside the RAM copy of p33_read. Leave it intact
+    # and model just the three reads from the resulting unmapped address.
+    for offset, delta, phase, adjustment, expected, bit in (
+            (0x123456, 1, 624, 0, 0x123457, 624),
+            (0x123456, 1, 624, 1, 0x123456, 0),
+            (0x123456, 2, 0xfc00 | 624, 2, 0x123457, 1),
+            (0x07ffffff, 1, 4, -4, 0, 0),
+            (0, 0xffffffff, 20, -5, 0xffffffff, 15)):
+        for cpu in pair.both:
+            peer, = cpu.read(0xe4, "I")
+            cpu.peer_words = [(peer+50, offset >> 16), (peer+48, offset & 0xffff),
+                              (peer+56, phase)]
+            cpu.write(payload+18, "h", adjustment)
+            cpu.write(payload+40, "I", delta)
+        pair.call("tws_link_exchange", 0x1E2887C, FIRST, payload, 44, 0, result=True)
+        for cpu in pair.both:
+            require(not cpu.peer_words, "Read both clock words and phase")
+            require(cpu.read(FRAMES+48, "I4xH") == (expected, bit), "TWS slot adjustment")
 
     pair.call("tws_slot_build", 0x1E28928, FIRST, payload, 0, result=True)
     pair.call("tws_slot_exchange", 0x1E2892C, FIRST, payload, 0, payload, result=True)
