@@ -35,7 +35,7 @@ OPT_SIZE := bluetooth/classic_radio.o \
         bluetooth/lmp_cipher.o bluetooth/lmp_encryption.o bluetooth/lmp_forward.o \
         bluetooth/lmp_io.o bluetooth/lmp_legacy.o \
         bluetooth/lmp_pair_number.o bluetooth/lmp_pair_role.o bluetooth/lmp_role_request.o \
-        bluetooth/lmp_slave.o bluetooth/lmp_tx.o bluetooth/radio_rx.o bluetooth/radio_test_rx.o \
+        bluetooth/lmp_tx.o bluetooth/radio_rx.o bluetooth/radio_test_rx.o \
         bluetooth/radio_tracking.o bluetooth/random_page.o bluetooth/role_rx.o \
         driver/board_off.o feedback/profile.o \
         feedback/request.o input/feedback.o input/hid_reports.o link/bluetooth.o \
@@ -72,10 +72,8 @@ $(OUT)/bluetooth/radio_test_rx.o: CFLAGS += -mllvm -likely-branch-weight=2
 $(OUT)/bluetooth/role_rx.o: CFLAGS += -mllvm -rotation-max-header-size=2
 # Give the clocked search path a small branch weight advantage.
 $(OUT)/bluetooth/random_page.o: CFLAGS += -mllvm -likely-branch-weight=5 -mllvm -unlikely-branch-weight=4
-# Inline the master state handlers at link time, after simplifying each loop.
-$(OUT)/bluetooth/lmp_master.o: CFLAGS += -flto -mllvm -inline-threshold=-10000
-# Share the short voice response tails in the slave state machine.
-$(OUT)/bluetooth/lmp_slave.o: CFLAGS += -mllvm -tail-merge-size=2
+# Inline the LMP state handlers at link time, after simplifying each loop.
+$(addprefix $(OUT)/bluetooth/,lmp_master.o lmp_slave.o): CFLAGS += -flto -mllvm -inline-threshold=-10000
 # Keep a shared return for wireless presets. A moderate branch weight keeps
 # the history expansion out of line without moving the low-band read.
 $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-branch-weight=6
