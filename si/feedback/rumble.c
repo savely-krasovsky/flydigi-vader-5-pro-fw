@@ -1,5 +1,6 @@
 #include "feedback/rumble.h"
 #include "driver/motors.h"
+#include "system/arithmetic.h"
 #include "reconstruction/ram.h"
 
 /* A new request can replace the cache between publication and output.
@@ -53,8 +54,14 @@ static inline void advance(Motor motor)
 void rumble_tick(void)
 {
     Rumble *rumble = &controller.rumble;
-    if (!rumble->timeout[MOTOR_LEFT])
-        rumble_expire_override(&controller.rumble_override);
+    /* Test the sampled byte before advancing either kick. Folding the
+     * low-bit inversion into the branch moves the EP2 sampling point. */
+    if (!rumble->timeout[MOTOR_LEFT]) {
+        uint8_t active = controller.rumble_override.active;
+        __asm__("" : "+r"(active));
+        if (!pi32_low_bit_clear(active))
+            controller.rumble_override.active = 0;
+    }
     advance(MOTOR_LEFT);
     advance(MOTOR_RIGHT);
     for (unsigned i = 0; i < MOTOR_COUNT; i++) {
