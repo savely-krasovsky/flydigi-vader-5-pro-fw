@@ -92,6 +92,43 @@ def interrupt_move(machine, destination, nested):
     require(core.get_reg("icfg") == 0x300, "MMU IRQ return")
 
 
+def empty_before_startup(elf, app):
+    # Exercise the public API on an empty physical range. Normal kernel
+    # startup installs the virtual window before any real page allocation.
+    class ColdMemory(Memory):
+        ordered_windows = ((0, PAGE), (TABLE, 3072))
+
+    pair = KernelPair(elf, app, POOL_WINDOWS, ColdMemory)
+    for cpu in pair.both:
+        cpu.store(TABLE, b"\xff"*3072)
+    windows = (*POOL_WINDOWS, (0, PAGE))
+    snapshots = [tuple(cpu.load(a, n) for a, n in windows) for cpu in pair.both]
+    for name, entry in (("mmu_map", 0xD86), ("mmu_extend", 0x107C), ("mmu_unmap", 0xE86),
+                        ("mmu_trim", 0xF8A), ("mmu_move", 0x1030)):
+        args = (0, 0, 0) if name == "mmu_move" else (0, 0)
+        mapping = name in ("mmu_map", "mmu_extend")
+        result = pair.call(name, entry, *args, result=mapping)
+        if mapping:
+            require(result == 0xffffffff, "Zero-length mapping returns MAP_FAILED")
+        # Only the stack helpers open the table write gate unconditionally.
+        writes = [(MMU, 16), (MMU, 0)] if name in ("mmu_trim", "mmu_move") else []
+        for cpu, before in zip(pair.both, snapshots, strict=True):
+            require(cpu.regs[MMU] == 0 and cpu.writes == writes, "Keep MMU disabled")
+            cpu.writes.clear()
+            require(tuple(cpu.load(a, n) for a, n in windows) == before,
+                    "Empty range leaves the page pool and tags untouched")
+            if cpu.ram_order is not None:
+                require(cpu.ram_order.reads == cpu.ram_order.writes == 0, "No page tag accesses")
+    for cpu in pair.both:
+        cpu.start_mmu()
+    pair.check("MMU startup after empty ranges")
+    require(pair.call("mmu_map", 0xD86, BASE, PAGE, result=True) == BASE, "Map first virtual page")
+    require(pair.factory.read(TABLE, "H")[0] & VALID, "First virtual tag")
+    pair.call("mmu_unmap", 0xE86, BASE, PAGE)
+    require(not (pair.factory.read(TABLE, "H")[0] & VALID), "Release first virtual page")
+    return pair.results()
+
+
 def compare(elf, app):
     pair = MemoryPair(elf, app)
     for machine in pair.both:
@@ -160,7 +197,9 @@ def compare(elf, app):
     pair.call("mmu_map", 0xD86, BASE, 941 * PAGE, result=True, budget=200000)
     pair.call("mmu_unmap", 0xE86, BASE, 941 * PAGE, budget=200000)
     pair.call("mmu_disable", 0x1E2E6C0)
-    return pair.results()
+    counts, covered = pair.results()
+    calls, reached = empty_before_startup(elf, app)
+    return counts + calls, covered | reached
 
 
 def switch_with_faults(machine, outgoing, incoming):
