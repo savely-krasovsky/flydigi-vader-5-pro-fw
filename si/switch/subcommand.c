@@ -50,6 +50,15 @@ static inline void acl_reply(const SwitchReplyPacket *packet)
     controller.acl_sent++;
 }
 
+static inline void mcu_acl_reply(const SwitchReplyPacket *packet)
+{
+    /* Both MCU commands hand off the same packet before the next
+     * rumble sample. Keep the header live so the receiver rereads
+     * the sequence byte at steps 429 and 390 respectively. */
+    __asm__ volatile("" : : "r"(packet));
+    acl_reply(packet);
+}
+
 static inline void send_reply(SwitchReplyPacket *packet)
 {
     sample_input(packet);
@@ -279,7 +288,7 @@ void switch_subcommand(const uint8_t *frame)
                 if (mode == SWITCH_EXTENDED) {
                     controller.switch_mode = SWITCH_EXTENDED;
                     controller.report_flags |= EXTENDED_REQUEST;
-                } else if (mode == SWITCH_STANDARD) {
+                } else if (__builtin_expect(mode == SWITCH_STANDARD, true)) {
                     controller.switch_mode = SWITCH_STANDARD;
                     controller.report_flags |= STANDARD_REQUEST;
                 }
@@ -312,10 +321,10 @@ void switch_subcommand(const uint8_t *frame)
             PageRequest page = page_request(frame);
             if (is_user_page(page.address)) {
                 read_page(packet, page, (const uint8_t *)&controller.switch_user);
-            } else if (page.address < 0x6000 || page.address > 0x60a8) {
-                switch_acknowledge();
-            } else {
+            } else if (page.address >= 0x6000 && page.address <= 0x60a8) {
                 read_page(packet, page, (const uint8_t *)&controller.switch_factory);
+            } else {
+                switch_acknowledge();
             }
             switch_rumble_receive(frame);
             return;
@@ -325,10 +334,10 @@ void switch_subcommand(const uint8_t *frame)
             PageRequest page = page_request(frame);
             if (is_user_page(page.address)) {
                 write_user(packet, page);
-            } else if (page.address < 0x6000 || page.address > 0x60bf) {
-                switch_acknowledge();
-            } else {
+            } else if (page.address >= 0x6000 && page.address <= 0x60bf) {
                 write_factory(packet, page);
+            } else {
+                switch_acknowledge();
             }
             return;
         }
@@ -352,7 +361,7 @@ void switch_subcommand(const uint8_t *frame)
                     if (controller.mcu_mode == 4)
                         switch_copy_payload(reply->data, &controller.mcu, 8);
                 }
-                acl_reply(packet);
+                mcu_acl_reply(packet);
             }
             switch_rumble_receive(frame);
             return;
@@ -374,7 +383,7 @@ void switch_subcommand(const uint8_t *frame)
                         controller.report_mode = 0;
                         break;
                 }
-                acl_reply(packet);
+                mcu_acl_reply(packet);
             }
             switch_rumble_receive(frame);
             return;
