@@ -110,7 +110,46 @@ def compare(elf, app):
     require(pair.factory.read(frame+56, "H") == (613,), "Correct the original phase")
     require(pair.factory.read(other+56, "H") == (100,), "Preserve the replacement phase")
     release()
-    return pair.results()
+    counts, coverage = pair.results()
+
+    # A role change needs a fresh request from the shared transmit
+    # pool. Reserve the remaining space through the normal allocator.
+    from diff_classic_faults import halt
+    from diff_lmp_release import DecoderPort
+
+    for name, entry in (("radio_role_scan", 0x1E23312), ("radio_role_page", 0x1E2340C)):
+        pair, link = connected(elf, app, DecoderPort)
+        pool = 0xA95C
+        free = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
+        require(free and pair.call("bt_malloc", 0x1E1C952, free, result=True),
+                "Reserve the transmit pool")
+        require(not pair.call("buffer_largest", 0x1E2AF84, pool, result=True), "TX pool empty")
+        frame, = pair.factory.read(link+228, "I")
+        before = pair.factory.load(frame, 180)
+        halt(pair, name, entry, link, 0)
+        require(pair.factory.read(link+272, "I") == (0,) and pair.factory.load(frame, 180) == before,
+                "Failed role change modified the frame")
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+
+    # The reset procedure requires all ordinary ACL links to have been
+    # released first. A role command likewise requires a matching peer.
+    for resetting in (False, True):
+        pair, link = connected(elf, app, DecoderPort)
+        if resetting:
+            halt(pair, "classic_reset", 0x1E20624)
+        else:
+            peer = pair.factory.load(link+187, 6)
+            for cpu in pair.both:
+                cpu.store(DATA, bytes(value ^ 0xFF for value in peer) + bytes(1))
+            halt(pair, "classic_link_policy", 0x1E203D6, 0x080B, DATA)
+        require(pair.factory.read(FIRST+88, "H") == (8,) and
+                pair.factory.read(FIRST+116, "I") == (link,), "Retain the active ACL link")
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+    return counts, coverage
 
 
 def compare_timing(elf, app):
