@@ -246,8 +246,9 @@ SECTIONS
         *(.rodata.mtu_reply .rodata.service_reply .rodata.write_reply .rodata.zero_reply)
         *(.rodata.error_reply)
         *(.rodata.address_reply)
+        board_catalog = ALIGN(16);
     }
-    INCLUDE catalog.ld
+    INCLUDE reconstruction/catalog.ld
     .rodata.descriptors . : {
         *(.rodata.sdp_services)
         . = ALIGN(4);

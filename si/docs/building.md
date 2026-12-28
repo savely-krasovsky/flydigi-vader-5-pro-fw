@@ -526,9 +526,14 @@ the first base plus 5,973 bytes. The AES S-box follows the checksum table
 at 0x1e15dc5. Both the key schedule and the block transform index it from
 the first base. The linked table ends at 0x1e15ec5, covering 6,485 bytes
 and omitting the trailing C structure padding.
-Each module supplies its own constants. The [catalog script](../reconstruction/catalog.ld.in)
-orders the input sections in all links. Make substitutes the output
-directory in native object names.
+Each module supplies its own constants. The [catalog generator](../tools/catalog.py)
+reads the direct fields of `FirmwareCatalog` and `ReportCatalog` from
+the PI32v2 Clang record layout. It uses native object names for the
+sections they own, preserving their relative link order. The remaining
+fields come from LTO. The [shared script](../reconstruction/catalog.ld)
+checks the table sizes. The factory image aligns the catalog after the
+board constants. The independent and component images retain its base
+for the listener ID.
 The [layout tests](../tests/test_layout.py) verify the address of every member.
 
 The [initialized counters](../reconstruction/initial.h) include the Main

@@ -36,7 +36,7 @@ SECTIONS
     ASSERT(. <= ADDR(.application), "USB storage overlaps the application")
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
-    INCLUDE catalog.ld
+    INCLUDE reconstruction/catalog.ld
     /* A missing peer record leaves saved addresses in the controller
      * task's buffer. They are copied verbatim, including the VM reader,
      * its descriptor, and return PCs in RTC, interrupt and queue code.

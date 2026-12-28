@@ -13,7 +13,7 @@ SECTIONS
     INCLUDE reconstruction/ramcode.ld
     .scheduler : { *(.ram_code.os.*) }
     INCLUDE reconstruction/ram.ld
-    INCLUDE catalog.ld
+    INCLUDE reconstruction/catalog.ld
     .text 0x1e40000 : {
         *.lto.o(.spi_code)
         *.lto.o(.text.profile.step)
