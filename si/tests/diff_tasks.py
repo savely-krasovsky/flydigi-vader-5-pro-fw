@@ -1,7 +1,7 @@
 """Run the configured SI tasks through creation, lookup and teardown."""
 
 from diff_memory import MemoryPair
-from kernel import RUNNING
+from kernel import LOCK_DEPTH, RUNNING
 from machine import require
 from memory import PAGE, STACKS, Stacks
 
@@ -33,6 +33,19 @@ def boot(elf, app, model=Stacks, *, pair_type=MemoryPair):
 
 def compare(elf, app):
     pair = boot(elf, app)
+    # Before the first task is published the retry sees the same empty
+    # slot. SI resolves the empty string at the name offset in low RAM.
+    for nested in (False, True):
+        if nested:
+            pair.call("interrupt_lock", 0xD5E)
+        for cpu in pair.both:
+            require(cpu.read(RUNNING, "I") == (0,) and cpu.load(8, 1) == b"\0",
+                    "Task already active before launch")
+        require(pair.call("task_current_name", 0x20E0, result=True) == 8,
+                "Early task name address")
+        if nested:
+            require(pair.factory.read(LOCK_DEPTH, "I") == (1,), "Lost caller's interrupt lock")
+            pair.call("interrupt_unlock", 0xD70)
     names = {}
     for i, (name, address, symbol) in enumerate(TASK_NAMES):
         for machine in pair.both:
