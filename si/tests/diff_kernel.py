@@ -322,10 +322,12 @@ def compare_queues(elf, app):
                     "Deferred semaphore wake count")
 
     # An unlocked queue can wake a blocked sender or receiver even while
-    # the scheduler is suspended. Only the send IRQ takes a preemption flag.
+    # the scheduler is suspended. A task that removes an item can also
+    # wake a producer waiting on the queue's senders list. Only the send
+    # IRQ takes a preemption flag.
     for suspended, duration, operation in itertools.product(
-            (False, True), (3, MAX), ("receive", "send", "send_notify")):
-        receiving = operation == "receive"
+            (False, True), (3, MAX), ("receive", "task_receive", "send", "send_notify")):
+        receiving = operation in ("receive", "task_receive")
         notify = operation == "send_notify"
         for machine in pair.both:
             idle, waiting = seed_scheduler(machine)
@@ -342,16 +344,21 @@ def compare_queues(elf, app):
         require(pair.factory.read(RUNNING, "I") == (idle,), "Task did not block")
         if suspended:
             pair.call("scheduler_suspend", 0x11F0)
-        if receiving:
+        if operation == "task_receive":
+            require(pair.call("queue_receive", 0x1AAE, QUEUE, target, 0, 0, result=True) == 1,
+                    "Task received the only queued item")
+            require(pair.factory.load(source, 4) == pair.factory.load(target, 4),
+                    "Task copied the queued item")
+        elif receiving:
             pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
         else:
             pair.call("queue_send_irq", 0x16BC, QUEUE, source, preempt if notify else 0)
         require(list(members(pair.factory, PENDING_READY)) == ([waiting] if suspended else []),
-                "Deferred IRQ wakeup")
+                "Deferred queue wakeup")
         require(pair.factory.read(preempt, "I") == (int(notify),), "Preemption request")
         if suspended:
             pair.call("scheduler_resume", 0x140A, result=True)
-        else:
+        elif operation != "task_receive":
             pair.call("task_delay", 0x1908, 0)
         for machine in pair.both:
             switch(machine)
