@@ -82,6 +82,13 @@ $(OUT)/switch/subcommand.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unl
 $(OUT)/bluetooth/host.o: CFLAGS += -mllvm -enable-deferred-spilling
 # Use a moderate bias toward the active Classic report path.
 $(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=5
+# Small biases in the sampling path keep the four report modes in order.
+$(OUT)/input/feedback.o $(OUT)/input/service.o: CFLAGS += \
+    -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=50
+# Each button map tests the index before entering the loop.
+$(OUT)/input/hid_reports.o: CFLAGS += -mllvm -rotation-max-header-size=0
+# Keep the NFC branch separate from the common status response.
+$(OUT)/switch/request.o: CFLAGS += -mllvm -likely-branch-weight=4 -mllvm -unlikely-branch-weight=1
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

@@ -24,7 +24,7 @@ _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25,
 
 static void status_request(void)
 {
-    if (!controller.report_mode) {
+    if (__builtin_expect(!controller.report_mode, true)) {
         CLEAR_MCU_RESPONSE();
         switch_send_extended();
         return;
@@ -183,14 +183,10 @@ static void handle_request(McuRequest *request)
     for (unsigned i = 0; i < sizeof controller.switch_rumble; i++)
         motor[i] = vibration[i];
     switch_rumble_apply();
-    switch (request->operation) {
-        case 1:
-            status_request();
-            break;
-        case 2:
-            nfc_request(request);
-            break;
-    }
+    if (request->operation == 1)
+        status_request();
+    else if (__builtin_expect(request->operation == 2, false))
+        nfc_request(request);
 }
 
 void switch_requests(void)

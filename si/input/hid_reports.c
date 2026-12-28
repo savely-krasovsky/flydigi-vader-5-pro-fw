@@ -6,8 +6,8 @@
 
 static unsigned map_buttons(uint32_t buttons, const uint8_t *table, unsigned count)
 {
-    unsigned mapped = 0;
-    for (unsigned i = 0; i < count; i++)
+    unsigned i = 0, mapped = 0;
+    for (; i < count; i++)
         if (buttons & (1u << i))
             mapped |= 1u << table[i];
     return mapped;
@@ -21,19 +21,7 @@ static void put16(uint8_t bytes[2], uint16_t value)
 
 void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
 {
-    XboxReport *report = &controller.report_work.xbox;
-    report->id = 1;
-    /* Both left axes and right Y are sampled before publishing left X.
-     * Right X can still change while the left stick is being written. */
-    const volatile uint16_t *axes = controller.axes;
-    uint16_t left_x = axes[0], right_y = axes[3];
-    uint16_t left_y = axes[1];
-    put16(report->axes[0], left_x);
-    put16(report->axes[1], ~left_y);
-    put16(report->axes[2], axes[2]);
-    put16(report->axes[3], ~right_y);
-    put16(report->triggers[0], lt << 2);
-    put16(report->triggers[1], rt << 2);
+    unsigned mapped = map_buttons(buttons, catalog.xbox_buttons, sizeof catalog.xbox_buttons);
     uint8_t mapped_hat;
     switch (hat) {
         case 0:
@@ -64,8 +52,21 @@ void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
             mapped_hat = 0;
             break;
     }
+    XboxReport *report = &controller.report_work.xbox;
+    report->id = 1;
+    /* Both left axes and right Y are sampled before publishing left X.
+     * Right X can still change while the left stick is being written. */
+    const volatile uint16_t *axes = controller.axes;
+    uint16_t left_x = axes[0], right_y = axes[3];
+    uint16_t left_y = axes[1];
+    put16(report->axes[0], left_x);
+    put16(report->axes[1], ~left_y);
+    put16(report->axes[2], axes[2]);
+    put16(report->axes[3], ~right_y);
+    put16(report->triggers[0], lt << 2);
+    put16(report->triggers[1], rt << 2);
     report->hat = mapped_hat;
-    put16(report->buttons, map_buttons(buttons, catalog.xbox_buttons, sizeof catalog.xbox_buttons));
+    put16(report->buttons, mapped);
     memcpy(&controller.report_current.xbox, report, sizeof *report);
 }
 
@@ -88,15 +89,13 @@ static StickSample switch_stick(StickPair *pair, const uint16_t *axes)
 static void simple_stick(uint8_t axes[][2], StickSample sample)
 {
     put16(axes[0], sample.x);
-    put16(axes[1], sample.y == 0x8000 ? sample.y : ~sample.y);
+    put16(axes[1], sample.y == 0x8000 ? 0x8000 : ~sample.y);
 }
 
 void switch_update(uint32_t buttons, uint8_t hat)
 {
     /* The simple report puts Home and Menu above the mapped buttons.
      * Its neutral direction follows the eight compass points. */
-    uint8_t simple_hat = hat == 15 ? 8 : hat;
-    uint16_t extra = (buttons >> 4) & 0x3000;
     unsigned mapped = map_buttons(buttons, catalog.switch_buttons, sizeof catalog.switch_buttons);
     SwitchState *state = &controller.switch_input;
     state->right = mapped;
@@ -109,8 +108,12 @@ void switch_update(uint32_t buttons, uint8_t hat)
 
     SimpleReport *report = &controller.report_simple.simple;
     mapped = map_buttons(buttons, catalog.simple_buttons, sizeof catalog.simple_buttons);
-    put16(report->buttons, (mapped & 0xfff) | extra);
-    report->hat = simple_hat;
+    report->buttons[0] = mapped;
+    /* Keep Home in the high byte before Menu joins it. */
+    unsigned high = (mapped >> 8) | ((buttons >> 12) & 0x10);
+    __asm__("" : : "r"(high));
+    report->buttons[1] = high | ((buttons >> 12) & 0x20);
+    report->hat = hat == 15 ? 8 : hat;
     simple_stick(report->axes, left);
     simple_stick(report->axes + 2, right);
 }
