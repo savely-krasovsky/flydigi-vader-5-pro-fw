@@ -39,7 +39,7 @@ SECTIONS
 
     /* A return from interrupt_unlock survives in the boot task's
      * unwritten peer record. The empty-store test compares every byte. */
-    .kernel : AT(__ram_load + ADDR(.kernel)) {
+    .kernel : {
         *(.ram_code.os.unlock)
         KEEP(*(.ram_code.os.unlock.guard))
         *(.text.mmu_map .text.mmu_unmap)
@@ -54,7 +54,7 @@ SECTIONS
     }
     /* A command can reuse a word left by queue_receive in the controller
      * task frame. Its saved PC is part of the observable request. */
-    .scheduler ALIGN(4) : AT(__ram_load + ADDR(.scheduler)) {
+    .scheduler ALIGN(4) : {
         *(.ram_code.os.core)
         *(.ram_code.os.idle)
         *(.text.idle_advance)

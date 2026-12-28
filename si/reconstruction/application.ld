@@ -13,7 +13,7 @@ SECTIONS
     .data.private : AT(__ram_load + ADDR(.data.private)) {
         *(.data .data.*)
     }
-    .bss.private (NOLOAD) : AT(__ram_load + ADDR(.bss.private)) {
+    .bss.private (NOLOAD) : {
         *(.bss .bss.* COMMON)
     }
     private_end = ALIGN(4);
@@ -24,11 +24,11 @@ SECTIONS
         *libc.a:*(.text)
         *libcompiler-rt.a:*(.text)
     }
-    .usb_controller : AT(ADDR(.usb_controller)) { *.lto.o(.text) }
-    .gpio : AT(ADDR(.gpio)) { *(.gpio_ram) }
+    .usb_controller : { *.lto.o(.text) }
+    .gpio : { *(.gpio_ram) }
     /* The storage task and its helpers share the space between the USB
      * controller and the event listener. Keep the listener group intact. */
-    .usb_storage : AT(ADDR(.usb_storage)) {
+    .usb_storage : {
         *(.text.mass_*)
         /* Poll the USB and OTG idle targets beside the storage worker. */
         *(.text.sleep_timeout)
@@ -42,7 +42,7 @@ SECTIONS
      * its descriptor, and return PCs in RTC, interrupt and queue code.
      * After the first boot the saved RF trim skips a measurement. The
      * stack then contains a file mode pointer and a PC from sd_open. */
-    .descriptors catalog_end : AT(ADDR(.descriptors)) {
+    .descriptors catalog_end : {
         *(.rodata.sdp_services)
         *.lto.o(.rodata.address_reply)
         *(.rodata.otg_port .rodata.idle_app_name .rodata.charger_name)
@@ -52,13 +52,13 @@ SECTIONS
         */bluetooth/lmp*.o(.rodata.*_fields)
     }
     /* The linker shares the file mode "r" with the suffix of "edr". */
-    .names 0x1e16456 : AT(ADDR(.names)) {
+    .names 0x1e16456 : {
         */bluetooth/classic_sleep.o(.rodata.str1.1)
         */storage/address.o(.rodata.str1.1)
         names_end = .;
     }
     /* application_event is the other callback covered by a listener CRC. */
-    .services 0x1e2b18c : AT(ADDR(.services)) {
+    .services 0x1e2b18c : {
         *(.text.application_event)
         */system/application.o(.text .text.*)
         */system/app_start.o(.text .text.*)
@@ -70,13 +70,13 @@ SECTIONS
         *.lto.o(.text.sd.path)
         services_end = .;
     }
-    .vm 0x1e0d574 : AT(ADDR(.vm)) {
+    .vm 0x1e0d574 : {
         */storage/backend.o(.text.vm_accept)
         *(.text.vm.access)
         */storage/records.o(.text .text.*)
         vm_end = .;
     }
-    .application 0x1e01c16 : AT(ADDR(.application)) {
+    .application 0x1e01c16 : {
         *(.text.usb_disable)
         */base/*.o(.text .text.*)
         */driver/wakeup.o(.text .text.*)
@@ -91,7 +91,7 @@ SECTIONS
         *(.rodata.task_configs)
         */usb/mass.o(.rodata.mass_interface)
     }
-    .board ALIGN(16) : AT(ADDR(.board)) {
+    .board ALIGN(16) : {
         */driver/rtc_gpio.o(.text .text.*)
         */driver/*.o(.text .text.*)
         /* Keep the LTO board drivers with the other device initializers. */
@@ -121,14 +121,14 @@ SECTIONS
     }
     /* The fixed-length link has room for the allocator after the
      * tables. The expandable image reserves that area for larger groups. */
-    .stack_allocator stack_allocator_start : AT(ADDR(.stack_allocator)) {
+    .stack_allocator stack_allocator_start : {
         */system/stack.o(.text.stack_allocate)
         stack_allocator_end = .;
     }
     /* The VM reader and its callers leave return addresses in a peer
      * record. Move the update client and timer services together if a
      * larger board module reaches that fixed boundary. */
-    .board_services board_services_start : AT(ADDR(.board_services)) {
+    .board_services board_services_start : {
         *.lto.o(.text.update.client)
         */system/timer_clock.o(.text .text.*)
         */system/tick.o(.text .text.*)
@@ -140,7 +140,7 @@ SECTIONS
            (board_services_start == flash_tail || board_services_end <= ADDR(.vm) ||
             (board_services_start == radio_tables_end && board_services_end <= ADDR(.services))),
            "Device and input code overlaps record access")
-    .profiles vm_end : AT(ADDR(.profiles)) {
+    .profiles vm_end : {
         */profile/mapping.o(.text .text.*)
         *.lto.o(.text.switch_subcommand)
         */usb/*.o(.text .text.*)
@@ -167,11 +167,11 @@ SECTIONS
     INCLUDE reconstruction/init.ld
     /* Keep the channel registry in flash. Plain constants can share
      * the RAM copy with private data in the offline development image. */
-    .channels : AT(ADDR(.channels)) {
+    .channels : {
         INCLUDE reconstruction/tws_channels.ld
         channels_end = .;
     }
-    .radio names_end : AT(ADDR(.radio)) {
+    .radio names_end : {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.link_task_code .text.activity_*)
@@ -186,29 +186,29 @@ SECTIONS
     }
     /* Keep the independent LTO library intact when radio code grows
      * into the space before the fixed application event callback. */
-    .micro_ecc ecc_start : AT(ADDR(.micro_ecc)) {
+    .micro_ecc ecc_start : {
         *.lto.o(.text.vli_* .text.EccPoint_* .text.XYcZ_* .text.muladd .text.apply_z)
         ecc_end = .;
     }
-    .controller_library controller_library_start : AT(ADDR(.controller_library)) {
+    .controller_library controller_library_start : {
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code)
     }
-    .apps : AT(ADDR(.apps)) {
+    .apps : {
         */system/apps.o(.text .text.*)
     }
-    .radio_tables : AT(ADDR(.radio_tables)) {
+    .radio_tables : {
         *.lto.o(.rodata.basic_* .rodata.enhanced_* .rodata.refresh_encryption)
         radio_tables_end = ALIGN(4);
     }
     ASSERT(. <= ADDR(.services), "Radio and app handlers overlap services")
-    .tasks services_end : AT(ADDR(.tasks)) {
+    .tasks services_end : {
         */system/*.o(.text .text.*)
         *.lto.o(.text.system.timer .text.heap.* .text.event_*)
         /* The integer PLL table fits before the storage backends. Leave
          * enough space at the flash tail for the complete curve library. */
         */bluetooth/radio_pll.o(.rodata.pll_integer)
     }
-    .backends ALIGN(8) : AT(ADDR(.backends)) {
+    .backends ALIGN(8) : {
         INCLUDE reconstruction/stores.ld
     }
     .constants constants_start : AT(constants_load) {
@@ -223,11 +223,13 @@ SECTIONS
            "Private data and tables overlap clock limits")
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
+    /* The preceding constants can live in RAM. Resume direct flash
+     * addressing for the remaining code and tables. */
     .system stores_end : AT(ADDR(.system)) {
         *(.text .text.*)
     }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
-    .rodata : AT(ADDR(.rodata)) {
+    .rodata : {
         */driver/devices.o(.rodata.charger_ops)
         *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const)
         flash_tail = ALIGN(4);
