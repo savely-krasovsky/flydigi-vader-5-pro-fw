@@ -105,15 +105,11 @@ native: $(NATIVE_TESTS)
 # Only the complete suite writes the coverage report.
 COMPARE := SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$(OUT)/si.elf F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST)
 ONE_FILE := $(wildcard tests/diff/test_diff_$(T).py tests/scenario/test_$(T).py)
-SUITES := $(if $(T),diff-file,diff-functions diff-scenarios)
-.PHONY: diff diff-file diff-functions diff-scenarios
-diff: $(SUITES)
-diff-file diff-functions diff-scenarios: $(IMAGE) $(REF_LAYOUT) | $(EMU)
-diff-file diff-scenarios: | main-elf
+.PHONY: diff diff-file diff-suites
+diff: $(if $(T),diff-file,diff-suites)
+diff-file diff-suites: $(IMAGE) $(REF_LAYOUT) | $(EMU) main-elf
 diff-file:
 	$(if $(ONE_FILE),,$(error No comparison or scenario $(T) in tests))
 	$(COMPARE) $(ONE_FILE) $(PARALLEL)
-diff-functions:
-	$(COMPARE) tests/diff $(if $(K),,--execution) $(PARALLEL)
-diff-scenarios:
-	$(COMPARE) tests/scenario $(PARALLEL)
+diff-suites:
+	$(COMPARE) tests/diff tests/scenario $(if $(K),,--execution) $(PARALLEL)

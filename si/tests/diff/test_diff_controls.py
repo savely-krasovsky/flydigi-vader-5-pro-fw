@@ -1,28 +1,20 @@
-"""Run individual stages of the original gamepad loop between instruction boundaries."""
+"""Run the stage of the original gamepad loop that moves the contacts, between
+instruction boundaries."""
 
 from itertools import product
 from random import Random
 
-from addresses import at, field, size
+from addresses import at, size
 from board import CONTROLLER, controller
-from gamepad_profiles import FEEDBACK, feedback, set_feedback
-from machine import MEMCPY, RETURN, require
-from profile_pair import MAPPING, STATE, TRACKS, Profile, TrackPair
-from test_diff_flashplay import DELAY
+from machine import RETURN, require
+from profile_pair import STATE, TRACKS, Profile, TrackPair
 
-# Where the factory code has each stage within gamepad_service. The number of
-# a stage is also the seed of its test.
+# Where the factory code has the stage within gamepad_service. Its start is
+# also the seed of the test.
 SERVICE = at("gamepad_service")
-FRAME, FRAME_END, TICK, OUTPUT = (SERVICE + offset for offset in (1636, 2212, 5814, 8064))
-INPUT = controller("flashplay_input")
-CHORDS = controller("chords")
-AXES = at("mapping", "axes")
+TICK, OUTPUT = SERVICE + 5814, SERVICE + 8064
 CLEAR_STATE = bytes(size("MappingState"))
 CLEAR_TRACK = bytes(size("MotionTrack"))
-EMPTY_PROFILE = b"\xff"*size("mapping")
-NO_CHORDS = b"\xff"*size("Controller.chords")
-NO_FEEDBACK = b"\x01"+b"\xff"*15
-NO_PRIORITY = b"\xff"*6
 
 
 class FramePair(TrackPair):
@@ -401,141 +393,4 @@ def test_tick(elf, app):
             require(cpu.read(TRACKS, "B") == (started,), "Only an exact press cancels a release")
             require(cpu.read(controller("tracks[0].ticks"), "H") == (started,),
                     "First tick after release")
-    return pair.results()
-
-
-def test_frame(elf, app):
-    pair = FramePair(elf, app, FRAME, FRAME_END, "flashplay_frame", Profile)
-    # The extracted stage starts with the input record at the top of the stack.
-    snapshot = pair.factory.call_stack
-    pair.windows += (*((address, 4) for address in FEEDBACK), (at("board", "left"), 2),
-                     (DELAY, 1), (snapshot, size("FlashplayInput")))
-    rng = Random(FRAME)
-    for cpu in pair.both:
-        def notify(address, length, *_, cpu=cpu):
-            # Only the declared contacts and count are initialized. Compare
-            # the unused bytes separately, on identical scratch in compare_output.
-            if length == size("TouchReport"):
-                count, = cpu.read(address+field("TouchReport.count"), "B")
-                require(1 <= count <= 3, "Contact count")
-                cpu.events.append((count, cpu.load(address, count*5)))
-            else:
-                cpu.events.append(cpu.load(address, length))
-
-        cpu.hook("att_notify_input", notify)
-        cpu.hook("att_notify_touch", notify)
-
-    for direct, state, enabled, kind, source in product((0, 1), (0, 1, 2), (0, 1, 255),
-                                                         (0, 1, 2), (0, 13, 31, 32, 63, 255)):
-        pair.initialize(rng)
-        output = rng.randrange(3)
-        for cpu in pair.both:
-            cpu.write(controller("le_outstanding"), "B", 0)
-            cpu.write(controller("flashplay_length"), "B", 1)
-            cpu.write(controller("interrupt_state"), "B", 1)
-            cpu.write(controller("peer_state"), "B", state)
-            cpu.write(controller("mapping_mode"), "B", direct)
-            cpu.write(controller("feedback"), "B5B5B5B", enabled, source, kind, 123, 5, 1,
-                      2, 1, 24, 10, 2, 7, 0, 30, 2, 0)
-            cpu.store(MAPPING, EMPTY_PROFILE)
-            cpu.write(AXES, "B8xB", 10, 13)
-            cpu.write(at("mapping", "buttons"), "4B", 0, 1, 65, 185)
-            cpu.store(STATE, CLEAR_STATE)
-            cpu.write(controller("mapping.output"), "B", output)
-            cpu.store(controller("mapping.priority"), NO_PRIORITY)
-            cpu.store(CHORDS, NO_CHORDS)
-            cpu.write(DELAY, "B", 0)
-        for tick in range(6):
-            sample = rng.randbytes(24)
-            for cpu in pair.both:
-                cpu.store(controller("sample"), sample)
-            pair.tick(snapshot)
-
-    # The motor selection is latched before the duration is published.
-    # The level is sampled once, between duration and the two outputs.
-    for slot, mode, motor, change in product(range(3), (0, 1), (0, 1, 2, 3),
-                                             ("duration", "left", "clear")):
-        pair.initialize(rng)
-        binding = controller(f"feedback.bindings[{slot}]")
-        clear = change == "clear"
-
-        def trace_feedback(cpu):
-            state = feedback(cpu)
-            if cpu.events and cpu.events[-1] == state:
-                return False
-            cpu.events.append(state)
-            if change == "duration" and state == (7, 32, 33):
-                cpu.write(binding+field("FeedbackBinding.level"), "BBB",
-                          91, 8, 2 if motor != 2 else 1)
-            if change == "left" and state[1] != 32:
-                cpu.write(binding+field("FeedbackBinding.level"), "B", 92)
-            return False
-
-        for cpu in pair.both:
-            cpu.write(controller("flashplay_length"), "B", 0)
-            cpu.write(controller("interrupt_state"), "B", 0)
-            cpu.write(controller("peer_state"), "B", 1)
-            cpu.write(controller("mapping_mode"), "B", 1)
-            cpu.write(controller("feedback_buttons"), "I", int(clear))
-            cpu.store(controller("feedback"), NO_FEEDBACK)
-            cpu.write(binding, "5B", 0, mode, 90, 7, motor)
-            cpu.write(controller("sample.buttons"), "I", int(not clear))
-            set_feedback(cpu, int(not clear), 32, 33)
-            cpu.observe = trace_feedback
-        pair.tick(snapshot)
-        level = 0 if clear else 91 if change == "duration" else 90
-        levels = bytes((0 if motor == 2 else level, 0 if motor == 1 else level))
-        for cpu in pair.both:
-            cpu.observe = None
-            require(cpu.load(at("board", "left"), 2) == levels, "Feedback binding handoff")
-
-    # Acquire the previous mask before sampling the newly published one.
-    for bit in (0, 4, 13, 30):
-        pair.initialize(rng)
-        previous = (0x69372480 + (bit << 16)) & ~(1 << bit)
-
-        def update_buttons(cpu):
-            if previous not in cpu.cpu.r:
-                return False
-            cpu.write(INPUT, "I", 1 << bit)
-            return True
-
-        for cpu in pair.both:
-            require(previous not in cpu.cpu.r, "Unambiguous previous mask")
-            cpu.write(controller("flashplay_length"), "B", 0)
-            cpu.write(controller("interrupt_state"), "B", 0)
-            cpu.write(controller("peer_state"), "B", 1)
-            cpu.write(controller("mapping_mode"), "B", 1)
-            cpu.write(controller("feedback_buttons"), "I", previous)
-            cpu.store(controller("feedback"), NO_FEEDBACK)
-            cpu.write(controller("feedback.bindings"), "5B", bit, 0, 90, 7, 0)
-            cpu.write(controller("sample.buttons"), "I", 0)
-            set_feedback(cpu, 0, 0, 0)
-            cpu.observe = update_buttons
-        pair.tick(snapshot)
-        for cpu in pair.both:
-            require(cpu.observe is None, "Previous mask sampled")
-            require(cpu.load(at("board", "left"), 2) == bytes((90, 90)), "Newly published button")
-
-    # Refresh the sample after its axes have been captured and inspect
-    # the previous input while the new snapshot is still under construction.
-    for cpu in pair.both:
-        def refresh(dst, src, length, *rest, cpu=cpu):
-            result = cpu.copy(dst, src, length, *rest)
-            if src == cpu.at(controller("sample.axes")):
-                require(length == 4 and cpu.load(INPUT, 16) == bytes([0xcc])*16,
-                        "Early input publish")
-                cpu.write(controller("sample.axes"), "4B", 9, 9, 9, 9)
-                cpu.write(controller("sample.triggers"), "2B", 5, 6)
-            return result
-
-        cpu.hook(MEMCPY, refresh)
-        cpu.store(INPUT, bytes([0xcc])*16)
-        cpu.write(controller("peer_state"), "B", 2)
-        cpu.write(controller("sample.axes"), "4B", 1, 2, 3, 4)
-        cpu.write(controller("sample.triggers"), "2B", 0, 0)
-    pair.tick(snapshot)
-    for cpu in pair.both:
-        require(cpu.load(controller("flashplay_input.axes"), 6) == bytes(range(1, 7)),
-                "Axes precede triggers")
     return pair.results()

@@ -80,7 +80,7 @@ returns the memory that follows it.
 Both reports stop while the radio still holds five notifications. After 601
 frames with nothing to send the count starts again. The first
 30 touch reports are not sent, and a changed contact is sent three times.
-[Tests](../tests/diff/test_diff_flashplay.py)
+[Tests](../tests/scenario/test_flashplay_profiles.py)
 
 ## Contacts
 

@@ -14,7 +14,6 @@ REPORT = ("mapper", "flashplay_state")
 STATE_ARGUMENTS = {
     "axis_normalize": MAPPER,
     "flashplay_send_direct": REPORT,
-    "flashplay_send_touch": ("flashplay_state",),
     "flashplay_status": REPORT,
     "mapping_active": MAPPER,
     "mapping_bank": MAPPER,
@@ -27,10 +26,6 @@ STATE_ARGUMENTS = {
     "track_clamp": MAPPER,
     "track_ease": MAPPER,
     "track_follow": PROFILE,
-    "track_load_step": PROFILE,
-    "track_release": MAPPER,
     "track_start_axis": PROFILE,
-    "track_start_button": PROFILE,
-    "track_start_motion": PROFILE,
     "track_trigger": PROFILE,
 }

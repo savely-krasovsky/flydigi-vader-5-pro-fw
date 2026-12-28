@@ -110,11 +110,11 @@ connection read or write memory out of bounds:
 
 ## Coverage
 
-`make diff` runs 387 comparisons of functions and 33 of whole scenarios. The
-functions reach 184,760 of the 188,452 instruction bytes of the factory image
-(98.04%). [Most of the rest](coverage.md) cannot run on this board, or nothing
+`make diff` runs 384 comparisons of functions and 33 of whole scenarios.
+Together they reach 184,760 of the 188,452 instruction bytes of the factory
+image (98.04%). [Most of the rest](coverage.md) cannot run on this board, or nothing
 calls it. The figures are in `out/si/execution.json`, divided by subsystem.
-The unit tests, the exchange with Main and the scenarios do not count.
+The unit tests and the exchange with Main do not count.
 
 ## The emulator
 

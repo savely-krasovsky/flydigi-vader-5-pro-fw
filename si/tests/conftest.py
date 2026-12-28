@@ -1,10 +1,17 @@
-"""The images that the tests run, which the Makefile names in the environment."""
+"""The images that the tests run, which the Makefile names in the environment,
+and the report of what the comparisons with the factory image reach.
+
+A comparison of functions and a scenario each leave the factory instruction
+bytes that they executed. With --execution the run writes them to a report
+beside the ELF, see diff/execution.py.
+"""
 
 import os
 from pathlib import Path
 
 import pytest
 
+from execution import Comparison, Run
 from machine import Machine, reference
 
 
@@ -42,3 +49,36 @@ def main():
 def binary(elf):
     """The flat file made from the ELF under test."""
     return elf.with_suffix(".bin")
+
+
+def pytest_addoption(parser):
+    parser.addoption("--execution", action="store_true",
+                     help="write the coverage report, which needs the complete suite")
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(Report(config), "execution-report")
+
+
+class Report:
+    """Collect the results where pytest reports them, also from its workers."""
+
+    def __init__(self, config):
+        self.comparisons = []
+        # The worker processes only run the tests.
+        writes = config.getoption("execution") and not hasattr(config, "workerinput")
+        self.run = Run.from_environment() if writes else None
+
+    def pytest_runtest_logreport(self, report):
+        for name, value in report.user_properties if report.when == "call" else ():
+            if name == "comparison" and report.passed:
+                self.comparisons.append(Comparison(**value))
+
+    def pytest_terminal_summary(self, terminalreporter):
+        if not self.comparisons:
+            return
+        cases = sum(comparison.cases for comparison in self.comparisons)
+        terminalreporter.write_line(f"{cases} cases agree")
+        failed = terminalreporter.stats.get("failed") or terminalreporter.stats.get("error")
+        if self.run is not None and not failed:
+            self.run.write(self.comparisons, terminalreporter.write_line)

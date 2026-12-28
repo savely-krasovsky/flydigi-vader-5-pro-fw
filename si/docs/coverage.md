@@ -3,8 +3,9 @@
 [SI 3.6.0.5](../README.md)
 
 `make diff TARGET=si` writes `out/si/execution.json` with the instruction bytes
-of the factory image that the comparisons of functions reach. The factory map
-counts 188,452 bytes of code. The comparisons reach 184,760 of them (98.04%).
+of the factory image that the comparisons of functions and the scenarios
+reach. The factory map counts 188,452 bytes of code. They reach 184,760 of
+them (98.04%).
 This page explains the other 3,692.
 
 | Not reached | Bytes |

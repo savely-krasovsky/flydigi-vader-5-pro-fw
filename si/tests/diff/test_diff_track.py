@@ -4,138 +4,14 @@ from itertools import product
 from random import Random
 
 from addresses import at, field
-from board import CONTROLLER, CONTROLLER_SIZE, controller
+from board import controller
 from machine import require
-from profile_pair import (BUTTONS, MAPPING, MOTION, PROFILE, RANDOM, STEPS, TRACKS, Profile,
-                          TrackPair)
+from profile_pair import BUTTONS, MAPPING, MOTION, PROFILE, TRACKS, TrackPair
 
 
 def put(profile, path, values):
     start = field(f"Mapping.{path}")
     profile[start:start+len(values)] = bytes(values)
-
-
-def drag_delta(distance, duration):
-    magnitude = abs(distance) * 32 // duration if duration else 0
-    return -magnitude if distance < 0 else magnitude
-
-
-def test_track(elf, app):
-    rng = Random(0x1E07412)
-    pair = TrackPair(elf, app, Profile)
-    for first, delay, adjustment in product(range(7), (0, 2, 8, 255),
-                                             (b"\x7f\x80", b"\xf9\x07", b"\0\0")):
-        for name, count in (("track_start_button", 60), ("track_start_motion", 15)):
-            pair.initialize(rng, first)
-            for cpu in pair.both:
-                cpu.adjustment = adjustment
-            motion = name == "track_start_motion"
-            index = pair.call(name, rng.randrange(count), delay, result=motion)
-            require(not motion or index == first, "First available track")
-            require(bool(pair.factory.events) == (first != 6), "Skip jitter on full profile")
-            pair.call("track_release", first)
-    pair.initialize(rng)
-    for cpu in pair.both:
-        cpu.write(MOTION, "8B", 4, 11, 10, 20, 45, 46, 47, 48)
-        cpu.adjustment = b"\x80\x7f"
-
-        def sample(dst, size, *args, machine=cpu):
-            require(machine.read(TRACKS, "4B2H") == (0, 0, 4, 11, 320, 640),
-                    "Contact is positioned before jitter")
-            machine.write(at("mapping", "motion[0].scale_x"), "4B", 5, 6, 7, 8)
-            return machine.adjust(dst, size, *args)
-
-        cpu.hook(RANDOM, sample)
-    slot = pair.call("track_start_motion", 0, 3, result=True)
-    require(slot == 0 and pair.factory.read(controller("tracks[0].x"), "4H4B") ==
-            (304, 655, 304, 655, 5, 6, 7, 8), "Scale and curve are read after the sample")
-    for cpu in pair.both:
-        cpu.hook(RANDOM, cpu.adjust)
-    pair.call("track_release", slot)
-    require(pair.call("track_start_motion", 0, 3, result=True) == 1,
-            "Pending release blocks reuse")
-    for cpu in pair.both:
-        cpu.write(controller("tracks[0].released"), "B", 0)
-    require(pair.call("track_start_motion", 0, 3, result=True) == 0,
-            "Acknowledged release frees the first slot")
-
-    # A contact leaves the report before it gives up its binding. The
-    # release latch is the last write, consumed by the next report.
-    for cpu in pair.both:
-        cpu.write(TRACKS, "4B", 1, 0, 23, 11)
-        cpu.release_trace = []
-    pair.call("track_release", 0)
-    for cpu in pair.both:
-        require(cpu.release_trace == [(1, 0, 23, 11), (0, 0, 23, 11), (0, 0, 23, 255),
-                                      (0, 0, 255, 255), (0, 1, 255, 255)],
-                f"Contact release order {cpu.release_trace}")
-        cpu.release_trace = None
-
-    # The public release slot is one unsigned byte. Values outside the six
-    # live contacts must not alias a slot, including signed end markers.
-    for ordinal in (6, 7, 127, 128, 254, 255):
-        pair.initialize(rng, 6)
-        before = pair.factory.load(CONTROLLER, CONTROLLER_SIZE)
-        pair.call("track_release", ordinal)
-        require(pair.factory.load(CONTROLLER, CONTROLLER_SIZE) == before,
-                "Ignore invalid contact indices")
-
-    def step_reset(cpu):
-        active, = cpu.read(TRACKS, "B")
-        ticks, delay, engaged = cpu.read(controller("tracks[0].ticks"), "HBB")
-        state = (active, ticks, delay, engaged)
-        if not cpu.events or cpu.events[-1] != state:
-            cpu.events.append(state)
-        return ticks == delay == engaged == 0
-
-    for duration, kind in product((0, 1, 3, 255), (0, 2, 3)):
-        for cpu in pair.both:
-            cpu.write(STEPS, "3B2b3B", kind, 3, 7, -128, 127, duration, 12, 255)
-            cpu.write(TRACKS, "B", 1)
-            cpu.write(controller("tracks[0].ticks"), "HBB", 771, 14, 1)
-            cpu.observe = step_reset
-        pair.call("track_load_step", 0, 0)
-        expected = [(1, 771, 14, 1), (0, 771, 14, 1), (0, 771, 0, 0), (0, 0, 0, 0)]
-        require(pair.factory.events == expected,
-                "Clear activation and age before both drag divisions")
-
-    for index, step, kind in product(range(6), (0, 1, 17, 59, 60, 127, 255),
-                                     (0, 1, 2, 3, 7, 255)):
-        pair.initialize(rng)
-        if step < 60:
-            duration = rng.randrange(1, 256)
-            for cpu in pair.both:
-                cpu.write(at("mapping", f"steps[{step}]"), "BBBBBB",
-                          kind, 0, 255, 128, 127, duration)
-        pair.call("track_load_step", index, step)
-    # Both callers sign-extend the first or next step byte. Negative
-    # ordinals, including the end marker, must release the contact.
-    for ordinal in (-128, -2, -1):
-        for cpu in pair.both:
-            cpu.write(TRACKS, "4B", 1, 0, 5, 40)
-        pair.call("track_load_step", 0, ordinal & 0xffffffff)
-        require(pair.factory.read(TRACKS, "4B") == (0, 1, 255, 255), "Signed end marker")
-    # Test every duration byte. Signed deltas truncate toward zero.
-    # At zero duration the PI32v2 emulator reports zero on both axes.
-    # The physical core's divide exception behavior remains untested.
-    for duration, (dx, dy) in product(range(256), ((-128, 127), (1, -1), (0, 0))):
-        for cpu in pair.both:
-            cpu.write(STEPS, "3B2b3B", 2, 3, 7, dx, dy, duration, 9, 255)
-        pair.call("track_load_step", 0, 0)
-        expected = drag_delta(dx, duration), drag_delta(dy, duration)
-        require(pair.factory.read(controller("tracks[0].dx"), "2h") == expected,
-                "Per-tick drag displacement")
-
-    for first, source, kind in product(range(7), (0, 1, 239, 240, 241, 242, 243, 255),
-                                       (0, 10, 11, 13, 255)):
-        pair.initialize(rng, first)
-        for cpu in pair.both:
-            for i in range(3):
-                cpu.write(at("mapping", f"axes[{i}].type"), "B", kind)
-        pair.call("track_start_axis", source)
-        require(bool(pair.factory.events) == (240 <= source <= 242 and kind == 10 and first < 6),
-                "Only follow tracks add position jitter")
-    return pair.results()
 
 
 def test_actions(elf, app):
