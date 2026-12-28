@@ -201,8 +201,15 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
         }
     discard:
         radio_enable_rx(frame, bank);
-        if (!radio_rx_advance(&ready, bank))
-            return;
+        if (bank) {
+            ready.high = 0;
+            if (!ready.low)
+                return;
+        } else {
+            ready.low = 0;
+            if (!ready.high)
+                return;
+        }
     }
 }
 
