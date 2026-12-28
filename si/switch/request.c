@@ -68,11 +68,13 @@ static void start_write(const McuRequest *request)
     page[1] = header[1];
     page[2] = header[2];
     page[3] = header[3];
-    for (unsigned i = 0; i < length; i++) {
-        controller.tag[NFC_PAGE_SIZE * transfer->write_page + i] = payload[24 + i];
+    const uint8_t *data = payload + 24;
+    for (unsigned i = 0; length; length--, i++, data++) {
+        controller.tag[NFC_PAGE_SIZE * transfer->write_page + i] = *data;
         if (++transfer->write_offset == transfer->write_size) {
-            transfer->write_page = payload[22 + i];
-            transfer->write_size = payload[23 + i];
+            /* Read the next page and size two bytes behind the cursor. */
+            transfer->write_page = data[-2];
+            transfer->write_size = data[-1];
             transfer->write_section++;
         }
     }
