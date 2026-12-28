@@ -83,6 +83,20 @@ $(OUT)/%.o: %.S $(COMPILE_RULES)
 
 -include $(LAYOUT_OBJECTS:.o=.d)
 
+# Removing a C file drops it from the prerequisites of every link. Track
+# the list per build and rebuild returning files before recording the new
+# list, even if an old object is newer than its restored source.
+SOURCE_LIST := $(OUT)/.sources
+PREVIOUS_SOURCES := $(strip $(file <$(SOURCE_LIST)))
+ifneq ($(SOURCES),$(PREVIOUS_SOURCES))
+ADDED_OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(PREVIOUS_SOURCES),$(SOURCES)))
+.PHONY: sources-changed
+$(ADDED_OBJECTS): sources-changed
+$(SOURCE_LIST): sources-changed $(ADDED_OBJECTS)
+	@mkdir -p $(@D)
+	@printf '%s\n' $(SOURCES) > $@.tmp && mv $@.tmp $@
+endif
+
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
@@ -100,7 +114,7 @@ LINK += --dont-complain-call-overflow --emit-relocs
 # segments that include the file header before the first load address.
 LINK += --nmagic
 
-LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
+LINK_INPUTS := $(SOURCE_LIST) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
                            stores.ld data.ld devices.ld init.ld event_hooks.ld \
                            tws_channels.ld catalog.ld) \

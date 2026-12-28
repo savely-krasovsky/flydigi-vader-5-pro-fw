@@ -15,7 +15,7 @@ procedure. **Do not flash them.**
 ## Tools and reference
 
 Run these commands at the repository root on Linux x86-64 with curl,
-tar, patch, Make, GCC and Python 3.11 or newer.
+tar, patch, GNU Make 4.2 or newer, GCC and Python 3.11 or newer.
 
 ```sh
 sh si/tools/setup.sh
