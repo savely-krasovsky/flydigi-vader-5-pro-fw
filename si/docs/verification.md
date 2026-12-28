@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 150,268 |
+| Instructions within function ranges | 188,444 | 150,526 |
 | Inline switch tables | 2,398 | 1,604 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 174,181 |
+| Total | 217,948 | 174,439 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,9 +219,9 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,685 exact ranges out of 1,697**. At fixed file
-offsets, 183,409 bytes agree (84.15%). Of the 34,539 differences, 34,523
-are inside the twelve open factory spans. The last column compares the
+The SDK layout has **1,686 exact ranges out of 1,697**. At fixed file
+offsets, 184,673 bytes agree (84.73%). Of the 33,275 differences, 33,259
+are inside the eleven open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
 the complete range in `match`.
@@ -232,20 +232,43 @@ the complete range in `match`.
 | `gamepad_service` | 8,400 | 8,080 | 8,073 |
 | `classic_rx_irq` | 5,998 | 5,998 | 5,412 |
 | `bluetooth_task` | 3,288 | 3,288 | 3,000 |
-| `switch_subcommand` | 4,346 | 4,346 | 2,147 |
 | `host_task` | 2,272 | 2,212 | 2,070 |
-| `lmp_slave` | 1,948 | 1,922 | 1,874 |
+| `lmp_slave` | 1,948 | 1,948 | 1,711 |
+| `switch_subcommand` | 4,346 | 4,346 | 1,411 |
 | `radio_drain_rx` | 1,454 | 1,454 | 1,262 |
-| `lmp_master` | 1,120 | 1,090 | 1,054 |
-| `switch_rumble_wireless` | 258 | 252 | 208 |
-| `track_load_step` | 144 | 142 | 121 |
+| `lmp_master` | 1,120 | 1,120 | 1,014 |
 | `controller_post_link` | 112 | 112 | 21 |
+| `track_load_step` | 144 | 144 | 4 |
 
-The other 16 differences are in three gaps. The linker places helpers
-there for `ssp_compare`, `classic_combination_key` and `classic_authenticate`.
-See the `.relocated` sections in
-`si/out/sdk/layout.map`. All 24,980 bytes copied to RAM match, including
-the bytes excluded from the range count.
+Run `make -C si SDK=1 match` to reproduce the last column. In
+`si/out/sdk/matches.json`, `flat_image.differences_by_section` lists
+nonzero counts by original section. `differences_outside_sections` lists
+the remaining differences as half-open file offsets. The 16 bytes in
+these gaps belong to helpers placed by the linker. See the `.relocated`
+sections in `si/out/sdk/layout.map`.
+
+| File offsets | Helper |
+| --- | --- |
+| `[0x142d8, 0x142e0)` | `ssp_compare` |
+| `[0x1a7e4, 0x1a7e8)` | `classic_authenticate` |
+| `[0x1a83c, 0x1a840)` | `classic_combination_key` |
+
+All 24,980 bytes copied to RAM match, including the bytes excluded from
+the range count.
+
+In [track_load_step](../profile/track.c) only the four bytes at
+`0x1e07530` differ. The original predicates two shifts and two signed
+divisions on the drag step type. The compiler branches over the same
+four instructions for other types. The [track tests](../tests/diff_track.py)
+exercise all 256 duration values. A zero-duration drag still runs
+both hardware divisions. Division by zero in C has undefined behavior.
+
+Both [wireless](../switch/rumble.c) and [USB](../switch/rumble_usb.c)
+rumble decoders match in full. The wireless decoder tests the history
+preset before the packet rewrite. Volatile reads preserve the
+sampling order. Empty register constraints keep the sampled values live
+without emitting instructions.
+Run `make -C si SDK=1 diff-rumble` to sweep the wire fields.
 
 ## Static comparisons
 
