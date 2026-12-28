@@ -1,5 +1,4 @@
 #include "driver/clock.h"
-#include "driver/clock_lookup.h"
 #include "driver/br23.h"
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
@@ -9,8 +8,6 @@
 
 /* The early clock setup publishes the rates in Hz. */
 uint32_t system_rate, peripheral_rate, timer_rate;
-
-int clock_rate(const char *name) __attribute__((alias("clock_lookup")));
 
 void clock_read_status(void)
 {

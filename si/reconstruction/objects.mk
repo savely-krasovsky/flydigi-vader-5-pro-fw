@@ -14,7 +14,7 @@ LMP_COMMON := driver/random.o bluetooth/classic_event.o bluetooth/lmp_packet.o \
 # Keep each group of short calls in order. The linker uses the order of
 # the bitcode inputs when joining functions in the same code section.
 # RAM scheduler, mailbox and event services.
-LTO := driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
+LTO := driver/p33.o driver/clock_name.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
        system/queue_irq.o system/post.o usb/mass_sync.o system/application_wait.o \
        system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
        system/queue_init.o system/task.o usb/controller.o system/task_config.o \

@@ -59,7 +59,7 @@ LINK += --dont-complain-call-overflow --emit-relocs
 
 LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
-                           stores.ld timers.ld devices.ld init.ld tws_channels.ld) $(OUT)/catalog.ld
+                           stores.ld timers.ld devices.ld init.ld tws_channels.ld probes.ld) $(OUT)/catalog.ld
 
 define link
 $(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)

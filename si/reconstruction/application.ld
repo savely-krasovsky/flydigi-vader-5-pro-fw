@@ -6,6 +6,7 @@ EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon usb_device_dispatch)
 EXTERN(sniff_window bluetooth_settings core_name)
 SECTIONS
 {
+    INCLUDE reconstruction/probes.ld
     INCLUDE reconstruction/ram.ld
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
@@ -116,6 +117,8 @@ SECTIONS
         */driver/charger*.o(.text .text.*)
         */driver/clock.o(.text.clock_*)
         */driver/power.o(.text.power.watchdog .text.watchdog_set .text.power_timeout)
+        /* Place the task definitions beside the application entry points. */
+        *(.rodata.task_configs)
     }
     .board 0x1e02b30 : AT(ADDR(.board)) {
         */driver/rtc_gpio.o(.text .text.*)

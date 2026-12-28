@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 150,526 |
-| Inline switch tables | 2,398 | 1,604 |
+| Instructions within function ranges | 188,444 | 154,824 |
+| Inline switch tables | 2,398 | 1,764 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 174,439 |
+| Total | 217,948 | 178,897 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,47 +219,42 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,686 exact ranges out of 1,697**. At fixed file
-offsets, 184,696 bytes agree (84.74%). Of the 33,252 differences, 33,236
-are inside the eleven open factory spans. The last column compares the
+The SDK layout has **1,688 exact ranges out of 1,697**. At fixed file
+offsets, 186,736 bytes agree (85.68%). All 31,212 differences are inside
+the nine open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
 the complete range in `match`.
 
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
-| `host_acl` | 9,630 | 9,260 | 9,285 |
-| `gamepad_service` | 8,400 | 7,900 | 8,046 |
-| `classic_rx_irq` | 5,998 | 5,998 | 5,412 |
-| `bluetooth_task` | 3,288 | 3,288 | 3,000 |
-| `host_task` | 2,272 | 2,212 | 2,070 |
+| `host_acl` | 9,630 | 9,260 | 9,281 |
+| `gamepad_service` | 8,400 | 8,118 | 7,947 |
+| `classic_rx_irq` | 5,998 | 5,998 | 5,077 |
+| `bluetooth_task` | 3,288 | 3,288 | 2,911 |
+| `host_task` | 2,272 | 2,212 | 2,069 |
 | `lmp_slave` | 1,948 | 1,948 | 1,711 |
-| `switch_subcommand` | 4,346 | 4,346 | 1,411 |
-| `radio_drain_rx` | 1,454 | 1,454 | 1,262 |
+| `radio_drain_rx` | 1,454 | 1,454 | 1,198 |
 | `lmp_master` | 1,120 | 1,120 | 1,014 |
-| `controller_post_link` | 112 | 112 | 21 |
 | `track_load_step` | 144 | 144 | 4 |
 
 Run `make -C si SDK=1 match` to reproduce the last column. In
 `si/out/sdk/matches.json`, `flat_image.differences_by_section` lists
-nonzero counts by original section. `differences_outside_sections` lists
-the remaining differences as half-open file offsets. The 16 bytes in
-these gaps belong to helpers placed by the linker. See the `.relocated`
-sections in `si/out/sdk/layout.map`.
+nonzero counts by original section. `differences_outside_sections`
+is empty. The variable-name clock query and eight out-of-line SDK
+adapters now run in the [component link](building.md). This also
+preserves the original fill between functions. All 24,980 bytes copied
+to RAM match, including the bytes excluded from the range count.
 
-| File offsets | Helper |
-| --- | --- |
-| `[0x142d8, 0x142e0)` | `ssp_compare` |
-| `[0x1a7e4, 0x1a7e8)` | `classic_authenticate` |
-| `[0x1a83c, 0x1a840)` | `classic_combination_key` |
-
-All 24,980 bytes copied to RAM match, including the bytes excluded from
-the range count.
+All 4,346 bytes of the [Switch dispatcher](../switch/subcommand.c)
+match. A six-to-five branch weight on the transport choice preserves
+the order of the reply paths. The [link event sender](../bluetooth/link_event.c)
+matches all 112 bytes with a [stack-relative argument cursor](building.md).
 
 The [two center modes](../profile/tick.c) share the call to `track_clamp`.
-This gives `gamepad_service` the same 102 direct call targets as the
-original, counting repeated calls. The function is still 500 bytes
-shorter and some calls occur in a different order in the file.
+The input loop now has all seven inline tables and the same 102 direct
+call targets as the original, counting repeated calls. The function is
+still 282 bytes shorter and some calls occur in a different order.
 
 In [track_load_step](../profile/track.c) only the four bytes at
 `0x1e07530` differ. The original predicates two shifts and two signed

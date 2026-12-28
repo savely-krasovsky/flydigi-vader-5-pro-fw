@@ -132,7 +132,7 @@ share the RAM copy with private C state. Code stays in executable regions.
 The integer PLL table now shares the gap between the task code and the
 storage backends. This frees enough room for the contiguous micro-ecc
 section. See `out/sdk/application.map` for the current section boundaries.
-The development test below exercises a program with 2,120 extra bytes.
+The development test below exercises a program with 1,400 extra bytes.
 
 For comparison, the following measurements used revision `6da3261`,
 extra C objects and the 20260730.1 compiler. Each single change started
@@ -271,9 +271,15 @@ these files under `work/si/lib` before running Make.
 Keep the upstream license with any redistribution that includes the library.
 No SDK archive is distributed here. See the [SDK comparison](../research/sdk/).
 
-The [SSP](../sdk/ssp.c) and [Classic](../sdk/classic.c) adapters expose the library
-interfaces. The Classic role handlers call the latter during legacy
-pairing and authentication. Secure Simple Pairing now selects the association
+The [SSP](../sdk/ssp.c) and [Classic](../sdk/classic.c) adapters expose library
+interfaces in `component.elf`. Resolving their imports during LTO keeps
+the BR23 archive functions in order. Both firmware links [drop the eight
+test entries](../reconstruction/probes.ld) after LTO. Their callers use
+the SDK functions directly or inline the C adapters. The linker rejects
+any live reference to a discarded entry. [ABI tests](../tests/diff_bluetooth.py)
+compare both forms with the same SDK calls in the original.
+
+Secure Simple Pairing selects the association
 model and transfers both coordinates in three 16-byte packets. Tests check
 355 capability combinations, the acknowledgements on an open ACL link,
 all 20 passkey rounds, and accepted and rejected checks in each mode.
@@ -373,8 +379,11 @@ freestanding C headers omit that information, so the ROM declaration in
 the clock interface uses the C compiler's `pure` attribute. It can read
 memory, including both strings, but does not change the clock registers
 or write memory. Even a constant query runs ROM comparisons. The
-[clock tests](../tests/test_bus.py) check the order and the address of every
-name in the [literal pool](../reconstruction/literals.h).
+[component tests](../tests/component_clock.py) exercise the [variable-name
+entry](../driver/clock_name.c) and check the order and address of every
+name in the [literal pool](../reconstruction/literals.h). The firmware
+only needs constant queries. [SPI tests](../tests/test_bus.py) check
+the inlined lookup and peripheral rate selection on all three links.
 
 The [constant table](../reconstruction/catalog.h) starts at 0x1e14570.
 Clock lookups use the first three-byte name eight bytes into the table.

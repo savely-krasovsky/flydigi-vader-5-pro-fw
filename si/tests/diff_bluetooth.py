@@ -14,7 +14,7 @@ def compare(elf, app):
     return pair.results()
 
 
-def compare_pairing(elf, app):
+def compare_pairing(elf, app, *, adapters=False):
     import random
     from machine import require
 
@@ -29,28 +29,31 @@ def compare_pairing(elf, app):
             machine.store(DATA, content)
         pair.call("sha256Compute", 0x1E2D2F0, DATA, n, DATA + 256, result=True, budget=50000)
 
-    # Call the public adapters in the rebuilt image and the corresponding
-    # library functions directly in the reference. Only g returns a value.
+    # Both flat images use the SDK calling convention. Run the component
+    # entry points against the same reference with packed peer records.
     for z in (0, 0x80, 0x81, 255):
         for _ in range(4):
             content = rng.randbytes(256)
             for machine in pair.both:
                 machine.store(DATA, content)
                 machine.write(io + 3, "B", z)
-            for name, pc, args, library in (
-                    ("ssp_confirm", 0x1E2DED4, (first, second, z, output),
+            for adapter, name, pc, args, library in (
+                    ("ssp_confirm", "f1_function", 0x1E2DED4, (first, second, z, output),
                      (first, second, first+24, io+3, output)),
-                    ("ssp_compare", 0x1E2DF68, (first, second),
+                    ("ssp_compare", "g_function", 0x1E2DF68, (first, second),
                      (first, second, first+24, second+24)),
-                    ("ssp_check", 0x1E2E036, (first, second, secret, challenge, io, output),
+                    ("ssp_check", "f3_function", 0x1E2E036, (first, second, secret, challenge, io, output),
                      (secret, first+24, second+24, challenge, io, first+40, second+40, output)),
-                    ("ssp_link_key", 0x1E2E14E, (first, second, secret, output),
+                    ("ssp_link_key", "f2_function", 0x1E2E14E, (first, second, secret, output),
                      (secret, first+24, second+24, first+40, second+40, output))):
                 left = pair.factory.call(pc, *library, budget=50000)
-                right = pair.rebuilt.call(name, *args, budget=50000)
-                if name == "ssp_compare":
+                if adapters:
+                    right = pair.rebuilt.call(adapter, *args, budget=50000)
+                else:
+                    right = pair.rebuilt.call(name, *library, budget=50000)
+                if name == "g_function":
                     require(left == right, "SSP comparison value")
-                pair.check(name)
+                pair.check(adapter if adapters else name)
 
     # RFC 4231, test case 6. The BR23 HMAC entry selects SHA-256 at
     # link time. A key larger than one block is hashed before use.
@@ -67,7 +70,7 @@ def compare_pairing(elf, app):
     return pair.results()
 
 
-def compare_classic(elf, app):
+def compare_classic(elf, app, *, adapters=False):
     import random
     from kernel import seed_scheduler
     from machine import require
@@ -86,12 +89,12 @@ def compare_classic(elf, app):
         contents = rng.randbytes(256)
         for machine in pair.both:
             machine.store(DATA, contents)
-        for name, pc, args in (
-                ("classic_authenticate", 0x1E2159C, (address, nonce, key, output)),
-                ("classic_initialization_key", 0x1E215AE, (pin, nonce, 16, address, output)),
-                ("classic_combination_key", 0x1E2165C, (address, nonce, output)),
-                ("classic_encryption_key", 0x1E214EA, (key, nonce, offset, 16, output))):
-            pair.call(name, pc, *args, budget=150000)
+        for adapter, name, pc, args in (
+                ("classic_authenticate", "function_E1", 0x1E2159C, (address, nonce, key, output)),
+                ("classic_initialization_key", "function_E22", 0x1E215AE, (pin, nonce, 16, address, output)),
+                ("classic_combination_key", "function_E21", 0x1E2165C, (address, nonce, output)),
+                ("classic_encryption_key", "function_E3", 0x1E214EA, (key, nonce, offset, 16, output))):
+            pair.call(adapter if adapters else name, pc, *args, budget=150000)
             require(pair.factory.load(DATA, 128) == contents[:128] and
                     pair.factory.load(output+16, 112) == contents[144:], "Classic ABI guard")
         size = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
@@ -292,3 +295,15 @@ def compare_curve(elf, app):
             for start, size in ((key-8, 8), (key+48, 16), (secret+24, 8)):
                 require(cpu.load(start, size) == bytes([0xCD])*size, "SSP buffer guard")
     return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    from machine import reference
+
+    component, firmware = map(Path, sys.argv[1:])
+    app = reference(firmware)
+    for compare_sdk in (compare_pairing, compare_classic):
+        counts, _ = compare_sdk(component, app, adapters=True)
+        print(f"Component {compare_sdk.__name__} matched {sum(counts.values())} calls")

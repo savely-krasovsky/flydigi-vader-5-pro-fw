@@ -11,10 +11,14 @@ $(EMU): tools/emulator.py tools/requirements.txt
 DIFF_FLAGS := $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
 diff: $(OUT)/layout.elf $(ELF)
 	$(PYTHON) tests/diff.py $< "$(REF)" --component $(ELF) $(DIFF_FLAGS)
+ifeq ($(SDK),1)
+	$(PYTHON) tests/diff_bluetooth.py $(ELF) "$(REF)"
+endif
 
 .PHONY: check check-main
 check: $(ELF) $(OUT)/layout.elf
 	SI_ELF=$(ELF) $(PYTHON) -m unittest discover -s tests
+	SI_ELF=$(ELF) $(PYTHON) tests/component_clock.py
 	SI_ELF=$(OUT)/layout.elf $(PYTHON) -m unittest discover -s tests
 
 .PHONY: main-elf
