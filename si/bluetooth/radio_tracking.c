@@ -35,10 +35,15 @@ static inline void request_power(RadioLink *link, enum LinkPowerAdjustment direc
     uint8_t *count = direction == POWER_DECREASE ? &power->decreases : &power->increases;
     uint8_t attempts = direction == POWER_DECREASE ? decreases : power->increases;
     /* The first three retry intervals last six requests each. */
-    unsigned interval = attempts < 6 ? 0 : attempts < 12 ? 1 : attempts < 18 ? 2 : 3;
-    if (attempts < 18)
+    if (attempts < 6) {
         *count = attempts + 1;
-    power->flags = (flags & ~LINK_POWER_INTERVAL) | interval << 3;
+        power->flags = flags & ~LINK_POWER_INTERVAL;
+    } else {
+        unsigned interval = attempts < 12 ? 1 : attempts < 18 ? 2 : 3;
+        if (attempts < 18)
+            *count = attempts + 1;
+        power->flags = (flags & ~LINK_POWER_INTERVAL) | interval << 3;
+    }
     controller_post_link(link, 2, LINK_POWER_REQUEST, direction);
     if (direction == POWER_DECREASE) {
         power->increases = 0;
@@ -51,16 +56,17 @@ static inline void request_power(RadioLink *link, enum LinkPowerAdjustment direc
 
 static void power_control(RadioLink *link)
 {
-    uint8_t direction = radio_frame_agc(link->frame);
+    enum LinkPowerAdjustment direction = radio_frame_agc(link->frame);
     RadioPowerControl *power = &link->power_control;
     uint8_t decreases = power->decreases;
     bool reversed = (decreases && direction == POWER_INCREASE) ||
-                    (direction == POWER_DECREASE && power->increases);
+                    (power->increases && direction == POWER_DECREASE);
     unsigned interval =
         reversed ? POWER_FAST_INTERVAL : power_intervals[(power->flags & LINK_POWER_INTERVAL) >> 3];
     if (++power->samples > interval) {
         power->samples = 0;
-        switch (direction) {
+        /* The AGC result is a two-bit choice: hold, decrease or increase. */
+        switch (direction & 3) {
             case POWER_DECREASE:
                 request_power(link, POWER_DECREASE, decreases);
                 break;
