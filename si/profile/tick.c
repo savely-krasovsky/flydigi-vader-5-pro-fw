@@ -292,12 +292,11 @@ static void tick(unsigned index)
             }
             return;
         case MAP_CENTER:
-            if (!state->anchor.locked)
-                break;
-            center(index);
-            return;
         case MAP_CENTER_HELD:
-            if (!pressed(track)) {
+            if (type == MAP_CENTER) {
+                if (!state->anchor.locked)
+                    break;
+            } else if (!pressed(track)) {
                 state->anchor.locked = 0;
                 break;
             }
