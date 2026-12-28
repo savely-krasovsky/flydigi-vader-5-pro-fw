@@ -115,7 +115,7 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, int16_t rate,
     } else {
         profile_stick(dx, dy, binding);
     }
-    *dx += gyro_delta(rate, binding->scale_x);
+    *dx += scaled_gyro(rate, binding->scale_x);
 }
 
 static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate)
@@ -134,8 +134,8 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate
         if (toggle && startup.mapping.motion[index].type == MAP_TOGGLE) {
             const MotionBinding *binding = &startup.mapping.motion[index];
             profile_stick(dx, dy, binding);
-            /* The latch adds the full horizontal gain before narrowing the sum. */
-            int gain = scaled_gyro(rate, binding->scale_x);
+            /* The latch narrows the gain before adding it to the stick delta. */
+            int16_t gain = gyro_delta(rate, binding->scale_x);
             __asm__("" : "+r"(gain));
             *dx += gain;
             return binding;
@@ -254,12 +254,12 @@ consume_held:
     if (binding) {
         dy += gyro_delta(gyro.y, binding->scale_y);
         movement.x = dx;
+        movement.y = dy;
         /* Read the contact origin in Y, X order after the curve. */
         const volatile MotionBinding *origin = binding;
         __asm__("" : : "r"(&origin->x));
         y = origin->y;
         x = origin->x;
-        movement.y = dy;
     }
     /* Recheck right-stick ownership after the selected binding runs. */
     if (__builtin_expect(!stick_suppressed(active), false)) {
@@ -270,7 +270,8 @@ consume_held:
             x = startup.mapping.axes[STICK_LEFT].x;
             y = startup.mapping.axes[STICK_LEFT].y;
             active = true;
-            movement = (Movement){dx, dy};
+            movement.x = dx;
+            movement.y = dy;
         }
         if (startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION &&
             state->activity[STICK_RIGHT] > 0) {
@@ -278,7 +279,8 @@ consume_held:
             x = startup.mapping.axes[STICK_RIGHT].x;
             y = startup.mapping.axes[STICK_RIGHT].y;
             active = true;
-            movement = (Movement){dx, dy};
+            movement.x = dx;
+            movement.y = dy;
         }
     }
     /* The delta is visible before contact allocation and timer updates. */

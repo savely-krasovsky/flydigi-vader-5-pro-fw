@@ -122,6 +122,8 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
                 return;
             }
             packet = receive_alloc(link->index, capacity);
+            /* Keep the received length live through the allocation. */
+            __asm__ volatile("" : : "r"(length));
             if (length < capacity) {
                 link->rx = packet;
                 complete = false;
@@ -195,16 +197,16 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         }
         radio_link_enable(frame, bank, false);
         uint16_t status = frame->rx_status[bank];
-        uint16_t header = frame->rx_header[bank];
         unsigned type = status & 15;
+        uint8_t flags = status >> 8;
+        uint16_t header = frame->rx_header[bank];
         unsigned llid = header & 3;
         unsigned length = (header >> 3) & 1023;
         if (slot)
             radio_fill_tx(link);
-        uint8_t flags = status >> 8;
         /* The TX callback can replace the live descriptor. Keep the slot
          * and the sampled status in separate registers across the sync test. */
-        __asm__ volatile("" : "+r"(slot), "+r"(status));
+        __asm__ volatile("" : "+r"(slot) : "r"(status));
         if (slot == 1 && (flags & RX_SYNC) && !updated) {
             radio_track_rx(link);
             updated = 1;
