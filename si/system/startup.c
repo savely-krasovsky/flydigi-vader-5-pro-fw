@@ -4,16 +4,16 @@
 #include "driver/gpio.h"
 #include "driver/power.h"
 
-int early_init(void)
+int app_version_check(void)
 {
-    for (const EarlyFunction *service = early_services; service < early_services_end; ++service)
-        (*service)(1);
+    for (const VersionFunction *version = lib_version_begin; version < lib_version_end; ++version)
+        (*version)(1);
     return 0;
 }
 
 void system_init(void)
 {
-    early_init();
+    app_version_check();
     for (const StartupFunction *service = system_services; service < system_services_end; ++service)
         (*service)();
     for (const StartupFunction *service = storage_services; service < storage_services_end;

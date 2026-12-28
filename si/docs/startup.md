@@ -60,7 +60,7 @@ exception assembly saves both stack pointers, special registers and the
 interrupted register set. The board does not return from this handler.
 
 The BR23 [startup tables](../reconstruction/init.ld) run in a different
-order from their placement in flash. After the early service, the
+order from their placement in flash. After the version check, the
 [board](../system/startup.c) runs three system services and the storage
 initializer. [Device startup](../system/device.c) visits one charger. The
 application samples its online flag and selects LDO15 for either state.
@@ -68,10 +68,19 @@ It then visits the general, module and late initializers, in that order.
 All three ranges are empty on this board. The loop order follows
 `app_task_init` in the SDK's `system.a(init.o)` and the indirect calls in
 the 3.6.0.5 image. [Link tests](../tests/test_layout.py) check each boundary
-and the callback addresses in execution order. The first call passes
-`1` to `sd_default_offset`, so it has a separate table from the no-argument
-SDK callbacks. In `.early.initcall` the native radio defaults must precede
-the event and SDFILE callbacks from the merged LTO object.
+and the callback addresses in execution order. In `.early.initcall` the
+native radio defaults precede the event and SDFILE callbacks from the
+merged LTO object.
+
+The [HID startup code](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/version.c#L4-L16)
+runs the SDK [version loop](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/generic/version.h#L119-L129).
+The loop passes a print flag of `1` to each registered function. The factory image has one pointer
+at `0x1e2cb1c`, between the [filesystem and initcall tables](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_text.ld#L22-L37).
+It points to the six bytes at `0x1e2bb1a`. The BR23 `system.a` archives
+from [00efdd41](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/liba/br23/system.a)
+and [fdc018de](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/liba/system.a)
+both emit those bytes for `sdfile_version` and register it in `.lib_version`.
+With logging disabled, both flag values return `0x020000` (SDFILE 2.0.0).
 
 [Board startup](../tests/diff_board_start.py) continues on the task stack with
 a synthetic SDFILE volume and SPI0 device. At the entry to `app_core` the

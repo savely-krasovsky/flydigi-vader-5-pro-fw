@@ -29,7 +29,7 @@ PUBLIC_API := ccm_transfer aes_encrypt_block radio_voice_disable radio_voice_slo
           workers_dispatch radio_voice_space radio_bit_offset classic_request_sleep \
           classic_cancel_supervision radio_rx_pointer radio_sniff_init receive_limit \
           receive_capacity radio_allocate_address radio_stop_random_page radio_prepare_rx \
-          discovery_cancel_alarm radio_test_configure test_pattern early_init gpio_ports \
+          discovery_cancel_alarm radio_test_configure test_pattern app_version_check gpio_ports \
           timer_user_start spi_enable spi_disable exchange_report gamepad_service \
           feedback_ticks feedback_left feedback_right switch_end_write switch_send_extended \
           switch_mcu_response hid_send_address hid_process track_load_step buttons_trigger \

@@ -148,6 +148,22 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(bodies[".rodata.opcode_only"], (0x1e14574, b"1\0"))
         self.assertNotIn(".rodata.missing", bodies)
 
+    def test_sdfile_version(self):
+        si = Machine(elf=ELF)
+        symbols = si.symbols
+        start = symbols["lib_version_begin"]
+        if not si.relocated:
+            self.assertEqual(start, symbols["file_systems_end"])
+        self.assertEqual(start, symbols["__version_sdfile"])
+        self.assertEqual(symbols["lib_version_end"], start + 4)
+        self.assertEqual(si.read(start, "I"), (symbols["sdfile_version"],))
+        for flag in (0, 1):
+            self.assertEqual(si.call("sdfile_version", flag), 0x020000)
+        flags = []
+        si.observe_call(symbols["sdfile_version"], lambda flag, *_: flags.append(flag))
+        self.assertEqual(si.call("app_version_check"), 0)
+        self.assertEqual(flags, [1])
+
     def test_boot_registries(self):
         si = Machine(elf=ELF)
         symbols = si.symbols
@@ -157,14 +173,13 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(symbols["applications_end"], symbols["idle_app"] + 32)
         self.assertEqual(symbols["memory_ready"], symbols["applications_end"])
         self.assertEqual(symbols["devices_end"] - symbols["devices"], 12)
-        for table, *callbacks in (("early_services", "sd_default_offset"),
-                                  ("system_services", "radio_defaults", "event_start", "sd_start"),
+        for table, *callbacks in (("system_services", "radio_defaults", "event_start", "sd_start"),
                                   ("storage_services", "records_start")):
             start = symbols[table]
             self.assertEqual(symbols[table + "_end"] - start, 4 * len(callbacks))
             self.assertEqual(si.read(start, f"{len(callbacks)}I"),
                              tuple(symbols[name] for name in callbacks))
-        for stage, previous in (("initcall", "early_services_end"),
+        for stage, previous in (("initcall", "lib_version_end"),
                                 ("late_initcall", "system_services_end"),
                                 ("module_initcall", "storage_services_end")):
             self.assertEqual(symbols[stage + "_begin"], symbols[previous])

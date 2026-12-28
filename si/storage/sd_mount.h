@@ -3,7 +3,7 @@
 
 extern const char sd_root[];
 
-unsigned sd_default_offset(unsigned index);
+int sdfile_version(int print);
 int sd_start(void);
 
 #endif
