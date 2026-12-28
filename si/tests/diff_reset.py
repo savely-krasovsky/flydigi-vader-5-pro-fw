@@ -10,10 +10,12 @@ from machine import DATA, DATA_SIZE, FLASH, IRQ_STACK, RETURN, Machine, require
 
 
 def copied_zeros(image):
-    # Several scheduler and radio objects lie in the RAM copy, before
-    # the separate BSS clear range. They have no ELF load bytes.
+    # Reset copies the scheduler's initialized zero words and the gaps
+    # occupied by radio state before clearing the separate main BSS.
     for section in image.iter_sections():
-        if section["sh_type"] != "SHT_NOBITS" or not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
+        if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
+            continue
+        if section.name != ".os_data" and section["sh_type"] != "SHT_NOBITS":
             continue
         start, size = section["sh_addr"], section["sh_size"]
         if size and start < DATA_SIZE:

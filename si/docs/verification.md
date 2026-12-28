@@ -259,8 +259,9 @@ complete matching ranges.
 | Total | 217,948 | 213,151 |
 
 The last three groups include half-open file offsets and counts of
-nonzero bytes. The reset vector copies the 128 zero bytes to objects
-described by `SHT_NOBITS` sections in the layout ELF. The four gaps
+nonzero bytes. The reset vector copies 56 zero bytes from `.os_data`
+to the scheduler and 72 to radio objects described by `SHT_NOBITS`
+sections in the layout ELF. The four gaps
 between RAM functions contain five nonzero bytes and remain in the
 188,452-byte instruction denominator. The remaining 4,661 bytes are
 all zero. They include the 64-byte debug guard at the start of the RAM

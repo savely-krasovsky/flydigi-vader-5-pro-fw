@@ -116,7 +116,7 @@ def file_inventory(app, rows, code, tables, copied):
 
 
 def copied_offsets(elf):
-    """Locate NOBITS objects inside the RAM image copied by the reset vector."""
+    """Locate the zeroed scheduler and radio objects in the reset image."""
     with elf.open("rb") as stream:
         for _, start, size in copied_zeros(ELFFile(stream)):
             offset = DATA - FLASH + start

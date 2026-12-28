@@ -104,7 +104,8 @@ public class LoadSi extends GhidraScript {
         Map<String, Long> names = new LinkedHashMap<>();
         String contents = Files.readString(map);
         for (String block : contents.split("(?m)(?=^\\S)")) {
-            if (!block.startsWith(".bss.") && !block.startsWith(".irq_stack"))
+            if (!block.startsWith(".bss.") && !block.startsWith(".irq_stack") &&
+                !block.startsWith(".os_data"))
                 continue;
             Matcher match = section.matcher(block);
             while (match.find())
@@ -113,7 +114,7 @@ public class LoadSi extends GhidraScript {
             while (match.find())
                 names.put(match.group(2), Long.decode(match.group(1)));
         }
-        // Some BSS objects occupy gaps between initialized data sections.
+        // Scheduler and radio state also lie in the RAM copy.
         names.values().removeIf(address -> address < 0x28de || address >= 0x30000);
         if (names.isEmpty())
             throw new IllegalArgumentException("No BSS sections in " + map);
