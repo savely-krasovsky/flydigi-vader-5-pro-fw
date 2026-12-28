@@ -1,4 +1,5 @@
 #include "usb/endpoint.h"
+#include "system/arithmetic.h"
 #include "reconstruction/initial.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
@@ -12,10 +13,9 @@ enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
 void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
-    bool paused = controller.input_paused_for_update == 1;
-    bool configured = controller.link_state & 1;
-    bool ready = !paused && configured;
-    if (ready)
+    if (controller.input_paused_for_update == 1)
+        return;
+    if (!pi32_low_bit_clear(controller.link_state))
         usb_send(buffer, length);
 }
 

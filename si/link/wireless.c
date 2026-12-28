@@ -2,6 +2,7 @@
 #include "link/bluetooth.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
+#include "system/arithmetic.h"
 #include "storage/records.h"
 #include "link/pairing.h"
 #include "system/message.h"
@@ -18,7 +19,7 @@ void select_wireless(Group group, PendingMode pending)
     controller.wireless_selected = 0;
     if (controller.pending_mode) {
         bool powered = controller.input_power;
-        bool configured = controller.link_state & 1;
+        bool configured = !pi32_low_bit_clear(controller.link_state);
         bool blocked = !powered || configured;
         if (blocked)
             return;

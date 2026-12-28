@@ -97,6 +97,10 @@ static void select_le_peer(void)
         uint8_t address[6];
         for (unsigned j = 0; j < sizeof address; ++j)
             address[j] = controller.peer_address[j];
+        /* Keep the local key buffer live at the address check. Four
+         * registers are restored after the LE connection delay, before
+         * the host can service a pending motor command. */
+        __asm__ volatile("" : : "r"(key));
         if (!address_matches(address, key))
             continue;
 

@@ -310,13 +310,12 @@ void switch_subcommand(const uint8_t *frame)
 
         case READ_SPI: {
             PageRequest page = page_request(frame);
-            if (!is_user_page(page.address)) {
-                if (page.address >= 0x6000 && page.address <= 0x60a8)
-                    read_page(packet, page, (const uint8_t *)&controller.switch_factory);
-                else
-                    switch_acknowledge();
-            } else {
+            if (is_user_page(page.address)) {
                 read_page(packet, page, (const uint8_t *)&controller.switch_user);
+            } else if (page.address < 0x6000 || page.address > 0x60a8) {
+                switch_acknowledge();
+            } else {
+                read_page(packet, page, (const uint8_t *)&controller.switch_factory);
             }
             switch_rumble_receive(frame);
             return;
@@ -324,13 +323,12 @@ void switch_subcommand(const uint8_t *frame)
 
         case WRITE_SPI: {
             PageRequest page = page_request(frame);
-            if (!is_user_page(page.address)) {
-                if (page.address >= 0x6000 && page.address <= 0x60bf)
-                    write_factory(packet, page);
-                else
-                    switch_acknowledge();
-            } else {
+            if (is_user_page(page.address)) {
                 write_user(packet, page);
+            } else if (page.address < 0x6000 || page.address > 0x60bf) {
+                switch_acknowledge();
+            } else {
+                write_factory(packet, page);
             }
             return;
         }

@@ -1,7 +1,18 @@
 #ifndef SI_ARITHMETIC_H
 #define SI_ARITHMETIC_H
 
+#include <stdbool.h>
 #include <stdint.h>
+
+/* The USB gate and the reconnect timer invert bit zero before testing
+ * it. A direct C mask folds the inversion into the branch, moving the
+ * IRQ boundary in the predicated USB send. */
+static inline __attribute__((always_inline)) bool pi32_low_bit_clear(uint8_t state)
+{
+    unsigned inverted;
+    __asm__("%0 = %1 ^ 1" : "=r"(inverted) : "r"((unsigned)state));
+    return inverted & 1;
+}
 
 /* PI32v2 unsigned division returns zero for a zero divisor. Clock source
  * transitions can reach this case, which ordinary C division leaves
