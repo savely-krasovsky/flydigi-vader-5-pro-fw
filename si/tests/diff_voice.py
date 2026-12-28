@@ -6,7 +6,7 @@ from diff_classic_start import VOICE
 from diff_classic_clock import CLOCK, STATE, SLOTS, fire
 from diff_discovery import DATA
 from diff_exchange import BASE, EXCHANGE, FRAMES
-from diff_radio_rx import ReceivePort, expect_allocation_assert
+from diff_radio_rx import ReceivePort, expect_radio_assert
 from diff_sniff import FIRST, LINKS, SECOND, setup
 from machine import require
 
@@ -167,7 +167,7 @@ def compare_links(elf, app):
     for cpu in pair.both:
         cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, 7, 12, 2, 0, 32, 60)
     require(pair.call("bt_malloc", 0x1E1C952, 2960, result=True), "Reserve the TX pool")
-    expect_allocation_assert(pair, "radio_voice_open", 0x1E26904, LINKS, DATA, 2)
+    expect_radio_assert(pair, "radio_voice_open", 0x1E26904, LINKS, DATA, 2)
     require(pair.factory.read(LINKS+256, "I") == (0,), "No partial voice link published")
     calls, covered = pair.results()
     return counts + calls, reached | covered
@@ -251,7 +251,7 @@ def voice_pressure(elf, app, quota):
     pair.call("receive_limit", 0x1E1F346, 0, quota)
     first, second = pair.factory.read(voice+32, "II")
     if quota == 1:
-        expect_allocation_assert(pair, "radio_voice_tick", 0x1E2605A, LINKS)
+        expect_radio_assert(pair, "radio_voice_tick", 0x1E2605A, LINKS)
     else:
         pair.call("radio_voice_tick", 0x1E2605A, LINKS, budget=50000)
     current, other = pair.factory.read(voice+32, "II")

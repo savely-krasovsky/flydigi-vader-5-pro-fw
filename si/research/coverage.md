@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,404 bytes
-(98.38% of that map). The table groups the remaining 3,048 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,422 bytes
+(98.39% of that map). The table groups the remaining 3,030 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,778 | 46 |
+| C | 2,760 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -47,6 +47,13 @@ rejects the missing board route before touching any pins. A separate
 test supplies group A at the `spi_group` boundary for SPI0, as it does
 for group B on SPI2. It runs `spi_open` through the actual multiplexer
 table and checks that only bits 16 and 17 of `IO_MAP0` are cleared.
+
+The [Classic transmit tests](../tests/diff_radio_tx.py) switch DMA banks
+between the two toggle reads in both directions. Neither packet leaves
+its queue until a stable snapshot. A zero slot budget, a reserved LLID
+and a TWS control packet each reach the assertion at `0x1e003ac`.
+The two bytes at `0x1e2258a` after that call remain unvisited because
+the handler masks interrupts and loops.
 
 ### C code outside exact ranges
 

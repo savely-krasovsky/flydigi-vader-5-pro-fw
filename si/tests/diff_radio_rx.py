@@ -547,22 +547,22 @@ def observe_rx_banks(pair):
         require(busy == (event == "busy"), f"RX busy latch after {event}")
 
 
-def expect_allocation_assert(pair, name, entry, *args):
+def expect_radio_assert(pair, name, entry, *args, reason="out of buffers"):
     """Stop both CPUs at the BR23 assertion, before its permanent interrupt lock."""
-    class OutOfBuffers(Exception):
+    class RadioAssertion(Exception):
         pass
 
     def stop(*_):
-        raise OutOfBuffers
+        raise RadioAssertion
 
     for cpu in pair.both:
         cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
         try:
             cpu.call(cpu.symbols.get(name, entry), *args, budget=50000)
-        except OutOfBuffers:
+        except RadioAssertion:
             continue
-        raise AssertionError(f"{name} continued after allocation failure")
-    pair.check(f"{name} out of buffers")
+        raise AssertionError(f"{name} continued after {reason}")
+    pair.check(f"{name} {reason}")
 
 
 def compare_pending(elf, app):
@@ -605,7 +605,7 @@ def compare_pending(elf, app):
     held = pair.call("receive_alloc", 0x1E1DE40, 0, 256, result=True)
     require(held and pair.factory.read(RESUMED, "B") == (0,), "No host releases yet")
     fill(pair, 1, 2, data)
-    expect_allocation_assert(pair, "radio_drain_rx", 0x1E229EA, LINKS, 0)
+    expect_radio_assert(pair, "radio_drain_rx", 0x1E229EA, LINKS, 0)
     require(pair.factory.read(LINKS+16, "B") == (2,) and
             pair.factory.read(LINKS+25, "B") == (2,), "Second RX bank blocked and pending")
     calls, covered = pair.results()
