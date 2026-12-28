@@ -28,7 +28,7 @@ static bool report_result(InquiryResult *result, uint16_t length)
 {
     uint16_t signature = crc16(result->remote.peer.address, sizeof result->remote.peer.address);
     for (unsigned i = 0; i < INQUIRY_HISTORY; ++i) {
-        if (inquiry->result_crc[i] == signature)
+        if (signature == inquiry->result_crc[i])
             return false;
     }
 

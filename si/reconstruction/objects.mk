@@ -93,7 +93,8 @@ LTO += bluetooth/radio_test.o bluetooth/radio_fcc.o bluetooth/activity.o bluetoo
        bluetooth/random_page.o bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o \
        bluetooth/radio_test_tx.o bluetooth/role_rx.o bluetooth/bulk.o bluetooth/sniff_cycle.o \
        bluetooth/sniff_start.o bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
-       bluetooth/lmp_switch.o bluetooth/lmp_role_result.o bluetooth/acl_receive.o
+       bluetooth/lmp_switch.o bluetooth/lmp_role_result.o bluetooth/acl_receive.o \
+       bluetooth/discovery_port.o
 
 # Link manager, controller and task entry points.
 LTO += bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/lmp_event.o \
