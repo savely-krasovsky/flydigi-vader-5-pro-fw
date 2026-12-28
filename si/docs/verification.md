@@ -33,7 +33,10 @@ reports its byte count, visited bytes including parallel slots, and
 `unvisited_ranges` as half-open file offsets. See the [gap analysis](../research/coverage.md#standalone-application).
 Unit tests, ARM interoperation and extra flat-file boots contribute no
 bytes to this total. The layout and component suite keeps its own
-`execution.json`. Both reports describe emulator coverage.
+`execution.json`. Both reports separate the additional bytes reached by the three
+[isolated TWS transfer tests](classic.md) under `isolated_tws_queue`.
+The standalone report also checks [reviewed execution limits](../research/coverage.md#bound-for-this-configuration)
+against the actual trace. Both reports describe emulator coverage.
 They do not measure functional completeness or hardware safety.
 
 ## Compare the linked code
@@ -179,6 +182,13 @@ behavior.
 These counts measure the extent of the mapping. They cannot certify the
 completeness of the source. The per-region totals in `regions.json` include
 the intersections of C spans with executed and identical instructions.
+
+The `code_range_coverage` record in `regions.json` counts ranges containing
+at least one mapped instruction. All 1,350 of these ranges are reached
+in the SDK layout run. `complete` counts only ranges in which every
+instruction byte was visited. `missed` names any wholly unvisited ranges.
+Data and inline tables do not contribute. A single code range can contain
+several functions.
 
 The `open_code` list in `regions.json` includes each unmatched code range,
 largest first, even if the tests reach every instruction. `size` and

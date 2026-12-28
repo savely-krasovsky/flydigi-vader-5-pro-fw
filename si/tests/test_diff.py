@@ -25,6 +25,7 @@ class ExecutionReportTests(unittest.TestCase):
         self.enterContext(patch.object(diff, "Machine"))
         self.enterContext(patch.object(diff, "parallel_slots", return_value=set()))
         self.enterContext(patch.object(diff, "print"))
+        self.enterContext(patch.object(diff, "reviewed_ranges", return_value=[("guard", 4, 2)]))
         self.enterContext(patch.object(diff, "survey", return_value=({"Test": set(range(6))}, 3, 0)))
 
     def test_only_public_calls_contribute_to_standalone_coverage(self):
@@ -56,6 +57,33 @@ class ExecutionReportTests(unittest.TestCase):
         self.assertNotIn("component", standalone)
         self.assertEqual(standalone["mapped_bytes"], 6)
         self.assertEqual(standalone["areas"]["Test"]["unvisited_ranges"], [[2, 6]])
+
+        self.assertEqual(standalone["execution_limits"]["reviewed_bytes"], 2)
+        self.assertEqual(standalone["execution_limits"]["other_ranges"], [[2, 4]])
+        self.assertEqual(standalone["isolated_tws_queue"]["additional_bytes"], 0)
+
+    def test_isolated_queue_counts_only_its_unique_bytes_including_parallel_slots(self):
+        def results(probes, app, jobs):
+            for check, elf in probes:
+                if check in diff.TWS_QUEUE_TESTS:
+                    yield {"queue": 3}, {0, 1, 2, 3}
+                else:
+                    yield {"entry": 1}, {0, 1}
+
+        def paired(cpu, seen):
+            return {4, 5} if 2 in seen else set()
+
+        with patch.object(diff, "compare_all", results), patch.object(diff, "parallel_slots", paired):
+            diff.run(self.application, None, sdk=True)
+        report = json.loads(self.report.read_text())
+        self.assertEqual(report["instruction_bytes"], 6)
+        self.assertEqual(report["execution_limits"]["reviewed_bytes"], 0)
+        self.assertEqual(report["execution_limits"]["reasons"]["guard"]["observed"], [[4, 6]])
+        queue = report["isolated_tws_queue"]
+        self.assertEqual(queue["cases"], 3 * len(diff.TWS_QUEUE_TESTS))
+        self.assertEqual(queue["instruction_bytes_without_queue"], 2)
+        self.assertEqual(queue["additional_bytes"], 4)
+        self.assertEqual(queue["ranges"], [[2, 6]])
 
     def test_changing_input_invalidates_previous_report(self):
         self.report.write_text("old result")

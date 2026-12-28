@@ -188,31 +188,112 @@ def compare_recovery(elf, app):
     return pair.results()
 
 
-# In this image the TWS peer is null. These callbacks use its user queue
-# at offset 248. Supply a list head in isolated RAM in place of P33 code.
-QUEUE, REPLY, CONTEXT, POOL = 248, 0x19800, 0x19F00, 0x1A000
+REPLY, CONTEXT, POOL = 0x19800, 0x19F00, 0x1A000
 
 
 def transfer(elf, app, pool_size=8192):
     pair = setup(elf, app)
     for cpu in pair.both:
-        cpu.write(QUEUE, "II", QUEUE, QUEUE)
         cpu.write(CONTROLLER+3280, "I", POOL)
         cpu.store(STATE, b"\xee"*76)
-    pair.windows += ((QUEUE, 8), (POOL, pool_size), (REPLY, 512), (CONTEXT, 4))
+    pair.windows += ((POOL, pool_size), (REPLY, 512), (CONTEXT, 4))
     pair.call("buffer_init", 0x1E2AFD6, POOL, pool_size, result=True)
     pair.call("tws_data_event", 0x1E292CA, FIRST, 22, 0)
     require(pair.factory.load(STATE, 76) == b"\x01"+bytes(75), "Channel reset")
     return pair
 
 
-def respond(pair, clocks=(), ready=1, received=0, offset=0):
+def reply_data(pair, clocks=(), ready=1, received=0, offset=0):
     reply = pack("<BBHI", len(clocks), ready, offset, received)
     for i, clock in enumerate(clocks):
         reply += pack("<H2xII", 44, clock, 1000+i)
     for cpu in pair.both:
         cpu.store(REPLY, reply)
-    pair.call("tws_data_receive", 0x1E2905C, FIRST, REPLY, len(reply), budget=100000)
+    return len(reply)
+
+
+def respond(pair, clocks=(), ready=1, received=0, offset=0):
+    size = reply_data(pair, clocks, ready, received, offset)
+    pair.call("tws_data_receive", 0x1E2905C, FIRST, REPLY, size, budget=100000)
+
+
+def compare_receive(elf, app):
+    # The reply needs a full-size TX buffer. Even when allocation fails,
+    # the controller has already processed its pending acknowledgements.
+    pair = transfer(elf, app, 512)
+    first = pending(pair, 22, 8)
+    second = pending(pair, 23, 9)
+    third = pending(pair, 24, 10)
+    respond(pair, ready=0)
+    require(pair.factory.read(first+16, "B") == (0,), "Peer not ready")
+    respond(pair, (20, 21, 22, 23))
+    require(pair.factory.read(STATE+16, "II") == (20, 21), "Skipped clock values")
+    require(pair.factory.read(STATE+68, "I") == (1003,), "Acknowledged sequence")
+    require(pair.factory.read(third+16, "B") == (3,), "No TX space")
+    respond(pair, (24,), received=9, offset=2)
+    require(pair.factory.read(second+18, "H") == (2,), "Partial acknowledgement")
+    require(pair.factory.read(RECEIVED, "II") == (first, first), "First packet delivered")
+    require(pair.factory.read(STATE+68, "I") == (1000,), "Announced packet confirmed")
+    counts, visited = pair.results()
+
+    # Stop before the first queue operation. There is no transmit peer on
+    # this board, but the complete first fragment is observable at shrink.
+    pair = transfer(elf, app)
+    payload = bytes(range(212))*3
+    packet = pending(pair, 303, 3, payload=payload, size=len(payload))
+    length = reply_data(pair, (300, 301, 302))
+
+    class FragmentReady(Exception):
+        pass
+
+    def stop(ptr, size, *_):
+        raise FragmentReady(ptr, size)
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("transmit_shrink", 0x1E1F906), stop)
+        try:
+            cpu.call(cpu.symbols.get("tws_data_receive", 0x1E2905C), FIRST, REPLY, length,
+                     budget=100000)
+        except FragmentReady as fragment:
+            ptr, size = fragment.args
+        else:
+            raise AssertionError("Missing transmit fragment")
+        require(POOL < ptr < POOL+8192 and size == 679, "Pending transmit extent")
+        frame = cpu.load(ptr+24, size)
+        require(frame[12:14] == bytes((1, 1)) and frame[16:20] == pack("<I", 300),
+                "Oldest missing clock")
+        require(frame[20:26] == pack("<BBHH", 0, 2, 640, 0), "First fragment after clocks")
+        require(frame[40:] == pack("<HH", len(payload), AUDIO)+payload[:-1], "First payload")
+        require(cpu.read(packet+18, "H") == (639,), "One byte left for the continuation")
+    pair.check("tws_data_receive")
+    more, hits = pair.results()
+    return counts + more, visited | hits
+
+
+# Only the isolated transport tests install a queue in the absent peer's
+# user slot. At a null base that slot overlaps p33_read after startup.
+QUEUE = 248
+
+
+def isolated_transfer(elf, app):
+    def reject_read(*_):
+        raise AssertionError("P33 read while the queue occupies its RAM")
+
+    pair = transfer(elf, app)
+    # Decode startup before changing RAM. A later decode of a P33 PC
+    # would see the queue pointers instead of the instructions we ran.
+    pair.startup_coverage = pair.factory.coverage()
+    pair.factory.visited.clear()
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("p33_read", 0xE0), reject_read)
+        cpu.write(QUEUE, "II", QUEUE, QUEUE)
+    pair.windows += ((QUEUE, 8),)
+    return pair
+
+
+def isolated_results(pair):
+    counts, hits = pair.results()
+    return counts, pair.startup_coverage | hits
 
 
 def packets(pair):
@@ -237,7 +318,7 @@ def complete(pair, ptr):
 
 
 def compare_transfer(elf, app):
-    pair = transfer(elf, app)
+    pair = isolated_transfer(elf, app)
     first = pending(pair, 100, 1)
     payload = bytes(range(256))*6
     second = pending(pair, 200, 2, payload=payload, size=len(payload))
@@ -284,11 +365,11 @@ def compare_transfer(elf, app):
     complete(pair, start)
     complete(pair, end)
     require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Retire the retransmission")
-    return pair.results()
+    return isolated_results(pair)
 
 
 def compare_missing(elf, app):
-    pair = transfer(elf, app)
+    pair = isolated_transfer(elf, app)
     first = pending(pair, 22, 8)
     second = pending(pair, 23, 9)
     pending(pair, 24, 10)
@@ -305,11 +386,11 @@ def compare_missing(elf, app):
     respond(pair, range(18))
     require(pair.factory.read(STATE+2, "B") == (12,), "Clock list full")
     require(pair.factory.read(REPLY, "B") == (6,), "Stop at twelve missing entries")
-    return pair.results()
+    return isolated_results(pair)
 
 
 def compare_retransmit(elf, app):
-    pair = transfer(elf, app)
+    pair = isolated_transfer(elf, app)
     first = pending(pair, 17, 31, payload=b"hello")
     second = pending(pair, 18, 32, payload=b"world")
     respond(pair)
@@ -330,4 +411,7 @@ def compare_retransmit(elf, app):
     waiting = pending(pair, 19, 33)
     respond(pair)
     require(not packets(pair) and pair.factory.read(waiting+16, "B") == (3,), "No TX space")
-    return pair.results()
+    return isolated_results(pair)
+
+
+ISOLATED_TRANSFERS = (compare_transfer, compare_missing, compare_retransmit)

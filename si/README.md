@@ -74,9 +74,11 @@ They cover 213,151 bytes. The [whole-file comparison](docs/verification.md#facto
 also checks the other 4,797 bytes, including alignment and zero-initialized
 storage. The resulting `layout.bin` has the application SHA-256 above.
 
-The independently linked application reaches [185,778 of 188,452 mapped
+The independently linked application reaches [186,314 of 188,452 mapped
 instruction bytes](research/coverage.md#standalone-application) in the
-emulator (98.58%). Its functions use different addresses.
+emulator (98.87%). Without the [isolated TWS queue](docs/classic.md) it
+reaches 185,966 bytes (98.68%). The [execution limits](research/coverage.md#bound-for-this-configuration)
+include unconditionally skipped code. These bytes stay in the denominator.
 
 | Target | Evidence |
 | --- | --- |

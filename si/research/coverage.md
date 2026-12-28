@@ -11,23 +11,32 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,778 bytes
-(98.58% of that map). The table groups the remaining 2,674 bytes by the
+bytes. The public entry points and full gamepad loop reach 186,314 bytes
+(98.87% of that map). The table groups the remaining 2,138 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,450 | 0 |
-| PI32v2 assembly | 10 | 0 |
+| C | 1,890 | 0 |
+| PI32v2 assembly | 34 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
 | Between RAM functions | 0 | 8 |
 
 The eight bytes between RAM functions are at PCs `0xd6e`, `0xd84`, `0xf88`
 and `0x11ee`. The map includes each two-byte slot in the denominator.
-SDK gaps include whole library routines. A provider count alone says
-nothing about whether a routine is reachable from this application.
+The trace reaches every SDK code range. Nine of those ranges still have
+unvisited instructions.
+
+The [TWS transfer tests](../tests/diff_tws_data.py) include three groups
+that install a temporary queue over eight bytes of RAM code after startup.
+The [runner](../tests/diff.py) computes coverage twice, expanding parallel
+slots independently each time. Without the queue the trace reaches
+185,966 bytes (98.68%). The queue contributes another 348 bytes in
+five TWS handlers. `isolated_tws_queue` in both execution reports lists
+these groups and the additional file ranges. The firmware files stay
+unchanged. See the [peer model](../docs/classic.md) for the test boundary.
 
 Some comparisons supply states that the stock board does not normally
 create. For example, the [queue tests](../tests/diff_tasks.py) transfer a
@@ -102,7 +111,6 @@ These four functions reproduce the original bytes. Their tests leave
   interrupt and 0 otherwise. At `0x1e11368` a selector of 1 would load
   the RFCOMM channel at `0x1e11cf4` (10 bytes). None of those assignments
   can select it. RFCOMM is a valid choice in the separate outgoing path.
-
 * [Flashplay direction handling](../docs/flashplay.md) has two four-byte
   defaults at `0x1e09340` and `0x1e094c8`. All 65,536 input pairs give
   values in 0–3. Only component probes supply an out-of-range direction.
@@ -192,14 +200,84 @@ selects the unmap call. The three allocation paths at file offsets
 
 ## Bound for this configuration
 
-Fixed clock names (1,022 bytes), nonblocking sends (170), empty tables
-(12 + 28 + 52) and valid heap operations (64 + 56) account for 1,404
-disjoint instruction bytes. The [wake pin selection](#wake-pin-selection)
-excludes another 12. The fixed [Home input and nonreturning shutdown](#home-and-the-shutdown-exit)
-exclude 12 bytes in the input sampler and 16 in the Bluetooth task.
-Together these account for 1,444 bytes. The tests can therefore reach
-at most 187,008 of 188,452 bytes (99.23%) under these conditions.
-Other unreachable paths may lower that bound.
+The [execution report](../tests/execution_limits.py) separates reviewed
+paths from other gaps. In `application-execution.json`, the object
+`execution_limits.reasons` gives the unvisited byte count and half-open
+file ranges for each reason. If a test reaches a reviewed instruction,
+it appears under `observed` and contributes only to executed coverage.
+`other_ranges` lists the gaps outside the review. The checks reject
+overlapping annotations and data or table bytes in a code range.
+
+The following accounting assumes ordinary function entry points, valid
+returns and task frames, the linked board configuration and the data
+invariants below. It describes the standalone run. Direct component
+calls and specially injected states can reach other branches.
+
+| Constraint | Unvisited instruction bytes |
+| --- | ---: |
+| [Clock names](#fixed-clock-names), [queue sends and empty tables](#nonblocking-sends-and-empty-registration-tables) | 1,284 |
+| [Heap operations](#heap-page-adjustments), [wake pads](#wake-pin-selection), [Home and shutdown](#home-and-the-shutdown-exit) | 160 |
+| Nonreturning calls, the diagnostic after RTI, RAM guards and zero-count reset loops | 260 |
+| [Channel, direction and inquiry selectors](#matched-c-code-with-unvisited-paths) | 28 |
+| Serialized USB sector transfers | 12 |
+| MMU page base | 10 |
+| Pool alignment and ownership, LE and transmit allocators | 48 |
+| Task and device names, USB mode and rumble selection | 10 |
+| Total | 1,812 |
+
+These paths limit execution to at most 186,640 of 188,452 mapped bytes
+(99.04%) under the stated conditions. Other gaps may lower this bound.
+The denominator includes every reviewed instruction.
+
+### Control flow at reset and task entry
+
+The checker decodes all direct and switch targets. All 109 calls of
+`cpu_assert_debug` are followed by two-byte return guards. The handler
+locks interrupts and branches to itself. Neither it nor the call to
+`context_start` returns to its guard. The [HCI](../tests/diff_hci.py) and
+[host](../tests/diff_host.py) tests decode their guards and trace the
+handler to the locked state. No PC is assigned to make a guard run.
+
+The first task starts at the address restored by RTI. The 26 bytes at
+`0x1e2ecba` after it are tested [in isolation](../tests/test_context.py).
+The four RAM slots between functions account for eight bytes. In the
+[reset routine](../system/reset.S), two empty regions give zero repeat
+counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
+
+### Allocation and transfer conditions
+
+* The [mass-storage worker](../usb/mass_worker.c) holds the mutex while it
+  executes a command. Every nonempty [batch](../usb/transfer.c) stages its
+  sector count and sets `MASS_READY` before the test. No other writer clears
+  it during that interval. The two six-byte fallbacks are at `0x1e01332`
+  and `0x1e01412`.
+* [MMU initialization](../driver/mmu.c) sets `mmu_enabled` and disabling the
+  hardware leaves the software flag set. Five address calculations have
+  an unused two-byte alternative for base zero.
+* [Packet pools](../bluetooth/packet_pool.c) round the base up to a word.
+  DMA packets are aligned or absent. The controller and LE event pools
+  start at the fixed nonzero addresses `0xe5ac` and `0xefd8`. Four
+  assertions cover the contrary cases.
+* [LE allocation](../bluetooth/le_alloc.c) halts on failure before returning
+  to its caller. [Transmit allocation](../bluetooth/lmp_packet.c) waits
+  for a free buffer. Six LE and two transmit callers check for a null
+  result. Only the four-byte calls count here, as the return guards are
+  already included above.
+
+### Names and USB selectors
+
+The [current task name](../system/mutex.c) is a configured name or the
+address of the name in a valid task record. Even a null task yields
+address 8. The event and timer callers cannot get a null name. The
+[device matcher](../system/device.c) has a return at the end of its
+`UINT32_MAX` loop that would require that many nonzero matching characters.
+
+In [USB mode selection](../usb/mode.c) the branch at `0x1e019cc` rules
+out zero before the second test of the same register at `0x1e019d6`.
+[USB rumble](../switch/rumble_usb.c) requires a frequency divisible by
+four on the high-band path. The remaining offsets from 136 are 0, 4,
+…, 28. Each corresponding bit in `0x11111111` is set. The jump at
+`0x1e0552c` therefore stays unvisited.
 
 ## VM bank limits
 
