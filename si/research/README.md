@@ -72,6 +72,18 @@ Start with the [SI prerequisites](../README.md#tools-and-reference).
 Keep each version and profile in a fresh output directory. Make tracks
 changes to the sources but cannot detect a change of compiler executable.
 
+The pinned JieLi Clang reports version 4.0.1. For the generic compiler
+passes, see the upstream [LLVM](https://releases.llvm.org/4.0.1/llvm-4.0.1.src.tar.xz)
+and [Clang](https://releases.llvm.org/4.0.1/cfe-4.0.1.src.tar.xz) sources.
+In LLVM's `lib/CodeGen`, `MachineBlockPlacement.cpp` orders basic blocks,
+`IfConversion.cpp` checks whether a target can predicate each instruction,
+and `MachineLICM.cpp` moves instructions across loop boundaries.
+Check the actual decisions with the pinned compiler's `-mllvm -print-after-all`
+or the linker's `--plugin-opt=-print-after-all` for LTO. The upstream archives
+lack the JieLi target. The independent [PI32v2 backend](https://github.com/tidelands/pi32v2-llvm/blob/114e4b7c8acf6bf17f43322755fb7574106e12df/README-PI32V2.md)
+uses LLVM 23.1.8 and provides a separate reference for instruction forms.
+None of these source trees are build dependencies.
+
 For the earlier Linux release, extract `common` and `pi32v2` from
 [JieLi 20250324.1](https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20250324.1.tar.xz)
 under `work/si/jieli-linux-toolchains-20250324.1`. Its archive SHA-256 is
