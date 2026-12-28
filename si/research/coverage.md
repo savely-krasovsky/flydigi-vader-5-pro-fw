@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 184,928 bytes
-(98.13% of that map). The remaining 3,524 bytes break down as follows.
-These are factory spans, so an exact match here refers to the layout
-comparison, not to the file offsets of the independent image.
+bytes. The public entry points and full gamepad loop reach 185,296 bytes
+(98.33% of that map). The table groups the remaining 3,156 bytes by the
+provider of the corresponding factory span. The exact column refers
+to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 3,250 | 50 |
+| C | 2,882 | 50 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -28,6 +28,12 @@ The eight bytes between RAM functions are at PCs `0xd6e`, `0xd84`, `0xf88`
 and `0x11ee`. The map includes each two-byte slot in the denominator.
 SDK gaps include whole library routines. A provider count alone says
 nothing about whether a routine is reachable from this application.
+
+Some comparisons supply states that the stock board does not normally
+create. For example, the [queue tests](../tests/diff_tasks.py) transfer a
+heap allocation to a queue before destroying it. The [memory tests](../tests/diff_memory.py)
+delay a reset to check the page count or buffer contents. These probes
+count only the original instructions that the emulator executes.
 
 ### C code outside exact ranges
 
@@ -58,6 +64,26 @@ at `0x1e1dc16` and `0x1e203d4` are now in exact ranges. The same holds
 for a six-byte error path in [the pairing handler](../bluetooth/lmp_pair.c)
 at `0x1e1d048`. All ten bytes still count as unvisited.
 
+## Nonblocking sends and empty registration tables
+
+The [queue sender](../system/queue.c) always passes zero ticks to the
+inlined wait routine. At RAM PC `0x1d7c` the prologue prepares that zero
+and stores it at `sp+8`. A full queue returns immediately. The two spans
+`[0x1dc0, 0x1e60)` and `[0x1eb0, 0x1eba)` account for 170 bytes of
+timeout and suspension logic. The [preemption tests](../tests/diff_context.py)
+can suspend a reader, but a blocked reader cannot change the sender's
+timeout.
+
+Three loops in [app_core](../system/app_task.c) call initializers from
+the [ordinary, module and late tables](../reconstruction/init.ld).
+Each table has identical start and end addresses in the SI image.
+Their three four-byte call sites at `0x1e2c764`, `0x1e2c77a` and
+`0x1e2c790` stay unvisited. The same applies to 28 bytes of
+[static timer dispatch](../system/timer_dispatch.c) at `0x1e2a796`
+and 52 bytes of [synchronous TWS calls](../bluetooth/tws_call.c).
+The static timer table starts and ends at `0x4f74`, and both TWS call
+bounds are `0x1e2972c`. Dynamically registered timers use a separate list.
+
 ## Fixed clock names
 
 Each inlined [clock query](../driver/clock_lookup.h) compares names until
@@ -81,6 +107,12 @@ Sum the lengths of the eight `.text.*` entries, excluding the six-byte
 null-configuration assertion at file offset `0xc808` in `charger_start`.
 The **808 bytes** cover later comparisons and alternate rate selections.
 Changing a clock rate leaves the name and the matching branch unchanged.
+
+Together the fixed clock names (808 bytes), nonblocking sends (170)
+and empty tables (12 + 28 + 52) account for 1,070 disjoint instruction
+bytes. With those inputs fixed, the tests can reach at most 187,382 of
+188,452 bytes (99.43%). Other unreachable paths may lower that bound.
+All 1,070 bytes are inside ranges that already match in full.
 
 ## VM bank limits
 

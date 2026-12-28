@@ -59,15 +59,15 @@ to `audit`, `diff`, `practical` or `match`.
 
 ## What the results mean
 
-With the factory layout and SDK, **1,685 of 1,697 ranges** match in full
-(174,181 bytes, 79.92% of the application). A separate comparison at all
-file offsets finds 183,409 equal bytes (84.15%), including the entire
-24,980-byte RAM load image. See [the remaining twelve functions and three
+With the factory layout and SDK, **1,686 of 1,697 ranges** match in full
+(174,439 bytes, 80.04% of the application). A separate comparison at all
+file offsets finds 184,673 equal bytes (84.73%), including the entire
+24,980-byte RAM load image. See [the remaining eleven functions and three
 gaps](docs/verification.md#remaining-byte-differences).
 
-The independently linked application reaches [184,928 of 188,452 mapped
+The independently linked application reaches [185,296 of 188,452 mapped
 instruction bytes](research/coverage.md#standalone-application) in the
-emulator (98.13%). Its functions use different addresses.
+emulator (98.33%). Its functions use different addresses.
 
 | Target | Evidence |
 | --- | --- |
