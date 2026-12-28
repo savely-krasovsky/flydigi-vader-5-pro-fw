@@ -161,6 +161,9 @@ static inline __attribute__((always_inline)) bool follow_axis(unsigned axis)
         if (!*cooldown)
             track_start_axis(AXIS_SOURCE + axis);
         *ticks = 5;
+        /* Keep the left timer refresh separate from its countdown. */
+        if (!axis)
+            __asm__("" : : "r"(&controller));
         return false;
     }
     return true;
@@ -236,13 +239,14 @@ void mapping_controls(void)
 
     /* Both sticks belong to the same sample. Capture all four coordinates
      * before either normalization overwrites the raw axis values. */
-    uint8_t moving = state->activity[1];
+    register uint8_t moving __asm__("r6") = state->activity[1];
     state->x[0] = input->axes[0] - 128;
     state->y[0] = input->axes[1] - 128;
     state->x[1] = input->axes[2] - 128;
     state->y[1] = input->axes[3] - 128;
     axis_normalize(0);
     axis_normalize(1);
+    __asm__("" : : "r"(moving));
 
     state->x[2] = 0;
     state->y[2] = 0;
@@ -252,7 +256,7 @@ void mapping_controls(void)
     state->activity[2] = 0;
     /* The left stick can follow or emit direction buttons. Only the
      * right stick uses the previous sample to start an easing track. */
-    switch (startup.mapping.axes[0].type) {
+    switch (__builtin_expect(startup.mapping.axes[0].type, MAP_DIRECTION)) {
         case MAP_DIRECTION:
             direction_buttons(0);
             break;
@@ -263,7 +267,7 @@ void mapping_controls(void)
     }
     /* The right stick has a single countdown for follow and ease. */
     bool decay = false;
-    switch (startup.mapping.axes[1].type) {
+    switch (mapping.axes[1].type) {
         case MAP_DIRECTION:
             direction_buttons(1);
             break;
