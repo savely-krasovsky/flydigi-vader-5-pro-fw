@@ -254,8 +254,9 @@ and unwind information. Variable location lists refer to the old registers
 and are omitted. Both paths work without the original firmware.
 
 The [LTO link](../tools/lto_link.py) schedules the inlined
-[gamepad loop](../tools/gamepad_schedule.py) and
-[Classic RX interrupt](../tools/irq_schedule.py). Their C functions
+[gamepad loop](../tools/gamepad_schedule.py) alongside the
+[Classic RX interrupt](../tools/irq_schedule.py) and
+[receive loop](../tools/radio_schedule.py). Their C functions
 share register allocation with callers and helpers in other translation
 units. The native probe measures their sizes. The component build keeps
 separate entry points for direct tests.
@@ -269,8 +270,10 @@ this module with interprocedural register allocation enabled. The
 its compiler output, including its branches and jump tables. An edit
 that changes this output skips that function's schedule.
 
-The assembler reads the result before the final link. Each allocated
-section must retain its alignment and length. The build checks symbol
+The assembler reads the result before the final link. All section alignments
+must stay fixed. The receive loop grows from 1,450 to 1,454 bytes when
+the slot stays in r12 across TX refill and the two rearm paths reload
+their controls separately. All other section lengths must stay fixed. The build checks symbol
 definitions and relocation targets, including their multiplicities.
 Every other section must also retain its payload and relocation offsets.
 If these comparisons fail, the build retains the native link. All inputs
@@ -278,7 +281,7 @@ come from the current compilation. The factory image is only needed
 for comparisons and reference tests.
 
 Instruction locations follow the C source. Variable locations in the
-two functions are suppressed because registers can change. For a separate
+scheduled functions are suppressed because registers can change. For a separate
 build with the original LTO debug information and register allocation,
 run `make -C si SDK=1 OUT=out/native LTO_SCHEDULE=0 image`.
 

@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 177,576 |
+| Instructions within function ranges | 188,444 | 179,030 |
 | Inline switch tables | 2,398 | 2,182 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 202,067 |
+| Total | 217,948 | 203,521 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,16 +219,15 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,695 exact ranges out of 1,697**. At fixed file
-offsets, 210,013 bytes agree (96.36%). All 7,935 differences are inside
-the two open factory spans. Every compiled range now has its original
-length. The last column counts the differing byte positions within each
-span in `layout.bin`. A single differing byte keeps the range open.
+The SDK layout has **1,696 exact ranges out of 1,697**. At fixed file
+offsets, 210,746 bytes agree (96.70%). All 7,202 differences are inside
+the host ACL dispatcher. Every compiled range now has its original
+length. The last column counts the differing byte positions in the
+remaining span in `layout.bin`. A single differing byte keeps the range open.
 
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
 | `host_acl` | 9,630 | 9,630 | 7,202 |
-| `radio_drain_rx` | 1,454 | 1,454 | 733 |
 
 Run `make -C si SDK=1 match` to reproduce the last column. In
 `si/out/sdk/matches.json`, `flat_image.differences_by_section` lists
@@ -238,6 +237,11 @@ RAM copy. The variable-name clock query and eight out-of-line SDK
 adapters now run in the [component link](building.md). This also
 preserves the original fill between functions. All 24,980 bytes copied
 to RAM match, including the bytes excluded from the range count.
+
+The [Classic receive loop](../bluetooth/radio_rx.c) matches in all
+1,454 bytes. It has 30 direct calls. The [RX tests](../tests/diff_radio_rx.py)
+exercise both bank orders, partial ACL packets and power requests at all
+four retry intervals, including changes of direction.
 
 The [gamepad loop](../tests/diff_gamepad.py) matches in all 8,400
 bytes, including 162 bytes of inline tables. All 102 direct calls and

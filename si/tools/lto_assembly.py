@@ -74,6 +74,13 @@ class Function:
         targets = {name[:-1]: i for i, group in self.markers.items() for name in group}
         body = "\n".join(op.text for op in self.ops())
         body = re.sub(r"\.Ltmp\d+\b", lambda m: ".end" + str(targets[m[0]]), body)
+        # Trap labels are also numbered across the entire module. Retain
+        # both their local ordering and which loop each branch names.
+        traps = re.findall(r"^(\.Ltrap_loop_start\d+):$", body, re.M)
+        if traps:
+            numbers = {name: i for i, name in enumerate(traps)}
+            body = re.sub(r"\.Ltrap_loop_start\d+\b",
+                          lambda m: ".trap" + str(numbers[m[0]]), body)
         return sha256(body.encode()).hexdigest()
 
     def ops(self):
