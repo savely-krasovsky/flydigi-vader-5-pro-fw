@@ -365,8 +365,12 @@ A separate test takes a complete descriptor at this boundary, puts it
 on a consumer list in free RAM and calls the normal completion handler.
 It checks the receive notification, the order of the returned packets
 and both links before returning the descriptor to the pool. It also
-watches for writes through a null list pointer. This models the handoff
-to a consumer without sending anything to a peer.
+watches for writes through a null list pointer. With three transmitted packets,
+the first continuation callback produces the next fragment. Another
+reply arrives while that packet is in flight. The second continuation
+must leave the already copied packet alone. The last callback returns
+the remaining completed packet and retains a later arrival. This models the
+handoff to a consumer without sending anything to a peer.
 
 Three isolated tests also exercise the transfer queue. Controller startup runs
 `p33_read` first. Then each fixture places a queue at the offset of
