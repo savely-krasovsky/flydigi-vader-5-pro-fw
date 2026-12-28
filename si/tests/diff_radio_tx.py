@@ -3,7 +3,8 @@
 from itertools import product
 
 from diff_discovery import DATA, DESCRIPTOR
-from diff_lmp_release import connected
+from diff_lmp_release import DecoderPort, connected
+from diff_radio_rx import expect_radio_assert
 from machine import require
 
 
@@ -26,7 +27,7 @@ def fill(pair, link, frame, toggle=0, ready=3):
 
 
 def compare(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     frame, = pair.factory.read(link+228, "I")
     lengths = (1, 17, 18, 27, 28, 54, 55, 83, 84, 121, 122, 183, 184, 224, 225, 339,
                340, 367, 368, 552, 553, 679, 680, 1021, 1022)
@@ -103,8 +104,65 @@ def flush_test_data(pair, link, frame):
             "Only the test command is pending")
 
 
+def torn_snapshot(pair, link, frame):
+    # A DMA handoff between the two toggle reads invalidates both free bits.
+    # The next stable pass must still find the queued control and user packets.
+    mirror = 0x30000
+    for first in (0, 1):
+        traces = []
+        for cpu in pair.both:
+            cpu.write(link+228, "I", mirror)
+            accesses = []
+            traces.append(accesses)
+
+            def observe(address, width, write, value, cpu=cpu, trace=accesses):
+                pos = address - mirror
+                if not 0 <= pos <= 180 - width:
+                    return cpu.mmio(address, width, write, value)
+                require(not write, "Stale TX snapshot changed a DMA descriptor")
+                trace.append((pos, width))
+                if pos == 15 and len(trace) > 1:
+                    return first ^ 1
+                return int.from_bytes(cpu.load(frame+pos, width), "little")
+
+            cpu.cpu.set_mmio(observe)
+        require(fill(pair, link, frame, first) == (0, 0), "Submitted during TX handoff")
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            cpu.write(link+228, "I", frame)
+            require(not cpu.read(link+39, "B")[0] & 1, "TX busy latch after handoff")
+        expected = [(15, 1), (90, 1), (91, 1), (32, 2), (34, 2), (15, 1)]
+        require(traces[0] == traces[1] == expected, f"TX snapshot read order {traces}")
+
+
+def compare_rejected(elf, app):
+    from collections import Counter
+
+    counts, coverage = Counter(), set()
+    for llid, slots, flags, reason in ((2, 0, 0, "zero slot budget"),
+                                       (0, 1, 0, "reserved LLID"),
+                                       (3, 1, 4, "TWS control packet")):
+        pair, link = connected(elf, app, DecoderPort)
+        frame, = pair.factory.read(link+228, "I")
+        packet = enqueue(pair, link, 12, llid)
+        for cpu in pair.both:
+            cpu.write(frame+15, "B", 0)
+            cpu.write(frame+90, "BB", 1, 1)
+            cpu.write(link+19, "B", 1)
+            cpu.write(link+39, "B", flags)
+            cpu.write(link+185, "B", slots)
+        expect_radio_assert(pair, "radio_fill_tx", 0x1E222D0, link, reason=reason)
+        for cpu in pair.both:
+            require(cpu.read(link+264, "II") == (0, 0), "Rejected packet owns a TX bank")
+            require(cpu.read(packet+10, "H") == (0,), "Rejected packet advanced")
+        cases, offsets = pair.results()
+        counts.update(cases)
+        coverage.update(offsets)
+    return counts, coverage
+
+
 def compare_control(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     frame, = pair.factory.read(link+228, "I")
     for cpu in pair.both:
         cpu.write(link+185, "B", 1)
@@ -119,6 +177,7 @@ def compare_control(elf, app):
     require(fill(pair, link, frame) == (0, 0), "Reentrant transmit ignored")
     for cpu in pair.both:
         cpu.write(link+39, "B", 0)
+    torn_snapshot(pair, link, frame)
     for ready in (0, 2):
         require(fill(pair, link, frame, ready=ready) == (0, 0), "Wait for current bank")
     require(fill(pair, link, frame) == (packet, queued), "Control precedes data")
