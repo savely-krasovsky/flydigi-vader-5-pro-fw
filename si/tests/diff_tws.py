@@ -129,7 +129,8 @@ def check_channels(pair):
     # Resolve callbacks by name in both links. The layout matcher also
     # verifies all raw pointers at their factory addresses.
     targets = {0: 0}
-    for line in Path("reconstruction/layout.map").read_text().splitlines():
+    layout = Path(__file__).resolve().parent / "factory/layout.map"
+    for line in layout.read_text().splitlines():
         if not line.startswith("0x"):
             continue
         address, _, section, _ = line.split()

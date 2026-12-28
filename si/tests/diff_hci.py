@@ -16,7 +16,7 @@ DESCRIPTOR, FORMAT, DATA = 0x18000, 0x18010, 0x18100
 def linked_formats(symbols):
     """Translate named constants only for the independently linked image."""
     addresses = {}
-    layout = Path(__file__).resolve().parents[1] / "reconstruction/layout.map"
+    layout = Path(__file__).resolve().parent / "factory/layout.map"
     for line in layout.read_text().splitlines():
         if line.startswith("0x"):
             origin, _, section, _ = line.split()

@@ -20,7 +20,7 @@ FLASH = 0x1E000C0
 DATA = 0x1E2F288
 END = 0x1E3541C
 APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
-LAYOUT = Path("reconstruction/layout.map")
+LAYOUT = Path(__file__).resolve().parents[1] / "tests/factory/layout.map"
 RUNTIME = {".runtime.text.libc", ".runtime.text.compiler_rt"}
 
 

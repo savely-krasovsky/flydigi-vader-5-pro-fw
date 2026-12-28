@@ -4,7 +4,7 @@ After [setup](../README.md#tools-and-reference), run
 `make -C si SDK=1 regions` from the repository root. In
 `si/out/sdk/regions.json`, each entry in `gaps` lists half-open **file
 offsets** under `ranges`. The PCs below are **execution addresses** in
-the [factory map](../reconstruction/layout.map). These observations apply
+the [factory map](../tests/factory/layout.map). These observations apply
 to the paths described here. They add no bytes to measured coverage.
 
 ## Standalone application
