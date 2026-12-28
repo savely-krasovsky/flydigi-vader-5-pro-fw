@@ -8,7 +8,7 @@ from machine import ELF, load_elf
 from tools.image import assemble
 from tools.place import Input, gaps, place
 from tools.layout import (FLASH, Range, compare_body, compare_image, constant_pool, image_regressions,
-                          local_section, module_address, provider, source_ranges)
+                          local_section, module_address, provider, ranges, source_ranges)
 
 
 class ImageTests(unittest.TestCase):
@@ -44,18 +44,36 @@ class ImageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_image(actual, original, 7, spans + spans)
 
-    def test_only_open_flash_spans_may_differ_between_fixed_ranges(self):
+    def test_every_file_byte_is_required_in_the_sdk_image(self):
         original = bytes(8)
+        # A section status controls the symbol check. Even an experimental
+        # open range must not disable the separate flat image comparison.
         spans = [Range(FLASH + 1, FLASH + 3, ".text.open", "open"),
-                 Range(FLASH + 4, FLASH + 6, ".text.other", "open")]
-        for offset, failures in enumerate((["file gap [0x0, 0x1)"], [], [], ["file gap [0x3, 0x4)"],
-                                           [], ["RAM load image"], ["RAM load image", "file gap [0x6, 0x7)"],
-                                           ["RAM load image", "file gap [0x7, 0x8)"])):
+                 Range(FLASH + 4, FLASH + 6, ".text.other", "exact")]
+        self.assertEqual(list(image_regressions(compare_image(original, original, 5, spans))), [])
+        failures = (
+            ["file gap [0x0, 0x1)"],
+            [".text.open"],
+            [".text.open"],
+            ["file gap [0x3, 0x4)"],
+            [".text.other"],
+            [".text.other", "RAM load image"],
+            ["RAM load image", "file gap [0x6, 0x7)"],
+            ["RAM load image", "file gap [0x7, 0x8)"],
+        )
+        for offset, expected in enumerate(failures):
             with self.subTest(offset=offset):
                 changed = bytearray(original)
                 changed[offset] = 1
                 flat = compare_image(changed, original, 5, spans)
-                self.assertEqual(list(image_regressions(flat)), failures)
+                self.assertEqual(list(image_regressions(flat)), expected)
+
+    def test_all_committed_ranges_must_match(self):
+        for sdk in (False, True):
+            with self.subTest(sdk=sdk):
+                entries = list(ranges(sdk))
+                self.assertTrue(entries)
+                self.assertEqual([item.section for item in entries if item.expected != "exact"], [])
 
     def test_disjoint_spans_with_the_same_name(self):
         spans = [Range(FLASH+i, FLASH+i+2, ".text.f", "open") for i in (0, 3)]

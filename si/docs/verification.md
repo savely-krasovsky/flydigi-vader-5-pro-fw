@@ -46,8 +46,9 @@ The build reports code and data separately in `si/out/matches.json`.
 
 With `SDK=1`, `match` also flattens the layout ELF by load address. It
 checks all 217,948 positions, including gaps and zero-filled storage.
-The `flat_image` record in `si/out/sdk/matches.json` reports matching and
-differing positions and counts the 24,980 bytes loaded into RAM at reset,
+The `flat_image` record in `si/out/sdk/matches.json` reports the rebuilt
+SHA-256 and the matching and differing byte counts. It also checks the
+24,980 bytes loaded into RAM at reset,
 beginning at file offset `0x2f1c8`. A difference anywhere fails this test.
 The independent application has its own section order.
 
