@@ -176,7 +176,8 @@ static inline __attribute__((always_inline)) uint16_t profile(unsigned command)
         reply->data[1] = controller.rumble.profile;
         /* The read response publishes a nine-byte status prefix,
          * clearing its last seven bytes again after the two live fields. */
-        for (unsigned i = 2; i < 9; ++i)
+        reply->data[2] = 0;
+        for (unsigned i = 3; i < 9; ++i)
             reply->data[i] = 0;
     }
     controller.serial_length = HEADER_SIZE + PROFILE_SIZE;

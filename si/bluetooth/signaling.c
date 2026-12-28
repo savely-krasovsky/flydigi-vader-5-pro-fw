@@ -110,25 +110,30 @@ static void outgoing_channel(uint8_t result, const uint8_t destination[2])
     controller.flags &= ~PEER_CONNECTING;
     Channels *channels = &controller.channels;
     unsigned service = controller.channel_service;
-    uint16_t *local, *remote;
+    uint16_t *local;
+    uint8_t *low, *high;
     switch (service) {
         case PSM_SDP:
             local = &channels->local_sdp;
-            remote = &channels->remote_sdp;
+            low = (uint8_t *)&channels->remote_sdp;
+            high = low + 1;
             break;
         case PSM_HID_CONTROL:
             local = &channels->local_control;
-            remote = &channels->remote_control;
+            low = (uint8_t *)&channels->remote_control;
+            high = low + 1;
             break;
         case PSM_HID_INTERRUPT:
             local = &channels->local_interrupt;
-            remote = &channels->remote_interrupt;
+            low = (uint8_t *)&channels->remote_interrupt;
+            high = low + 1;
             break;
         default:
             goto configure;
     }
     /* Publish both peer bytes before sampling the current local CID. */
-    bt_copy16(remote, destination);
+    *low = destination[0];
+    *high = destination[1];
     *local = channels->last;
 configure:
     channels_configure(service);

@@ -89,7 +89,7 @@ $(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Leave the serial command default path ahead of the individual replies.
-$(OUT)/bluetooth/serial.o: CFLAGS += -mllvm -likely-branch-weight=3
+$(OUT)/bluetooth/serial.o: CFLAGS += -mllvm -likely-branch-weight=7
 # Keep control acknowledgements close to the HID handlers.
 $(OUT)/bluetooth/classic_acl.o: CFLAGS += -mllvm -likely-branch-weight=3
 # Keep the HID profile on the main ATT request path.

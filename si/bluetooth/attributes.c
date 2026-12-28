@@ -41,11 +41,13 @@ static void read_version(AclPrimary *reply)
 {
     uint16_t version = startup.runtime.main_version;
     char *text = reply->version;
-    text[1] = text[3] = text[5] = '.';
-    for (unsigned i = 0; i < 4; i++) {
-        text[2 * i] = '0' | (version >> 12);
-        version <<= 4;
-    }
+    text[0] = '0' | (version >> 12);
+    text[1] = '.';
+    text[2] = '0' | ((version >> 8) & 15);
+    text[3] = '.';
+    text[4] = '0' | ((version >> 4) & 15);
+    text[5] = '.';
+    text[6] = '0' | (version & 15);
     /* Publish all seven bytes, including the separators, before sampling
      * the connection and channel again for the response. */
     memcpy(startup.version.text, text, sizeof reply->version);
@@ -69,7 +71,7 @@ static void read_name(uint8_t *value)
     read_value(value, name, length, current_bearer());
 }
 
-void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply)
+void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
 {
     if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         att_read_zero();
@@ -82,59 +84,59 @@ void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply)
     /* Short replies with no intervening callback use the fields captured
      * from this request, even if another packet has since arrived. */
     uint8_t value[ATT_READ_CAPACITY];
-    switch (__builtin_expect(handle, 3)) {
+    switch (handle) {
         case 3:
             read_name(value);
             break;
         case 5:
-            ATT_SEND_REPLY(reply->standard, catalog.gamepad_appearance, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.gamepad_appearance, *bearer);
             break;
         case 7:
-            ATT_SEND_REPLY(reply->standard, catalog.preferred_parameters, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.preferred_parameters, *bearer);
             break;
         case 11:
-            ATT_SEND_REPLY(reply->standard, catalog.manufacturer_name, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.manufacturer_name, *bearer);
             break;
         case 14:
             read_version(reply);
             break;
         case 15:
-            ATT_SEND_REPLY(reply->standard, catalog.pnp_value, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.pnp_value, *bearer);
             break;
         case 19:
-            ATT_SEND_REPLY(reply->standard, catalog.hid_information, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.hid_information, *bearer);
             break;
         case 20:
-            ATT_SEND_REPLY(reply->standard, catalog.empty_report, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.empty_report, *bearer);
             break;
         case REPORT_MAP_HANDLE:
         case 28:
-            read_value(value, catalog.reports.touch_report, READ_PAYLOAD, bearer);
+            read_value(value, catalog.reports.touch_report, READ_PAYLOAD, *bearer);
             break;
         case 25:
-            ATT_SEND_REPLY(reply->standard, catalog.touch_input_id, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.touch_input_id, *bearer);
             break;
         case 29:
-            ATT_SEND_REPLY(reply->standard, catalog.touch_output_id, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.touch_output_id, *bearer);
             break;
         case 30:
-            ATT_SEND_REPLY(reply->standard, catalog.first_contact, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.first_contact, *bearer);
             break;
         case 31:
         case 35:
-            ATT_SEND_REPLY(reply->standard, catalog.word_reply, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.word_reply, *bearer);
             break;
         case 34:
-            ATT_SEND_REPLY(reply->standard, catalog.second_contact, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.second_contact, *bearer);
             break;
         case 38:
-            ATT_SEND_REPLY(reply->standard, catalog.third_contact, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.third_contact, *bearer);
             break;
         case 39:
             att_read_word(1);
             break;
         case 40:
-            ATT_LOAD_REPLY(reply->standard, catalog.touch_output_id, bearer);
+            ATT_LOAD_REPLY(reply->standard, catalog.touch_output_id, *bearer);
             reply->standard[ATT_VALUE] = 4;
             hci_send_acl(reply->standard + 1, sizeof catalog.touch_output_id - 1);
             break;
@@ -143,10 +145,10 @@ void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply)
             att_read_word(0);
             break;
         case 45:
-            ATT_SEND_REPLY(reply->standard, catalog.image_identity_name, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.image_identity_name, *bearer);
             break;
         case 49:
-            ATT_LOAD_REPLY(reply->standard, catalog.image_block_name, bearer);
+            ATT_LOAD_REPLY(reply->standard, catalog.image_block_name, *bearer);
             /* This handle returns the battery value in the first byte
              * of an image block label and retains the rest of the label. */
             reply->standard[ATT_VALUE] = controller.host_enabled ? 100 : 0;
