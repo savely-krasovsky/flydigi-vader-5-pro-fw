@@ -112,9 +112,11 @@ static void next_probe(struct RandomPage *request)
     frame->link_control[1] = 0x4004;
     frame->tx_header[0] = sizeof random_page->response;
     frame->tx_header[1] = sizeof random_page->response;
-    if (++random_page->channel >= sizeof search_frequencies)
-        random_page->channel = 0;
-    unsigned channel = radio_search_channel(search_frequencies[random_page->channel]);
+    unsigned next = (uint8_t)(random_page->channel + 1);
+    if (next >= sizeof search_frequencies)
+        next = 0;
+    random_page->channel = next;
+    unsigned channel = radio_search_channel(search_frequencies[next]);
     frame->rx_frequency = channel;
     frame->tx_frequency = channel;
     BT_CONTROL |= 1u << 31;
