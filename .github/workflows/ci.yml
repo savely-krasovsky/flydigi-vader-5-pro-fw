@@ -26,7 +26,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build the images
         run: make -j4 dist
-      - name: Check the Telink images
+      - name: Check the other images
         run: make -j4 verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -55,9 +55,13 @@ jobs:
       - run: make -j4 check TARGET=main PASS_TIMING=1 OUT=out/timing
 
   diff:
-    name: Comparison with the factory image
+    name: Comparison with the factory image (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [main, si]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -66,14 +70,14 @@ jobs:
       - name: Fetch the tag of the factory image
         id: reference
         run: |
-          tag=refs/tags/main-reconstruction-v1
+          tag=refs/tags/${{ matrix.part }}-reconstruction-v1
           git fetch --no-tags --depth=1 origin "+$tag:$tag"
           echo "tag=$(git rev-parse "$tag")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: work/main-reconstruction-v1.elf
-          key: reference-${{ runner.os }}-${{ steps.reference.outputs.tag }}
-      - run: make -j4 diff
+          path: work/${{ matrix.part }}-reconstruction-v1.*
+          key: reference-${{ matrix.part }}-${{ runner.os }}-${{ steps.reference.outputs.tag }}
+      - run: make -j4 diff TARGET=${{ matrix.part }}
 
   lint:
     name: Format and lint
@@ -84,4 +88,4 @@ jobs:
       - uses: ./.github/actions/setup
       # make venv installed the clang-format that the sources are formatted with.
       - run: make format-check
-      - run: make lint
+      - run: make -j4 lint
