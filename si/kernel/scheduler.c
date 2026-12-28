@@ -1,5 +1,7 @@
+#include "kernel/scheduler.h"
 #include "driver/br23.h"
 #include "kernel/scheduler_port.h"
+#include "kernel/scheduler_state.h"
 
 /* Move the round-robin cursor past the sentinel before reading an owner. */
 #define NEXT_TASK(target, list)                                                                    \

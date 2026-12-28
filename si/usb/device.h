@@ -1,6 +1,7 @@
 #ifndef SI_USB_DEVICE_H
 #define SI_USB_DEVICE_H
 
+#include "system/event.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -70,11 +71,9 @@ _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 
 
 unsigned usb_register_setup(unsigned interface, UsbHandler handler);
 unsigned usb_register_reset(unsigned interface, UsbReset handler);
-void usb_request_reset(void);
 unsigned usb_read_power(void);
 void usb_write_power(unsigned value);
 void usb_enable_events(unsigned mask);
-unsigned usb_standard(UsbDevice *device, UsbRequest *request);
 void usb_disable(void);
 void usb_set_address(unsigned address);
 void usb_resume(void);
@@ -84,5 +83,9 @@ void usb_suspend(void);
 void usb_release_radio(void);
 
 void usb_events_reset(void);
+
+void usb_device_dispatch(SystemEvent *event, void *context);
+
+void mass_open_media(const char *name);
 
 #endif

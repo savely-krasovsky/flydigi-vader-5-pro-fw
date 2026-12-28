@@ -1,5 +1,7 @@
+#include "kernel/queue_irq.h"
 #include "kernel/queue.h"
 #include "kernel/scheduler_port.h"
+#include "kernel/scheduler_state.h"
 #include <string.h>
 
 /* Called with interrupts masked. For a mutex, releasing the last lock

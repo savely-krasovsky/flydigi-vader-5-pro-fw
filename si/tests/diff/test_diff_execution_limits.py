@@ -22,4 +22,5 @@ def test_clock_skip(app):
     assert size > 0
     assert start + size in si.visited
     assert si.visited.isdisjoint(range(start, start + size, 2))
-    return {"tick_start": 1}, si.visited
+    # The comparisons of tick_start count what it reaches.
+    return {"clock_skip": 1}, set()

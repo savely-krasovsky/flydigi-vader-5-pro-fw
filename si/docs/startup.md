@@ -88,7 +88,7 @@ each volume label. The resource volume starts in zeroed heap storage.
 ## Application task
 
 The [application task](../control/app_task.c) contains the board setup,
-[power](../driver/power_setup.c), [ADC trim](../driver/adc_start.c) and record
+[power](../driver/power.c), [ADC trim](../driver/adc_start.c) and record
 loader. The [stage tests](../tests/app_stages.py) enter the same inline
 regions in both executables. The board and ADC tests continue directly
 from reset through the service tables. Separate settings fixtures start
@@ -116,7 +116,7 @@ The test compares their mappings, leaving stack contents to the
 The [dongle and idle applications](../control/apps.c) each register a writable
 32-byte record using [`REGISTER_APPLICATION`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/app_core.h#L35-L54).
 The [BR23 linker](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_data.ld#L79-L83)
-collects the records in `.app`. [Startup](../system/app_start.c) initializes
+collects the records in `.app`. [Startup](../system/application.c) initializes
 the list node in each record and requests `dongle` by name. The [SDK idle
 example](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/app_idle.c#L62-L72)
 also starts in the destroyed state and supplies both transition and event handlers.
@@ -133,7 +133,7 @@ keep event it publishes the status first, then posts the disconnection.
 The test samples both transitions on entry to the queue and compares
 all twenty bytes of each notification, including the unused bytes.
 
-The [startup path](../system/app_start.c) also supports requests from other
+The [startup path](../system/application.c) also supports requests from other
 tasks. A scheduler fixture checks the four words sent from a five-word
 buffer. It advances the shared request sequence while the caller sleeps
 and verifies that retries and cancellation use the updated value.
@@ -169,7 +169,7 @@ I/Q readings and sample DMA on the scheduled task's stack. The test checks
 the trim checksum and the full record appended to the emulated flash
 before comparing host startup and input frames.
 
-The [dongle transition](../control/dongle.c) includes the [Main bus startup](../link/bus_start.c)
+The [dongle transition](../control/dongle.c) includes the [Main bus startup](../link/bus.c)
 and the two [USB pad](../driver/usb_pad.h) configurations. Its writes set up the SPI port,
 chip-select interrupt and command callbacks before the first report.
 

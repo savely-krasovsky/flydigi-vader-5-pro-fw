@@ -4,6 +4,7 @@
 #include "kernel/timer.h"
 #include "kernel/timer_clock_config.h"
 #include "kernel/timer_clock_state.h"
+#include "kernel/timer_list.h"
 #include "kernel/timer_queues.h"
 
 TimerClock timer_clock;

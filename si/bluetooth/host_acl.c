@@ -1,6 +1,8 @@
+#include "bluetooth/host_acl.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/att_packet.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/classic_acl.h"
 #include "bluetooth/host.h"
 #include "bluetooth/le_session.h"
 #include "bluetooth/smp.h"

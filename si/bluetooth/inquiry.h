@@ -42,10 +42,7 @@ _Static_assert(sizeof(struct Inquiry) == 416 && offsetof(struct Inquiry, result_
                "Classic inquiry");
 
 void radio_start_inquiry(const uint8_t *lap, int milliseconds, uint8_t limit);
-void radio_stop_inquiry(void);
 void inquiry_cancel(void);
-void inquiry_received(RadioFrame *frame, unsigned status, unsigned header);
-void inquiry_timeout(void);
 int inquiry_complete(InquiryResult *result);
 
 #endif

@@ -10,7 +10,6 @@ extern const char address_fields[];
 extern const char extended_fields[];
 extern const char feature_fields[];
 extern const char remote_feature_fields[];
-extern const char page_complete_fields[];
 
 /* Controller format strings are internal descriptors. Each scalar and
  * pointer occupies a single argument word. A B field follows L or l. */

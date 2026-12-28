@@ -1,8 +1,12 @@
 #include "bluetooth/lmp_pair.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/capabilities.h"
+#include "bluetooth/lmp_cipher.h"
+#include "bluetooth/lmp_legacy.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"
+#include "bluetooth/transport.h"
 #include "kernel/fault.h"
 #include "sdk/ssp.h"
 #include <string.h>
@@ -75,4 +79,95 @@ void lmp_receive_public_key(LmpConnection *connection, const uint8_t *payload)
     if (!ssp_shared_secret(key, connection->pairing->shared_key))
         cpu_assert_debug();
     endian_change(connection->pairing->shared_key, sizeof connection->pairing->shared_key);
+}
+
+enum { PEER_CHECK_RECEIVED = 1u << 13 };
+
+void lmp_local_check(LmpConnection *connection, uint8_t output[16])
+{
+    uint8_t io[3];
+    uint8_t random[16] = {0};
+    struct PairingState *pair = connection->pairing;
+    io[0] = pair->local_capability;
+    io[1] = pair->local_oob;
+    io[2] = pair->local_authentication;
+    if (pair->protocol == PAIR_PASSKEY)
+        memcpy(random, &pair->passkey, sizeof pair->passkey);
+    pair = connection->pairing;
+    f3_function(pair->shared_key, pair->local_random, pair->remote_random, random, io,
+                hci_info.address, connection->link->address, output);
+}
+
+void lmp_accept_check(LmpConnection *connection)
+{
+    uint8_t check[16];
+    lmp_local_check(connection, check);
+    lmp_response(connection, "11", LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
+    lmp_response(connection, lmp_block_fields, LMP_DHKEY_CHECK, check);
+}
+
+bool lmp_verify_check(LmpConnection *connection, const uint8_t *payload)
+{
+    uint8_t received[16], random[16] = {0};
+    memcpy(received, payload, sizeof received);
+    struct PairingState *pair = connection->pairing;
+    uint8_t io[] = {pair->remote_capability, pair->remote_oob, pair->remote_authentication};
+    if (pair->protocol == PAIR_PASSKEY)
+        memcpy(random, &pair->passkey, sizeof pair->passkey);
+    uint8_t expected[16];
+    pair = connection->pairing;
+    f3_function(pair->shared_key, pair->remote_random, pair->local_random, random, io,
+                connection->link->address, hci_info.address, expected);
+    connection->encryption_status |= PEER_CHECK_RECEIVED;
+    return memcmp(received, expected, sizeof received) == 0;
+}
+
+enum { USER_CONFIRMATION_REQUEST = 51, AUTHENTICATION_FAILURE = 5 };
+
+void lmp_request_check(LmpConnection *connection)
+{
+    uint8_t check[16];
+    lmp_local_check(connection, check);
+    lmp_request(connection, lmp_block_fields, LMP_DHKEY_CHECK, check);
+}
+
+enum PairingAction lmp_verify_number(LmpConnection *connection)
+{
+    uint8_t confirm_bit, expected[16];
+    struct PairingState *pair = connection->pairing;
+    if (pair->protocol == PAIR_PASSKEY) {
+        confirm_bit = passkey_round(pair->passkey, pair->passkey_bit);
+        ++pair->passkey_bit;
+    } else {
+        confirm_bit = 0;
+    }
+    f1_function(pair->remote_key, pair->local_key, pair->remote_random, &confirm_bit, expected);
+    if (memcmp(expected, connection->pairing->remote_commitment, sizeof expected)) {
+        lmp_response(connection, "111", LMP_REJECTED, LMP_SIMPLE_PAIRING_NUMBER >> 1,
+                     AUTHENTICATION_FAILURE);
+        return PAIR_REJECT;
+    }
+
+    lmp_response(connection, "11", LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
+    pair = connection->pairing;
+    if (pair->protocol != PAIR_PASSKEY) {
+        uint32_t number =
+            g_function(pair->local_key, pair->remote_key, pair->local_random, pair->remote_random);
+        lmp_emit_event(USER_CONFIRMATION_REQUEST, "A4", connection->link->address, number);
+        return PAIR_ASK_USER;
+    }
+
+    if (pair->passkey_bit >= PASSKEY_ROUNDS) {
+        pair->passkey_bit = 0;
+        lmp_request_check(connection);
+        return PAIR_CHECK;
+    }
+    confirm_bit = passkey_round(pair->passkey, pair->passkey_bit);
+    lmp_random(pair->local_random);
+    pair = connection->pairing;
+    f1_function(pair->local_key, pair->remote_key, pair->local_random, &confirm_bit,
+                pair->local_commitment);
+    lmp_response(connection, lmp_block_fields, LMP_SIMPLE_PAIRING_CONFIRM,
+                 connection->pairing->local_commitment);
+    return PAIR_NEXT_ROUND;
 }

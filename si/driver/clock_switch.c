@@ -1,5 +1,5 @@
+#include "driver/clock_switch.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
 #include "driver/clock_client.h"
 #include "driver/clock_plan.h"
 #include "driver/p33.h"

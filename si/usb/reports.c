@@ -1,6 +1,6 @@
-#include "usb/interface.h"
-#include "usb/hid.h"
+#include "usb/reports.h"
 #include "base/hid_items.h"
+#include "usb/interface.h"
 
 enum {
     XINPUT_VENDOR = 0xff,

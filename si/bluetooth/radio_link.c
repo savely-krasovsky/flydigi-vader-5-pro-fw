@@ -4,17 +4,18 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/exchange.h"
-#include "bluetooth/inquiry.h"
+#include "bluetooth/handoff.h"
+#include "bluetooth/lmp.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_scan.h"
+#include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/radio_test.h"
-#include "bluetooth/random_page.h"
-#include "bluetooth/slot_timer.h"
-#include "bluetooth/voice.h"
+#include "bluetooth/scan_stop.h"
+#include "bluetooth/slots.h"
+#include "bluetooth/voice_port.h"
 #include "driver/br23.h"
-#include "kernel/heap.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -204,3 +205,32 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
     activity_add(&link->activity);
     controller_post_link(link, 2, LINK_OPEN, role);
 }
+
+static RadioLink *activity_link(RadioActivity *activity)
+{
+    return (RadioLink *)((uint8_t *)activity - offsetof(RadioLink, activity));
+}
+
+static unsigned resume_connection(RadioActivity *activity)
+{
+    RadioLink *link = activity_link(activity);
+    link->state = 2;
+    RadioFrame *frame = link->frame;
+    if (frame_clock_offset(frame) & 1)
+        radio_frame_select(frame, 1);
+    else
+        radio_frame_select(frame, 0);
+    return 0;
+}
+
+static unsigned pause_connection(RadioActivity *activity)
+{
+    RadioLink *link = activity_link(activity);
+    if (!link->test && link->state != 3) {
+        link->state = 3;
+        radio_frame_suspend(link->frame);
+    }
+    return 0;
+}
+
+const ActivityOps connection_ops = {resume_connection, pause_connection};

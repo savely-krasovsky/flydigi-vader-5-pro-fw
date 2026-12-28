@@ -2,8 +2,9 @@
 #define SI_BLUETOOTH_BULK_H
 
 #include "base/list.h"
-#include <stdint.h>
+#include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 
 enum { BR_EDR_LINKS = 2 };
 enum { ACL_CONTINUATION = 1, ACL_START, ACL_CONTROL };
@@ -47,9 +48,6 @@ _Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, queue) == 
 void bulk_start(void);
 void *bt_malloc(unsigned size);
 void bt_free(void *data);
-void lmp_dump(void);
-void *lmp_malloc(unsigned size);
-void lmp_free(void *data);
 TransmitPacket *transmit_front(ListHead *queue);
 TransmitPacket *transmit_alloc(unsigned size);
 void transmit_shrink(TransmitPacket *packet, unsigned length);
@@ -60,5 +58,7 @@ void receive_enqueue(ListHead *queue, ReceivePacket *packet);
 void receive_limit(int link, uint8_t percent);
 unsigned receive_capacity(unsigned size);
 unsigned receive_available(unsigned link, unsigned size);
+
+void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
 
 #endif

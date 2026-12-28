@@ -2,14 +2,9 @@
 #define SI_SLOT_MASK_H
 
 #include "bluetooth/exchange.h"
+#include "bluetooth/slots.h"
 
 enum { RADIO_ACTIVE = 1, LE_RESERVED = 2, RADIO_FRAME_LIMIT = 0x800 };
-extern uint8_t schedule_flags;
-
-void mask_even_slots(void);
-void mask_odd_slots(void);
-void unmask_slots(void);
-void radio_schedule_bit(int bit, int set);
 
 static inline void radio_apply_phase(void)
 {

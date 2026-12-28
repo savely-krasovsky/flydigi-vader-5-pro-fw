@@ -1,6 +1,6 @@
 #include "bluetooth/hci.h"
 #include "control/task_state.h"
-#include "driver/charger.h"
+#include "driver/charger_detect.h"
 #include "driver/p33.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"

@@ -3,6 +3,7 @@
 
 #include "driver/spi.h"
 #include <stddef.h>
+#include <stdint.h>
 
 enum { SPI_NO_PIN = UINT8_MAX };
 enum { SPI_MASTER_ROLE, SPI_SLAVE_ROLE, SPI_NO_ROLE = UINT8_MAX };
@@ -28,5 +29,7 @@ uint8_t spi_role(int device);
 void spi_pin(uint8_t pin, PinDirection direction);
 
 extern void (*const spi_mux[SPI_COUNT])(int);
+
+uint8_t spi_index(int device);
 
 #endif

@@ -1,5 +1,7 @@
+#include "profile/action.h"
 #include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/start.h"
 #include "profile/track.h"
 #include <stdbool.h>
 

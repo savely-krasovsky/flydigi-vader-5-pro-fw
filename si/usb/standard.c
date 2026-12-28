@@ -1,3 +1,4 @@
+#include "usb/standard.h"
 #include "driver/br23.h"
 #include "kernel/task.h"
 #include "system/cable.h"
@@ -7,9 +8,11 @@
 #include "usb/control.h"
 #include "usb/controller.h"
 #include "usb/device.h"
+#include "usb/endpoint_config.h"
 #include "usb/hid.h"
-#include "usb/hid_setup.h"
 #include "usb/interface.h"
+#include "usb/irq.h"
+#include "usb/receive.h"
 #include "usb/usb_state.h"
 
 enum { USB_RECIPIENT = 31, RECIPIENT_DEVICE = 0, RECIPIENT_ENDPOINT = 2 };

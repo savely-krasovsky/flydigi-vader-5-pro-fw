@@ -1,3 +1,4 @@
+#include "bluetooth/sdp.h"
 #include "base/state.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/classic_session.h"

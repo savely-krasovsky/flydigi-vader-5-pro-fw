@@ -1,6 +1,7 @@
 #include "driver/spi_pins.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
+#include "kernel/fault.h"
 
 enum { SPI0_GROUP = 3u << 16, SPI1_PORT_B = 1u << 4, SPI2_PORT_B = 1u << 16 };
 
@@ -46,3 +47,31 @@ const SpiRoutes spi_routes[SPI_COUNT] = {
     [SPI_LEDS] = {2,
                   {{SPI_NO_PIN, SPI_NO_PIN, PB(10), SPI_NO_PIN, SPI_NO_PIN, SPI_NO_PIN},
                    {SPI_NO_PIN, PA(13), USB_DM, USB_DP, SPI_NO_PIN, SPI_NO_PIN}}}};
+
+uint8_t spi_index(int device)
+{
+    if (device >= SPI_COUNT) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    return device;
+}
+
+uint8_t spi_group(int device)
+{
+    uint8_t index = spi_index(device);
+    uint8_t group = index == SPI_MAIN ? 'B' : index == SPI_LEDS ? 'A' : UINT8_MAX;
+    if ((unsigned)(group - 'A') >= spi_routes[index].count) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    return group;
+}
+
+uint8_t spi_role(int device)
+{
+    uint8_t index = spi_index(device);
+    return index == SPI_MAIN ? SPI_SLAVE_ROLE : index == SPI_LEDS ? SPI_MASTER_ROLE : SPI_NO_ROLE;
+}

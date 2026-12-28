@@ -39,9 +39,5 @@ _Static_assert(sizeof(SdImage) == 24 && offsetof(SdImage, app) == 8 &&
                "SDFILE mapping");
 
 extern SdImage sd_image;
-int sd_open(StorageFile *file, const char *path, const char *mode);
-const char *sd_path_component(const char *path, char *name);
-int sd_name_compare(const char *name, const char *pattern);
-uint32_t sd_mapped_address(uint32_t offset);
 
 #endif

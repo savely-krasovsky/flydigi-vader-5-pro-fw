@@ -1,20 +1,23 @@
-/* The power-up sequence, PLL sweep, calibration and AGC table loading form
- * one entry point on this board. */
 #include "bluetooth/radio_start.h"
 #include "bluetooth/agc.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/radio_analog.h"
 #include "bluetooth/radio_config.h"
-#include "bluetooth/radio_pll.h"
 #include "bluetooth/radio_dc.h"
-#include "bluetooth/radio_measure.h"
+#include "bluetooth/radio_pll.h"
+#include "bluetooth/radio_rx_iq.h"
 #include "bluetooth/radio_scan.h"
 #include "bluetooth/radio_trim.h"
+#include "bluetooth/radio_tx_dc.h"
+#include "bluetooth/radio_tx_iq.h"
 #include "driver/br23.h"
 #include "driver/crc.h"
 #include "driver/delay.h"
 #include "storage/router.h"
 #include <string.h>
+
+/* The power-up sequence, PLL sweep, calibration and AGC table loading form
+ * one entry point on this board. */
 
 /* The BR23 analog debug channel is disabled on this board. */
 const uint8_t log_tag_const_d_Analog = 0;

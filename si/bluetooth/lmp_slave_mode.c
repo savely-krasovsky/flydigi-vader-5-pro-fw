@@ -1,4 +1,6 @@
+#include "bluetooth/lmp_slave_mode.h"
 #include "bluetooth/lmp_encryption.h"
+#include "bluetooth/lmp_master.h"
 #include "bluetooth/lmp_opcode.h"
 
 int lmp_slave_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended)

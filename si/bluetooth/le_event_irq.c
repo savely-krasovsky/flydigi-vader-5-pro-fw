@@ -1,4 +1,4 @@
-#include "bluetooth/le_scheduler.h"
+#include "bluetooth/le_event_irq.h"
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_timing.h"
 #include "bluetooth/radio_sleep.h"

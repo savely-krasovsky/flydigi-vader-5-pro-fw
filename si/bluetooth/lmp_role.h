@@ -3,6 +3,7 @@
 
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 
 /* Reuse a pending timer. A new slot belongs to the switch record that is
  * current when allocation returns. */

@@ -4,22 +4,27 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "control/task_state.h"
+#include "feedback/rumble.h"
 #include "input/gamepad.h"
+#include "input/hid_reports.h"
 #include "input/reports.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "profile/frame.h"
 #include "profile/report.h"
 #include "switch/report.h"
 #include "switch/request.h"
 #include "switch/session.h"
+#include "switch/usb_output.h"
 #include "system/bluetooth_events.h"
 #include "system/cable.h"
 #include "system/connection.h"
 #include "system/flags.h"
+#include "system/indicator.h"
 #include "system/mode_state.h"
 #include "system/pacing.h"
 #include "system/settings.h"
-#include "usb/hid.h"
+#include "usb/receive.h"
 #include <string.h>
 
 MODULE_STATE struct {
@@ -223,5 +228,32 @@ void gamepad_service(void)
     if (mode == MODE_FLASHPLAY) {
         FlashplayInput input;
         flashplay_frame(&input);
+    }
+}
+
+MODULE_STATE uint8_t hid_output_report[USB_PACKET_SIZE];
+
+void hid_process(void)
+{
+    uint8_t *report = hid_output_report;
+    if (!hid_take_report(report))
+        return;
+
+    switch (mode_state()->mode) {
+        case MODE_XINPUT:
+            if (report[0] == 0 && report[1] == 8)
+                rumble_update(report[3], report[4]);
+            break;
+        case MODE_HID:
+            if (report[0] == 1) {
+                indicator_set_profile_mask(report[2]);
+                link_flags_set(PEER_LINKED);
+            } else if (report[0] == 2) {
+                rumble_update(report[3], report[2]);
+            }
+            break;
+        default:
+            switch_usb_output(report);
+            break;
     }
 }

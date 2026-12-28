@@ -2,7 +2,7 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/radio_switch.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 
 enum {
     SWITCH_PENDING = 1 << 5,

@@ -1,8 +1,10 @@
+#include "bluetooth/sniff_cycle.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/sniff_window.h"
+#include "bluetooth/transport.h"
 #include "kernel/fault.h"
 #include <stdlib.h>
 

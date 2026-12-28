@@ -6,13 +6,7 @@
 
 enum { TIMER_ACK = 8, TIMER_PENDING = 16, RELEASE_ON_FIRE = 1 };
 
-uint8_t slot_timer_allocate(void);
-void slot_timer_release(uint8_t index);
 void slot_timer_disable(uint8_t index);
-void slot_timer_schedule(uint8_t index, SlotCallback callback, void *context, uint32_t delay,
-                         uint32_t start);
-void slot_timer_set(uint8_t index, SlotCallback callback, void *context, uint32_t delay);
-void slot_timer_reset(uint8_t index, uint32_t delay);
 
 /* A callback can replace its timer. Only the tag still present on return
  * tells the caller to release the slot. */

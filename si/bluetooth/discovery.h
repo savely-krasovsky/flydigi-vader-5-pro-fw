@@ -98,26 +98,14 @@ _Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, name_request) 
 
 extern const uint8_t general_inquiry_address[6];
 extern const uint8_t general_inquiry_parity[5];
-uint16_t discovery_sync_bit(RadioFrame *frame);
-FhsInfo *discovery_read_fhs(FhsInfo *remote, const uint8_t *packet);
-void discovery_accept_page(void);
 void radio_scan_gain(RadioFrame *frame, uint8_t *index);
 unsigned listen_for_page(RadioActivity *activity);
 bool discovery_receive(RadioFrame *frame);
 void discovery_timeout(void);
 void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset);
-void discovery_alarm(unsigned delay);
-void discovery_cancel_alarm(void);
-extern PageRequest page_request;
 void radio_release_address(uint8_t address);
 void radio_stop_page(bool release_address);
 void radio_cancel_page(void);
-/* Link manager requests and internal radio transitions have separate
- * entry points. Both paths release the same scan resources. */
-void radio_cancel_page_scan(void);
-void radio_cancel_inquiry_scan(void);
-void radio_stop_page_scan(void);
-void radio_stop_inquiry_scan(void);
 void radio_start_page(uint8_t repetition, uint32_t offset);
 void radio_start_page_scan(void);
 void radio_start_inquiry_scan(unsigned mode);

@@ -7,7 +7,10 @@
 #include "bluetooth/dispatch.h"
 #include "bluetooth/format.h"
 #include "bluetooth/lmp.h"
+#include "bluetooth/lmp_command.h"
+#include "bluetooth/lmp_handle.h"
 #include "bluetooth/sniff.h"
+#include "bluetooth/sniff_cycle.h"
 #include "bluetooth/transport.h"
 #include "kernel/assert.h"
 

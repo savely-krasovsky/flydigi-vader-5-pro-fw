@@ -1,10 +1,11 @@
+#include "bluetooth/handoff.h"
 #include "bluetooth/bulk.h"
 #include "bluetooth/classic_port.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/radio_idle.h"
-#include "bluetooth/radio_link.h"
 #include "bluetooth/random_page.h"
+#include "bluetooth/slots.h"
 #include "driver/br23.h"
 #include "kernel/interrupt.h"
 

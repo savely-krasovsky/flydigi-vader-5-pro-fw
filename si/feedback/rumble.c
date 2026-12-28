@@ -124,3 +124,142 @@ void rumble_extend(Motor motor)
         rumble->timeout[motor] += 5;
     rumble->request[motor] = 255;
 }
+
+static inline uint8_t disable_channel(uint8_t *kick, MotorRange *range)
+{
+    *kick = 0;
+    *range = (MotorRange){0, 0};
+    return 0;
+}
+
+uint8_t rumble_level(Motor side, unsigned amplitude)
+{
+    Rumble *rumble = &rumble_state.rumble;
+    uint8_t profile = rumble->profile;
+    uint8_t level;
+    if (side == MOTOR_LEFT) {
+        if (!profile)
+            return disable_channel(&rumble->kick[MOTOR_LEFT], &rumble->range[MOTOR_LEFT]);
+        if (rumble_left_level(profile, amplitude, &level))
+            return level;
+    } else {
+        if (!profile)
+            return disable_channel(&rumble->kick[MOTOR_RIGHT], &rumble->range[MOTOR_RIGHT]);
+        if (rumble_right_level(profile, amplitude, &level))
+            return level;
+    }
+    /* An unknown profile leaves both channels untouched. */
+    return side;
+}
+
+typedef struct {
+    uint8_t low, medium, high, ticks;
+} MotorKick;
+
+/* A pending kick holds the fixed level even if the next request changes
+ * amplitude. Once running, each motor uses its selected range instead. */
+static inline uint8_t scale(Motor motor, unsigned amplitude, uint8_t minimum, uint8_t maximum,
+                            uint8_t kick, uint8_t duration)
+{
+    Rumble *rumble = &rumble_state.rumble;
+    rumble->range[motor].minimum = minimum;
+    rumble->range[motor].maximum = maximum;
+    if (rumble->kick[motor])
+        return kick;
+    if (!rumble_state.latch[motor].active) {
+        rumble->kick[motor] = duration;
+        return kick;
+    }
+    return minimum + amplitude * (maximum - minimum) / 255;
+}
+
+static inline bool profile_level(Motor motor, MotorKick kick, uint8_t profile, unsigned amplitude,
+                                 uint8_t *level)
+{
+    switch (profile) {
+        case RUMBLE_LOW:
+            *level = scale(motor, amplitude, 25, 128, kick.low, kick.ticks);
+            return true;
+        case RUMBLE_MEDIUM:
+            *level = scale(motor, amplitude, 25, 191, kick.medium, kick.ticks);
+            return true;
+        case RUMBLE_DEFAULT:
+            *level = scale(motor, amplitude, 51, 254, 204, kick.ticks);
+            return true;
+        case RUMBLE_HIGH:
+            *level = scale(motor, amplitude, 76, 255, kick.high, kick.ticks);
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool rumble_left_level(uint8_t profile, unsigned amplitude, uint8_t *level)
+{
+    const MotorKick kick = {.low = 178, .medium = 204, .high = 255, .ticks = 10};
+    return profile_level(MOTOR_LEFT, kick, profile, amplitude, level);
+}
+
+bool rumble_right_level(uint8_t profile, unsigned amplitude, uint8_t *level)
+{
+    const MotorKick kick = {.low = 153, .medium = 153, .high = 204, .ticks = 5};
+    return profile_level(MOTOR_RIGHT, kick, profile, amplitude, level);
+}
+
+/* The gamepad task advances the kick and timeout counters while the
+ * Switch handlers and local override share the two motor requests. */
+static inline void request(Motor motor, unsigned amplitude)
+{
+    volatile Rumble *rumble = &rumble_state.rumble;
+    if (amplitude) {
+        rumble_state.motors[motor] = rumble_level(motor, amplitude);
+        rumble->request[motor] = amplitude;
+        rumble_state.latch[motor].active = 1;
+    } else {
+        if (rumble_state.latch[motor].active)
+            rumble_state.motors[motor] = rumble_level(motor, rumble->request[motor]);
+        else
+            rumble_state.motors[motor] = 0;
+        rumble->request[motor] = 0;
+    }
+}
+
+unsigned rumble_update(unsigned left, unsigned right)
+{
+    volatile Rumble *rumble = &rumble_state.rumble;
+    rumble_state.motors[MOTOR_LEFT] = 0;
+    rumble_state.motors[MOTOR_RIGHT] = 0;
+    if (!rumble->profile) {
+        rumble->request[MOTOR_LEFT] = 0;
+        rumble->request[MOTOR_RIGHT] = 0;
+        rumble->kick[MOTOR_LEFT] = 0;
+        rumble->kick[MOTOR_RIGHT] = 0;
+    } else {
+        request(MOTOR_LEFT, left);
+        request(MOTOR_RIGHT, right);
+    }
+    return motor_output(rumble_state.motors[MOTOR_LEFT], rumble_state.motors[MOTOR_RIGHT]);
+}
+
+unsigned rumble_override(unsigned amplitude)
+{
+    volatile Rumble *rumble = &rumble_state.rumble;
+    if (amplitude) {
+        rumble_state.override.active = 1;
+        rumble->timeout[MOTOR_LEFT] = 100;
+        rumble->timeout[MOTOR_RIGHT] = 100;
+        rumble->request[MOTOR_LEFT] = amplitude;
+        rumble->request[MOTOR_RIGHT] = amplitude;
+        return rumble_update(amplitude, amplitude);
+    }
+    rumble_state.override.active = 0;
+    rumble->timeout[MOTOR_LEFT] = 0;
+    rumble->timeout[MOTOR_RIGHT] = 0;
+    rumble_state.motors[MOTOR_LEFT] = 0;
+    rumble_state.motors[MOTOR_RIGHT] = 0;
+    rumble->request[MOTOR_LEFT] = 0;
+    rumble->request[MOTOR_RIGHT] = 0;
+    rumble_state.latch[MOTOR_LEFT].active = 0;
+    rumble_state.latch[MOTOR_RIGHT].active = 0;
+    return motor_output(rumble_state.motors[MOTOR_LEFT], rumble_state.motors[MOTOR_RIGHT]);
+}

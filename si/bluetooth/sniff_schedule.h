@@ -33,8 +33,6 @@ static inline void sniff_wake_primary(LmpConnection *connection)
     }
 }
 
-void sniff_begin(void *context);
-void sniff_sleep(void *context);
 void sniff_prepare(void *context);
 void sniff_wake(void *context);
 void sniff_schedule(LmpConnection *connection);

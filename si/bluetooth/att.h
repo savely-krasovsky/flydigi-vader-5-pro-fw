@@ -78,13 +78,9 @@ void att_error(uint16_t handle, uint8_t request, uint8_t error);
 void att_serial_characteristic(uint16_t start);
 void att_descriptors(uint16_t start);
 void att_descriptor(uint16_t handle, uint16_t uuid);
-void att_write_request(uint16_t handle, const uint8_t *packet);
-void att_write_command(const uint8_t *packet, int length, AclPrimary *reply);
 void att_write_complete(void);
 void att_read_word(uint16_t value);
 void att_read_zero(void);
-void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply);
-void att_read_blob(uint16_t handle);
 /* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, uint8_t length);
 

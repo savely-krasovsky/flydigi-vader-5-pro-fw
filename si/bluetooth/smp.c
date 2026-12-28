@@ -1,4 +1,5 @@
 #include "bluetooth/smp.h"
+#include "storage/router.h"
 #include "base/state.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/bytes.h"
@@ -7,7 +8,6 @@
 #include "bluetooth/smp_packets.h"
 #include "system/connection.h"
 #include "system/peers.h"
-#include "system/settings.h"
 #include <string.h>
 
 MODULE_STATE struct {

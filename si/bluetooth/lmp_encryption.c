@@ -3,7 +3,6 @@
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/lmp_opcode.h"
-#include "bluetooth/transport.h"
 #include "kernel/fault.h"
 
 void lmp_start_encryption(LmpConnection *connection)

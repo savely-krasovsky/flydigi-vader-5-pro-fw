@@ -2,6 +2,7 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/tws_stream.h"
+#include "bluetooth/tws_transmit.h"
 
 typedef struct {
     uint8_t type, count;

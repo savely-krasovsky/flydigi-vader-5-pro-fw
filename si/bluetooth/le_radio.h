@@ -228,7 +228,6 @@ void le_hold(LeRadio *radio, unsigned count);
 bool le_event_pending(void);
 void le_prepare_tx(LeSlot *slot, const LePacket *packet, unsigned index);
 LeRadio *le_radio_alloc(void);
-void le_radio_free(LeRadio *radio);
 LeSlot *le_slot_alloc(void);
 void le_attach(uint8_t index, LeRadio *radio);
 void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks);

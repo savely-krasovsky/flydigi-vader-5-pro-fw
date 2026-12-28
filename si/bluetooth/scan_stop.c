@@ -1,6 +1,7 @@
+#include "bluetooth/scan_stop.h"
 #include "bluetooth/discovery.h"
-#include "bluetooth/exchange.h"
 #include "bluetooth/radio_idle.h"
+#include "bluetooth/slots.h"
 
 void radio_stop_inquiry_scan(void)
 {

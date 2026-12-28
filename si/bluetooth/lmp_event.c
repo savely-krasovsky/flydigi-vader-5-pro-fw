@@ -4,14 +4,16 @@
 #include "bluetooth/discovery.h"
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_machine.h"
+#include "bluetooth/lmp_master.h"
 #include "bluetooth/lmp_name.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/radio_link.h"
-#include "bluetooth/sniff.h"
+#include "bluetooth/sniff_cycle.h"
 #include "bluetooth/transport.h"
+#include "bluetooth/voice_port.h"
 #include "kernel/fault.h"
 #include "kernel/task.h"
 #include "kernel/task_timer.h"
@@ -277,4 +279,31 @@ void lmp_event(const uint32_t *arguments)
             break;
     }
     lmp_release_connections();
+}
+
+enum { MAX_ACL_SLOTS = 5 };
+
+static const char slots_fields[] = "M11";
+
+void lmp_limit_peers(LmpConnection *connection, uint8_t slots)
+{
+    for (LmpConnection *peer = connections; peer < connections + BR_EDR_LINKS; ++peer) {
+        if (peer == connection || !peer->handle)
+            continue;
+        peer->link->max_slots = slots;
+        lmp_request(peer, "11", LMP_MAX_SLOTS, slots);
+    }
+}
+
+void lmp_limit_slots(LmpConnection *connection, uint8_t slots)
+{
+    lmp_request(connection, slots_fields, slots, LMP_MAX_SLOTS, slots);
+}
+
+void lmp_voice_stop(LmpConnection *connection, uint8_t reason)
+{
+    radio_voice_close(connection->link);
+    lmp_limit_peers(connection, MAX_ACL_SLOTS);
+    lmp_limit_slots(connection, MAX_ACL_SLOTS);
+    lmp_esco_close(connection, reason);
 }

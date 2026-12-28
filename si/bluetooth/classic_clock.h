@@ -13,7 +13,6 @@ static inline uint32_t frame_clock_offset(const RadioFrame *frame)
     return offset | frame->clock_offset_low;
 }
 
-uint32_t classic_clock(void);
 uint32_t radio_clock_offset(const RadioLink *link);
 int32_t radio_bit_offset(const RadioLink *link);
 unsigned radio_slot_offset(const RadioLink *link);

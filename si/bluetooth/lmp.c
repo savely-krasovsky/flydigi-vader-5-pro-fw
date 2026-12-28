@@ -1,8 +1,12 @@
 #include "bluetooth/lmp.h"
+#include "bluetooth/bulk.h"
+#include "bluetooth/bulk_pool.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/format.h"
+#include "bluetooth/lmp_handle.h"
 #include "bluetooth/lmp_opcode.h"
+#include "kernel/fault.h"
 #include "kernel/task.h"
 #include <string.h>
 
@@ -68,4 +72,97 @@ void lmp_request_extended_features(LmpConnection *connection)
 void lmp_read_version(unsigned handle)
 {
     lmp_request_version(lmp_by_handle(handle));
+}
+
+enum { FIRST_SYNC_HANDLE = 1, LAST_SYNC_HANDLE = 11 };
+
+static uint8_t last_sync_handle = FIRST_SYNC_HANDLE;
+
+void lmp_dump(void)
+{
+    buffer_inspect(rx_pool());
+}
+
+void *lmp_malloc(unsigned size)
+{
+    void *data = buffer_alloc(rx_pool(), size);
+    if (!data) {
+        lmp_dump();
+        return NULL;
+    }
+    memset(data, 0, size);
+    return data;
+}
+
+EscoConnection *lmp_esco_open(LmpConnection *connection)
+{
+    if (!connection->esco) {
+        connection->esco = lmp_malloc(sizeof *connection->esco);
+        if (connection->esco) {
+            /* The controller clears the record again after publishing it. */
+            memset(connection->esco, 0, sizeof *connection->esco);
+            connection->esco->owner = connection;
+            if (last_sync_handle >= LAST_SYNC_HANDLE)
+                last_sync_handle = FIRST_SYNC_HANDLE;
+            else
+                ++last_sync_handle;
+            connection->esco->handle = last_sync_handle;
+            return connection->esco;
+        }
+    }
+    cpu_assert_debug();
+    for (;;) {
+    }
+}
+
+uint8_t lmp_has_esco(void)
+{
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
+        if (c->esco)
+            return true;
+    return false;
+}
+
+bool lmp_active_esco(void)
+{
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
+        if (c->handle && c->esco)
+            return true;
+    return false;
+}
+
+enum { LMP_PAYLOAD = 17 };
+
+static inline TransmitPacket *lmp_packet(void)
+{
+    TransmitPacket *packet = transmit_alloc(LMP_PAYLOAD);
+    if (!packet) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    return packet;
+}
+
+void lmp_request(LmpConnection *connection, const char *format, ...)
+{
+    TransmitPacket *packet = lmp_packet();
+    va_list args;
+    va_start(args, format);
+    lmp_format_packet(packet, format, args);
+    va_end(args);
+    if (connection->role == 1)
+        packet->data[0] |= 1;
+    radio_enqueue(connection->link, packet);
+}
+
+void lmp_response(LmpConnection *connection, const char *format, ...)
+{
+    TransmitPacket *packet = lmp_packet();
+    va_list args;
+    va_start(args, format);
+    lmp_format_packet(packet, format, args);
+    va_end(args);
+    packet->data[0] |= connection->transaction;
+    radio_enqueue(connection->link, packet);
 }

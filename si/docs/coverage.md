@@ -140,7 +140,7 @@ the [ordinary, module and late tables](../linker/init.ld).
 Each table has identical start and end addresses in the SI image.
 Their three four-byte call sites at `0x1e2c764`, `0x1e2c77a` and
 `0x1e2c790` stay unvisited. The same applies to 28 bytes of
-[static timer dispatch](../kernel/timer_dispatch.c) at `0x1e2a796`
+[static timer dispatch](../kernel/timer_list.c) at `0x1e2a796`
 and 52 bytes of [synchronous TWS calls](../bluetooth/tws_call.c).
 The static timer table starts and ends at `0x4f74`, and both TWS call
 bounds are `0x1e2972c`. Dynamically registered timers use a separate list.
@@ -189,7 +189,7 @@ Thus the signed tests at `0x1e2e452` and `0x1e2e498` cannot select the
 sentinel paths. They account for 4 and 60 bytes at file offsets
 `0x2e3ae` and `0x2e3e2`.
 
-[Heap release](../kernel/heap_release.c) passes `-spare` only if
+[Heap release](../kernel/heap.c) passes `-spare` only if
 `spare > 0`. At `0x1e2e2ee` the increment is always negative and
 selects the unmap call. The three allocation paths at file offsets
 `0x2e232`, `0x2e24a` and `0x2e25c` account for 14, 6 and 36 bytes.
@@ -213,7 +213,7 @@ counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
 
 ### Allocation and transfer conditions
 
-* The [mass-storage worker](../usb/mass_worker.c) holds the mutex while it
+* The [mass-storage worker](../usb/mass.c) holds the mutex while it
   executes a command. Every nonempty [batch](../usb/transfer.c) stages its
   sector count and sets `MASS_READY` before the test. No other writer clears
   it during that interval. The two six-byte fallbacks are at `0x1e01332`
@@ -229,8 +229,8 @@ counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
   DMA packets are aligned or absent. The controller and LE event pools
   start at the fixed nonzero addresses `0xe5ac` and `0xefd8`. Four
   assertions cover the contrary cases.
-* [LE allocation](../bluetooth/le_alloc.c) halts on failure before returning
-  to its caller. [Transmit allocation](../bluetooth/lmp_packet.c) waits
+* [LE allocation](../bluetooth/le_service.c) halts on failure before returning
+  to its caller. [Transmit allocation](../bluetooth/bulk.c) waits
   for a free buffer. Six LE and two transmit callers check for a null
   result. Only the four-byte calls count here, as the return guards are
   already included above.

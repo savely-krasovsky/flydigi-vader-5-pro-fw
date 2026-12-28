@@ -4,12 +4,18 @@
 #include "bluetooth/host_advertising.h"
 #include "bluetooth/host_state.h"
 #include "bluetooth/inquiry_data.h"
+#include "bluetooth/le_session.h"
 #include "bluetooth/search.h"
 #include "bluetooth/transport.h"
+#include "kernel/message.h"
 #include "kernel/task.h"
+#include "kernel/task_config.h"
+#include "link/board.h"
+#include "system/bluetooth_events.h"
 #include "system/connection.h"
 #include "system/flags.h"
 #include "system/mode_state.h"
+#include "system/pacing.h"
 #include "system/peers.h"
 
 enum { COMPLETE_NAME = 9, INQUIRY_AND_PAGE_SCAN = 3 };
@@ -261,4 +267,70 @@ void host_initialize(void)
         default:
             return;
     }
+}
+
+/* After LE disconnect the host issues the same four commands without
+ * waiting for individual responses. The event starts at the HCI code. */
+void host_resume_advertising(const HciDisconnection *event)
+{
+    enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
+    uint8_t peer[6];
+
+    if ((connection_state()->incoming == 1 || board_pairing() == PAIRING_INITIAL) &&
+        event->reason == CONNECTION_TIMEOUT)
+        connection_set_wired_requested(0);
+    uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
+    if (handle != connection_state()->le_handle.value)
+        return;
+    connection_set_wired_requested(0);
+
+    uint8_t step = le_session.advertising_step;
+    while (step < ADVERTISING_FINISHED) {
+        switch (step) {
+            case ADVERTISING_FINALIZE:
+            default:
+                /* The fifth step publishes completion without sending HCI. */
+                le_session.advertising_step = step + 1;
+                step = ADVERTISING_FINISHED;
+                continue;
+            case 0:
+                advertising_parameters(peer);
+                break;
+            case 1:
+                advertising_data();
+                break;
+            case 2:
+                scan_response();
+                break;
+            case 3:
+                hci_command(&hci_commands[LE_SET_ADV_ENABLE], 1);
+                connection_set_reconnect(0);
+                break;
+        }
+        /* The transport can change the current step during a command. */
+        step = ++le_session.advertising_step;
+    }
+}
+
+void host_start(void)
+{
+    task_post(stack_name, HOST_START, 0, NULL);
+}
+
+void host_restart(void)
+{
+    connection_set_incoming(0);
+    pacing_set_interval(1);
+    connection_set_wireless_ready(0);
+    connection_set_hid_ready(0);
+    connection_set_disconnect_pending(0);
+    connection_set_reconnect(1);
+    link_flags_clear(PEER_LINKED);
+    connection_set_connect_enabled(0);
+    connection_set_connect_delay(0);
+    connection_set_wireless_selected(0);
+    connection_set_link_pending(0);
+    connection_set_reconnect_time(0);
+    mode_state_set_pending(RECONNECT_MODE);
+    host_start();
 }

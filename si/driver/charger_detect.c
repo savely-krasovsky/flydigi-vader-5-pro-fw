@@ -1,3 +1,4 @@
+#include "driver/charger_detect.h"
 #include "driver/charger.h"
 #include "driver/charger_state.h"
 #include "driver/p33.h"

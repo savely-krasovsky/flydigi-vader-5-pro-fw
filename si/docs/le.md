@@ -33,7 +33,7 @@ using the highest priority across both slots. A held slot needs a lead
 of 3 through 13 slots after the guard interval. The
 [scheduling tests](../tests/diff/test_diff_le_schedule.py) check those bounds, a clock
 reload during sampling and the alternation of scanning and initiating.
-[Slot teardown](../bluetooth/le_slot_release.c) resumes a suspended scan
+[Slot teardown](../bluetooth/le_slot.c) resumes a suspended scan
 or initiator after releasing its peer. The [event IRQ](../bluetooth/le_event_irq.c)
 shares a receive window adjustment between slots. A missed peripheral
 event advances the window by 100 µs and extends it on both sides.
@@ -65,7 +65,7 @@ The [channel tables](../bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels
 skip 2426 MHz, which belongs to advertising channel 38. The [timing
 tests](../tests/diff/test_diff_le.py) compare both tables, the peer address comparator
-and signed 625 µs periods. The [connection scheduler](../bluetooth/le_period.c)
+and signed 625 µs periods. The [connection scheduler](../bluetooth/le_control.c)
 chooses the window after the 11-bit advertising clock rolls over.
 At clock 2047 the unsigned remaining count wraps and the scheduler
 skips a window. Tests exercise that case and the 424-bit reload threshold.
@@ -101,18 +101,18 @@ calls and lock changes. The RF code section follows the SDK's `RF_ble.o`.
 PI32v2 keeps the status dispatch in that section. The ordinary text
 section produces a separate lookup table.
 
-The radio and link layer use different entry points to [allocate](../bluetooth/le_alloc.c)
-and [release](../bluetooth/le_release.c) objects on the same system heap.
+The radio and link layer use different entry points to [allocate](../bluetooth/le_service.c)
+and [release](../bluetooth/le_service.c) objects on the same system heap.
 [Link tests](../tests/diff/test_diff_le_link.py) write a pattern through the radio
 interface, return the block, then check that the link layer reuses the
 address and clears the payload. Both emulated CPUs reach the controller
 assertion loop when the heap rejects a marked size.
 
-The [LE advertiser](../bluetooth/le_adv_command.c) handles HCI commands 0x2006 and
+The [LE advertiser](../bluetooth/le_adv.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. The 15-byte HCI parameter record has no tail
-padding. [Local address selection](../bluetooth/le_adv_schedule.c) stores
+padding. [Local address selection](../bluetooth/le_adv.c) stores
 the kind before looking up the address. An unknown kind leaves the six
-address bytes alone. For [directed advertisements](../bluetooth/le_adv_address.c)
+address bytes alone. For [directed advertisements](../bluetooth/le_adv.c)
 the identity kinds 2 and 3 also override the peer kind. Two short calls
 connect the scheduler to the local address helpers. Scheduling passes each
 32-byte record by value. PI32v2 copies it 60 bytes below the entry stack
@@ -176,7 +176,7 @@ control PDUs independently. The [receive tests](../tests/diff/test_diff_le.py) e
 all four LLIDs with the other header bits both clear and set.
 
 [One-shot callbacks](../bluetooth/le_watchdog.c) run at a radio event or wait
-for the worker. [Link teardown](../bluetooth/le_close.c) discards pending
+for the worker. [Link teardown](../bluetooth/le_callbacks.c) discards pending
 receive callbacks, both event queues and outstanding ACL records in that
 order. The controller saves each successor before detaching and freeing
 the current entry. The [link tests](../tests/diff/test_diff_le_link.py) close a link
@@ -275,7 +275,7 @@ as a sequence of outgoing packets, peer responses and transmit notifications.
 HCI sends packed handles, while the mailbox supplies two aligned halfwords
 for the hold command. The [procedure tests](../tests/diff/test_diff_le_procedure.py) check
 both layouts, the five-slot queue, 40-second response timer, role and state
-assertions and completion events. [Host reset](../bluetooth/le_host.c) closes
+assertions and completion events. [Host reset](../bluetooth/le_link.c) closes
 active links before removing the worker and restarting the link layer.
 The short branch from reset back to startup spans the link commands,
 advertising configuration and ACL transmit path.

@@ -1,3 +1,4 @@
+#include "profile/motion.h"
 #include "profile/axis.h"
 #include "profile/flashplay_state.h"
 #include "profile/mapper.h"

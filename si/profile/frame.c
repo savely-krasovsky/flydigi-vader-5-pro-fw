@@ -1,9 +1,13 @@
+#include "profile/frame.h"
 #include "base/wire.h"
 #include "input/sample.h"
 #include "link/board.h"
 #include "link/exchange.h"
+#include "profile/controls.h"
 #include "profile/flashplay_state.h"
+#include "profile/motion.h"
 #include "profile/report.h"
+#include "profile/tick.h"
 #include "system/connection.h"
 #include <string.h>
 

@@ -1,6 +1,8 @@
+#include "driver/charger_start.h"
 #include "driver/boot.h"
 #include "driver/br23.h"
 #include "driver/charger.h"
+#include "driver/charger_detect.h"
 #include "driver/charger_state.h"
 #include "driver/clock_lookup.h"
 #include "driver/p33.h"

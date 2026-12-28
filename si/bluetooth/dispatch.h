@@ -12,6 +12,5 @@ enum { COMMAND_STATUS_EVENT = 15, HCI_COMMAND_CREDITS = 1 };
 
 /* HCI group handlers return zero for an unsupported command. */
 int classic_baseband_command(uint16_t opcode, uint8_t *parameters);
-void classic_reset(void);
 
 #endif

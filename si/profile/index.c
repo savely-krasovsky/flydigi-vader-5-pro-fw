@@ -1,3 +1,4 @@
+#include "profile/index.h"
 #include "profile/mapper.h"
 #include "profile/mapping.h"
 #include <stdbool.h>

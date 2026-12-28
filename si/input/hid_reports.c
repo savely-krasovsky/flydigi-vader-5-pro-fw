@@ -1,3 +1,4 @@
+#include "input/hid_reports.h"
 #include "base/state.h"
 #include "input/pad_input.h"
 #include "input/pad_reports.h"

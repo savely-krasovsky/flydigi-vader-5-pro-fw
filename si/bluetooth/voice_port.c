@@ -1,7 +1,9 @@
+#include "bluetooth/voice_port.h"
+#include "kernel/interrupt.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/slots.h"
 #include "bluetooth/voice.h"
 #include "bluetooth/voice_dma.h"
-#include "bluetooth/slot_mask.h"
-#include "bluetooth/slot_timer.h"
 
 void radio_voice_disable(unsigned channel)
 {

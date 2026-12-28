@@ -6,6 +6,7 @@
 #include "usb/control.h"
 #include "usb/hid.h"
 #include "usb/interface.h"
+#include "usb/reports.h"
 #include <string.h>
 
 enum { HID_GET_REPORT = 1, HID_GET_IDLE = 2, HID_SET_REPORT = 9, HID_SET_IDLE = 10 };

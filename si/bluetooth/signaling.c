@@ -1,3 +1,4 @@
+#include "bluetooth/signaling.h"
 #include "base/state.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/bytes.h"

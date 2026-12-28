@@ -6,7 +6,8 @@
 #include "bluetooth/format.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/lmp.h"
-#include "bluetooth/lmp_scan.h"
+#include "bluetooth/lmp_command.h"
+#include "bluetooth/lmp_handle.h"
 #include "bluetooth/transport.h"
 #include "kernel/fault.h"
 #include <string.h>
@@ -150,4 +151,25 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
     hci_command_complete(opcode, "1A", 0, parameters);
     lmp_address_request(parameters, &request);
     return 1;
+}
+
+static inline void forward_request(LmpConnection *connection, const LmpRequest *request)
+{
+    if (!connection) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    lmp_process(connection, NULL, &request->opcode);
+}
+
+void lmp_address_request(const uint8_t *address, const LmpRequest *request)
+{
+    forward_request(lmp_by_address(address), request);
+}
+
+void lmp_handle_request(const uint8_t *parameters, const LmpRequest *request)
+{
+    unsigned handle = bt_read16(parameters, 0) & HANDLE_MASK;
+    forward_request(lmp_by_handle(handle), request);
 }

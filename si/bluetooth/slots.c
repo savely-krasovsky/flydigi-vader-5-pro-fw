@@ -1,3 +1,4 @@
+#include "bluetooth/slots.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"

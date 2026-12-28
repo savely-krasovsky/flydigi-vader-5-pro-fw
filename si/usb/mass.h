@@ -6,6 +6,8 @@
 #include "kernel/semaphore.h"
 #include "usb/interface.h"
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /* USB Mass Storage Bulk-Only Transport has no padding between its fields.
  * The command and status occupy consecutive, unpadded slots in RAM. */
@@ -46,17 +48,16 @@ typedef union {
     Semaphore *stopped;
 } MassPayload;
 
-void mass_execute(const MassPayload *payload);
 void mass_wake(UsbDevice *device);
 bool mass_launch(void);
 int mass_shutdown(void);
 void mass_task(void);
-int mass_start(void);
-int mass_stop(void);
 unsigned mass_notify(MassNotify notify);
 unsigned mass_configure(unsigned port, uint8_t *output, unsigned *interface);
 unsigned mass_setup(UsbDevice *device, UsbRequest *request);
 void mass_reset(UsbDevice *device, unsigned interface);
 void mass_receive(UsbDevice *device, unsigned endpoint);
+
+void mass_lock_destroy(void);
 
 #endif

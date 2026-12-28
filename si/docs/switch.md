@@ -7,7 +7,7 @@
 [Switch reports](../switch/report.c) carry button and stick state, charging
 indicators and motion history. Report 30 checks the IMU setting before
 the first template byte is copied. The tests toggle that setting during
-the copy and compare the three motion samples. [Report 31](../switch/extended.c)
+the copy and compare the three motion samples. [Report 31](../switch/report.c)
 also carries a 312-byte
 [MCU response](../switch/mcu.c) and its CRC-8. The [tests](../tests/diff/test_diff_switch_report.py)
 check USB and wireless packets, simulate polling and reassemble a synthetic
@@ -41,13 +41,13 @@ the first byte to 0xff, clears the next seven and preserves the rest.
 
 ## Vibration
 
-The [vibration receiver](../switch/rumble_receive.c) selects the transport
+The [vibration receiver](../switch/rumble.c) selects the transport
 once per packet. Changing the selector during the ten-byte copy never
 moves the remaining bytes to a different input offset. The receiver
-tail-calls the [motor decoder](../switch/rumble_packet.c) across the other
+tail-calls the [motor decoder](../switch/rumble.c) across the other
 Switch reports. They share one 1,794-byte code section so the linker can
 resolve that short branch. The link also includes the traced [allocation
-entry point](../kernel/malloc.c) used for the outgoing wireless packets.
+entry point](../kernel/heap.c) used for the outgoing wireless packets.
 
 ## Subcommands
 
@@ -102,7 +102,7 @@ address exchange and reads the address again.
 
 ## Payload transfers
 
-[Byte transfers](../switch/payload.c) preserve the order of the firmware's
+[Byte transfers](../switch/reply.c) preserve the order of the firmware's
 address exchange. Wired pairing sends the local address in storage order
 and stores the peer from the last byte down. Device info reads the local
 address in reverse order on both transports. The tests replace each

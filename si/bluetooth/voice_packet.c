@@ -1,10 +1,13 @@
+#include "bluetooth/voice_packet.h"
+#include "bluetooth/audio_queue.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/controller_mail.h"
-#include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/radio_frame.h"
+#include "bluetooth/slots.h"
 #include "bluetooth/voice.h"
 #include "bluetooth/voice_dma.h"
+#include "bluetooth/voice_schedule.h"
 #include "kernel/fault.h"
 #include <string.h>
 

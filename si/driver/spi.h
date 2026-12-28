@@ -7,7 +7,6 @@
 enum { SPI_FLASH, SPI_MAIN, SPI_LEDS, SPI_COUNT };
 typedef enum { SPI_TRANSMIT, SPI_RECEIVE } SpiDirection;
 
-uint8_t spi_index(int device);
 int spi_open(int device);
 int spi_set_rate(int device, unsigned hz);
 void spi_interrupt(int device, uint8_t enabled);

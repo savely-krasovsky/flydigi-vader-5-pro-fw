@@ -1,6 +1,7 @@
 #ifndef SI_LMP_AUTHENTICATION_H
 #define SI_LMP_AUTHENTICATION_H
 
+#include "bluetooth/lmp.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_release.h"
 #include "kernel/fault.h"

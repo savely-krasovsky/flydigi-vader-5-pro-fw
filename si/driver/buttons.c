@@ -1,5 +1,6 @@
 #include "driver/buttons.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
 #include "driver/rtc_gpio.h"
 
 /* The report is also the physical sampling order. The two trigger
@@ -151,4 +152,59 @@ void buttons_power_off(void)
 {
     switch_low(1u << POWER_FIRST);
     switch_low(1u << POWER_SECOND);
+}
+
+/* Both contacts are active low. PA8 has priority over PA9. */
+static inline uint8_t buttons_power(void)
+{
+    if (buttons_power_active(POWER_FIRST))
+        return 1;
+    return buttons_power_active(POWER_SECOND) ? 2 : 0;
+}
+
+static void sample(uint32_t *buttons, Button key)
+{
+    if (buttons_pressed(key))
+        *buttons |= 1u << key;
+}
+
+/* Each key samples the live pin. Re-reading a port is intentional. */
+ButtonSample buttons_read(void)
+{
+    uint32_t buttons = 0;
+    sample(&buttons, UP);
+    sample(&buttons, RIGHT);
+    sample(&buttons, DOWN);
+    sample(&buttons, LEFT);
+    sample(&buttons, A);
+    sample(&buttons, B);
+    sample(&buttons, SELECT_BUTTON);
+    sample(&buttons, X);
+    sample(&buttons, Y);
+    sample(&buttons, START);
+    sample(&buttons, LB);
+    sample(&buttons, RB);
+    sample(&buttons, LT);
+    sample(&buttons, RT);
+    sample(&buttons, LS);
+    sample(&buttons, RS);
+    sample(&buttons, C);
+    sample(&buttons, Z);
+    sample(&buttons, M1);
+    sample(&buttons, M2);
+    sample(&buttons, M3);
+    sample(&buttons, M4);
+    sample(&buttons, M5);
+    sample(&buttons, M6);
+    sample(&buttons, MENU);
+    sample(&buttons, MODE);
+    return (ButtonSample){.mask = buttons, .power = buttons_power()};
+}
+
+int buttons_trigger(unsigned channel)
+{
+    enum { INVALID_CHANNEL = -22 };
+    if (channel > 1)
+        return INVALID_CHANNEL;
+    return (p33_read(R3_PR_IN) >> channel) & 1;
 }

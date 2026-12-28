@@ -48,19 +48,8 @@ _Static_assert(sizeof(EscoLink) == 76 && offsetof(EscoLink, transmit) == 16 &&
                    offsetof(EscoLink, rx_count) == 67 && offsetof(EscoLink, sync) == 72,
                "Synchronous radio link");
 
-void radio_voice_buffers(void);
-void radio_voice_disable(unsigned channel);
-void radio_voice_slots(unsigned mask);
-void radio_voice_schedule(unsigned mask, bool transmit, bool receive);
-int radio_voice_yield(RadioLink *link);
-void radio_voice_retry(void *context);
-void radio_voice_trim(void);
-unsigned radio_voice_space(unsigned index, unsigned size);
 uint8_t radio_voice_type(uint8_t type);
-unsigned radio_voice_delay(RadioLink *link);
 void radio_voice_anchor(void *context);
-void radio_voice_tick(void *context);
 void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type);
-void radio_voice_close(RadioLink *link);
 
 #endif

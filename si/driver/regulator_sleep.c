@@ -1,6 +1,6 @@
+#include "driver/regulator_sleep.h"
 #include "base/state.h"
 #include "driver/br23.h"
-#include "driver/charger.h"
 #include "driver/charger_state.h"
 #include "driver/p33.h"
 #include "driver/power_state.h"

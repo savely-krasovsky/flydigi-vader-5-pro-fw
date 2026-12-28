@@ -7,11 +7,11 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/le_worker.h"
 #include "bluetooth/lmp.h"
+#include "bluetooth/lmp_handle.h"
 #include "bluetooth/transport.h"
 #include "kernel/assert.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
-
 #include <string.h>
 
 /* BR23's HCI link manager information channel is disabled on this board. */

@@ -19,7 +19,6 @@ inline void le_set_window(LeRadio *radio, unsigned lead, uint32_t duration)
 }
 
 void le_set_widening(LeRadio *radio, int duration);
-void le_set_interval(LeSlot *slot, unsigned interval);
 void le_clear_timeout(LeSlot *slot);
 void le_adv_timeout(LeSlot *slot);
 void le_update_compensation(LeSlot *slot);

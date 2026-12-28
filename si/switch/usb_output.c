@@ -1,6 +1,6 @@
-#include "feedback/rumble.h"
+#include "switch/usb_output.h"
+#include "kernel/task.h"
 #include "input/reports.h"
-#include "kernel/message.h"
 #include "switch/color_record.h"
 #include "switch/report.h"
 #include "switch/session_state.h"

@@ -1,3 +1,4 @@
+#include "profile/trigger.h"
 #include "profile/axis.h"
 #include "profile/mapper.h"
 #include "profile/mapping.h"

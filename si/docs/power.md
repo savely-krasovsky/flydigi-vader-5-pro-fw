@@ -41,7 +41,7 @@ the outer unlock has published a zero count.
 PMU timer reads and writes use the same [bus protocol](../driver/p33_bus.h).
 The [sleep timer](../driver/sleep_timer.c) notifies clients of the planned
 duration before the board saves its peripherals. After the regulators
-and [peripherals](../driver/power_restore.c) are back, the [wake timer](../driver/wake_timer.c)
+and [peripherals](../driver/power_io.c) are back, the [wake timer](../driver/wake_timer.c)
 reads the elapsed cycles on early wake. Both paths share the conversion
 to microseconds. The scheduler advances by the elapsed time in that case.
 
@@ -49,7 +49,7 @@ to microseconds. The scheduler advances by the elapsed time in that case.
 
 On [cold boot and restart](../tests/nor_boot.py), the idle task calls
 `power_sleep` twice before the first input service. Both times the next
-deadline is two ticks away. [Power setup](../driver/power_setup.c)
+deadline is two ticks away. [Power setup](../driver/power.c)
 clears `power.flags`, so [timer setup](../driver/wake_timer.c) leaves the
 system client list empty. Neither image enters PMU standby in these boots.
 
@@ -62,7 +62,7 @@ that the board enables standby during normal operation.
 ## Sleep clock
 
 The [sleep source](../driver/sleep_source.c) programs the oscillator both at
-power-on and on a [client sleep request](../driver/client_sleep.c). The
+power-on and on a [client sleep request](../driver/power.c). The
 BR23 helper `__tcnt_us` in `cpu.a(power_hw.c.o)` rounds a 64-bit product
 up to whole cycles and returns a 32-bit interval. The PI32v2 addition
 also leaves the high word in the second register. The
@@ -128,7 +128,7 @@ input power bit. Comparator levels and interrupt timing are simulated.
 ## Shutdown
 
 The [shutdown path](../driver/shutdown.c) stops the user task, signals the
-RTC pin and enters [soft off](../driver/soft_off.c). The preparation step
+RTC pin and enters [soft off](../driver/shutdown.c). The preparation step
 selects the LDO, invokes the board power-off callback and samples the
 remaining wake sources with interrupts masked.
 The final loop runs in RAM. Tests check the 5 V input condition and trace

@@ -40,8 +40,4 @@ _Static_assert(sizeof(Listener) == 28 && offsetof(Listener, callback) == 12 &&
                    offsetof(Listener, id) == 24,
                "event listener");
 
-void event_abort(void);
-void append_listener(Listener *listener);
-bool listener_matches_owner(const Listener *listener, const char *owner);
-
 #endif

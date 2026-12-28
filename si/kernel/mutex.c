@@ -1,4 +1,5 @@
 #include "kernel/mutex.h"
+#include "kernel/scheduler_state.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
@@ -51,4 +52,15 @@ KERNEL_RAM(core) void mutex_unlock(Mutex *mutex)
     interrupt_unlock();
     if (release)
         queue_send(mutex, NULL);
+}
+
+KERNEL_RAM(core) void mutex_create(Mutex *mutex)
+{
+    Queue *queue = queue_init(1, 0, NULL, mutex, QUEUE_MUTEX);
+    if (queue) {
+        queue->head = NULL;
+        queue->holder = NULL;
+        queue->recursion = 0;
+        queue_send(queue, NULL);
+    }
 }

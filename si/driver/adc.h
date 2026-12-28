@@ -21,7 +21,6 @@ typedef struct {
 _Static_assert(sizeof(AdcScan) == 72 && offsetof(AdcScan, exclusive) == 64, "ADC scan table");
 
 uint16_t adc_sum(uint32_t channel);
-void adc_start(void);
 void adc_add(uint32_t channel);
 /* Encoded audio requests must name an input of the seven-bit mux. */
 uint16_t adc_sample(uint32_t channel);

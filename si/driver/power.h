@@ -42,8 +42,6 @@ void watchdog_feed(void);
 void watchdog_set(uint8_t value);
 uint32_t power_timeout(ListHead *head);
 void power_suspend(ListHead *head, uint32_t usec);
-void power_resume_clients(uint32_t usec);
-void power_resume(uint32_t usec);
 void power_sleep(void);
 void power_request_sleep(void);
 void power_cancel_sleep(void);

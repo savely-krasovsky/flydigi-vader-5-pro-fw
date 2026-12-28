@@ -114,7 +114,7 @@ compare the initial 19-word frame and switches between unequal stacks.
 the active stack, save and restore all registers and issue RTI. C handles
 page management, task selection and interrupt acknowledgement.
 
-[Scheduler startup](../kernel/scheduler_boot.c) programs the tick timer
+[Scheduler startup](../kernel/context.c) programs the tick timer
 again before installing the switch interrupt. The boot stack remains
 active until the MMU maps the first task. The port restores its 19-word
 frame and uses RTI to enter the task without a C return. Tests verify
@@ -194,7 +194,7 @@ and verify the word boundary after the byte flag.
 
 The [heap](../kernel/heap.c) uses a page-based variant of `sbrk`. Its two
 sentinels map the first and last pages of the virtual arena. A negative
-increment returns pages to the pool after [coalescing](../kernel/heap_release.c).
+increment returns pages to the pool after [coalescing](../kernel/heap.c).
 The allocation marker is `0x5a5a0000`. A request with any of its bits set
 fails before mapping payload pages, even when the virtual arena has room.
 The first such size is 128 KiB. A zero-byte request
@@ -225,7 +225,7 @@ request a P33 reset. The [fault tests](../tests/diff/test_diff_memory.py) stop a
 first reset write and check which arguments reached the scheduler.
 No SI caller consumes a status from the task launch wrapper. Its private
 interface returns void. The emulator also checks the zero left in R0 on
-each successful start. The [termination wrapper](../kernel/task_stop.c)
+each successful start. The [termination wrapper](../kernel/task_config.c)
 returns the SDK status, which its SI callers discard.
 Mailbox tests exercise callback arguments,
 results, semaphore notifications and cancellation. The ARM test follows
@@ -243,7 +243,7 @@ timer runs on the first interrupt and every third active tick after that.
 The [development test](../tests/image/test_development.py) checks both the interrupt
 pending during a NOR write and the period after a restart.
 
-The [user timer](../kernel/user_timer.c)
+The [user timer](../kernel/timer.c)
 uses the same clock but leaves the sleep vote unchanged. A cancelled
 high-priority timer still prevents sleep until the next dispatch.
 
@@ -263,8 +263,8 @@ lock, return a static slot in the critical section and free a heap record
 only after unlocking. The calls to the shared list and slot helpers
 are short in the high-priority group and long in the more distant task
 group. Tests check both paths, including removal of a queued callback
-and reuse of a released slot. The [dispatch loop](../kernel/timer_dispatch.c)
-and [public wrappers](../kernel/timer_api.c) keep the original branch widths.
+and reuse of a released slot. The [dispatch loop](../kernel/timer_list.c)
+and [public wrappers](../kernel/task_timer.c) keep the original branch widths.
 Together the timer services occupy 1,754 contiguous bytes from
 `0x1e2a538` through `0x1e2ac11`. This includes the Timer 1 setup code.
 The [interrupt handler](../kernel/timer_clock.c) is separate.

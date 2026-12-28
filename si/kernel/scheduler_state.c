@@ -1,3 +1,4 @@
+#include "kernel/scheduler_state.h"
 #include "kernel/scheduler.h"
 
 /* The BR23 reset image supplies the zeroed scheduler slots.

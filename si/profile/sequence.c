@@ -1,3 +1,4 @@
+#include "profile/sequence.h"
 #include "profile/axis.h"
 #include "profile/mapper.h"
 #include "profile/track.h"

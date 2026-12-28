@@ -104,7 +104,7 @@ pattern and check that startup and command traffic leave it intact in both
 the factory and reconstructed images.
 
 The [controller mailbox](../bluetooth/controller_mail.c) stages a
-[link event](../bluetooth/link_event.c)
+[link event](../bluetooth/controller_mail.c)
 48 bytes below the caller's stack pointer. The link and three arguments
 precede a copy of the PI32v2 argument cursor. A fourth argument reuses that
 slot once the cursor has been closed. [Mailbox tests](../tests/diff/test_diff_hci.py)
@@ -138,7 +138,7 @@ banks. The tests compare both machines at entry to the assertion handler.
 
 ## Vendor commands and device ports
 
-The Classic and LE vendor commands share the [RF offset group](../bluetooth/radio_offset.c).
+The Classic and LE vendor commands share the [RF offset group](../bluetooth/radio_config.c).
 LE reads the four offset bytes before checking calibration and samples the
 save flag afterwards. With the flag set, the controller writes the old offset
 to record 110 before applying the delta.

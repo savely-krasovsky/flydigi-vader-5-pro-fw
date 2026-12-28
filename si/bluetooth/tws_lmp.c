@@ -1,9 +1,11 @@
+#include "bluetooth/tws_lmp.h"
 #include "base/state.h"
-#include "bluetooth/acl_receive.h"
+#include "bluetooth/audio_queue.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 #include "bluetooth/tws.h"
 #include "bluetooth/tws_stream.h"
 #include <string.h>

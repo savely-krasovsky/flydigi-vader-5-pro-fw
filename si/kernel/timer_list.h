@@ -6,6 +6,7 @@
 #include "kernel/timer.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 typedef struct {
     ListHead link;
@@ -29,7 +30,6 @@ _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
 #define FOR_EACH_TASK_TIMER(link)                                                                  \
     for (ListHead *link = timer_queues.normal.next; link != &timer_queues.normal; link = link->next)
 
-void timer_cancel_pending(uint16_t id);
 uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
 Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
 void timer_assign_id(Timer *timer, ListHead *head);
@@ -50,5 +50,9 @@ static inline void timer_mark_cancelled(ListHead *head, uint16_t id)
     }
     interrupt_unlock();
 }
+
+void timer_high_dispatch(void);
+
+void timer_clock_start(void);
 
 #endif

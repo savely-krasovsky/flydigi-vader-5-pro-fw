@@ -8,7 +8,7 @@
 SI revision, select the reporting mode, drive the motors and transfer a
 profile in 16-byte blocks. The upload order adds a third axis, five motions
 and twenty buttons after the macro steps. Reads follow native slot order.
-Mode changes and status requests share a [20-byte status reply](../profile/status.c).
+Mode changes and status requests share a [20-byte status reply](../profile/report.c).
 The version and profile reads reuse one 20-byte reply slot, separate from
 the request. The dispatcher publishes an eight-bit length and copies that
 many bytes into the mailbox. It then stages commands of up to 20 bytes,
@@ -76,7 +76,7 @@ suppresses the sticks.
 
 Finally, the Central enables UART notifications by writing the CCCD at
 handle 41. The notifications carry value handle 39. Main holds
-Right, A and B while the peer changes the [profile output](../profile/output.c)
+Right, A and B while the peer changes the [profile output](../profile/report.c)
 with command `0x41`. After the command is consumed, the first DMA bank
 carries direct input and the second carries one release of all three
 contacts. With the right stick moved, one more direct report precedes
@@ -145,7 +145,7 @@ The [controls stage](../profile/controls.c) takes the button snapshot before
 incrementing the touch report phase, then samples both sticks before
 normalizing either. Changing the input at each boundary tests which frame
 supplies the mask and the right stick, including phase wraparound.
-The [direction classifier](../profile/response.c) returns one of four
+The [direction classifier](../profile/axis.c) returns one of four
 directions. Its caller uses the low byte and clears the previous mask
 for any other value. The tests inject out-of-range return
 values at this call, which the real classifier never gives.
@@ -207,7 +207,7 @@ poll timing and avoids shifting a C word by its width or more. The
 [full input loop tests](../tests/diff/test_diff_gamepad.py) compare all 256 indices
 in each mode against the original.
 
-During [output](../profile/output.c) a contact packet carries three five-byte
+During [output](../profile/report.c) a contact packet carries three five-byte
 records and a count. The builder overwrites only the selected slots.
 [Tests](../tests/diff/test_diff_controls.py) compare all 17 workspace bytes when the
 initial contents are identical. Across whole frames they compare the

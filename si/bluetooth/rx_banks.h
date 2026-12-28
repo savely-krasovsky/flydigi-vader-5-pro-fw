@@ -59,7 +59,4 @@ static inline bool radio_rx_advance(RadioRxSnapshot *ready, unsigned bank)
     return pending;
 }
 
-void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
-                      const RadioRxSnapshot *pending, unsigned slot);
-
 #endif

@@ -111,13 +111,8 @@ void lmp_pause_encryption(LmpConnection *connection);
 void lmp_stop_encryption(LmpConnection *connection);
 void lmp_encryption_enabled(unsigned handle);
 void lmp_master_key(LmpConnection *connection, uint8_t opcode);
-void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const uint32_t *command);
-int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const uint32_t *command);
 int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
                        const uint32_t *command);
-int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcode,
                 uint8_t *extended, uint8_t *reason);

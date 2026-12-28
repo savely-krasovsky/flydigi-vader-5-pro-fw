@@ -1,11 +1,15 @@
+#include "driver/power.h"
+#include "kernel/heap.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/power_state.h"
-#include "driver/regulator.h"
+#include "driver/regulator_sleep.h"
+#include "driver/shutdown.h"
 #include "driver/sleep_clock.h"
+#include "driver/sleep_source.h"
 #include "driver/sleep_timer.h"
 #include "driver/standby.h"
-#include "driver/wakeup.h"
+#include "driver/wake_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 
@@ -118,4 +122,116 @@ void power_sleep(void)
         }
     }
     interrupt_unlock();
+}
+
+void power_request_sleep(void)
+{
+    if (power.defer_sleep) {
+        power.suspended = 1;
+        return;
+    }
+    if (!(power.flags & 4) || power.clients.next == &power.clients)
+        return;
+
+    critical_enter();
+    uint32_t timeout = power_timeout(&power.clients);
+    if (!power.source)
+        rc_calibrate();
+    if (timeout > power.overhead_us + 1) {
+        if (power.active_source != power.source)
+            select_sleep_clock(false);
+        /* Reprogramming a live counter is fatal in the original driver. */
+        if (sleep_timer_active(0))
+            for (;;) {
+            }
+        bool programmed = sleep_timer_set(P3_LP_RSC00, timeout);
+        p33_write(P3_PMU_CON4, 1u << 5);
+        if (programmed) {
+            power.client_duration = sleep_timer_period(P3_LP_PRD00);
+            power_suspend(&power.clients, power.client_duration);
+        }
+    }
+    interrupt_unlock();
+}
+
+/* Publish each client after installing the callbacks and their context.
+ * The reset request may return after an allocation failure. */
+static ListHead *add(ListHead *head, void *context, const PowerOps *ops)
+{
+    PowerClient *client = malloc(sizeof *client);
+    if (!client) {
+        power_reset();
+        return NULL;
+    }
+    client->ops = ops;
+    client->context = context;
+    return list_add_tail(&client->link, head);
+}
+
+ListHead *power_add_client(void *context, const PowerOps *ops)
+{
+    return add(&power.clients, context, ops);
+}
+
+ListHead *power_add_system_client(void *context, const PowerOps *ops)
+{
+    return add(&power.system, context, ops);
+}
+
+void power_set_board(void (*enter)(unsigned stage), void (*exit)(uint32_t usec),
+                     void (*power_off)(void))
+{
+    power.enter = enter;
+    power.exit = exit;
+    power.power_off = power_off;
+    power.off_mode = 0;
+}
+
+uint8_t power_source(void)
+{
+    return power.source;
+}
+
+void power_set_source(uint8_t source)
+{
+    power.source = source;
+}
+
+uint8_t power_sleep_clock(void)
+{
+    return power.sleep_clock;
+}
+
+void power_start(void)
+{
+    power.flags = 0;
+    power.sleep_clock = SYSTEM_XTAL;
+    power.startup_us = 0;
+    power.weak_level = 4;
+    power.source = SYSTEM_XTAL;
+    power.active_source = SYSTEM_XTAL;
+    power.oscillator_hz = 24000000;
+    select_sleep_clock(true);
+
+    p33_write(P3_WLDO12_AUTO, 0xa0);
+    p33_and(P3_VLD_KEEP, 0xfb);
+    p33_update(P3_ANA_CON5, 0, 3, 6);
+    p33_update(P3_ANA_CON5, 4, 2, 2);
+    p33_read(P3_ANA_CON5);
+    p33_read(P3_ANA_CON5);
+    p33_or(P3_ANA_CON0, 0x80);
+    p33_update(P3_ANA_KEEP, 0, 6, 0);
+    p33_or(P3_ANA_CON2, 0x40);
+    p33_and(P3_VLD_KEEP, 0xdf);
+    p33_and(P3_ANA_CON1, 0xf7);
+    standby_override(false);
+    sleep_timer_start();
+}
+
+/* Wake acknowledgements remain callable while flash is suspended. */
+#pragma code_seg(".ram_code.power")
+
+void power_cancel_sleep(void)
+{
+    power.suspended = 0;
 }

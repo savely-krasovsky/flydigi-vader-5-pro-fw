@@ -1,15 +1,15 @@
-#pragma code_seg(".ram_code.nor")
-
 #include "driver/nor.h"
 #include "base/state.h"
 #include "driver/br23.h"
 #include "driver/flash.h"
-#include "driver/flash_cache.h"
 #include "driver/flash_state.h"
 #include "driver/nor_bus.h"
 #include "driver/nor_spi.h"
+#include "driver/nor_transfer.h"
 #include "driver/spi_regs.h"
 #include "kernel/mutex.h"
+
+#pragma code_seg(".ram_code.nor")
 
 MODULE_STATE struct {
     uint8_t ready;

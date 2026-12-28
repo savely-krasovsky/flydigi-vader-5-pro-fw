@@ -2,8 +2,10 @@
 #define SI_LE_LINK_H
 
 #include "bluetooth/le_radio.h"
-#include "bluetooth/worker.h"
 #include "bluetooth/packet_pool.h"
+#include "bluetooth/worker.h"
+#include <stddef.h>
+#include <stdint.h>
 
 typedef struct {
     uint8_t access[4], crc[3], window;
@@ -118,5 +120,7 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet);
 void le_receive_data(LeLink *link, struct LeReceive *packet);
 void le_release_acl(uint8_t *acl);
 uint8_t le_instant_passed(uint16_t instant, uint16_t current);
+
+void le_reset(void);
 
 #endif

@@ -1,4 +1,5 @@
 #include "kernel/message.h"
+#include <stdarg.h>
 #include "driver/p33.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
@@ -158,4 +159,15 @@ MessageResult task_cancel(const char *name, uint32_t type)
 KERNEL_RAM(core) MessageResult task_wait(void *message)
 {
     return mailbox_receive(message);
+}
+
+KERNEL_RAM(core) MessageResult task_post_user(const char *name, int count, ...)
+{
+    uint32_t arguments[8];
+    va_list words;
+    va_start(words, count);
+    for (int i = 0; i < count; ++i)
+        arguments[i] = va_arg(words, uint32_t);
+    va_end(words);
+    return mailbox_send(name, MESSAGE_USER, count, arguments);
 }

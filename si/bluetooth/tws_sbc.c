@@ -1,3 +1,4 @@
+#include "bluetooth/tws_sbc.h"
 #include "bluetooth/tws.h"
 #include <string.h>
 

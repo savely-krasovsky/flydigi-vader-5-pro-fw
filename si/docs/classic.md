@@ -9,7 +9,7 @@ scan parameters, event masks, class of device and response data.
 The [scan policy](../bluetooth/lmp_scan.c) cancels the retry timer before
 asking the radio to [release its scan](../bluetooth/scan_stop.c). Internal
 radio transitions use the same release code without cancelling the retry.
-Both timer cancellation entries [wait for a pending post](../kernel/timer_cancel.c)
+Both timer cancellation entries [wait for a pending post](../kernel/task_timer.c)
 and remove the callback from the current task's queue. The timer task
 reclaims the record on its next pass.
 [Reset](../tests/diff/test_diff_discovery.py) cancels a pending page, both scans and
@@ -27,7 +27,7 @@ of response data in their expected positions. The duplicate filter compares
 30 CRCs but increments the index before writing a new signature. The 30th
 write overlaps the count and limit. The test checks both resulting bytes.
 
-[IRQ 27](../bluetooth/classic_rx.c) checks each allocated frame once per
+[IRQ 27](../bluetooth/classic_radio.c) checks each allocated frame once per
 receive clock. [Discovery](../bluetooth/discovery_irq.c) decodes the 18-byte
 FHS packet, adjusts the piconet clock and passes the frame to the new link.
 The tests follow paging in both roles, clock wrap, alarms, extended results,
@@ -173,7 +173,7 @@ baseband role when supplying the addresses and nonces to the SDK.
 
 ## Classic packet ownership
 
-BR/EDR uses separate [transmit](../bluetooth/lmp_packet.c) (3 KiB) and
+BR/EDR uses separate [transmit](../bluetooth/bulk.c) (3 KiB) and
 [receive](../bluetooth/bulk.c) (12 KiB) pools. The link manager also takes memory from the
 receive pool. The two links have independent percentage limits. A receive
 allocation checks the current usage before charging the complete block to
@@ -245,7 +245,7 @@ Presence of these routines does not establish a product audio feature.
 
 [Radio test modes](../bluetooth/radio_test.c) use four packet limit tables.
 The lookup falls back to the last entry of the selected group. The
-[factory command](../bluetooth/radio_fcc.c) reads all six parameter bytes
+[factory command](../bluetooth/radio_test.c) reads all six parameter bytes
 before updating the test link. The
 [factory command tests](../tests/diff/test_diff_radio_test.py) compare both DMA banks,
 the synthesizer configuration and the register sequence for all nine
@@ -269,7 +269,7 @@ frames to hardware channel banks. The remapping table lists enabled even
 channels first, followed by odd channels. The mask registers retain the
 original bit order. [Tests](../tests/diff/test_diff_afh.py) compare register writes,
 sniff timing, clock rollover and the slot interrupt that installs the map.
-The [receiver](../bluetooth/radio_sync.c) adjusts the slot offset when a
+The [receiver](../bluetooth/exchange.c) adjusts the slot offset when a
 packet moves across a slot boundary.
 
 The [Classic clock interrupt](../bluetooth/classic_clock.c) checks link
@@ -348,7 +348,7 @@ up to 679 bytes including headers. A single clock takes eight bytes from
 the first fragment, reducing its payload from 647 to 639 bytes. The two
 reserved bytes in the clock list keep their previous values when the pool
 reuses a packet. The [tests](../tests/diff/test_diff_tws_data.py) reassemble 1,540 bytes,
-check a one-byte continuation and [completion order](../bluetooth/tws_complete.c),
+check a one-byte continuation and [completion order](../bluetooth/tws_data.c),
 and exercise exhaustion of the transmit pool.
 
 The peer link is absent here. With P33 code intact, the receive tests

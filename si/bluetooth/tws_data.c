@@ -1,9 +1,14 @@
 #include "bluetooth/tws_data.h"
-#include "bluetooth/acl_receive.h"
+#include "bluetooth/audio_queue.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/slot_timer.h"
+#include "bluetooth/tws_media.h"
 #include "bluetooth/tws_stream.h"
+#include "bluetooth/tws_transfer.h"
+#include "bluetooth/tws_transmit.h"
 #include "kernel/interrupt.h"
+#include <string.h>
 
 TwsStream tws_stream;
 
@@ -214,3 +219,52 @@ REGISTER_TWS_CHANNEL(tws_data_channel, 6) = {
     .receive = tws_data_receive,
     .event = tws_data_event,
 };
+
+static void tws_data_complete(TransmitPacket *sent)
+{
+    LmpConnection *link = tws_stream.connection;
+    if (!link)
+        return;
+    uint32_t sequence = sent->payload_header;
+    tws_check_rx();
+    tws_stream.data.missing_count = 0;
+    ListHead *head = &tws_stream.pending;
+    for (ListHead *entry = head->next, *next; entry != head; entry = next) {
+        ReceivePacket *packet = (ReceivePacket *)entry;
+        if (!(packet->tws_flags & TWS_ANNOUNCED))
+            break;
+        next = entry->next;
+        if ((packet->tws_flags & TWS_RETRANSMIT) &&
+            (!(packet->tws_flags & TWS_COPIED) || packet->offset < packet->length))
+            break;
+        if (sequence && packet->tws_sequence > sequence)
+            break;
+        tws_return_packet(link, entry, next);
+    }
+    tws_resume_rx();
+}
+
+static void reset_transfer(void)
+{
+    TwsDataState *state = &tws_stream.data;
+    memset(state, 0, sizeof *state);
+    state->enabled = 1;
+}
+
+void tws_data_event(LmpConnection *link, int event, void *context)
+{
+    (void)link;
+    switch (event) {
+        case TWS_RESET:
+            reset_transfer();
+            break;
+        case TWS_MORE_DATA:
+            tws_data_complete(*(TransmitPacket **)context);
+            tws_send_pending(NULL);
+            break;
+        case TWS_LAST_DATA:
+            slot_timer_disable(0);
+            tws_data_complete(*(TransmitPacket **)context);
+            break;
+    }
+}

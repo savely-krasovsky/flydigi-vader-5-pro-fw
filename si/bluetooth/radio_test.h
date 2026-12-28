@@ -54,7 +54,6 @@ uint8_t radio_test_channel(uint8_t frequency);
 const PacketLimit *radio_packet_limit(unsigned type, uint8_t group);
 void radio_test_enqueue(ListHead *entry, ListHead *queue);
 void radio_clear_test_data(RadioLink *link);
-void radio_test_receive(RadioLink *link);
 void radio_test_configure(RadioLink *link);
 void radio_fcc_parameters(const uint8_t *parameters);
 

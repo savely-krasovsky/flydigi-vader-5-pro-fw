@@ -1,9 +1,10 @@
-#include "bluetooth/radio_test_tx.h"
+#include "bluetooth/radio_test_rx.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
-#include "bluetooth/rx_banks.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/radio_link.h"
+#include "bluetooth/radio_test_tx.h"
+#include "bluetooth/rx_banks.h"
 #include <string.h>
 
 enum { DM1 = 3 };

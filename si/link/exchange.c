@@ -1,6 +1,6 @@
 #include "link/exchange.h"
 #include "driver/buttons.h"
-#include "driver/charger.h"
+#include "driver/charger_detect.h"
 #include "feedback/rumble.h"
 #include "link/board.h"
 #include "link/board_state.h"

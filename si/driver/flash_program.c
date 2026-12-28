@@ -1,7 +1,7 @@
 #include "driver/flash_program.h"
 #include "driver/flash.h"
 #include "driver/flash_state.h"
-#include "driver/nor.h"
+#include "driver/nor_spi.h"
 
 unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma)
 {

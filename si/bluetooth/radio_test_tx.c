@@ -1,10 +1,9 @@
 #include "bluetooth/radio_test_tx.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
-#include "bluetooth/exchange.h"
-#include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
-#include "bluetooth/radio_link.h"
+#include "bluetooth/lmp_release.h"
+#include "bluetooth/radio_frame.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
 

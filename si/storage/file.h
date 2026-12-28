@@ -26,4 +26,6 @@ uint32_t file_flash_offset(const void *address);
 StorageFile *record_file_open(const char *path);
 void record_file_close(StorageFile *file);
 
+void file_release(StorageFile *file);
+
 #endif

@@ -7,6 +7,5 @@ void pll_voltage(void);
 void pll_select(void);
 void pll_outputs_enable(void);
 void sfc_set_rate(uint8_t divider);
-void pll_apply_dividers(void);
 
 #endif

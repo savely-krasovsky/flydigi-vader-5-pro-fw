@@ -2,11 +2,16 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/discovery_port.h"
+#include "bluetooth/discovery_rx.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/handoff.h"
 #include "bluetooth/inquiry.h"
-#include "bluetooth/radio_link.h"
+#include "bluetooth/inquiry_rx.h"
+#include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_switch.h"
 #include "bluetooth/random_page.h"
+#include "bluetooth/slots.h"
 #include "driver/br23.h"
 
 enum {

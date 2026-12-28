@@ -64,8 +64,6 @@ _Static_assert(sizeof(SwitchReplyPacket) <= SWITCH_PACKET_CAPACITY &&
                    _Alignof(SwitchReplyPacket) == 1,
                "Switch HID reply buffer");
 
-void switch_reply_input(SwitchReplyPacket *packet);
-void switch_acknowledge(void);
 void switch_subcommand(const uint8_t *frame);
 
 #endif

@@ -1,6 +1,6 @@
+#include "usb/descriptor.h"
 #include "system/mode_state.h"
 #include "usb/control.h"
-#include "usb/hid_setup.h"
 #include "usb/interface.h"
 #include <stddef.h>
 #include <string.h>

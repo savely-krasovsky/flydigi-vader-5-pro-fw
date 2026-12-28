@@ -1,8 +1,14 @@
 #include "usb/bus.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
+#include "kernel/heap.h"
 #include "usb/controller.h"
+#include "usb/interface.h"
+#include "usb/mass.h"
+#include "usb/mass_state.h"
+#include "usb/media.h"
 #include "usb/usb_state.h"
+#include <string.h>
 
 void usb_set_address(unsigned address)
 {
@@ -53,4 +59,88 @@ void usb_suspend(void)
     USB_IO |= USB_PIN_MODE;
     USB_CONTROL &= ~USB_PHY_ON;
     usb_read(USB_INTRUSB);
+}
+
+enum { SECTOR_BUFFER = 2 * BANK_SIZE };
+
+bool usb_reserve_memory(UsbPort *port)
+{
+    if (!port->memory)
+        port->memory = heap_zero(sizeof(UsbAllocation));
+    return port->memory != NULL;
+}
+
+void usb_free_memory(UsbPort *port)
+{
+    if (port->memory) {
+        free(port->memory);
+        port->memory = NULL;
+    }
+}
+
+int mass_start(void)
+{
+    if (mass_state.storage)
+        return 0;
+
+    mass_state.storage = heap_zero(sizeof(MassStorage));
+    if (!mass_state.storage)
+        return -1;
+    mass_state.storage->buffer = malloc(SECTOR_BUFFER);
+    if (!mass_state.storage->buffer)
+        return -1;
+    mass_state.storage->media = NULL;
+    return 0;
+}
+
+int mass_stop(void)
+{
+    if (mass_state.storage) {
+        if (mass_state.storage->buffer) {
+            free(mass_state.storage->buffer);
+            mass_state.storage->buffer = NULL;
+        }
+        free(mass_state.storage);
+        mass_state.storage = NULL;
+    }
+    return 0;
+}
+
+static void bind_endpoints(uint8_t port, void *storage)
+{
+    usb_state.endpoints[port] = storage;
+    if (storage)
+        memset(storage, 0, sizeof(UsbEndpoints));
+}
+
+static void bind_setup(uint8_t port, UsbWorkspace *workspace)
+{
+    usb_state.workspace = workspace;
+    if (!workspace)
+        return;
+    memset(workspace, 0, sizeof *workspace);
+    usb_state.workspace->device.buffer = usb_state.workspace->data;
+    usb_state.workspace->device.state = USB_DEFAULT;
+    usb_configuration(port, usb_state.workspace->data);
+}
+
+void usb_prepare_port(UsbPort *ports, uint8_t port)
+{
+    unsigned first = port * (USB_ENDPOINTS + 1);
+    memset(usb_state.rx + first, 0, sizeof usb_state.rx);
+    memset(usb_state.tx_done + first, 0, sizeof usb_state.tx_done);
+    if (!usb_reserve_memory(&ports[port]))
+        return;
+
+    /* Publish each buffer before clearing it. Both owners can change
+     * during a ROM fill, so resume with the current live pointer. */
+    bind_endpoints(port, &ports[port].memory->endpoints);
+    bind_setup(port, &ports[port].memory->workspace);
+}
+
+void usb_release_port(UsbPort *ports, uint8_t port)
+{
+    bind_endpoints(port, NULL);
+    bind_setup(port, NULL);
+    usb_free_memory(&ports[port]);
 }

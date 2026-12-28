@@ -1,7 +1,6 @@
 #include "switch/calibration.h"
 #include "switch/color_record.h"
 #include "switch/session_state.h"
-#include "system/settings.h"
 #include <string.h>
 
 #define PAIR(x, y)  {(x) & 255, ((x) >> 8) | (((y) & 15) << 4), (y) >> 4}

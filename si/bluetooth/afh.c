@@ -1,7 +1,7 @@
 #include "bluetooth/afh.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/exchange.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 #include "bluetooth/sniff.h"
 #include "driver/br23.h"
 #include "kernel/assert.h"

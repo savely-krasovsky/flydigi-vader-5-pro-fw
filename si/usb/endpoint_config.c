@@ -1,3 +1,4 @@
+#include "usb/endpoint_config.h"
 #include "driver/br23.h"
 #include "kernel/interrupt.h"
 #include "usb/controller.h"

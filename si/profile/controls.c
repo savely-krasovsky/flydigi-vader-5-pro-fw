@@ -1,9 +1,12 @@
+#include "profile/controls.h"
 #include "driver/buttons.h"
+#include "profile/action.h"
 #include "profile/axis.h"
 #include "profile/flashplay_state.h"
 #include "profile/mapper.h"
 #include "profile/mapping.h"
 #include "profile/report.h"
+#include "profile/start.h"
 #include "profile/track.h"
 
 enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };

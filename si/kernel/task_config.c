@@ -61,3 +61,9 @@ void task_launch(TaskEntry entry, const char *name)
     if (task_spawn(entry, config->priority, config->stack_words, config->queue_bytes, name))
         task_launch_failed();
 }
+
+int task_terminate(const char *name)
+{
+    int result = task_delete(name);
+    return result;
+}

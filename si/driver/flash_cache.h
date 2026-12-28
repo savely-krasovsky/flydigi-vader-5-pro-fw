@@ -9,6 +9,4 @@ typedef uint32_t CacheSet[CACHE_WAYS];
 
 _Static_assert(sizeof(CacheSet) * CACHE_SETS == 2048, "BR23 cache tags");
 
-void flash_cache_drop(const void *address, unsigned length);
-
 #endif

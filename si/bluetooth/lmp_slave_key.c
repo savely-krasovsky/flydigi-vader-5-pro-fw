@@ -1,9 +1,11 @@
-#include "bluetooth/lmp_encryption.h"
+#include "bluetooth/lmp_slave_key.h"
 #include "bluetooth/link_control.h"
 #include "bluetooth/lmp_cipher.h"
+#include "bluetooth/lmp_encryption.h"
 #include "bluetooth/lmp_event.h"
-#include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_legacy.h"
+#include "bluetooth/lmp_opcode.h"
+#include "bluetooth/lmp_release.h"
 #include <string.h>
 
 enum { NOTIFY_KEY = 1 << 1, LOCAL_CHALLENGE = 1 << 10, KEY_MISSING = 6 };

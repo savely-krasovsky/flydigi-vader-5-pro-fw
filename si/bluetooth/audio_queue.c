@@ -1,4 +1,6 @@
+#include "bluetooth/audio_queue.h"
 #include "bluetooth/acl_receive.h"
+#include "bluetooth/voice_packet.h"
 #include "kernel/interrupt.h"
 
 enum { L2CAP_HEADER = 4, AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };

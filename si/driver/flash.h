@@ -4,6 +4,8 @@
 #include "driver/boot.h"
 #include "driver/device.h"
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 enum { FLASH_PAGE_BYTES = 256, FLASH_SECTOR_BYTES = 4096, FLASH_BLOCK_BYTES = 65536 };
 
@@ -52,5 +54,7 @@ unsigned flash_write_at(const void *data, unsigned size, uint32_t offset);
 unsigned flash_read(void *data, uint32_t offset, unsigned size);
 unsigned flash_write(const void *data, uint32_t offset, unsigned size);
 void flash_whiten(uint16_t seed, void *data, unsigned size);
+
+void flash_cache_drop(const void *address, unsigned length);
 
 #endif

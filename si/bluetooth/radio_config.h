@@ -63,8 +63,6 @@ void radio_set_max_power(void);
  * in unsigned arithmetic before the signed division. */
 #define RADIO_PLL_CORRECTION(offset) ((int32_t)((0u - (uint16_t)(offset)) << 20) / 24000)
 
-uint32_t radio_tx_power(unsigned level);
-uint32_t radio_tx_settings(unsigned level);
 uint8_t radio_pll_bank(uint8_t frequency);
 uint8_t radio_calibrated(void);
 void radio_adjust_offset(int delta);

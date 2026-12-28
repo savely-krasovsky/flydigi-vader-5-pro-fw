@@ -3,6 +3,8 @@
 
 #include "kernel/mutex.h"
 #include "storage/router.h"
+#include <stddef.h>
+#include <stdint.h>
 
 enum { VM_KEYS = 128 };
 enum {
@@ -40,5 +42,9 @@ int vm_accept(RecordKey key);
 int vm_read(RecordKey key, void *data, uint16_t size);
 int vm_write(RecordKey key, const void *data, uint16_t size);
 int vm_write_dma(RecordKey key, const void *data, uint16_t size);
+
+/* Bank operations shared by startup recovery and appending records. */
+void vm_enter(void);
+void vm_leave(void);
 
 #endif

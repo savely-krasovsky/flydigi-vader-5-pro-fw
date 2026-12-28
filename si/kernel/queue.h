@@ -46,13 +46,8 @@ unsigned queue_count(const Queue *queue);
 bool queue_send(Queue *queue, const void *item);
 /* This RTOS service returns a full word, with one denoting a successful read. */
 int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek);
-void queue_send_irq(Queue *queue, const void *item, unsigned *preempt);
 void queue_receive_irq(Queue *queue, void *item);
 void queue_unlock(Queue *queue);
 bool queue_empty(const Queue *queue);
-
-/* Internal ring update shared with the interrupt-side sender.
- * Requires masked interrupts and room for one item. */
-bool enqueue(Queue *queue, const void *item);
 
 #endif

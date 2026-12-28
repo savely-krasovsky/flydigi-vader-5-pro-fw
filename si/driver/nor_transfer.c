@@ -1,8 +1,9 @@
-#pragma code_seg(".ram_code.nor")
-
-#include "driver/nor_spi.h"
+#include "driver/nor_transfer.h"
 #include "driver/br23.h"
+#include "driver/nor_spi.h"
 #include "driver/spi_regs.h"
+
+#pragma code_seg(".ram_code.nor")
 
 /* Pin direction and bus width remain accessible with SFC suspended.
  * Keep the entire transaction in RAM, including the mode dispatch. */

@@ -24,7 +24,6 @@ void switch_send_extended(void);
 
 extern const SwitchReport standard_report;
 
-void switch_usb_output(const uint8_t *report);
 void hid_send_address(void);
 
 #endif

@@ -1,8 +1,9 @@
 #include "bluetooth/activity.h"
+#include "kernel/interrupt.h"
 #include "bluetooth/activity_state.h"
 #include "bluetooth/bulk.h"
 #include "bluetooth/radio_idle.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 
 RadioSchedule radio_schedule;
 ListHead radio_activities = {&radio_activities, &radio_activities};

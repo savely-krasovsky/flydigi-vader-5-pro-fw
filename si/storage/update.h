@@ -42,7 +42,6 @@ _Static_assert(offsetof(Update, accepted) == 176 && offsetof(Update, begin_check
                    offsetof(Update, complete) == 192,
                "Update callbacks");
 
-void update_task(void);
 void update_cancel(void);
 void update_abort(void);
 int update_ack(int error);
@@ -55,10 +54,6 @@ bool update_fits(unsigned length);
 int update_write_chunk(const void *data, uint16_t length);
 int update_submit(unsigned action, const void *data, unsigned length);
 int update_wait(void);
-
-extern const uint32_t directory_offsets[2];
-extern const char primary_image[13];
-extern const char secondary_image[14];
 
 uint8_t update_status(void);
 void update_set_status(uint8_t status);

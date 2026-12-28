@@ -29,18 +29,11 @@ typedef enum {
 _Static_assert(sizeof(ChargeStatus) == sizeof(uint32_t), "Charger status word");
 
 struct DeviceNode;
-int charger_start(const struct DeviceNode *node, const void *config);
 
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
 /* Provided by control/, which posts the event to the application. */
 void charger_notify(ChargeEvent code);
-void charger_sample_input(void *argument);
-void charger_sample_full(void *argument);
 void charger_input_wake(void);
 void charger_full_wake(void);
-
-bool charger_online(void);
-bool charger_input_present(void);
-bool charger_active(void);
 
 #endif

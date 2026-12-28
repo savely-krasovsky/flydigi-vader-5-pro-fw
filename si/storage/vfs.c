@@ -1,6 +1,7 @@
 #include "storage/vfs.h"
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
+#include "storage/file.h"
 #include <string.h>
 
 enum { INVALID_FILE = -22 };

@@ -5,7 +5,10 @@
 #include "bluetooth/classic_device.h"
 #include "bluetooth/classic_port.h"
 #include "bluetooth/discovery.h"
+#include "bluetooth/discovery_port.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/radio_frame.h"
+#include "bluetooth/slots.h"
 #include "kernel/fault.h"
 #include <string.h>
 

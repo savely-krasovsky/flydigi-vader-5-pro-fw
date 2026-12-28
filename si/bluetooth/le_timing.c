@@ -1,5 +1,4 @@
 #include "bluetooth/le_timing.h"
-#include "bluetooth/le_link.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/radio_sleep.h"
 

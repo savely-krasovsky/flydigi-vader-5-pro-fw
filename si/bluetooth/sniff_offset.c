@@ -1,3 +1,4 @@
+#include "bluetooth/sniff_offset.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/format.h"
 #include "bluetooth/sniff_schedule.h"

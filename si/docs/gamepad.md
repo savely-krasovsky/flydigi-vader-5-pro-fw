@@ -63,7 +63,7 @@ replace it with a later input and adds its curve bytes as offsets.
 
 ## Local profile gesture
 
-The tests inject the [local profile gesture](../input/feedback.c) at the
+The tests inject the [local profile gesture](../input/gamepad.c) at the
 sample boundary. The Main button map does not produce it on its own.
 Moving Y below 64 or above 192 latches the gesture until Y returns
 to 113 through 143 or the button is released. The upper stop still
@@ -87,18 +87,18 @@ when it waits. It continues with the transfer. The completion interrupt
 then increases the count from one to two. A task sending a frame consumes
 a token before starting the transfer.
 
-The [SPI2 transfer](../lighting/led_transfer.c) expands each colour byte
+The [SPI2 transfer](../lighting/led.c) expands each colour byte
 most significant bit first. At 8 MHz a zero uses two high clocks and a
 one uses six. The DMA buffer holds the 240 pulses and one final zero byte.
-Its word alignment is required by [the DMA driver](../driver/spi_dma.c).
+Its word alignment is required by [the DMA driver](../driver/spi.c).
 The [lighting tests](../tests/test_lighting.py) check every channel value
 and the ownership transfer through the completion interrupt.
 
 ## Motor profiles
 
-The [motor profiles](../feedback/profile.c) give the left motor a ten-tick
+The [motor profiles](../feedback/rumble.c) give the left motor a ten-tick
 kick and the right one five ticks before scaling the requested amplitudes.
-The [level selector](../feedback/level.c) samples the profile once. It writes
+The [level selector](../feedback/rumble.c) samples the profile once. It writes
 the minimum and maximum in that order before sampling the kick counter
 and, if needed, the active flag. [Motor tests](../tests/diff/test_diff_rumble.py) change
 the profile after the minimum and replace both controls after the maximum.

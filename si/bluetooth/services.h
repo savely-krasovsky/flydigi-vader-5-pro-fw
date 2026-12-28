@@ -33,7 +33,4 @@ typedef struct {
 
 _Static_assert(sizeof(SdpTransfer) == 8 && offsetof(SdpTransfer, length) == 6, "SDP transfer");
 
-/* Called by the ACL receiver for attribute and search-attribute replies. */
-void sdp_attributes(unsigned service, uint8_t response);
-
 #endif

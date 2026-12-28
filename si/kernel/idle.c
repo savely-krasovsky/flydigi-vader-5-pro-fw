@@ -2,7 +2,7 @@
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "kernel/scheduler_port.h"
-#include "kernel/tick.h"
+#include "kernel/scheduler_state.h"
 #include "kernel/tick_state.h"
 
 enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2, WATCHDOG_CLEAR = 1u << 6 };
@@ -75,4 +75,19 @@ void scheduler_start(void)
     suspend_depth = 0;
     os_ticks = 0;
     context_start();
+}
+
+KERNEL_RAM(idle) SleepState idle_state(void)
+{
+    SleepState state = SLEEP_TIMED;
+    if (pending_ready.count || yield_pending)
+        state = SLEEP_ABORT;
+    else if (suspended_tasks.count == task_count - 1)
+        state = SLEEP_INDEFINITE;
+    return state;
+}
+
+KERNEL_RAM(idle) uint32_t idle_sleep_ticks(void)
+{
+    return idle_ticks();
 }

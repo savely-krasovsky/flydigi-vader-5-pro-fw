@@ -1,9 +1,11 @@
 #include "bluetooth/radio_tx.h"
+#include "kernel/interrupt.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_opcode.h"
+#include "bluetooth/radio_frame.h"
 #include "bluetooth/radio_test.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 #include "kernel/fault.h"
 
 void radio_test_enqueue(ListHead *entry, ListHead *queue)

@@ -1,7 +1,7 @@
 #include "kernel/kernel.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
-#include "driver/clock_client.h"
+#include "driver/clock_boot.h"
 #include "driver/crc.h"
 #include "driver/debug.h"
 #include "driver/p33.h"
@@ -14,7 +14,7 @@
 #include "kernel/stack.h"
 #include "kernel/task_config.h"
 #include "kernel/tick.h"
-#include "kernel/timer_clock.h"
+#include "kernel/timer_list.h"
 #include <string.h>
 
 static void init_stack_arena(void)

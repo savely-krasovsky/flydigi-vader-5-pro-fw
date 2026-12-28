@@ -6,7 +6,6 @@
 #include "bluetooth/le_packet.h"
 #include "bluetooth/le_session.h"
 #include "system/connection.h"
-#include <string.h>
 
 #pragma const_seg(".ble_att_const")
 static const uint8_t parameter_request[] = {

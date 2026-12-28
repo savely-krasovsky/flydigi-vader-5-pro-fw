@@ -1,16 +1,19 @@
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/capabilities.h"
-#include "bluetooth/format.h"
+#include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_scan.h"
+#include "bluetooth/lmp_slave_key.h"
 #include "bluetooth/radio_link.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/transport.h"
+#include "bluetooth/voice_port.h"
 #include "kernel/fault.h"
-#include "kernel/heap.h"
+#include "kernel/interrupt.h"
 #include "kernel/task.h"
 #include "kernel/task_timer.h"
+#include "kernel/trace.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -188,4 +191,41 @@ void lmp_connection_timeout(void *context)
         lmp_detach(connection, CONNECTION_TIMEOUT);
         lmp_release_connections();
     }
+}
+
+enum { AUTHENTICATION_COMPLETE = 6 };
+
+static const char esco_disconnect_fields[] = "1H11A";
+
+void radio_acl_enable(RadioLink *link)
+{
+    link->acl_enabled |= 1;
+}
+
+void lmp_free(void *data)
+{
+    trace_caller();
+    buffer_check(data);
+    buffer_release(data);
+}
+
+void lmp_esco_close(LmpConnection *connection, uint8_t reason)
+{
+    EscoConnection *esco = connection->esco;
+    if (!esco)
+        return;
+    if (reason)
+        lmp_emit_event(DISCONNECTION_COMPLETE, esco_disconnect_fields, 0, esco->handle, reason,
+                       esco->link_type, connection->link->address);
+    interrupt_lock();
+    lmp_free(connection->esco);
+    connection->esco = NULL;
+    interrupt_unlock();
+    connection->stage = LMP_CONNECTED;
+    connection->esco_state = 0;
+}
+
+void lmp_authentication_complete(unsigned handle, unsigned status)
+{
+    lmp_emit_event(AUTHENTICATION_COMPLETE, "1H", status, (uint16_t)handle);
 }

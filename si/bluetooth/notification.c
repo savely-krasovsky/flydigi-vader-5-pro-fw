@@ -1,9 +1,9 @@
 #include "bluetooth/notification.h"
+#include "kernel/heap.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/le_session.h"
-#include "kernel/heap.h"
 #include "system/connection.h"
 
 static int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned length)

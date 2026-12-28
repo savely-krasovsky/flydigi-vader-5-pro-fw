@@ -1,6 +1,7 @@
 #include "bluetooth/lmp_voice.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/lmp.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"

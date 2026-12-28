@@ -1,11 +1,12 @@
 #ifndef SI_LMP_ENCRYPTION_H
 #define SI_LMP_ENCRYPTION_H
 
-#include "bluetooth/lmp_machine.h"
-#include "sdk/classic.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_slave.h"
+#include "bluetooth/radio_frame.h"
+#include "sdk/classic.h"
 
 extern const char lmp_start_fields[];
 

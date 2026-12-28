@@ -1,9 +1,8 @@
 #include "bluetooth/classic_sleep.h"
-#include "bluetooth/classic_clock.h"
-#include "bluetooth/exchange.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 #include "kernel/fault.h"
 
 enum {

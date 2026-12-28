@@ -2,6 +2,7 @@
 #include "driver/flash.h"
 #include "driver/p33.h"
 #include "kernel/init.h"
+#include "storage/sd_path.h"
 #include "storage/sdfile.h"
 #include <stddef.h>
 #include <string.h>

@@ -1,3 +1,4 @@
+#include "bluetooth/attributes.h"
 #include "base/state.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/att.h"

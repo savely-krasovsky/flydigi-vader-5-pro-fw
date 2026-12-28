@@ -3,7 +3,7 @@
 #include "bluetooth/activity_state.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/radio_sleep.h"
-#include "bluetooth/slot_timer.h"
+#include "bluetooth/slots.h"
 
 enum { IDLE_WINDOW = 336, IDLE_DELAY = 8, IDLE_SLEEP = 322, SNIFF = 2 };
 static uint8_t idle_timer = UINT8_MAX;

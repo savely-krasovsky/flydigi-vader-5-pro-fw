@@ -15,7 +15,7 @@ every instruction while SFC is off and reject fetches outside internal RAM.
 The [flash device](../driver/flash.c) derives capacity from the low byte of
 the JEDEC ID. Opening the device checks the size of an optional SPI
 overlay. This board has none.
-The [read path](../driver/flash_read.c) removes whitening on direct reads
+The [read path](../driver/flash.c) removes whitening on direct reads
 below the mapped area and uses ordinary loads within the flash window.
 The [page writer](../driver/flash_program.c) finishes the first page before
 advancing in 256-byte steps. The [VM wrapper](../storage/vm_flash.c) returns
@@ -81,8 +81,8 @@ follow the calls in `update.a` member `flash_fs_api.c.o`. They use the same
 at link time, so their messages are absent from the image.
 
 The [download task](../storage/update_task.c) receives start, write, verify and
-commit messages. The [submitter](../storage/update.c) starts a [session](../storage/update_session.c)
-and selects the other slot from the two [directory entries](../storage/update_directory.c).
+commit messages. The [submitter](../storage/update.c) starts a [session](../storage/update.c)
+and selects the other slot from the two [directory entries](../storage/update_flash.c).
 The session captures the request before allocation and checks the caller's
 current length again after task launch. Each write posts two unused words
 from the sender's stack. The worker takes the bytes from the session buffer.
@@ -94,7 +94,7 @@ two-second reset timer. The timer never fires in this test.
 
 ## Cache and NOR transfers
 
-The [cache driver](../driver/flash_window.c) scans 128 sets of four tags.
+The [cache driver](../driver/flash.c) scans 128 sets of four tags.
 Invalidation includes adjacent lines touching the rounded interval.
 The [port tests](../tests/flash_port.py) compare tag memory, the controller
 registers and the tick delay across a reload. They model the two mask ROM
@@ -140,7 +140,7 @@ selecting it. Both recovery paths use the same stack word.
 The in-memory index contains one 16-bit offset per key. Startup scans
 records until the first failed CRC, including the 4095-byte body implied
 by an erased header. A dirty tail or more than 80 percent occupancy
-triggers [compaction](../storage/vm_collect.c). The collector copies live
+triggers [compaction](../storage/vm_write.c). The collector copies live
 records to the other bank in key order through a 256-byte stack buffer.
 It leaves a pending spare untouched. If a record no longer fits after
 indexing, it formats both banks. The [recovery tests](../tests/diff/test_diff_vm.py)
@@ -150,7 +150,7 @@ The [writer](../storage/vm_write.c) tests for a duplicate using a read of the
 requested size. A shorter, identical prefix can suppress a write. Both
 write entry points program the header normally. Only the second uses DMA
 for the body. If the header fits and the device rejects the body, the
-writer still publishes the new offset. A subsequent [record read](../storage/vm_access.c)
+writer still publishes the new offset. A subsequent [record read](../storage/vm.c)
 checks the entire stored body against the CRC byte, even for a prefix.
 
 The coupled ARM and SI test sends model 130 and requests Switch pairing.

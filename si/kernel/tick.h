@@ -16,6 +16,7 @@ bool tick_is_paused(void);
 uint32_t uptime_ticks(void);
 
 INTERRUPT void tick_irq(void);
+void tick_start(void);
 void tick_timer_init(void);
 void tick_stop(void);
 void tick_restart(void);

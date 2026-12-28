@@ -46,9 +46,9 @@ the buffers. The original retains a second configuration builder when
 switching from both classes to HID without clearing the table. The test
 checks this transition as well as failure to allocate the port block.
 
-[Device events](../usb/events.c) select SD slots and handle OTG slave
+[Device events](../usb/device.c) select SD slots and handle OTG slave
 insertion and removal. Even the HID-only configuration starts the
-[storage worker](../usb/mass_service.c). The wake callback is installed
+[storage worker](../usb/mass.c). The wake callback is installed
 only if the storage interface exists. The [event tests](../tests/diff/test_diff_usb_events.py)
 check both a fresh HID connection and one that retains a storage interface.
 On a fresh connection the tests post messages, run the worker on a
@@ -81,12 +81,12 @@ status and error writes and all three sense bytes. WRITE(10) keeps its
 task name published until the status and media error are visible.
 An exhausted residue changes the status alone. A bulk timeout, offline
 medium or short write also records a media error. If the
-[sector buffer allocation](../usb/memory.c) fails, the storage context
+[sector buffer allocation](../usb/bus.c) fails, the storage context
 can still exist. A [test](../tests/diff/test_diff_scsi.py) submits WRITE(10) in
 that state with no medium. The worker consumes all eight OUT packets,
 leaves low RAM and the previous buffer untouched, then reports failure.
 
-The [bulk status path](../usb/status.c) writes a failed command status
+The [bulk status path](../usb/media.c) writes a failed command status
 before stalling the endpoint, then completes the status in the active
 storage context. A zero-length REQUEST SENSE stalls first. Tests switch
 the active context during the register write and verify both records.
@@ -102,7 +102,7 @@ the result unwritten is outside this test contract.
 ## Setup filter and HID reports
 
 The [board setup filter](../usb/standard.c) shares a short call to the
-[power register reader](../usb/power.c) during SET_CONFIGURATION. Requests
+[power register reader](../usb/device.c) during SET_CONFIGURATION. Requests
 for EP0 pass through to the generic handler. Once configured, GET_STATUS
 returns a zero word for EP1 IN or either direction of EP2. Both endpoint
 feature requests stall. [Tests](../tests/diff/test_diff_setup.py) compare the phase,
@@ -112,11 +112,11 @@ including setup indices with unrelated bits set.
 The primary and secondary interfaces specialize the same
 [HID setup dispatcher](../usb/hid_setup.h). Only the primary interface treats a 187-byte report request in
 mode 12 as a probe and clears the mode hold. The
-[report selectors](../usb/report_select.c) serve both.
+[report selectors](../usb/hid.c) serve both.
 [Tests](../tests/diff/test_diff_setup.py) cover standard, class and vendor requests
 on both interfaces, including overlapping EP0 request and reply storage.
 They check which fields are read again after the copy and resolve
-registered callbacks by symbol. [SET_REPORT](../usb/features.c)
+registered callbacks by symbol. [SET_REPORT](../usb/hid.c)
 handles motor levels and peer records. Tests supply synthetic data
 through the control DMA buffer.
 

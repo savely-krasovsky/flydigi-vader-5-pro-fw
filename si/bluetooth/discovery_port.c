@@ -1,7 +1,6 @@
+#include "bluetooth/discovery_port.h"
 #include "bluetooth/classic_port.h"
-#include "bluetooth/discovery.h"
 #include "bluetooth/radio_test.h"
-#include "bluetooth/random_page.h"
 
 void discovery_alarm(unsigned delay)
 {

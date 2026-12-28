@@ -1,3 +1,6 @@
+#include "bluetooth/tws_transmit.h"
+#include "base/state.h"
+#include "bluetooth/tws_media.h"
 #include "bluetooth/tws_stream.h"
 #include "bluetooth/tws_transfer.h"
 #include "kernel/assert.h"
@@ -101,4 +104,16 @@ void tws_send_pending(TransmitPacket *out)
         transmit_shrink(out, out->length);
         tws_list_append(&out->queue, queue);
     }
+}
+
+MODULE_STATE uint8_t tws_requests;
+
+unsigned tws_tx_space(void)
+{
+    return buffer_largest(tws_stream.tx);
+}
+
+void tws_request(unsigned task)
+{
+    tws_requests |= 1u << task;
 }

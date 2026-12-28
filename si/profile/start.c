@@ -1,3 +1,4 @@
+#include "profile/start.h"
 #include "profile/mapper.h"
 #include "profile/mapping.h"
 #include "profile/track.h"

@@ -5,7 +5,7 @@
 #include "driver/rc_state.h"
 #include "driver/sfc.h"
 #include "driver/sleep_clock.h"
-#include "driver/sleep_timer.h"
+#include "driver/wake_timer.h"
 #include "kernel/interrupt.h"
 
 static void rc_start(void)

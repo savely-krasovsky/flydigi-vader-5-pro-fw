@@ -2,6 +2,7 @@
 #define SI_LE_CONTROL_H
 
 #include "bluetooth/le_link.h"
+#include <stdint.h>
 
 typedef enum {
     LE_SET_IV,
@@ -38,5 +39,7 @@ void le_set_period(LeSlot *slot, int duration, unsigned enable);
 void le_set_hop(LeSlot *slot, unsigned hop);
 void le_set_offset(LeSlot *slot, unsigned slots);
 void le_schedule_wrap(unsigned clock, unsigned bits, LeSlot *slot, const LeParameters *parameters);
+
+void le_set_interval(LeSlot *slot, unsigned interval);
 
 #endif

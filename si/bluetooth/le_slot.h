@@ -8,4 +8,6 @@ LeSlot *le_slot_open(void);
 void le_slot_close(LeSlot *slot);
 void le_cancel_power(LeSlot *slot);
 
+void le_radio_free(LeRadio *radio);
+
 #endif

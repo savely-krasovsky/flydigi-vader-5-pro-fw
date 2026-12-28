@@ -185,15 +185,15 @@ control with two writes and sets its pending bit on restore. Button setup config
 triggers in reverse order. The power switch pins PA8 and PA9 become outputs
 during power-off.
 
-The [board routes](../driver/spi_route.c) put SPI1 in slave mode on group B
+The [board routes](../driver/spi_pins.c) put SPI1 in slave mode on group B
 for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
 in this driver. Opening it hits the assertion before any pad writes.
 [Driver tests](../tests/diff/test_diff_bus.py) also supply group B at the SPI2 route
 lookup in both emulators. This exercises the alternate D+/D− output path
 without changing the firmware's selection.
 
-The [Main chip-select interrupt](../link/bus_select.c) ends in
-[transfer cleanup](../link/bus_idle.c). When preparing the [reply](../link/exchange.c), the interrupt
+The [Main chip-select interrupt](../link/bus.c) ends in
+[transfer cleanup](../link/bus.c). When preparing the [reply](../link/exchange.c), the interrupt
 samples the right motor before the left. [Link tests](../tests/diff/test_diff_link.py)
 advance both levels together once per emulator step and check that order,
 including with PA8 and PA9 pressed together.

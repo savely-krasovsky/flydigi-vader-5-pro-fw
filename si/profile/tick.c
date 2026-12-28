@@ -1,5 +1,9 @@
+#include "profile/tick.h"
+#include "profile/follow.h"
 #include "profile/mapper.h"
+#include "profile/sequence.h"
 #include "profile/track.h"
+#include "profile/trigger.h"
 
 static bool pressed(const MotionTrack *track)
 {

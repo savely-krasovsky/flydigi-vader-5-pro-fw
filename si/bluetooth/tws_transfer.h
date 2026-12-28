@@ -2,7 +2,9 @@
 #define SI_TWS_TRANSFER_H
 
 #include "bluetooth/tws_data.h"
+#include "bluetooth/tws_media.h"
 #include "bluetooth/tws_stream.h"
+#include "bluetooth/tws_transmit.h"
 
 enum { RX_DRAINED = 1, RX_RESUMED, FRAGMENT_LIMIT = 679, SYNC_DATA = 1, CLOCK_LIST = 1 };
 
@@ -17,7 +19,6 @@ _Static_assert(sizeof(TwsSyncHeader) == 12 && offsetof(TwsSyncHeader, acknowledg
 
 void tws_check_rx(void);
 void tws_resume_rx(void);
-void tws_send_pending(TransmitPacket *out);
 
 /* Both packet builders share the same wire header and receive queue rules. */
 static inline TransmitPacket *tws_start_packet(unsigned size)

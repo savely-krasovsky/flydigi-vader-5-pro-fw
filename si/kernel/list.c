@@ -27,3 +27,32 @@ KERNEL_RAM(core) void list_append(TaskList *list, TaskNode *node)
     node->list = list;
     list->count++;
 }
+
+KERNEL_RAM(core) void list_init(TaskList *list)
+{
+    list->cursor = &list->end;
+    list->end.key = UINT32_MAX;
+    list->end.next = &list->end;
+    list->end.previous = &list->end;
+    list->count = 0;
+}
+
+/* Delay and event lists preserve FIFO order for identical keys. */
+KERNEL_RAM(core) void list_insert(TaskList *list, TaskNode *node)
+{
+    ListLink *previous;
+    if (node->link.key == UINT32_MAX)
+        previous = list->end.previous;
+    else {
+        previous = &list->end;
+        while (previous->next->key <= node->link.key)
+            previous = previous->next;
+    }
+
+    node->link.next = previous->next;
+    node->link.next->previous = &node->link;
+    node->link.previous = previous;
+    previous->next = &node->link;
+    node->list = list;
+    list->count++;
+}

@@ -1,3 +1,4 @@
+#include "profile/touch.h"
 #include "bluetooth/notification.h"
 #include "profile/flashplay_state.h"
 #include "profile/mapper.h"

@@ -1,9 +1,12 @@
-/* Synchronization and power updates run once per receive slot. */
+#include "bluetooth/radio_tracking.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
-#include "bluetooth/radio_link.h"
+#include "bluetooth/radio_frame.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/br23.h"
+
+/* Synchronization and power updates run once per receive slot. */
 
 enum { CLOCK_SAMPLES = 60, POWER_FAST_INTERVAL = 10 };
 

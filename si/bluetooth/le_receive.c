@@ -2,7 +2,6 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
-#include "bluetooth/format.h"
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"

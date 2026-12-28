@@ -1,3 +1,4 @@
+#include "storage/update_task.h"
 #include "driver/flash.h"
 #include "driver/power.h"
 #include "kernel/message.h"

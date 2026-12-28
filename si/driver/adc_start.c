@@ -1,3 +1,4 @@
+#include "driver/adc_start.h"
 #include "driver/adc.h"
 #include "driver/adc_conversion.h"
 #include "driver/adc_state.h"

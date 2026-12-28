@@ -1,3 +1,4 @@
+#include "usb/irq.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "system/connection.h"
@@ -5,6 +6,7 @@
 #include "usb/bus.h"
 #include "usb/control.h"
 #include "usb/controller.h"
+#include "usb/request.h"
 #include "usb/usb_state.h"
 
 enum { SUSPEND = 1, RESUME = 2, BUS_RESET = 4, ENABLE_IO = 1u << 12 };

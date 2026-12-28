@@ -1,8 +1,10 @@
+#include "usb/request.h"
 #include "driver/br23.h"
 #include "usb/control.h"
 #include "usb/controller.h"
+#include "usb/descriptor.h"
 #include "usb/endpoint.h"
-#include "usb/interface.h"
+#include "usb/hid.h"
 #include "usb/usb_state.h"
 
 enum { REMOTE_WAKEUP = 1, TEST_MODE = 2 };

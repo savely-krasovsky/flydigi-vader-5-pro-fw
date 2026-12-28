@@ -1,3 +1,4 @@
+#include "usb/mode.h"
 #include "base/state.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
@@ -5,8 +6,11 @@
 #include "kernel/task.h"
 #include "usb/bus.h"
 #include "usb/controller.h"
+#include "usb/endpoint_config.h"
 #include "usb/interface.h"
+#include "usb/irq.h"
 #include "usb/mass.h"
+#include "usb/standard.h"
 #include "usb/usb_state.h"
 
 MODULE_STATE UsbPort usb_port_state;

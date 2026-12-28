@@ -1,5 +1,6 @@
 #include "bluetooth/inquiry_event.h"
 #include "bluetooth/bulk.h"
+#include "bluetooth/handoff.h"
 
 enum { RESULT_WITH_RSSI = 34, EXTENDED_RESULT = 47 };
 

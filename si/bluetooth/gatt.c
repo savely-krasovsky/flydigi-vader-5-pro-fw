@@ -1,6 +1,8 @@
 #include "bluetooth/gatt.h"
 #include "bluetooth/acl_reply.h"
+#include "bluetooth/attributes.h"
 #include "bluetooth/gatt_database.h"
+#include "bluetooth/le_acl.h"
 #include "bluetooth/le_session.h"
 #include "kernel/task.h"
 #include "system/peers.h"

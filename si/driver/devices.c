@@ -1,5 +1,5 @@
 #include "driver/devices.h"
-#include "driver/charger.h"
+#include "driver/charger_start.h"
 #include "driver/charger_state.h"
 
 /* Only the charger has a device node in this build. It is initialized

@@ -1,3 +1,4 @@
+#include "driver/wake_timer.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/p33_bus.h"

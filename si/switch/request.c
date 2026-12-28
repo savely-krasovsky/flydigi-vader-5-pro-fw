@@ -1,7 +1,7 @@
 #include "switch/request.h"
 #include "kernel/heap.h"
+#include "switch/report.h"
 #include "switch/session_state.h"
-#include "switch/subcommand.h"
 #include "system/flags.h"
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */

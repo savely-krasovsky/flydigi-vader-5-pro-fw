@@ -2,6 +2,9 @@
 #define SI_SNIFF_H
 
 #include "bluetooth/lmp.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 typedef struct SniffConnection {
     uint8_t state, negotiations;
@@ -25,16 +28,12 @@ void sniff_refused(LmpConnection *connection);
 void unsniff_refused(LmpConnection *connection);
 uint8_t sniff_allowed(LmpConnection *connection);
 SniffConnection *sniff_open(LmpConnection *connection);
-uint16_t sniff_next(LmpConnection *connection);
-uint16_t sniff_separation(LmpConnection *first, LmpConnection *second);
 void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attempts,
                    uint16_t timeout);
 void sniff_close(LmpConnection *connection, bool resume);
 void sniff_detach(LmpConnection *connection);
-void sniff_exit(LmpConnection *connection);
-void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters);
 void sniff_peer_exit(LmpConnection *connection);
-void sniff_request_exit(LmpConnection *connection);
-void mode_change(unsigned mode, unsigned handle, unsigned interval);
+
+void sniff_begin(void *context);
 
 #endif

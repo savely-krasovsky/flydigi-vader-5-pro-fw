@@ -56,8 +56,6 @@ typedef struct {
 const PadReports *gamepad_reports(void);
 
 void xinput_update(void);
-void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt);
-void switch_update(uint32_t buttons, uint8_t hat);
 
 extern const uint8_t xbox_buttons[12];
 extern const uint8_t simple_buttons[12];

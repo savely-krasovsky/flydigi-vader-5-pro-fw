@@ -1,5 +1,7 @@
-#include "bluetooth/discovery.h"
+#include "bluetooth/discovery_rx.h"
 #include "bluetooth/access_code.h"
+#include "bluetooth/discovery.h"
+#include "bluetooth/discovery_port.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 

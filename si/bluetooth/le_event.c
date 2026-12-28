@@ -2,7 +2,6 @@
 #include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/le_meta.h"
-#include "bluetooth/le_config.h"
 #include "bluetooth/transport.h"
 
 enum { ENCRYPTION_CHANGE = 8, KEY_REFRESH_COMPLETE = 48, READ_REMOTE_FEATURES = 4 };

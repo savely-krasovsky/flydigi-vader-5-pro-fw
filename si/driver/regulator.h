@@ -9,7 +9,4 @@ enum { LDO13_ENABLE = 1u << 2, KEEP_CLOCKS = 0x8400 };
 
 void regulator_select(RegulatorMode mode);
 
-void regulator_suspend(void);
-void regulator_resume(void);
-
 #endif

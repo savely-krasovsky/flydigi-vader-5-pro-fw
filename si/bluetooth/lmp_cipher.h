@@ -2,6 +2,8 @@
 #define SI_LMP_CIPHER_H
 
 #include "bluetooth/lmp.h"
+#include <stddef.h>
+#include <stdint.h>
 
 enum {
     ENCRYPTION_MODE_REQUEST = 30,
@@ -36,5 +38,7 @@ void lmp_receive_start(LmpConnection *connection, uint8_t *random);
 void lmp_receive_stop(LmpConnection *connection);
 void lmp_receive_pause(LmpConnection *connection);
 void lmp_receive_resume(LmpConnection *connection);
+
+void lmp_receive_capability(LmpConnection *connection, const uint8_t *io);
 
 #endif

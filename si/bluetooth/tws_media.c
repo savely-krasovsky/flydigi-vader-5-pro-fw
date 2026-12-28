@@ -1,4 +1,6 @@
+#include "bluetooth/tws_media.h"
 #include "bluetooth/tws.h"
+#include "bluetooth/tws_transmit.h"
 #include "kernel/interrupt.h"
 #include "kernel/message.h"
 #include <string.h>

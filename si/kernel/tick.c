@@ -7,6 +7,7 @@
 #include "kernel/idle.h"
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
+#include "kernel/scheduler_state.h"
 #include "kernel/tick_state.h"
 
 volatile uint32_t jiffies = 10;
@@ -85,4 +86,18 @@ bool tick_is_paused(void)
 uint32_t uptime_ticks(void)
 {
     return jiffies;
+}
+
+void tick_start(void)
+{
+    interrupt_register(IRQ_TICK, 1, tick_irq);
+    int rate = clock_lookup("sys");
+    TICK_TIMER->count = 0;
+    TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
+    TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;
+}
+
+void tick_timer_init(void)
+{
+    tick_start();
 }

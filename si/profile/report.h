@@ -44,19 +44,13 @@ _Static_assert(sizeof(Contact) == 5 && offsetof(Contact, x_low) == 1 &&
                    sizeof(TouchReport) == 17,
                "touch report");
 
-uint8_t flashplay_contacts(TouchReport *report, unsigned filter);
-
 enum { FLASHPLAY_READ_IDENTITY = 0xa5, FLASHPLAY_SET_MODE = 0xac };
 
 void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor);
-void flashplay_frame(FlashplayInput *input);
 void flashplay_output(TouchReport *report);
 void flashplay_send(const uint8_t *data, unsigned length);
 void flashplay_send_direct(void);
-void flashplay_send_touch(const uint8_t *report);
 
 extern const uint8_t profile_serial_reply[16];
-
-void flashplay_reset(void);
 
 #endif

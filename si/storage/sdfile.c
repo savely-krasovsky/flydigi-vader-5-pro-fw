@@ -3,6 +3,7 @@
 #include "kernel/heap.h"
 #include "kernel/init.h"
 #include "storage/sd_mount.h"
+#include "storage/sd_path.h"
 #include <string.h>
 
 enum { INVALID_WRITE = -250 };

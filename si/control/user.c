@@ -6,7 +6,7 @@
 #include "control/reconnect.h"
 #include "control/task_state.h"
 #include "driver/br23.h"
-#include "driver/charger.h"
+#include "driver/charger_detect.h"
 #include "input/motion.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"

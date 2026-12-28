@@ -92,7 +92,7 @@ The tests replace it during Read Local Version and check which instance
 receives the waiting step. On the initial Switch page a peer change during
 the first two address writes affects only the following four bytes.
 
-Startup and [LE disconnect recovery](../bluetooth/host_resume.c) share
+Startup and [LE disconnect recovery](../bluetooth/host_init.c) share
 [advertising commands](../bluetooth/host_advertising.h). The tests observe
 the six-byte undirected address 32 bytes below the entry stack pointer
 during startup and 38 bytes below it during recovery. The initial Classic
@@ -101,7 +101,7 @@ Disconnect recovery sends the four commands without waiting for replies.
 It advances the live step byte after each transport callback. A fifth step
 only records completion. Tests replace the byte during each command and
 check the resulting payloads, including a wrap from 255 to zero.
-A [restart](../bluetooth/host_start.c) reuses the existing pool.
+A [restart](../bluetooth/host_init.c) reuses the existing pool.
 The [host tests](../tests/diff/test_diff_host.py)
 inject events through the real transport and observe commands, delays and
 outbound ACL packets. They also cover the Switch report interval in sniff

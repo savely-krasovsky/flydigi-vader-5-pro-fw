@@ -1,3 +1,4 @@
+#include "switch/rumble_usb.h"
 #include "switch/rumble_band.h"
 
 /* Both motors share the most recent low-band level on this transport. */

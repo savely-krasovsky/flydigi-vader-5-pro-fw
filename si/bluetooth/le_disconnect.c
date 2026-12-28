@@ -1,5 +1,4 @@
 #include "bluetooth/le_disconnect.h"
-#include "bluetooth/capabilities.h"
 #include "bluetooth/transport.h"
 
 enum { DISCONNECTION_COMPLETE = 5, FAILED_TO_ESTABLISH = 0x3e };

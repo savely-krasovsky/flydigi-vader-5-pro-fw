@@ -2,6 +2,8 @@
 #define SI_CLASSIC_EXCHANGE_H
 
 #include "bluetooth/baseband.h"
+#include <stddef.h>
+#include <stdint.h>
 
 enum { RADIO_SLOTS = 16, RADIO_FRAMES = 3, RADIO_RX_BANKS = 2, RADIO_RX_SIZE = 1024 };
 
@@ -42,24 +44,11 @@ extern ClassicExchange classic_exchange;
 extern uint8_t coexistence_timer;
 void radio_coexistence(void *context);
 
-void radio_gain(RadioFrame *frame, bool automatic, int gain);
-void radio_frame_power(RadioFrame *frame, unsigned level);
-void radio_frame_calibrate(RadioFrame *frame);
-void radio_frame_edr(RadioFrame *frame, uint8_t enable);
-void radio_frame_key(RadioFrame *frame, const uint8_t *key);
-void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx);
-int radio_multiple_links(void);
-RadioFrame *radio_frame_alloc(void);
-void radio_frame_release(RadioFrame *frame);
-uint8_t radio_hop_index(RadioFrame *frame);
-void radio_frame_select(RadioFrame *frame, uint8_t phase);
-void radio_frame_suspend(RadioFrame *frame);
 void radio_frame_phase(RadioFrame *frame, uint8_t phase);
-void radio_schedule_enable(int enable);
 void radio_enable_rx(RadioFrame *frame, unsigned bank);
 void radio_link_enable(RadioFrame *frame, unsigned bank, uint8_t enable);
-void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer);
-void radio_prepare_rx(RadioLink *link, unsigned bank);
 void radio_fill_channels(uint8_t zero_based);
+
+void radio_sync_rx(RadioLink *link);
 
 #endif

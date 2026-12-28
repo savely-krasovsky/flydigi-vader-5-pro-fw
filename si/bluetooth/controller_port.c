@@ -5,7 +5,7 @@
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 #include "driver/power.h"
-#include "driver/sleep_timer.h"
+#include "driver/wake_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/task_timer.h"
 #include <stddef.h>

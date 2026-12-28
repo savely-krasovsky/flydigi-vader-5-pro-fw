@@ -1,8 +1,9 @@
+#include "usb/transfer.h"
 #include "driver/power.h"
 #include "kernel/task_config.h"
-#include "usb/endpoint.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"
+#include "usb/receive.h"
 
 #define BANK_COUNT(n) ((n) > BLOCKS_PER_BANK ? BLOCKS_PER_BANK : (n))
 

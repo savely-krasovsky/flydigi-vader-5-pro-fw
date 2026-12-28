@@ -1,5 +1,4 @@
 #include "link/command.h"
-#include "link/board.h"
 #include "link/board_state.h"
 #include "link/display.h"
 #include "link/exchange.h"

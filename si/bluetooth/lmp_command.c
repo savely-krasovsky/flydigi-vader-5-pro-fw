@@ -1,3 +1,4 @@
+#include "bluetooth/lmp_command.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/inquiry_event.h"
@@ -8,6 +9,7 @@
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/sniff.h"
+#include "bluetooth/sniff_cycle.h"
 #include "kernel/interrupt.h"
 #include "kernel/message.h"
 #include "kernel/task_timer.h"
