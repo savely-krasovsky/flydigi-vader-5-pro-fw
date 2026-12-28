@@ -1,4 +1,5 @@
 #include "storage/vm_write.h"
+#include "storage/backend.h"
 #include "driver/crc.h"
 #include "driver/flash_program.h"
 #include "reconstruction/ram.h"
@@ -98,3 +99,9 @@ int vm_write_dma(RecordKey key, const void *data, uint16_t size)
 {
     return vm_append(key, data, size, true);
 }
+
+REGISTER_SYSCFG(vm_store, 1) = {.start = vm_start,
+                                .accept = vm_accept,
+                                .read = vm_read,
+                                .write = vm_write,
+                                .write_dma = vm_write_dma};

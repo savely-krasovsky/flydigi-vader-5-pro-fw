@@ -10,7 +10,9 @@
     initcall_end = .;
 }
 .rodata.system_services : {
-    KEEP(*(.rodata.system_services))
+    system_services = .;
+    KEEP(*/system/*.o(.early.initcall))
+    KEEP(*(.early.initcall))
     system_services_end = .;
 }
 .late.initcall : {
@@ -19,7 +21,8 @@
     late_initcall_end = .;
 }
 .rodata.storage_services : {
-    KEEP(*(.rodata.storage_services))
+    storage_services = .;
+    KEEP(*(.platform.initcall))
     storage_services_end = .;
 }
 .module.initcall : {

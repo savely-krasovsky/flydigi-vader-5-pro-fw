@@ -1,5 +1,6 @@
 /* A small link client with a sparse ten-bit lookup table and a running
  * history. Only the check-development image includes this module. */
+#include "system/init.h"
 #include <stdint.h>
 
 enum { WINDOW = 16 };
@@ -7,6 +8,16 @@ static const uint16_t level[1024] = {[0] = 7, [511] = 91, [1023] = 4095};
 static uint16_t history[WINDOW];
 static uint16_t sequence = 1;
 static uint16_t total;
+
+static unsigned sample_starts;
+
+static int sample_start(void)
+{
+    ++sample_starts;
+    return 0;
+}
+
+platform_initcall(sample_start);
 
 uint32_t sample_report(unsigned index)
 {

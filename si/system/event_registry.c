@@ -2,6 +2,7 @@
  * short calls for pool insertion, queue startup and registration. */
 #pragma code_seg(".text.append_listener")
 #include "system/event.h"
+#include "system/init.h"
 #include "system/event_dispatch.h"
 #include "reconstruction/startup.h"
 #include "base/list.h"
@@ -53,6 +54,8 @@ int event_start(void)
     task_launch(event_task, event_name);
     return 0;
 }
+
+early_initcall(event_start);
 
 void event_abort(void)
 {

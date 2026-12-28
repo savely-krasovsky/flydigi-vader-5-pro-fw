@@ -1,4 +1,5 @@
 #include "storage/config.h"
+#include "storage/backend.h"
 #include "reconstruction/catalog.h"
 #include "driver/crc.h"
 #include "storage/address.h"
@@ -171,3 +172,8 @@ int config_read(RecordKey key, void *data, uint16_t size)
     memcpy(data, record.data, record.length);
     return record.length;
 }
+
+REGISTER_SYSCFG(file_store, 0) = {.start = config_start,
+                                  .accept = config_accept,
+                                  .read = config_read,
+                                  .read_index = config_read_index};

@@ -21,13 +21,14 @@ SECTIONS
         */profile/step.o(.text.profile.step)
         *(.text .text.* .gpio_ram .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
-    .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
+    .tws_calls : { tws_calls_begin = .; KEEP(*(.tws_sync_call)) tws_calls_end = .; }
     .rodata : {
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
         *(.rodata.event_hooks)
         event_hooks_end = .;
-        *(.rodata.targets)
+        targets = .;
+        KEEP(*(.lp_target))
         idle_targets_end = .;
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld

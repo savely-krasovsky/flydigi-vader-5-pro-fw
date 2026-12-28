@@ -1,4 +1,5 @@
 #include "storage/address.h"
+#include "storage/backend.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
 #include "reconstruction/catalog.h"
@@ -185,3 +186,6 @@ int address_write(RecordKey key, const void *data, uint16_t size)
     mutex_unlock(&addresses.lock);
     return result;
 }
+
+REGISTER_SYSCFG(address_store, 2) = {
+    .start = address_start, .accept = address_accept, .read = address_read, .write = address_write};

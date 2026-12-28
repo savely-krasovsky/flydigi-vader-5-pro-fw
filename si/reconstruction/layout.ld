@@ -581,7 +581,7 @@ SECTIONS
         *(.text.classic_tws_code.keys)
         *(.text.key_event)
     }
-    .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
+    .tws_calls : { tws_calls_begin = .; KEEP(*(.tws_sync_call)) tws_calls_end = .; }
     .rodata.tws_channels : { INCLUDE reconstruction/tws_channels.ld }
     .text.update : { *(.text.update_transform) }
     .rodata.devices : { INCLUDE reconstruction/devices.ld }
@@ -625,7 +625,11 @@ SECTIONS
     INCLUDE reconstruction/init.ld
     .rodata.event_hooks : { *(.rodata.event_hooks) event_hooks_end = .; }
     .rodata.stores : { INCLUDE reconstruction/stores.ld }
-    .rodata.targets : { *(.rodata.targets) idle_targets_end = .; }
+    .rodata.targets : {
+        targets = .;
+        KEEP(*(.lp_target))
+        idle_targets_end = .;
+    }
 
     .text.bigint : { *(.crypto_bigint_code) }
     .sdk.text.hash : { *(.crypto_code) }

@@ -35,6 +35,7 @@ def check(elf, binary):
         cpu = VolumeBoot(app=image)
         cpu.symbols.update(symbols)
         saved = cpu.launch_volume(saved)
+        require(cpu.read(symbols["sample_starts"], "I") == (1,), "Sample client started once")
 
     # The serial number starts at one, the history at zero. Cross the
     # ring boundary and exercise both ends of the lookup table.
