@@ -7,8 +7,8 @@ from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
-from tools.layout import (FLASH, Range, compare_body, compare_image, constant_pool, local_section, module_address,
-                          provider, source_ranges)
+from tools.layout import (FLASH, Range, compare_body, compare_image, constant_pool, image_regressions,
+                          local_section, module_address, provider, source_ranges)
 
 
 class ImageTests(unittest.TestCase):
@@ -43,6 +43,19 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(result["differences_outside_sections"], [(0, 1), (4, 6), (9, 10)])
         with self.assertRaises(ValueError):
             compare_image(actual, original, 7, spans + spans)
+
+    def test_only_open_flash_spans_may_differ_between_fixed_ranges(self):
+        original = bytes(8)
+        spans = [Range(FLASH + 1, FLASH + 3, ".text.open", "open"),
+                 Range(FLASH + 4, FLASH + 6, ".text.other", "open")]
+        for offset, failures in enumerate((["file gap [0x0, 0x1)"], [], [], ["file gap [0x3, 0x4)"],
+                                           [], ["RAM load image"], ["RAM load image", "file gap [0x6, 0x7)"],
+                                           ["RAM load image", "file gap [0x7, 0x8)"])):
+            with self.subTest(offset=offset):
+                changed = bytearray(original)
+                changed[offset] = 1
+                flat = compare_image(changed, original, 5, spans)
+                self.assertEqual(list(image_regressions(flat)), failures)
 
     def test_disjoint_spans_with_the_same_name(self):
         spans = [Range(FLASH+i, FLASH+i+2, ".text.f", "open") for i in (0, 3)]

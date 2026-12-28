@@ -241,7 +241,8 @@ the complete range in `match`.
 Run `make -C si SDK=1 match` to reproduce the last column. In
 `si/out/sdk/matches.json`, `flat_image.differences_by_section` lists
 nonzero counts by original section. `differences_outside_sections`
-is empty. The variable-name clock query and eight out-of-line SDK
+is empty. The SDK check rejects any difference in these gaps or in the
+RAM copy. The variable-name clock query and eight out-of-line SDK
 adapters now run in the [component link](building.md). This also
 preserves the original fill between functions. All 24,980 bytes copied
 to RAM match, including the bytes excluded from the range count.
