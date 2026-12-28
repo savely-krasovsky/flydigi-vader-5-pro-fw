@@ -28,9 +28,9 @@ typedef struct {
 _Static_assert(sizeof(ProfileBlock) == 20 && offsetof(ProfileBlock, data) == 3,
                "Flashplay command");
 
-typedef struct {
-    uint8_t command, selector, reserved[2];
-} FlashplaySelector;
+/* The BR23 compares the command, selector and two reserved zero
+ * bytes as one little-endian word in its request frame. */
+typedef uint32_t FlashplaySelector;
 
 _Static_assert(sizeof(FlashplaySelector) == 4, "Main serial selector");
 
@@ -62,7 +62,7 @@ static uint8_t checksum(const uint8_t *data, unsigned length)
     return sum;
 }
 
-static inline void report_status(void)
+static inline __attribute__((always_inline)) void report_status(void)
 {
     uint8_t level = controller.sample.percent & 15;
     uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
@@ -200,20 +200,15 @@ void flashplay_command(const uint8_t *value, uint16_t length, uint8_t serial[FLA
     if (!length)
         return;
 
-    /* The four-byte serial request is compared as a complete record
-     * before the host dispatches individual short commands. */
-    if (length == sizeof query) {
-        query =
-            (FlashplaySelector){.command = FLASHPLAY_READ_IDENTITY, .selector = IDENTITY_SERIAL};
-        if (!memcmp(&block, &query, sizeof query))
-            send_serial(serial);
-    }
-
-    /* Keep the two length tests independent. In the BR23 build the
-     * short motor command ends in one conditional block, so a pending
-     * SPI interrupt cannot sample the two levels halfway through. */
-    if (length <= sizeof query)
+    if (length <= sizeof query) {
+        /* The serial reply precedes the short-command dispatch. */
+        if (length == sizeof query) {
+            query = FLASHPLAY_READ_IDENTITY | (IDENTITY_SERIAL << 8);
+            if (!memcmp(&block, &query, sizeof query))
+                send_serial(serial);
+        }
         short_command((const uint8_t *)&block);
+    }
     if (length == sizeof block &&
         checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
         configure(&block);

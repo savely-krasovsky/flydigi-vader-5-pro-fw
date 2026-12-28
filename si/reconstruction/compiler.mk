@@ -39,7 +39,7 @@ OPT_SIZE := bluetooth/classic_radio.o \
         bluetooth/radio_tracking.o bluetooth/random_page.o bluetooth/role_rx.o \
         driver/board_off.o feedback/profile.o \
         feedback/request.o input/feedback.o input/hid_reports.o link/bluetooth.o \
-        link/identity.o link/mode.o profile/command.o profile/follow.o profile/frame.o \
+        link/identity.o link/mode.o profile/follow.o profile/frame.o \
         profile/output.o profile/sequence.o switch/motion.o \
         switch/rumble_packet.o switch/subcommand.o system/apps.o system/heap.o \
         usb/report_select.o usb/standard.o
