@@ -1,4 +1,18 @@
 # Offline emulator, ARM interoperation and reference comparisons.
+REF ?= $(WORK)/app.bin
+.PHONY: reference audit match
+reference:
+	PYTHON="$(abspath $(PYTHON))" sh tools/reference.sh $(if $(UFW),"$(UFW)")
+
+audit:
+	$(PYTHON) research/audit.py "$(REF)"
+
+match: $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/layout.bin)
+	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
+ifeq ($(SDK),1)
+	cmp "$(REF)" $(OUT)/layout.bin
+endif
+
 export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
 EMU := $(WORK)/test-cpu/pi32v2_emu/emu.c
 TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image check-development practical verify)

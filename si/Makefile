@@ -7,7 +7,6 @@ PI32_CLANG ?= $(abspath $(F5_TOOLS)/jieli-linux-toolchains-20260730.1/pi32v2/bin
 export PI32_CLANG
 WORK := ../work/si
 PYTHON ?= $(WORK)/venv/bin/python
-REF ?= $(WORK)/app.bin
 BIN := $(dir $(PI32_CLANG))
 ifneq ($(filter image check-image compare-image check-development practical verify,$(MAKECMDGOALS)),)
 SDK ?= 1
@@ -165,8 +164,7 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 	$(PYTHON) tools/image.py $< $@
 endif
 
-# Link by section order. Expected ranges are only used for verification.
-.PHONY: layout match
+.PHONY: layout
 layout: $(OUT)/layout.elf
 
 $(OUT)/layout.elf: reconstruction/layout.ld $(FIRMWARE) $(SCHEDULE_INPUTS)
@@ -177,22 +175,10 @@ $(OUT)/layout.elf check-layout: private LINK += -T reconstruction/imports.ld
 $(OUT)/layout.elf: reconstruction/imports.ld
 endif
 
-match: $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/layout.bin)
-	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
-ifeq ($(SDK),1)
-	cmp "$(REF)" $(OUT)/layout.bin
-endif
-
-.PHONY: venv reference audit
+.PHONY: venv
 venv:
 	python3 -m venv $(WORK)/venv
 	$(PYTHON) -m pip install -r tools/requirements.txt
-
-reference:
-	PYTHON="$(abspath $(PYTHON))" sh tools/reference.sh $(if $(UFW),"$(UFW)")
-
-audit:
-	$(PYTHON) research/audit.py "$(REF)"
 
 CLANG_FORMAT ?= ../work/venv/bin/clang-format
 
@@ -203,4 +189,5 @@ format:
 format-check:
 	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
-include tests/Makefile.inc
+# Firmware-only checkouts can omit the comparison and emulator tests.
+include $(wildcard tests/Makefile.inc)

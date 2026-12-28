@@ -9,6 +9,12 @@ link also exposes the internal stages of the gamepad loop. The [SDK
 rules](../sdk/Makefile.inc) supply optional library inputs. [Test
 targets](../tests/Makefile.inc) run separately from compilation.
 
+With the toolchain and dependencies installed, `make -C si image` works
+without `si/tests/`, `si/research/` or the comparison tools `layout.py`,
+`reference.sh` and `emulator.py`. Building still uses pyelftools and
+the PI32v2 instruction tables from `pi32v2_emu.encoding`. Running
+`check-image` also requires the test tree and CPU emulator.
+
 ## Which addresses matter
 
 The public BR23 SDK gives us section names, registration rules and a
