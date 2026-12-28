@@ -39,6 +39,8 @@ static inline void center(MotionTrack *track, unsigned index)
         y += state->filtered_y[1] * track->step / 80;
     }
     track->x += x;
+    /* Restore the cooldown offset for the scan loop after the scale products. */
+    __asm__("" : : "r"(offsetof(Controller, mapping.motion_cooldown)));
     track->y += y;
     track_clamp(index);
     state->anchor.x = (int16_t)track->x / 4;
@@ -146,7 +148,7 @@ static void drag(MotionTrack *track)
 {
     int dx = track->dx, dy = track->dy;
     if (track->ticks <= 3) {
-        int scale = track->ticks == 0 ? 0 : track->ticks == 1 ? 2 : track->ticks == 2 ? 16 : 48;
+        int scale = track->ticks == 0 ? 0 : track->ticks == 1 ? 2 : track->ticks < 3 ? 16 : 48;
         dx = dx * scale / 128;
         dy = dy * scale / 128;
     }
@@ -313,12 +315,14 @@ static void tick(unsigned index)
         move_anchor:
             center(track, index);
             return;
-        case MAP_DRAG:
-            if (track->duration > track->ticks)
+        case MAP_DRAG: {
+            uint8_t duration = track->duration;
+            if (track->ticks < duration)
                 drag(track);
             else if (!pressed(track))
                 break;
             return;
+        }
         case MAP_HOLD:
             hold(index);
             return;
