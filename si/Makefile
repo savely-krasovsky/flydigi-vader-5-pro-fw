@@ -102,8 +102,11 @@ TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std
               -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. -include tools/lint.h \
               -isystem $(abspath $(BIN)../include)
 LINT_TARGETS := $(addprefix lint/,$(LINTED))
-.PHONY: lint $(LINT_TARGETS) compile-commands
-lint: $(LINT_TARGETS)
+.PHONY: lint lint-layers $(LINT_TARGETS) compile-commands
+lint: lint-layers $(LINT_TARGETS)
+lint-layers:
+	$(PYTHON) -B tools/check-layers.py
+	$(PYTHON) -B tools/test_check_layers.py
 $(LINT_TARGETS): lint/%:
 	@$(CLANG_TIDY) --quiet --warnings-as-errors='*' $(TIDY_CHECKS) $* -- $(TIDY_FLAGS)
 # The service records nest macros that repeat their arguments. The checks that

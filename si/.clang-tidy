@@ -37,4 +37,4 @@ Checks: >
 # The others still have findings, because the sources were written to compile
 # to the bytes of the factory image. The list only gets shorter: a check
 # leaves it once its findings are resolved.
-HeaderFilterRegex: '(^|si/)(\./)?(base|bluetooth|driver|feedback|input|lighting|link|profile|reconstruction|sdk|storage|switch|system|usb)/[^/]+\.h$'
+HeaderFilterRegex: '(^|si/)(\./)?(base|bluetooth|control|driver|feedback|input|kernel|lighting|link|profile|sdk|storage|switch|system|usb)/[^/]+\.h$'

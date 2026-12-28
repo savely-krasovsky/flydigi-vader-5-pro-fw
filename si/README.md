@@ -59,6 +59,29 @@ Neither count establishes that the images behave alike outside the cases
 observed. Timing on hardware is unverified. The [known differences](docs/verification.md#known-differences)
 are listed with their reasons.
 
+## Layers
+
+A directory includes itself and the layers below it, never another directory
+of its own layer. The kernel and the drivers are the one exception.
+
+| Layer | Directories | What it holds |
+| --- | --- | --- |
+| base | `base` `sdk` | lists, byte access, headers of the vendor libraries |
+| board | `kernel` `driver` | the RTOS and its memory, registers, clocks, flash, power |
+| devices | `storage` `feedback` `lighting` | records in flash, motors, LEDs |
+| system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
+| link | `link` | the SPI exchange with Main |
+| transport | `usb` `bluetooth` | the ways to a host |
+| input | `input` | buttons, sticks, motion and the reports made of them |
+| protocol | `switch` `profile` | the Switch commands, Flashplay mappings |
+| control | `control` | the applications and the tasks that join them all, startup, power |
+
+**To call upwards**, the lower directory declares the function in its header
+and names the layer that provides it, and a file of that layer defines it.
+
+`make lint` checks this by the `#include` lines, with
+[check-layers.py](tools/check-layers.py).
+
 ## State
 
 A module owns its variables, and other directories reach them through its
@@ -73,6 +96,9 @@ functions.
   for each field changes it. The compiler knows nothing about these calls, so
   each one reads and writes the memory again, as state shared with interrupts
   needs. A pair of values that an interrupt must not divide still needs a lock.
+
+Some headers show variables to other directories today. check-layers.py lists
+them, and the list only gets shorter.
 
 [MODULE_STATE](base/state.h) keeps a static struct in one piece, so that the
 tests find its fields.
