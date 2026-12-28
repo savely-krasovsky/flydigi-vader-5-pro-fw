@@ -42,6 +42,13 @@ def compare(elf, app):
                        134, 164, 226, 246):
             receive(pair, bytes([opcode | transaction]))
             require(pop(pair, link) == bytes([8 | transaction, opcode//2, 26]), "Unknown opcode")
+    # A remote initiator may request the supported key sizes. The same
+    # request from a responder receives a feature-not-supported reply.
+    for role, transaction, reply in ((1, 0, (118, 255, 255)), (0, 1, (9, 58, 26))):
+        for cpu in pair.both:
+            cpu.write(FIRST+42, "B", role)
+        receive(pair, bytes([116 | transaction]))
+        require(pop(pair, link) == bytes(reply), "Role-specific key size mask")
     for reason in (8, 19, 34, 5):
         receive(pair, bytes([14, reason]))
         delays(pair, 20)

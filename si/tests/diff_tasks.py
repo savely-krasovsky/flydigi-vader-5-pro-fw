@@ -142,6 +142,38 @@ def compare(elf, app):
     extra, visited = pair.results()
     counts.update(extra)
     coverage.update(visited)
+
+    # Refuse just the TCB after reserving four stack pages. The top page
+    # already has a physical mapping. The failed call must give it back
+    # along with the whole virtual reservation and leave the handle alone.
+    from memory import POOL, TABLE, VALID
+
+    pair = boot(elf, app)
+    stacks = pair.factory.load(STACKS, 204)
+    pages = pair.factory.load(POOL, 220)
+    for machine in pair.both:
+        def deny(size, *_, cpu=machine):
+            require(size == 92 and cpu.read(STACKS+200, "B") == (1,), "TCB allocation")
+            tag, = cpu.read(TABLE+6, "H")
+            require(tag & VALID, "Missing initial stack frame page")
+            cpu.events.append(tag)
+            return 0
+
+        machine.hook(machine.symbols.get("heap_allocate", 0x1E2E342), deny)
+        machine.write(NAME, "16s", b"test_worker")
+        machine.write(HANDLE, "I", 0xA5A5A5A5)
+    status = pair.call("task_create", 0x21EA, 0x1DF0080, NAME, 128, 4, HANDLE, result=True)
+    require(status == 0xFFFFFFFF, "TCB failure status")
+    for machine in pair.both:
+        tag, = machine.events
+        require(machine.read(HANDLE, "I") == (0xA5A5A5A5,) and
+                machine.read(RUNNING, "I") == (0,), "Failed task was published")
+        require(machine.load(STACKS, 204) == stacks and machine.load(POOL, 220) == pages and
+                machine.read(TABLE+6, "H") == (tag & ~VALID,),
+                "Stack leaked after TCB allocation failure")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
     return counts, coverage
 
 
