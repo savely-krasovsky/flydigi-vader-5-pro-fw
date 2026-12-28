@@ -97,8 +97,14 @@ ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
 .bss.hid_rx (NOLOAD) : { *(.bss.hid_rx) }
 .bss.usb_aux_tx (NOLOAD) : { *(.bss.usb_aux_tx) }
 __heap_start = ABSOLUTE(.);
-__mmu_table = 0x2c000;
-__heap_end = __mmu_table - 0x100;
-__heap_high_start = __mmu_table + 1536 * 2;
-__heap_high_end = 0x2ff80;
-ASSERT((__mmu_table & 0x3fff) == 0, "BR23 MMU table alignment")
+
+/* The interrupt vectors occupy the last 256 bytes of low RAM.
+ * The TLB starts on a 16 KiB boundary in the second bank.
+ * The bootloader reserves the last 128 bytes for update state. */
+.mmu_tlb 0x2c000 (NOLOAD) : { *(.mmu_tlb_segment) }
+__heap_end = ADDR(.mmu_tlb) - 0x100;
+__heap_high_start = ALIGN(32);
+__heap_high_end = 0x30000 - 0x80;
+ASSERT((ADDR(.mmu_tlb) & 0x3fff) == 0, "BR23 MMU table alignment")
+ASSERT(__heap_start <= __heap_end, "BR23 buffers overlap interrupt vectors")
+ASSERT(__heap_high_start <= __heap_high_end, "BR23 MMU table overlaps update state")

@@ -74,8 +74,13 @@ the scheduler resumes.
 
 The [MMU driver](../driver/mmu.c) manages 941 physical pages in two RAM
 extents. [Startup](../system/kernel.c) rounds the extents inward to leave
-the vectors and translation table untouched. The first extent supplies
-838 pages and the second supplies 103. The memory tests enter the real
+the interrupt vectors and translation table untouched. Following the
+[BR23 RAM layout](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L434-L445),
+the driver places its 1,536 page tags in `.mmu_tlb_segment`. The [linker](../reconstruction/ram.ld)
+aligns the table to 16 KiB at 0x2c000. The upper heap begins
+after the table and ends before the 128 bytes of bootloader update state.
+The first extent supplies 838 pages and the second supplies 103.
+The memory tests enter the real
 kernel on both CPUs and stop at the first interrupt stack guard fill.
 A second entry must preserve an existing mapping without writing the
 MMU registers. The tests also check both bitmap levels, each table entry,

@@ -61,7 +61,8 @@ def check_flat(elf, symbols, image):
                                  (USB_BUFFERS, 0x119F8, ".bss.control_dma"),
                                  (0x119F8, 0x11B08, ".bss.usb_bulk"),
                                  (0x11B08, 0x11B4C, ".bss.hid_rx"),
-                                 (0x11B4C, HEAP, ".bss.usb_aux_tx")], "Objects outside reset ranges")
+                                 (0x11B4C, HEAP, ".bss.usb_aux_tx"),
+                                 (0x2C000, 0x2CC00, ".mmu_tlb")], "Objects outside reset ranges")
 
 
 def compare_initial_data(stock, image, symbols, pointers):

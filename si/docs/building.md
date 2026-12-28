@@ -515,9 +515,10 @@ libraries and checks both ends of the imported function ranges.
 Run `make -C si SDK=1 check-layout` to [test these section rules](../tests/layout_sections.py)
 without a reference image. It repeats the native link using the existing
 LTO object and checks rejection of an extra function, an unknown allocated
-section and a common symbol. It also extends the LED and USB state up to
-the reserved RAM boundaries, then by one byte too many. Omit `SDK=1` for
-the link with imports.
+section and a common symbol. It extends LED and USB state up to their
+reserved boundaries, then by one byte too many. It repeats the same
+check at the interrupt vectors and bootloader update area in the two RAM
+banks. Omit `SDK=1` for the link with imports.
 
 The [independent application](#independent-application) has its own
 subsystem order and room for private data. Use the [development

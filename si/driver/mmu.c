@@ -10,7 +10,7 @@ enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 
 /* The interrupt vectors and translation table split free physical RAM
  * into a low extent after the application and a high extent after the table. */
 extern uint8_t __heap_start[], __heap_end[], __heap_high_start[], __heap_high_end[];
-extern uint16_t __mmu_table[PAGE_COUNT];
+static PageTag mmu_table[PAGE_COUNT] __attribute__((section(".mmu_tlb_segment")));
 
 bool mmu_enabled;
 
@@ -56,12 +56,12 @@ void mmu_init(void)
     page_pool.limit = high_end / PAGE_SIZE;
 
     MMU->control |= MMU_ENABLE;
-    MMU->begin = (uintptr_t)__mmu_table;
-    MMU->end = (uintptr_t)__mmu_table + sizeof __mmu_table - 1;
+    MMU->begin = (uintptr_t)mmu_table;
+    MMU->end = (uintptr_t)mmu_table + sizeof mmu_table - 1;
     MMU->control |= TABLE_WRITE;
-    memset(__mmu_table, 0, sizeof __mmu_table);
+    memset(mmu_table, 0, sizeof mmu_table);
     MMU->control &= ~TABLE_WRITE;
-    page_table = (PageTag *)__mmu_table;
+    page_table = mmu_table;
     mmu_enabled = true;
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
