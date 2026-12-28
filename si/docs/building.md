@@ -452,7 +452,7 @@ inspect the two changes. The downloaded archive stays unchanged.
 
 The two comparisons restore six bytes in the bigint section. This puts
 the remaining functions at their original addresses and restores the
-call displacements in `function_E3`. All [SDK ranges](../reconstruction/sdk.map)
+call displacements in `function_E3`. All [SDK ranges](../tests/factory/sdk.map)
 match, including 6,922 bytes of code and 1,761 bytes of data. The same
 toolbox appears in thirteen releases so these results cannot identify
 the SDK version. The [SDK tests](../tests/diff_bluetooth.py) check shifts,
@@ -499,8 +499,8 @@ The [independent application](#independent-application) has its own
 subsystem order and room for private data. Use the [development
 image](#offline-development-image) for code growth.
 
-The [comparison ranges](../reconstruction/layout.map) and [SDK
-ranges](../reconstruction/sdk.map) list half-open spans for verification
+The [comparison ranges](../tests/factory/layout.map) and [SDK
+ranges](../tests/factory/sdk.map) list half-open spans for verification
 only. The [checker](../tools/layout.py) reads linked addresses, lengths
 and contents from ELF symbols. A local copy of a helper is identified by
 source file, as in `.text.bluetooth.packet_pool.list_insert_tail`.

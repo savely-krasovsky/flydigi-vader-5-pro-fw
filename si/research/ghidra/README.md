@@ -41,9 +41,19 @@ project=$(mktemp -d "$PWD/work/si/ghidra.XXXXXX")
 
 Open `$project/SI.gpr`. The script verifies the image digest, moves the
 initial RAM contents to address zero and marks the hardware registers
-volatile. It imports the working names from the linker files and BR23
-header. Disassembly starts at known function entries and stops at the
-bounds in [layout.map](../../reconstruction/layout.map). Unmapped routines
+volatile. It reads mask ROM addresses from [rom.ld](../../reconstruction/rom.ld)
+and register names from the BR23 header.
+
+For RAM labels the script looks for the linker output `si/out/sdk/layout.map`
+first, then `si/out/layout.map`. It uses individual BSS object names and the
+two ACL pool labels, as well as the boot, mode and controller symbols.
+For a custom `OUT`, append the directory or full path to the linker map
+after `"$PWD/si/reconstruction"`.
+Without a build the same import command uses just the fixed RAM addresses
+in [ram.ld](../../reconstruction/ram.ld).
+
+Disassembly always uses the reviewed entry points and bounds in
+[tests/factory/layout.map](../../tests/factory/layout.map). Unmapped routines
 can be explored manually. Automatic analysis is disabled on import to
 avoid treating tables as function bodies.
 

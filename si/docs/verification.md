@@ -78,7 +78,7 @@ They do not measure functional completeness or hardware safety.
 `match` checks whole functions, objects and registered groups against the
 application. The address, length and every byte must agree. Function and
 object lengths come from the linked symbol table, excluding any space
-between bodies. Every entry in the [comparison map](../reconstruction/layout.map)
+between bodies. Every entry in the [comparison map](../tests/factory/layout.map)
 is marked `exact`. Only the comparison and research tools read the
 expected ranges. The build computes addresses independently.
 The build reports code and data separately in `si/out/matches.json`.

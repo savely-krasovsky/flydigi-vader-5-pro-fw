@@ -1,10 +1,13 @@
 // Map the 3.6.0.5 application and name the reviewed entries.
 // @category Flydigi
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -77,15 +80,69 @@ public class LoadSi extends GhidraScript {
         }
     }
 
+    private static Path linkerMap(Path dir, String[] args) {
+        if (args.length > 1) {
+            Path path = Path.of(args[1]);
+            return Files.isDirectory(path) ? path.resolve("layout.map") : path;
+        }
+        Path out = dir.resolve("../out").normalize();
+        for (String name : new String[] {"sdk/layout.map", "layout.map"}) {
+            Path path = out.resolve(name);
+            if (Files.isRegularFile(path))
+                return path;
+        }
+        return null;
+    }
+
+    private static Map<String, Long> ramSymbols(Path map) throws IOException {
+        // GNU ld starts output sections in column zero. An input section's
+        // address may follow its name on the same line or on the next one.
+        Pattern section = Pattern.compile("(?m)^\\h+\\.bss\\.(\\w+)\\s+(0x[\\da-f]+)\\h+0x[\\da-f]+");
+        Pattern pool = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+(acl_(?:tx|rx)_pool) = \\.$");
+        Map<String, Long> names = new LinkedHashMap<>();
+        String contents = Files.readString(map);
+        for (String block : contents.split("(?m)(?=^\\S)")) {
+            if (!block.startsWith(".bss."))
+                continue;
+            Matcher match = section.matcher(block);
+            while (match.find())
+                names.put(match.group(1), Long.decode(match.group(2)));
+            // The ACL pools reserve space directly in the script.
+            match = pool.matcher(block);
+            while (match.find())
+                names.put(match.group(2), Long.decode(match.group(1)));
+        }
+        // Some BSS objects occupy gaps between initialized data sections.
+        names.values().removeIf(address -> address < 0x28de || address >= 0x30000);
+        if (names.isEmpty())
+            throw new IllegalArgumentException("No BSS sections in " + map);
+        Pattern shared = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+(boot_info|next_mode|controller_memory) = ");
+        Matcher match = shared.matcher(contents);
+        while (match.find())
+            names.put(match.group(2), Long.decode(match.group(1)));
+        return names;
+    }
+
     @Override
     public void run() throws Exception {
-        Path dir = Path.of(getScriptArgs()[0]);
+        String[] args = getScriptArgs();
+        Path dir = Path.of(args[0]);
+        Path map = linkerMap(dir, args);
+        Map<String, Long> ramNames = map == null ? Map.of() : ramSymbols(map);
         mapImage();
-        symbols(dir.resolve("ram.ld"), "^\\.bss\\.(\\w+)\\s+(0x[0-9a-f]+|0)\\s");
-        symbols(dir.resolve("imports.ld"), "^(\\w+)\\s*=\\s*(0x[0-9a-f]+);");
+        if (map == null) {
+            println("No linker map found. Only fixed RAM addresses are available.");
+            symbols(dir.resolve("ram.ld"), "^(next_mode|controller_memory) = (0x[0-9a-f]+);");
+            symbols(dir.resolve("ram.ld"), "^\\.bss\\.(\\w+)\\s+(0x[0-9a-f]+|0)\\s");
+        } else {
+            for (var entry : ramNames.entrySet())
+                createLabel(toAddr(entry.getValue()), entry.getKey(), true, SourceType.IMPORTED);
+            println("Imported " + ramNames.size() + " RAM names from " + map);
+        }
+        symbols(dir.resolve("rom.ld"), "^(\\w+)\\s*=\\s*(0x[0-9a-f]+);");
         symbols(dir.resolve("../driver/br23.h"), "^#define\\s+(\\w+)\\s+.*\\)(0x[0-9a-f]+)\\)");
         int entries = 0, functions = 0, decoded = 0;
-        for (String line : Files.readAllLines(dir.resolve("layout.map"))) {
+        for (String line : Files.readAllLines(dir.resolve("../tests/factory/layout.map"))) {
             monitor.checkCancelled();
             if (line.isBlank() || line.startsWith("#"))
                 continue;
