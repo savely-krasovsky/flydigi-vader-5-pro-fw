@@ -220,13 +220,14 @@ calls and specially injected states can reach other branches.
 | Nonreturning calls, the diagnostic after RTI, RAM guards and zero-count reset loops | 260 |
 | [Channel, direction and inquiry selectors](#matched-c-code-with-unvisited-paths) | 28 |
 | Serialized USB sector transfers | 12 |
-| MMU page base | 10 |
+| MMU page base | 2 |
 | Pool alignment and ownership, LE and transmit allocators | 48 |
 | Task and device names, USB mode and rumble selection | 10 |
-| Total | 1,812 |
+| [Packet sizes, ownership and header fields](#packet-sizes-and-ownership) | 18 |
+| Total | 1,822 |
 
-These paths limit execution to at most 186,640 of 188,452 mapped bytes
-(99.04%) under the stated conditions. Other gaps may lower this bound.
+These paths limit execution to at most 186,630 of 188,452 mapped bytes
+(99.03%) under the stated conditions. Other gaps may lower this bound.
 The denominator includes every reviewed instruction.
 
 ### Control flow at reset and task entry
@@ -252,8 +253,12 @@ counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
   it during that interval. The two six-byte fallbacks are at `0x1e01332`
   and `0x1e01412`.
 * [MMU initialization](../driver/mmu.c) sets `mmu_enabled` and disabling the
-  hardware leaves the software flag set. Five address calculations have
-  an unused two-byte alternative for base zero.
+  hardware leaves the software flag set. Before initialization the
+  [empty-range tests](../tests/diff_memory.py) reach four physical base
+  calculations in `mmu_unmap`, `mmu_extend`, `mmu_trim` and `mmu_move`.
+  Only `mmu_map` still skips the two bytes at RAM PC `0xdbc`. It rejects
+  empty requests before selecting a base and needs free pages for any
+  nonempty request. The page pool has no capacity before initialization.
 * [Packet pools](../bluetooth/packet_pool.c) round the base up to a word.
   DMA packets are aligned or absent. The controller and LE event pools
   start at the fixed nonzero addresses `0xe5ac` and `0xefd8`. Four
@@ -263,6 +268,35 @@ counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
   for a free buffer. Six LE and two transmit callers check for a null
   result. Only the four-byte calls count here, as the return guards are
   already included above.
+
+### Packet sizes and ownership
+
+Each of the first four cases accounts for a four-byte assertion call.
+The guards following the calls are accounted for under control flow.
+
+* The [HCI command encoder](../bluetooth/hci.c) checks the packet length
+  after writing the fields. A command that fits the 256-byte array cannot
+  reach the call at `0x1e17e24`. The [word-array test](../tests/diff_hci.py)
+  checks all 63 words, the count byte and the three-byte header, filling
+  the array exactly. The controller's receive limit is a separate check.
+* The sole caller of [send_response](../bluetooth/le_receive.c) uses
+  the fixed format `c08c04`. Its 12 bytes fit in the 48-byte control
+  packet with room for the opcode. This excludes the call at `0x1e1b4e8`.
+* [AFH](../bluetooth/afh.c) uses one bank per frame. Under serialized
+  allocation and release, a frame without a bank always has one available.
+  The [ownership test](../tests/diff_afh.py) visits all 34 assignments of
+  zero to three frames to three banks and reapplies maps while all banks
+  are occupied. The call at `0x1e22942` would require a fourth owner or
+  stale assignments.
+* Both checks in [tws_send_pending](../bluetooth/tws_transmit.c) branch
+  to `0x1e29020` for an unexpected header type. The [packet builder](../bluetooth/tws_transfer.h)
+  always sets `SYNC_DATA`. The fragment and acknowledgement updates
+  preserve this field.
+* [Receive allocation](../bluetooth/bulk.c) clears `audio` and the
+  [ACL receiver](../bluetooth/acl_receive.c) sets it to 1 for audio.
+  The two-byte jump at `0x1e1f4fe` in [disconnect](../bluetooth/lmp_release.c)
+  requires a third value. The [release tests](../tests/diff_lmp_release.py)
+  also disconnect with one audio packet pending and one in the radio queue.
 
 ### Names and USB selectors
 
