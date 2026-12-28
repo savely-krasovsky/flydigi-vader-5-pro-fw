@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,438 bytes
-(98.40% of that map). The table groups the remaining 3,014 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,456 bytes
+(98.41% of that map). The table groups the remaining 2,996 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,744 | 46 |
+| C | 2,726 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -57,6 +57,12 @@ its queue until a stable snapshot. A zero slot budget, a reserved LLID
 and a TWS control packet each reach the assertion at `0x1e003ac`.
 The two bytes at `0x1e2258a` after that call remain unvisited because
 the handler masks interrupts and loops.
+
+The [scheduler test](../tests/diff_tasks.py) queries the current name
+before publishing the first task. The retry still finds an empty slot.
+Adding the name offset gives address `0x8`, where the initial RAM copy
+contains a zero byte. Both the direct call and the call under an outer
+interrupt lock return that address.
 
 ### C code outside exact ranges
 

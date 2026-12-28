@@ -4,6 +4,7 @@
 #include "system/scheduler_port.h"
 #include "system/task_config.h"
 #include "system/task.h"
+#include <stddef.h>
 
 KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
 {
@@ -33,7 +34,10 @@ KERNEL_RAM(core) const char *task_current_name(void)
     Task *task = task_current();
     if (!task)
         READ_CURRENT(task);
-    const char *name = task_name(task->name);
+    /* Before the first task starts, the second read can also return zero.
+     * BR23 then looks up the empty name at address 8 in internal RAM. */
+    uintptr_t address = (uintptr_t)task + offsetof(Task, name);
+    const char *name = task_name((const char *)address);
     interrupt_unlock();
     return name;
 }
