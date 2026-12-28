@@ -41,6 +41,8 @@ def check_flat(elf, symbols, image):
     load = check_geometry(symbols, len(image))
     require(symbols["__bss_start"] == BSS and symbols["__bss_size"] == USB_BUFFERS-BSS and
             symbols["__heap_start"] == HEAP, "BSS and USB DMA boundaries")
+    allocator = elf.get_section_by_name(".data.allocator")
+    private_start = allocator["sh_addr"] + allocator["sh_size"]
     retained = []
     for section in elf.iter_sections():
         if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC or not section["sh_size"]:
@@ -48,7 +50,7 @@ def check_flat(elf, symbols, image):
         start = section["sh_addr"]
         end = start + section["sh_size"]
         if section.name in (".data.private", ".bss.private"):
-            require(0x4FC4 <= start < end <= 0x6144, "Private data outside the reset gap")
+            require(private_start <= start < end <= 0x6144, "Private data outside the reset gap")
         if section["sh_type"] == "SHT_NOBITS":
             if end <= DATA_SIZE or BSS <= start < end <= USB_BUFFERS:
                 continue

@@ -33,6 +33,7 @@ def check(elf, binary):
     require(symbols["__relocate_cfg"] == 1, "Development profile")
     require(symbols["__ram_load"] > DATA, "Sample modules must exercise the expanded image")
     check_limits(symbols)
+    link = symbols["sample_app"] + 16
     saved = None
     for _ in range(2):
         cpu = VolumeBoot(app=image)
@@ -41,6 +42,12 @@ def check(elf, binary):
         require(cpu.read(symbols["sample_starts"], "I") == (1,), "Sample client started once")
         require(cpu.read(symbols["sample_levels"], "I") == (symbols["sample_table"],),
                 "Sample device configuration")
+        require(cpu.read(link, "3I") == (link, link, 0), "Sample list and context at startup")
+        require(cpu.call("sample_report", 0) == 0, "Inactive sample application")
+        available, = cpu.read(symbols["heap_available"], "I")
+        require(cpu.call("sample_select", 1) == 0, "Start sample application")
+        require(cpu.read(symbols["heap_available"], "I")[0] < available, "History allocated")
+        require(cpu.read(symbols["active_apps"], "I") == (link,), "Sample application selected")
 
     # Give the idle task a 30 ms window. Nonzero history must veto sleep.
     seed_scheduler(cpu, (0,))
@@ -65,6 +72,12 @@ def check(elf, binary):
         packet = cpu.call("sample_notification", 0x1234, report, mean)
         require(cpu.load(packet, 9) == pack("<BHIH", 0x1B, 0x1234, report, mean), "ATT report")
     require(cpu.call("sleep_timeout", 0) == 0, "Active sample history prevents sleep")
+    require(cpu.call("sample_select", 0) == 0, "Leave sample application")
+    require(cpu.read(symbols["heap_available"], "I") == (available,), "History freed")
+    require(cpu.read(link, "3I") == (link, link, 0), "Sample list and context after exit")
+    require(cpu.read(symbols["active_apps"], "I") == (symbols["dongle_app"] + 16,) and
+            cpu.call("sample_report", 0) == 0, "Return to dongle")
+    require(cpu.call("sleep_timeout", 0) == 30000, "Released history allows sleep")
     print(f"Development: NOR boot and restart, {len(history)} reports, {symbols['__ram_load'] - DATA} extra bytes")
 
 

@@ -1,14 +1,15 @@
 /* A small link client with a sparse ten-bit lookup table and a running
  * history. Only the check-development image includes this module. */
 #include "driver/devices.h"
+#include "system/apps.h"
+#include "system/heap.h"
 #include "system/init.h"
 #include "system/sleep.h"
 #include <stdint.h>
 
-enum { WINDOW = 16 };
+enum { WINDOW = 16, ACTION_SAMPLE = 3 };
 static const uint16_t sample_table[1024] = {[0] = 7, [511] = 91, [1023] = 4095};
 static const uint16_t *sample_levels;
-static uint16_t history[WINDOW];
 static uint16_t sequence = 1;
 static uint16_t total;
 
@@ -38,25 +39,57 @@ static const DeviceOps sample_ops = {.init = sample_init};
 REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, sample_table};
 REGISTER_LP_TARGET(sample_target) = {"sample", sample_idle};
 
+static int sample_transition(Application *app, AppState state, const Intent *intent)
+{
+    (void)intent;
+    if (state == APP_CREATE) {
+        app->context = heap_zero(WINDOW * sizeof(uint16_t));
+        if (!app->context)
+            return -1;
+    } else if (state == APP_DESTROY) {
+        free(app->context);
+        app->context = NULL;
+        sequence = 1;
+        total = 0;
+    }
+    return 0;
+}
+
+static const ApplicationOps sample_app_ops = {.transition = sample_transition};
+REGISTER_APPLICATION(sample_app) = {
+    .state = APP_DESTROY,
+    .action = ACTION_SAMPLE,
+    .name = "sample",
+    .ops = &sample_app_ops,
+};
+
+int sample_select(int enable)
+{
+    Intent intent = {.name = "sample", .action = enable ? ACTION_SAMPLE : ACTION_BACK};
+    return application_switch(&intent);
+}
+
 uint32_t sample_report(unsigned index)
 {
-    if (!sample_levels || index >= sizeof sample_table / sizeof sample_table[0])
+    uint16_t *samples = sample_app.context;
+    if (!samples || !sample_levels || index >= sizeof sample_table / sizeof sample_table[0])
         return 0;
 
     unsigned slot = sequence % WINDOW;
-    total -= history[slot];
-    history[slot] = sample_levels[index];
-    total += history[slot];
+    total -= samples[slot];
+    samples[slot] = sample_levels[index];
+    total += samples[slot];
     return (uint32_t)sequence++ << 16 | total;
 }
 
 unsigned sample_mean(unsigned count)
 {
-    if (count == 0 || count > WINDOW)
+    const uint16_t *samples = sample_app.context;
+    if (!samples || count == 0 || count > WINDOW)
         return 0;
 
     unsigned sum = 0;
     for (unsigned i = 1; i <= count; ++i)
-        sum += history[(sequence - i) % WINDOW];
+        sum += samples[(sequence - i) % WINDOW];
     return sum / count;
 }

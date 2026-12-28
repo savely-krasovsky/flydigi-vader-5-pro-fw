@@ -151,6 +151,11 @@ class PlacementTests(unittest.TestCase):
     def test_boot_registries(self):
         si = Machine(elf=ELF)
         symbols = si.symbols
+        self.assertEqual(symbols["applications"], symbols["static_hi_timer_end"])
+        self.assertEqual(symbols["dongle_app"], symbols["applications"])
+        self.assertEqual(symbols["idle_app"], symbols["dongle_app"] + 32)
+        self.assertEqual(symbols["applications_end"], symbols["idle_app"] + 32)
+        self.assertEqual(symbols["memory_ready"], symbols["applications_end"])
         self.assertEqual(symbols["devices_end"] - symbols["devices"], 12)
         for table, *callbacks in (("early_services", "sd_default_offset"),
                                   ("system_services", "radio_defaults", "event_start", "sd_start"),

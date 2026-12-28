@@ -46,6 +46,10 @@ def check(lto_object, command):
 
         probe("duplicate catalog field", "static const char word_field[2] __attribute__((used));",
               "BR23 report table offset")
+        probe("short application", 'int partial __attribute__((section(".app")));',
+              "Invalid BR23 application registry")
+        probe("gap before application", 'int record[8] __attribute__((section(".app"), aligned(64)));',
+              "Invalid BR23 application registry")
 
         # A local array extends the same input section as the last object.
         # USB level is followed by two padding bytes before the aligned wake state.

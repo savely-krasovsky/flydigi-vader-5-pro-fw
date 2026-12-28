@@ -68,7 +68,16 @@ static int idle_event(Application *app, SystemEvent *event)
 static const ApplicationOps dongle_ops = {dongle_transition, dongle_event};
 static const ApplicationOps idle_app_ops = {idle_transition, idle_event};
 
-Application applications[APPLICATION_COUNT] = {
-    {.state = APP_DESTROY, .action = ACTION_DONGLE, .name = dongle_name, .ops = &dongle_ops},
-    {.state = APP_DESTROY, .action = ACTION_IDLE, .name = idle_app_name, .ops = &idle_app_ops},
+REGISTER_APPLICATION(dongle_app) = {
+    .state = APP_DESTROY,
+    .action = ACTION_DONGLE,
+    .name = dongle_name,
+    .ops = &dongle_ops,
+};
+
+REGISTER_APPLICATION(idle_app) = {
+    .state = APP_DESTROY,
+    .action = ACTION_IDLE,
+    .name = idle_app_name,
+    .ops = &idle_app_ops,
 };
