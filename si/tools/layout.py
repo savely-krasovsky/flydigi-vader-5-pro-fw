@@ -156,7 +156,7 @@ GROUPS = {
     ".sdk.data.ssp", ".sdk.text.hash", ".sdk.text.pairing",
     ".data.allocator", ".data.applications", ".data.voice_state", ".rodata.classic_names",
     ".rodata.no_fields", ".rodata.file_systems", ".rodata.stores", ".rodata.tws_channels",
-    ".rodata.event_hooks", ".rodata.clock_clients",
+    ".rodata.event_hooks", ".rodata.clock_clients", ".rodata.lib_version",
     ".rodata.devices", ".rodata.targets", ".rodata.system_services", ".rodata.storage_services",
 }
 

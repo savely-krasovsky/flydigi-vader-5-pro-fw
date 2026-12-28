@@ -3,16 +3,13 @@
 #include "driver/flash.h"
 #include "driver/p33.h"
 #include "storage/sdfile.h"
+#include "system/init.h"
 #include <stddef.h>
 #include <string.h>
 
 const char sd_root[] = "mnt/sdfile";
 
-unsigned sd_default_offset(unsigned index)
-{
-    (void)index;
-    return 0x20000;
-}
+MODULE_VERSION_EXPORT(sdfile, 0x020000);
 
 int sd_start(void)
 {

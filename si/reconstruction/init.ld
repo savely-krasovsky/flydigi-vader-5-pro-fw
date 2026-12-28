@@ -1,8 +1,9 @@
 /* The BR23 runs the service stages in a different order from their
  * registration sections. Keep the bounds of empty stages too. */
-.rodata.early_services ALIGN(4) : {
-    KEEP(*(.rodata.early_services))
-    early_services_end = .;
+.rodata.lib_version ALIGN(4) : {
+    lib_version_begin = .;
+    KEEP(*(.lib_version))
+    lib_version_end = .;
 }
 .initcall : {
     initcall_begin = .;
