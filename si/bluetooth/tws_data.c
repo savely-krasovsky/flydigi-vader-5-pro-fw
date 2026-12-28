@@ -208,3 +208,12 @@ int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
 }
 
 #pragma code_seg()
+
+REGISTER_TWS_CHANNEL(tws_data_channel, 6) = {
+    .id = TWS_DATA_CHANNEL,
+    .group = 2,
+    .build = tws_data_build,
+    .exchange = tws_data_exchange,
+    .receive = tws_data_receive,
+    .event = tws_data_event,
+};

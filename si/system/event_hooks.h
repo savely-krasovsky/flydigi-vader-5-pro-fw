@@ -10,6 +10,10 @@ typedef struct {
 
 _Static_assert(sizeof(EventHook) == 8, "static event handler");
 
+#define SYS_EVENT_HANDLER(type, fn, priority)                                                      \
+    static const EventHook event_handler_##fn                                                      \
+        __attribute__((section(".sys_event." #priority ".handler"), used)) = {type, fn}
+
 extern const EventHook event_hooks[], event_hooks_end[];
 
 #endif

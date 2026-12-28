@@ -156,6 +156,20 @@ class PlacementTests(unittest.TestCase):
             self.assertEqual(symbols[stage + "_begin"], symbols[previous])
             self.assertEqual(symbols[stage + "_end"], symbols[stage + "_begin"])
 
+    def test_controller_registries(self):
+        si = Machine(elf=ELF)
+        symbols = si.symbols
+        hooks = symbols["event_hooks"]
+        self.assertEqual(symbols["event_hooks_end"] - hooks, 8)
+        self.assertEqual(si.read(hooks, "2I"), (1, symbols["key_event"]))
+
+        # Local media (ID 12) shares slot 9 with sync calls.
+        start = symbols["tws_channels"]
+        end = symbols["tws_channels_end"]
+        self.assertEqual(end - start, 10 * 28)
+        self.assertEqual([si.read(p, "B")[0] for p in range(start, end, 28)],
+                         [1, 2, 3, 6, 7, 8, 9, 12, 10, 13])
+
     def test_empty_spi_overlay(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         self.assertEqual(symbols["_SPI_CODE_START"], symbols["_SPI_CODE_END"])

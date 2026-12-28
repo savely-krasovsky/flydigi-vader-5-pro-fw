@@ -20,7 +20,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/lmp_slave_key \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
            bluetooth/sniff_offset bluetooth/sniff_wake \
-           bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call bluetooth/tws_sbc \
+           bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_sbc \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \

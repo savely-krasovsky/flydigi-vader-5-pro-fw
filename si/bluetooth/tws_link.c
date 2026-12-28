@@ -151,3 +151,18 @@ void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length)
     else if (request->opcode == LMP_INCREASE_POWER)
         lmp_power_increase(connection);
 }
+
+REGISTER_TWS_CHANNEL(tws_link_channel, 1) = {
+    .id = 1,
+    .group = 2,
+    .build = tws_link_build,
+    .exchange = tws_link_exchange,
+};
+
+REGISTER_TWS_CHANNEL(tws_slot_channel, 13) = {
+    .id = 13,
+    .group = 3,
+    .build = tws_slot_build,
+    .exchange = tws_slot_exchange,
+    .receive = tws_slot_receive,
+};

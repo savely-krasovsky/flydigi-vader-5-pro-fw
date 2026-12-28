@@ -103,7 +103,8 @@ LINK += --nmagic
 
 LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
-                           stores.ld data.ld devices.ld init.ld tws_channels.ld catalog.ld) \
+                           stores.ld data.ld devices.ld init.ld event_hooks.ld \
+                           tws_channels.ld catalog.ld) \
                $(OUT)/catalog-fields.ld
 
 # The component link keeps standalone test entry points instead of

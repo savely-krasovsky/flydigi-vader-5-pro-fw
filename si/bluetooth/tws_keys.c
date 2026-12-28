@@ -1,12 +1,12 @@
 #include "bluetooth/tws.h"
 #include "reconstruction/ram.h"
-#include "system/event.h"
+#include "system/event_hooks.h"
 #include "system/interrupt.h"
 #include <string.h>
 
 enum { TWS_KEYS_CHANNEL = 8, KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };
 
-/* BR23 dispatches all five button callbacks in classic_tws_code.
+/* BR23 dispatches the button callbacks and key event hook in classic_tws_code.
  * The exchange callback uses short calls within that group. */
 #pragma code_seg(".text.classic_tws_code.keys")
 static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
@@ -87,9 +87,24 @@ static void tws_keys_event(LmpConnection *link, int event, void *context)
     }
 }
 
+/* This board installs one static handler. It leaves key events available
+ * to the listeners registered by tasks. */
+static void key_event(SystemEvent *event)
+{
+    (void)event;
+}
+
+SYS_EVENT_HANDLER(EVENT_KEY, key_event, 4);
+
 #pragma code_seg()
 
-const TwsChannel tws_keys_channel = {TWS_KEYS_CHANNEL,  1,
-                                     tws_keys_build,    tws_keys_sent,
-                                     tws_keys_exchange, tws_keys_sent,
-                                     tws_keys_receive,  tws_keys_event};
+REGISTER_TWS_CHANNEL(tws_keys_channel, 8) = {
+    .id = TWS_KEYS_CHANNEL,
+    .group = 1,
+    .build = tws_keys_build,
+    .sent = tws_keys_sent,
+    .exchange = tws_keys_exchange,
+    .acknowledged = tws_keys_sent,
+    .receive = tws_keys_receive,
+    .event = tws_keys_event,
+};
