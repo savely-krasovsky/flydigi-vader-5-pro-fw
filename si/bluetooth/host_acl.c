@@ -17,7 +17,7 @@ void host_acl(uint8_t *packet, uint16_t length)
         .secondary = &secondary,
     };
     uint8_t handle_low = packet[0];
-    if (handle_low == controller.connection_handle) {
+    if (controller.connection_handle == handle_low) {
         classic_acl(packet, length, handle_low, &replies);
         return;
     }
@@ -49,7 +49,7 @@ void host_acl(uint8_t *packet, uint16_t length)
     start[1] = second;
     bt_copy16(&request->end, packet + 11);
     uint16_t handle_id = first | second << 8;
-    switch (request->channel) {
+    switch (__builtin_expect(request->channel, SMP_CID)) {
         case SMP_CID:
             smp_receive(packet + 8, &replies);
             break;
