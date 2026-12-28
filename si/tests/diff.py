@@ -177,6 +177,10 @@ def compare_all(probes, app, jobs):
 
 
 def comparisons_for(*, sdk, standalone):
+    # Both profiles can issue the request. Processing the reply calls
+    # function_E1, which is available only in the BR23 SDK link.
+    challenge = (diff_lmp_slave.compare_local_challenge if sdk
+                 else diff_lmp_slave.compare_pending_challenge)
     comparisons = (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
                     diff_input_loop.compare, diff_input_loop.compare_switch,
                     diff_input_loop.compare_update_pause, diff_input_loop.compare_pending_usb,
@@ -300,7 +304,7 @@ def comparisons_for(*, sdk, standalone):
                     diff_lmp_voice.compare, diff_lmp_voice.compare_parameters,
                     diff_lmp_voice.compare_local, diff_lmp_voice.compare_incoming,
                     diff_lmp_voice.compare_counteroffer, diff_lmp_voice.compare_remove,
-                    diff_lmp_slave.compare, diff_lmp_slave.compare_local_challenge,
+                    diff_lmp_slave.compare, challenge,
                     diff_lmp_slave.compare_roles, diff_lmp_slave.compare_switch,
                     diff_lmp_slave.compare_establishment, diff_lmp_slave.compare_connected,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
