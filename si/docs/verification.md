@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 157,886 |
-| Inline switch tables | 2,398 | 1,914 |
+| Instructions within function ranges | 188,444 | 160,130 |
+| Inline switch tables | 2,398 | 1,942 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 182,109 |
+| Total | 217,948 | 184,381 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,9 +219,9 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,691 exact ranges out of 1,697**. At fixed file
-offsets, 199,819 bytes agree (91.68%). All 18,129 differences are inside
-the six open factory spans. The last column compares the
+The SDK layout has **1,692 exact ranges out of 1,697**. At fixed file
+offsets, 200,474 bytes agree (91.98%). All 17,474 differences are inside
+the five open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
 the complete range in `match`.
@@ -232,7 +232,6 @@ the complete range in `match`.
 | `gamepad_service` | 8,400 | 8,278 | 3,942 |
 | `classic_rx_irq` | 5,998 | 5,998 | 735 |
 | `bluetooth_task` | 3,288 | 3,288 | 2,872 |
-| `host_task` | 2,272 | 2,272 | 655 |
 | `radio_drain_rx` | 1,454 | 1,454 | 1,149 |
 
 Run `make -C si SDK=1 match` to reproduce the last column. In
@@ -243,6 +242,13 @@ RAM copy. The variable-name clock query and eight out-of-line SDK
 adapters now run in the [component link](building.md). This also
 preserves the original fill between functions. All 24,980 bytes copied
 to RAM match, including the bytes excluded from the range count.
+
+All 2,272 bytes of the [HCI host task](../bluetooth/host.c) match,
+including 28 bytes of inline tables. Its 59 direct calls have the same
+targets and offsets. The [host scheduling pass](building.md#build-and-test-the-recovered-code)
+keeps the mailbox case order and the stack slots for the reply pointers.
+[Host tests](../tests/diff_host.py) exercise startup, stop, ACL ownership
+and event delivery from a waiting task.
 
 Both Classic link dispatchers match in full. The
 [outgoing handler](../bluetooth/lmp_master.c) contains 1,036 instruction
