@@ -130,7 +130,11 @@ static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *sc
         frame->bit_offset = delta & BIT_MASK;
     }
     link->last_bit_offset = delta;
-    radio_frame_phase(frame, clock_offset & 1);
+    uint8_t phase_bit = clock_offset & 1;
+    if (phase_bit)
+        radio_frame_phase(frame, phase_bit);
+    else
+        radio_frame_phase(frame, 0);
     radio_set_offset(frame, peer->clock_offset);
     radio_set_address(frame, peer->address);
     radio_set_parity(frame, peer->parity);
