@@ -93,6 +93,35 @@ def compare(elf, app):
             end -= 256
         require(pair.factory.read(queue + 8, "5I") == (end, end, end, 0, 0),
                 "Read, write and pending cursors after draining a single event")
+    counts, visited = pair.results()
+    extra, coverage = compare_exhaustion(elf, app)
+    counts.update(extra)
+    return counts, visited | coverage
+
+
+def compare_exhaustion(elf, app):
+    # Fail only at the malloc boundary. The registry sets initialized
+    # before allocating its two listeners, so a retry allocates just one.
+    pair = setup(elf, app)
+    head = DISPATCHER+28
+    for cpu in pair.both:
+        def deny(size, *_, cpu=cpu):
+            cpu.events.append(size)
+            return 0
+
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+    status = pair.call("event_queue_create", 0x1E2A0C2, result=True)
+    require(status == 0xfffffff4 and all(cpu.events == [292] for cpu in pair.both),
+            "Event queue allocation status")
+    status = pair.call("event_start", 0x1E2A0E8, result=True)
+    require(status == 0xfffffff4 and all(cpu.events == [56] for cpu in pair.both),
+            "Listener pool allocation status")
+    pair.call("event_register", 0x1E2A152, 1, CALLBACK)
+    for cpu in pair.both:
+        require(cpu.events == [28], "Single listener allocation")
+        require(cpu.read(DISPATCHER, "B4xB") == (1, 255) and
+                cpu.read(DISPATCHER+12, "6I") == (0, 0, 0, 0, head, head),
+                "Failed registration retains an initialized, empty list")
     return pair.results()
 
 

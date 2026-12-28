@@ -3,6 +3,7 @@
 from diff_classic_clock import CLOCK, STATE
 from diff_discovery import DATA, DESCRIPTOR, DEVICE, PEER, define, setup
 from diff_exchange import ALLOCATED, BASE
+from diff_voice import open_voice
 from machine import require
 
 
@@ -79,6 +80,8 @@ def compare(elf, app):
                 cpu.write(second+39, "B", 8 | (tws << 2))
             check_count(active and not tws)
         pending(pair, first, banks, shared)
+        if shared:
+            open_voice(pair, 2, 7, 12, link=first)
         for cpu in pair.both:
             cpu.write(STATE+98, "BB", 6, 16)
             cpu.write(second+276, "I", DATA)

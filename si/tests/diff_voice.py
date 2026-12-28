@@ -71,28 +71,30 @@ def trim_shared_queues(pair):
     trim((), ())
 
 
-def check_voice_timer(pair, voice, callback, address):
+def check_voice_timer(pair, voice, callback, address, link=LINKS):
     for cpu in pair.both:
         index, = cpu.read(voice, "B")
         require(index < 8, "Voice timer allocated")
         context, handler = cpu.read(STATE+16+8*index, "II")
-        require(context == LINKS and handler == cpu.symbols.get(callback, address),
+        require(context == link and handler == cpu.symbols.get(callback, address),
                 "The ACL link is the timer context for " + callback)
 
 
-def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4, lengths=(32, 60)):
+def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4, lengths=(32, 60),
+               link=LINKS):
     tx_length, rx_length = lengths
     for cpu in pair.both:
         cpu.regs[CLOCK] = 100
         cpu.reads[BASE] = list(bases)
-        cpu.write(FRAMES+12, "BB", 3, 0)
-        cpu.write(FRAMES+48, "I", 4)
+        if link == LINKS:
+            cpu.write(FRAMES+12, "BB", 3, 0)
+            cpu.write(FRAMES+48, "I", 4)
         cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, transmit, receive, 2, 0, tx_length, rx_length)
-    pair.call("radio_voice_open", 0x1E26904, LINKS, DATA, link_type, budget=50000)
-    voice, = pair.factory.read(LINKS+256, "I")
+    pair.call("radio_voice_open", 0x1E26904, link, DATA, link_type, budget=50000)
+    voice, = pair.factory.read(link+256, "I")
     require(voice and not pair.factory.reads[BASE], "Synchronous link and DMA base sampling")
     require(pair.factory.read(voice+3, "B") == (link_type & 255,), "Stored link type")
-    check_voice_timer(pair, voice, "radio_voice_anchor", 0x1E2633A)
+    check_voice_timer(pair, voice, "radio_voice_anchor", 0x1E2633A, link)
     interval = (0x30 if receive > 13 else 0) | (2 if link_type else 11)
     require(pair.factory.regs[VOICE+20] == interval, "Synchronous packet and address mode")
     # Packet lengths follow the peer's direction on the wire. Only the RX
