@@ -84,22 +84,30 @@ static void continue_write(const McuRequest *request)
     const uint8_t *data = request->payload;
     /* A continuation keeps the current page and section length until it
      * reaches the next header. Publish the offset after each tag byte. */
-    unsigned page = transfer->write_page;
-    uint8_t size = transfer->write_size;
-    unsigned length = request->length;
+    volatile NfcTransfer *section = transfer;
+    unsigned page = section->write_page;
+    unsigned length = ((const volatile McuRequest *)request)->length;
+    uint8_t size = section->write_size;
     for (unsigned i = 0; i < length;) {
         controller.tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
         if (++transfer->write_offset != size)
             continue;
-        transfer->write_offset = 0;
-        page = data[i++];
-        transfer->write_page = page;
-        transfer->write_size = data[i++];
+        section->write_offset = 0;
+        const volatile uint8_t *header = data + i;
+        page = header[0];
+        section->write_page = page;
+        section->write_size = header[1];
         transfer->write_section++;
-        unsigned offset = 0;
-        while (i < length) {
-            controller.tag[page * NFC_PAGE_SIZE + offset] = data[i++];
-            transfer->write_offset = ++offset;
+        /* The next section starts after its two header bytes. A signed
+         * count leaves the tail empty when the packet ends in the header. */
+        int remaining = (int)length - 2 - (int)i;
+        uint8_t offset = 0;
+        while (offset < remaining) {
+            controller.tag[page * NFC_PAGE_SIZE + offset] = data[i + 2 + offset];
+            offset++;
+            /* The same byte counts the tail and publishes its progress. */
+            __asm__("" : "+r"(offset));
+            transfer->write_offset = offset;
         }
         break;
     }
