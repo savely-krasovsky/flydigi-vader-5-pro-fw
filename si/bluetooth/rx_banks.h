@@ -48,12 +48,10 @@ static inline unsigned radio_rx_select(RadioRxSnapshot ready, unsigned first, un
 
 static inline bool radio_rx_advance(RadioRxSnapshot *ready, unsigned bank)
 {
-    if (bank) {
-        ready->high = 0;
-        return ready->low;
-    }
-    ready->low = 0;
-    return ready->high;
+    uint8_t pending = bank ? ready->low : ready->high;
+    ready->high = bank ? 0 : ready->high;
+    ready->low = bank ? ready->low : 0;
+    return pending;
 }
 
 void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,

@@ -204,7 +204,7 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
                 bank = 1;
         }
         unsigned status = *radio_bank_word(frame->rx_status, bank);
-        unsigned flags = status >> 8;
+        uint8_t flags = status >> 8;
         if (flags == RX_GOOD) {
             switch (scan->substate) {
                 case 0:
