@@ -23,9 +23,11 @@ enum {
 };
 static const uint8_t search_frequencies[] = {0, 0, 78};
 
-static inline void search_offset(RadioFrame *frame, uint8_t channel, unsigned target)
+static inline void search_offset(RadioFrame *frame, unsigned channel, unsigned target)
 {
-    if (__builtin_expect(channel < 2, 0))
+    /* Keep the byte-sized channel mask through LTO. */
+    __asm__("" : "+r"(channel));
+    if (__builtin_expect(!(channel & 0xfe), 0))
         radio_set_offset(frame, 0);
     else if (channel == 2)
         radio_set_offset(frame, target - classic_clock());
@@ -82,15 +84,16 @@ static void listen(struct RandomPage *request)
 {
     request->found = SEARCH_LISTEN;
     RadioFrame *frame = request->frame;
-    uint8_t channel = request->channel;
+    unsigned channel = request->channel;
     frame->bit_offset = 0x4000;
     radio_frame_select(frame, 2);
-    if (channel == 2) {
-        BT_CONTROL &= ~(1u << 19);
-        radio_set_offset(frame, 13 - classic_clock());
-    } else if (__builtin_expect(channel < 2, 0)) {
+    __asm__("" : "+r"(channel));
+    if (__builtin_expect(!(channel & 0xfe), 0)) {
         BT_CONTROL |= 1u << 19;
         radio_set_offset(frame, 0);
+    } else if (channel == 2) {
+        BT_CONTROL &= ~(1u << 19);
+        radio_set_offset(frame, 13 - classic_clock());
     }
     BT_TEST_PATTERN &= ~4u;
     BT_CONTROL |= 1u << 26;
@@ -106,13 +109,15 @@ static void next_probe(struct RandomPage *request)
     BT_CONTROL |= 1u << 19;
     BT_TEST_PATTERN |= 4;
     random_page->attempts = 0;
-    for (unsigned i = 0; i < 4; ++i)
-        random_page->response[i] = random_page->remote.peer.parity[i];
+    random_page->response[0] = random_page->remote.peer.parity[0];
+    random_page->response[1] = random_page->remote.peer.parity[1];
+    random_page->response[2] = random_page->remote.peer.parity[2];
+    random_page->response[3] = random_page->remote.peer.parity[3];
     frame->link_control[0] = 0x4004;
     frame->link_control[1] = 0x4004;
     frame->tx_header[0] = sizeof random_page->response;
     frame->tx_header[1] = sizeof random_page->response;
-    unsigned next = (uint8_t)(random_page->channel + 1);
+    uint8_t next = random_page->channel + 1;
     if (next >= sizeof search_frequencies)
         next = 0;
     random_page->channel = next;
@@ -137,17 +142,16 @@ static void accept_response(struct RandomPage *request)
      * relinquishes the frame. The 27-bit clock starts at bit 2. */
     struct RandomPage *owner = random_page;
     const uint8_t *clock = owner->received + 13;
-    uint32_t encoded = (uint32_t)clock[3] << 24 | clock[2] << 16 | clock[1] << 8 | clock[0];
-    remote->peer.clock = (encoded >> 2) & 0x7ffffff;
+    uint32_t encoded =
+        (((uint32_t)clock[3] << 24) & 0x1f000000) | clock[2] << 16 | clock[1] << 8 | clock[0];
+    remote->peer.clock = encoded >> 2;
     remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
     frame->window = BT_RX_WINDOW;
     unsigned bit = frame->rx_bit & 1023;
-    if (bit < 88) {
-        frame->bit_offset = bit + BT_SLOT_US - 88;
+    unsigned shift = bit < 88 ? BT_SLOT_US - 88 : 1024 - 88;
+    frame->bit_offset = (bit + shift) & 1023;
+    if (bit < 88)
         ++remote->peer.clock_offset;
-    } else {
-        frame->bit_offset = bit - 88;
-    }
     radio_access_parity(remote->peer.parity, remote->peer.address);
     radio_set_lt_address(frame, remote->lt_address);
     radio_set_offset(frame, remote->peer.clock_offset);
@@ -171,7 +175,10 @@ static void accept_response(struct RandomPage *request)
     const uint8_t *pool = (const uint8_t *)acl_tx_pool;
     size_t phase = (uintptr_t)&remote->peer.clock_offset_low - (uintptr_t)pool;
     radio_open_link(frame, remote, 1, frame->bit_offset);
-    radio_frame_phase(frame, pool[phase] & 1);
+    if (pool[phase] & 1)
+        radio_frame_phase(frame, 1);
+    else
+        radio_frame_phase(frame, 0);
 }
 
 void random_page_timeout(void)

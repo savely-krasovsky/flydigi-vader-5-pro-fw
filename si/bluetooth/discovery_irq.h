@@ -19,9 +19,8 @@ static inline void discovery_enable_link(RadioFrame *frame, bool initiator)
 static inline void discovery_update_train(RadioFrame *frame, uint8_t *train, uint32_t *last,
                                           uint32_t now, unsigned period)
 {
-    unsigned elapsed = now - *last;
-    if (now <= *last)
-        elapsed += CLASSIC_CLOCK_WRAP;
+    unsigned wrap = now <= *last ? CLASSIC_CLOCK_WRAP : 0;
+    unsigned elapsed = now - *last + wrap;
     if (elapsed > period) {
         *last = now;
         *train = !*train;

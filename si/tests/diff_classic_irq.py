@@ -476,6 +476,35 @@ def page_completion_handoff(elf, app):
     return pair.results()
 
 
+def page_address_wrap(elf, app):
+    # Swap requests at the clock latch. The old owner releases its valid
+    # address before the replacement's byte counter wraps from 255 to 0.
+    pair = setup(elf, app, IrqPort)
+    for cpu in pair.both:
+        cpu.store(REQUEST, PEER)
+        cpu.write(DEVICE+62, "H", 30000)
+    pair.call("radio_start_page", 0x1E23B8E, 2, 0x8444)
+    previous, = pair.factory.read(PAGE, "I")
+    page = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    pair.bind_request(PAGE, page)
+    for cpu in pair.both:
+        cpu.store(page, cpu.load(previous, 116))
+        cpu.write(page+1, "B", 255)
+
+        def switch(register, width, write, value, cpu=cpu):
+            if register == CLOCK and not write:
+                cpu.write(PAGE, "I", page)
+            return cpu.mmio(register, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    fire(pair, TIMEOUT, 2200)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(page+1, "B") == (0,) and cpu.read(STATE+98, "B") == (1,),
+                "Increment the replacement address as a byte")
+    return pair.results()
+
+
 def compare_page(elf, app):
     pair = setup(elf, app, IrqPort)
     for cpu in pair.both:
@@ -494,9 +523,10 @@ def compare_page(elf, app):
     require(pair.factory.read(PAGE, "I") == (0,), "Page released")
     verify_link(pair, frame, PEER, 0)
     counts, covered = pair.results()
-    calls, reached = page_completion_handoff(elf, app)
-    counts += calls
-    covered.update(reached)
+    for handoff in (page_completion_handoff, page_address_wrap):
+        calls, reached = handoff(elf, app)
+        counts += calls
+        covered.update(reached)
 
     # When another link owns LT_ADDR 7 the retry after address 6
     # wraps to 1. A late RX must expire only the paging request.
