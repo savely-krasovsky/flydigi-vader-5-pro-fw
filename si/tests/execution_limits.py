@@ -9,7 +9,7 @@ from collections import defaultdict
 from pi32v2_emu.encoding import TABLE
 
 from factory_code import REGIONS, branch_target, instructions
-from machine import DATA, FLASH, require
+from machine import DATA, FLASH, STRCMP, require
 from trace_slots import byte_ranges
 
 
@@ -69,6 +69,24 @@ PACKET_ASSERTIONS = {
 
 def file_offset(pc):
     return pc - FLASH if pc >= FLASH else DATA - FLASH + pc
+
+
+def clock_skip(cpu, pc):
+    """Return the span skipped by a strcmp of a clock name with itself."""
+    # MOV encodes the source in the high nibble and destination in the low.
+    left, right = (cpu.peek(at, 2)[0] for at in (pc - 8, pc - 6))
+    require(cpu.decode(pc - 8) == cpu.decode(pc - 6) == ("mov.rr", 2) and
+            left & 15 == 0 and right & 15 == 1 and left >> 4 == right >> 4,
+            f"Clock name arguments at {pc:#x}")
+    # app_core loads a pointer in r5 before testing the return value in r0.
+    if cpu.decode(pc) == ("li.u32", 6):
+        require(cpu.peek(pc, 2)[0] & 15 == 5, f"Clock rate load at {pc:#x}")
+        pc += 6
+    kind, size = cpu.decode(pc)
+    raw = cpu.peek(pc, size)
+    require(kind == "beqz" and raw[0] & 7 == 0, f"Clock name branch at {pc:#x}")
+    start = pc + size
+    return start, branch_target(pc, TABLE[kind], raw) - start
 
 
 def reviewed_ranges(cpu):
@@ -140,7 +158,11 @@ def reviewed_ranges(cpu):
     # Check the eleven inlined name lookups against the original ROM calls.
     for pc in (0x1E03508, 0x1E2C4CA, 0x1E2EBF4, 0x1E2E8A2, 0x1E2EA92,
                0x1E2EB24, 0x73A, 0x1E0C7E0, 0x1E2A8DC, 0x1E0CA26, 0x1E02880):
-        require(pc in returns[0x1127B8], f"Clock name comparison at {pc:#x}")
+        require(pc - 8 in ops and ops[pc - 4] == "call.l" and pc in returns[STRCMP],
+                f"Clock name comparison at {pc:#x}")
+        start, size = clock_skip(cpu, pc)
+        isolated(pc - 6, start - (pc - 6))
+        require((start, size) in FIXED_PATHS["clock_names"], f"Clock name skip at {pc:#x}")
     for name, pc in PACKET_ASSERTIONS.items():
         require(ops[pc] == "call.l" and pc + 4 in returns[0x1E003AC],
                 f"Assertion for {name} at {pc:#x}")

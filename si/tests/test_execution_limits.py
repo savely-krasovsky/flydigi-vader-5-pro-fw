@@ -2,10 +2,30 @@
 
 import unittest
 
-from execution_limits import classify
+from context import Contexts
+from execution_limits import classify, clock_skip
+from machine import ELF, STRCMP
 
 
 class CoverageLimitsTests(unittest.TestCase):
+    def test_clock_skip_matches_tick_start(self):
+        si = Contexts(elf=ELF)
+        si.tracing = True
+        comparisons = []
+
+        def compare(left, right, *_):
+            comparisons.append((left, right, si.cpu.get_reg("rets")))
+            return si.strcmp(left, right)
+
+        si.hook(STRCMP, compare)
+        si.call("tick_start")
+        (left, right, pc), = comparisons
+        self.assertEqual(left, right)
+        start, size = clock_skip(si.cpu, pc)
+        self.assertGreater(size, 0)
+        self.assertIn(start + size, si.visited)
+        self.assertTrue(si.visited.isdisjoint(range(start, start + size, 2)))
+
     def test_disjoint_reasons_and_partial_observations(self):
         mapped = set(range(18))
         seen = {0, 1, 4, 5, 8, 9}
