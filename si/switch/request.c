@@ -24,7 +24,7 @@ _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25,
 
 static void status_request(void)
 {
-    if (__builtin_expect(!controller.report_mode, false)) {
+    if (!controller.report_mode) {
         CLEAR_MCU_RESPONSE();
         switch_send_extended();
         return;

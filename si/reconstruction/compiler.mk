@@ -96,7 +96,7 @@ $(OUT)/input/feedback.o $(OUT)/input/service.o: CFLAGS += \
 # The button maps and feedback bindings test the index before the loop.
 $(OUT)/input/hid_reports.o $(OUT)/profile/frame.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the NFC branch separate from the common status response.
-$(OUT)/switch/request.o: CFLAGS += -mllvm -likely-branch-weight=4 -mllvm -unlikely-branch-weight=1
+$(OUT)/switch/request.o: CFLAGS += -mllvm -likely-branch-weight=7 -mllvm -unlikely-branch-weight=2
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
