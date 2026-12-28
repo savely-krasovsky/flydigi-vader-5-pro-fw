@@ -41,6 +41,9 @@ def test_linked_arguments_and_results(monkeypatch):
         def call(self, name, address, *, budget):
             return address
 
+        def count_calls(self, *functions):
+            pass
+
     pair = KernelPair("application.elf", b"", (), Echo)
     target = pair.bind_pointer(64, "handler")
     monkeypatch.setattr(pair, "check", lambda name: None)
@@ -57,6 +60,8 @@ def test_table_window_compares_both_locations():
     for cpu in pair.both:
         cpu.cpu.get_reg.return_value = 0
         cpu.at.side_effect = lambda address: address
+    pair.factory.take_calls.return_value = 0, 0
+    pair.rebuilt.take_calls.return_value = 0, 0, 0
     location = LinkedAddress(0x1e000c0, 0x1e00120)
     pair.windows = ((location, 8),)
     pair.bind_pointer(location.original, LinkedAddress(0x1e000d0, 0x1e00130))
@@ -68,6 +73,18 @@ def test_table_window_compares_both_locations():
     pair.rebuilt.load.return_value = pair.factory.load.return_value
     with pytest.raises(AssertionError, match="table RAM at 0x1e000c0"):
         pair.check("table")
+
+
+def test_locks_count_apart_from_those_of_the_motors():
+    pair = KernelPair("application.elf", b"", (), lambda **_: Mock())
+    pair.factory.take_calls.return_value = 2, 2
+    for locks, unlocks, motors in ((2, 2, 0), (3, 3, 1)):
+        pair.rebuilt.take_calls.return_value = locks, unlocks, motors
+        pair.check_locks("both")
+    for locks, unlocks, motors in ((1, 1, 0), (2, 1, 0), (3, 3, 0), (2, 2, 1)):
+        pair.rebuilt.take_calls.return_value = locks, unlocks, motors
+        with pytest.raises(AssertionError, match="both"):
+            pair.check_locks("both")
 
 
 def test_pointer_to_moved_state():

@@ -88,6 +88,7 @@ def test_blocking(elf, app):
         machine.call("queue_init", 1, 4, STORAGE, QUEUE, 0)
         machine.write(source, "III", 0x12345678, 0, 0)
         machine.start()
+        machine.count_calls("interrupt_lock", "interrupt_unlock")
     idle, low, high = factory.tasks
     priority = low + field("Task.priority")
 
@@ -103,7 +104,8 @@ def test_blocking(elf, app):
                        (ELAPSED, 4), (JIFFIES, 4), (TASKS + 4, 88),
                        (low + 4, 88), (high + 4, 88)]
             states.append(([machine.load(a, n) for a, n in regions],
-                           machine.cpu.get_reg("irq_entries"), machine.cpu.get_reg("icfg")))
+                           machine.cpu.get_reg("irq_entries"), machine.cpu.get_reg("icfg"),
+                           machine.take_calls()))
         require(states[0] == states[1], f"{name}: scheduler or queue divergence")
         counts[name] += 1
 

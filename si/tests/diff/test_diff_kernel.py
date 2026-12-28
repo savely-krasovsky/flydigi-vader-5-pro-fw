@@ -22,6 +22,8 @@ class KernelPair:
         self.factory = model(app=app)
         self.rebuilt = model(elf=elf)
         self.both = self.factory, self.rebuilt
+        self.factory.count_calls("interrupt_lock", "interrupt_unlock")
+        self.rebuilt.count_calls("interrupt_lock", "interrupt_unlock", "board_set_motors")
         self.pointer_bindings = PointerBindings()
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))
@@ -71,6 +73,7 @@ class KernelPair:
         return data
 
     def check(self, name):
+        self.check_locks(name)
         a = self.factory.cpu
         b = self.rebuilt.cpu
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
@@ -88,6 +91,16 @@ class KernelPair:
                 raise AssertionError(f"{name} RAM at {start+offset:#x}: "
                                      f"{before[offset]} != {after[offset]}")
         self.counts[name] += 1
+
+    def check_locks(self, name):
+        """Without this a lock could go and no result would change, because no
+        interrupt arrives in the wrong place. This image takes one more lock
+        for each pair of motor levels, see docs/verification.md."""
+        locks, unlocks = self.factory.take_calls()
+        own_locks, own_unlocks, motors = self.rebuilt.take_calls()
+        require((own_locks - motors, own_unlocks - motors) == (locks, unlocks),
+                f"{name}: {own_locks} locks and {own_unlocks} unlocks, {motors} of them for "
+                f"the motors, not {locks} and {unlocks}")
 
     def results(self):
         return self.counts, self.factory.coverage()

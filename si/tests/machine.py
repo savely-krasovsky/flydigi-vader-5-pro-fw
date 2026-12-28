@@ -76,6 +76,8 @@ class Machine:
     watched = ()
     watch = None
     stack_trace = None
+    # How often each of these functions was called, by its address.
+    counted = None
 
     def __init__(self, *, elf=None, app=None, names=None):
         """Run the code of an ELF or of a flat application. The ELF names has
@@ -172,6 +174,15 @@ class Machine:
             self.call_observers[entry] = callback
             self.cpu.add_breakpoint(entry)
 
+    def count_calls(self, *functions):
+        self.counted = {self.at(name) & 0x1FFFFFF: 0 for name in functions}
+
+    def take_calls(self):
+        """The calls of the counted functions since this was last asked."""
+        counts = tuple(self.counted.values())
+        self.counted = dict.fromkeys(self.counted, 0)
+        return counts
+
     def hook(self, address, callback):
         address = self.at(address)
         require(address not in self.call_observers, f"Conflicting hook at {address:#x}")
@@ -260,6 +271,9 @@ class Machine:
         if self.stack_trace is not None:
             self.stack_trace.pointers.update(rows[17:n * 20:20])
         pcs = rows[0:n * 20:20]
+        for entry in self.counted or ():
+            # Code in flash calls RAM through its alias.
+            self.counted[entry] += pcs.count(entry) + pcs.count(entry + 0x2000000)
         if self.tracing:
             self.visited.update(pc - 0x2000000 if 0x2000000 <= pc < 0x2030000 else pc
                                 for pc in pcs)
@@ -311,7 +325,7 @@ class Machine:
 
     def run(self, count):
         c = self.cpu
-        if self.tracing or self.stack_trace is not None:
+        if self.tracing or self.counted or self.stack_trace is not None:
             return self.record(c.run_raw_trace(count))
         return c.run(count)
 
