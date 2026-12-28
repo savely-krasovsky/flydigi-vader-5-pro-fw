@@ -1,10 +1,9 @@
-# Each selector places one intact SDK section. Subsequent functions use the
-# linker's symbol addresses and sizes just like functions in native modules.
-# Start     End         Section                        Expected Input
-0x1e1648a   0x1e16492   .sdk.data.hash_name            exact    *.lto.o(.rodata.str1.1)
-0x1e1c930   0x1e1c948   .sdk.data.ssp                  exact    *(.classic_lmp_const)
-0x1e20b88   0x1e21078   .sdk.data.auth                 exact    *(.classic_lmp_auth_const)
-0x1e21078   0x1e21130   .text.roundkeygenerate         exact    *(.classic_lmp_auth_code)
+# Additional whole-symbol and section checks with the BR23 SDK.
+# Start     End         Section                        Expected
+0x1e1648a   0x1e16492   .sdk.data.hash_name            exact
+0x1e1c930   0x1e1c948   .sdk.data.ssp                  exact
+0x1e20b88   0x1e21078   .sdk.data.auth                 exact
+0x1e21078   0x1e21130   .text.roundkeygenerate         exact
 0x1e21130   0x1e21150   .text.pht                      exact
 0x1e21150   0x1e211ca   .text.premute                  exact
 0x1e211ca   0x1e21394   .text.function_Ar01            exact
@@ -13,7 +12,7 @@
 0x1e2159c   0x1e215ae   .text.function_E1              exact
 0x1e215ae   0x1e2165c   .text.function_E22             exact
 0x1e2165c   0x1e216c4   .text.function_E21             exact
-0x1e2cb98   0x1e2cbb8   .text.more_comps               exact    *(.crypto_bigint_code)
+0x1e2cb98   0x1e2cbb8   .text.more_comps               exact
 0x1e2cbb8   0x1e2cc06   .text.alloc                    exact
 0x1e2cc06   0x1e2cc32   .text.bi_initialize            exact
 0x1e2cc32   0x1e2cc4c   .text.trim                     exact
@@ -27,9 +26,9 @@
 0x1e2ced2   0x1e2cf54   .text.bi_poly_mul              exact
 0x1e2cf54   0x1e2cf7e   .text.bi_wirte_to_byte         exact
 0x1e2cf7e   0x1e2cf86   .text.bi_terminate             exact
-0x1e2cf86   0x1e2d3ae   .sdk.text.hash                 exact    *(.crypto_code)
-0x1e2d3b0   0x1e2d521   .sdk.data.hash                 exact    *(.crypto_const)
-0x1e2d522   0x1e2d538   .text.vli_isZero               exact    *.lto.o(.text.vli_curve)
+0x1e2cf86   0x1e2d3ae   .sdk.text.hash                 exact
+0x1e2d3b0   0x1e2d521   .sdk.data.hash                 exact
+0x1e2d522   0x1e2d538   .text.vli_isZero               exact
 0x1e2d538   0x1e2d560   .text.vli_bytesToNative        exact
 0x1e2d560   0x1e2d590   .text.vli_add                  exact
 0x1e2d590   0x1e2d5a4   .text.vli_set                  exact
@@ -52,4 +51,4 @@
 0x1e2de74   0x1e2de8c   .rodata.curve_n                exact
 0x1e2de8c   0x1e2debc   .rodata.curve_G                exact
 0x1e2debc   0x1e2ded4   .rodata.curve_p                exact
-0x1e2ded4   0x1e2e22a   .sdk.text.pairing              exact    *(.hmac_code)
+0x1e2ded4   0x1e2e22a   .sdk.text.pairing              exact

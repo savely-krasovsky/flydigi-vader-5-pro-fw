@@ -1,39 +1,11 @@
 /* Independent offline link. The image uses the BR23 loader addresses
  * and resolves every application service, including Bluetooth, here. */
 INCLUDE reconstruction/rom.ld
-ENTRY(si_reset)
-EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon usb_device_dispatch)
-EXTERN(sniff_window bluetooth_settings core_name)
+EXTERN(usb_device_dispatch core_name)
+kernel_alignment = 2;
+INCLUDE reconstruction/startup.ld
 SECTIONS
 {
-    INCLUDE reconstruction/probes.ld
-    INCLUDE reconstruction/ram.ld
-    . = 0x40;
-    INCLUDE reconstruction/ramcode.ld
-    /* A return from interrupt_unlock survives in the boot task's
-     * unwritten peer record. The empty-store test compares every byte. */
-    .kernel 0xd70 : AT(__ram_load + ADDR(.kernel)) {
-        *(.ram_code.os.unlock)
-        KEEP(*(.ram_code.os.unlock.guard))
-        *(.text.mmu_map .text.mmu_unmap)
-        *(.text.context_irq)
-        *(.text.mmu_trim .text.mmu_move)
-        *(.text.mmu_extend)
-        *(.text.stack_switch)
-        *(.text.scheduler_suspend .text.find_in_list)
-    }
-    /* A command can reuse a word left by queue_receive in the controller
-     * task frame. Its saved PC is part of the observable request. */
-    .scheduler 0x1254 : AT(__ram_load + ADDR(.scheduler)) {
-        *(.ram_code.os.core)
-        *(.ram_code.os.idle)
-        *(.text.idle_advance)
-        *(.text.mailbox_init)
-        *(.text.scheduler_start)
-        *(.text.task_cancel)
-    }
-    ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")
-    INCLUDE reconstruction/data.ld
     /* Reset copies the entire prefix, including the zero-filled bytes
      * between the allocator and the clock limits. Keep private C state
      * here, clear of the fixed RAM structures and DMA buffers. */
@@ -61,7 +33,7 @@ SECTIONS
         /* Poll the USB and OTG idle targets beside the storage worker. */
         *(.text.sleep_timeout)
     }
-    ASSERT(. <= 0x1e01c16, "USB storage overlaps the application")
+    ASSERT(. <= ADDR(.application), "USB storage overlaps the application")
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
     INCLUDE catalog.ld
@@ -104,9 +76,6 @@ SECTIONS
         */storage/records.o(.text .text.*)
         vm_end = .;
     }
-    .backends 0x1e2cb38 : AT(ADDR(.backends)) {
-        INCLUDE reconstruction/stores.ld
-    }
     .application 0x1e01c16 : AT(ADDR(.application)) {
         *(.text.usb_disable)
         */base/*.o(.text .text.*)
@@ -122,7 +91,7 @@ SECTIONS
         *(.rodata.task_configs)
         */usb/mass.o(.rodata.mass_interface)
     }
-    .board 0x1e02b30 : AT(ADDR(.board)) {
+    .board ALIGN(16) : AT(ADDR(.board)) {
         */driver/rtc_gpio.o(.text .text.*)
         */driver/*.o(.text .text.*)
         /* Keep the LTO board drivers with the other device initializers. */
@@ -234,6 +203,16 @@ SECTIONS
         radio_tables_end = ALIGN(4);
     }
     ASSERT(. <= ADDR(.services), "Radio and app handlers overlap services")
+    .tasks services_end : AT(ADDR(.tasks)) {
+        */system/*.o(.text .text.*)
+        *.lto.o(.text.system.timer .text.heap.* .text.event_*)
+        /* The integer PLL table fits before the storage backends. Leave
+         * enough space at the flash tail for the complete curve library. */
+        */bluetooth/radio_pll.o(.rodata.pll_integer)
+    }
+    .backends ALIGN(8) : AT(ADDR(.backends)) {
+        INCLUDE reconstruction/stores.ld
+    }
     .constants constants_start : AT(constants_load) {
         /* Keep the fractional PLL table and charger operations with the
          * device constants, leaving room for the host and Switch profiles. */
@@ -244,16 +223,8 @@ SECTIONS
            "Profiles or constants overlap the catalog")
     ASSERT(constants_start >= __flash_start || constants_start + SIZEOF(.constants) <= ADDR(.data.clock_limits),
            "Private data and tables overlap clock limits")
-    .tasks services_end : AT(ADDR(.tasks)) {
-        */system/*.o(.text .text.*)
-        *.lto.o(.text.system.timer .text.heap.* .text.event_*)
-        /* The integer PLL table fits before the storage backends. Leave
-         * enough space at the flash tail for the complete curve library. */
-        */bluetooth/radio_pll.o(.rodata.pll_integer)
-    }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
-    ASSERT(. <= ADDR(.backends), "System services overlap record backends")
     .system stores_end : AT(ADDR(.system)) {
         *(.text .text.*)
     }
@@ -268,7 +239,6 @@ SECTIONS
 /* Evaluate the load addresses after all section sizes are known. The
  * development model lets the RAM copy follow expanded code and reserves
  * cfg_tool.bin before the end of the first protected range. */
-INCLUDE reconstruction/reset.ld
 PROVIDE(__relocate_cfg = 0);
 ASSERT(__relocate_cfg == 0 || __relocate_cfg == 1, "Invalid cfg_tool.bin relocation mode")
 stack_allocator_start = __relocate_cfg ? board_end : flash_tail;
@@ -284,9 +254,7 @@ constants_start = move_constants ? private_end : channels_end;
 ecc_start = move_ecc ? flash_tail : radio_end;
 controller_library_start = move_ecc ? radio_end : ecc_end;
 code_end = __relocate_cfg ? flash_tail : stack_allocator_end;
-__ram_load = MAX(__ram_load, ALIGN(MAX(code_end, MAX(board_services_end, ecc_end)), 4));
-__flash_end = __ram_load;
-__external_load = __ram_load + __ram_size;
+__ram_load = MAX(__flash_start + __fixed_code_size, ALIGN(MAX(code_end, MAX(board_services_end, ecc_end)), 4));
 constants_load = constants_start < __ram_size ? __ram_load + constants_start : constants_start;
 ASSERT(__relocate_cfg || __external_load <= 0x1e3541c, "Application overlaps cfg_tool.bin")
 ASSERT(__external_load + 0x370 <= 0x1e36000, "Application and cfg_tool.bin exceed protected area")

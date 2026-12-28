@@ -19,8 +19,9 @@ make -C si image
 make -C si check-image
 ```
 
-The [two-pass link](../tools/place.py) resolves the application from the
-recovered modules, runtime and SDK. Only mask ROM calls, hardware and shared
+The [linker script](../reconstruction/layout.ld) orders sections from the
+recovered modules, runtime and SDK. It needs neither a sizing link nor
+a list of function addresses. Only mask ROM calls, hardware and shared
 RAM addresses remain external. The [image builder](../tools/image.py) checks for
 unresolved symbols, absolute imports into application flash and overlapping
 loads. It places the ELF segments by physical address and clears gaps, including the beginning
@@ -76,7 +77,7 @@ For the independent application, run
 [linker script](../reconstruction/application.ld) groups modules by subsystem
 and writes `si/out/sdk/application.bin`. Building and booting this file
 requires the local toolchain, SDK inputs and emulator. Neither the factory
-image nor the two research maps (`layout.map` and `sdk.map`) are inputs.
+image nor the comparison maps are inputs to either firmware build.
 The event registry computes IDs over pointers, so both links retain the addresses of the two listeners and
 their task name. For this link, section placement and call destinations
 can change. Use [`practical`](verification.md#test-the-independent-application)
@@ -272,8 +273,7 @@ The [LTO link](../tools/lto_link.py) schedules the inlined
 [Classic RX interrupt](../tools/irq_schedule.py) and
 [receive loop](../tools/radio_schedule.py). Their C functions
 share register allocation with callers and helpers in other translation
-units. The native probe measures their sizes. The component build keeps
-separate entry points for direct tests.
+units. The component build keeps separate entry points for direct tests.
 
 For the final links the JieLi plugin saves the optimized module immediately
 before code generation. LLVM 4 omits the order of uses when writing this
@@ -299,7 +299,9 @@ scheduled functions are suppressed because registers can change. For a separate
 build with the original LTO debug information and register allocation,
 run `make -C si SDK=1 OUT=out/native LTO_SCHEDULE=0 image`. Switching
 `LTO_SCHEDULE` in one output directory relinks the requested final images.
-The native layout differs in the four scheduled functions.
+The four functions then use native code generation. A change in length
+moves following sections and changes references to them. For example,
+the native receive loop is four bytes shorter.
 
 The linker feeds the prepared IR to Clang on standard input, keeping the
 temporary directory out of the ELF file symbols. Debug paths for built-in
@@ -355,13 +357,6 @@ the known fields and exposes the workspace address to packet writers.
 [ram.h](../reconstruction/ram.h) defines its word-aligned storage for tasks
 and checks the field offsets. Both use the same `controller_memory` symbol.
 
-For a module with short internal branches the layout places the entire
-compiled text section at once. It maximizes the number of function starts
-at their original addresses. Ties favor more bytes in same-size functions
-at those addresses, then the first candidate. Only ELF symbols and the
-range map enter that choice. The reference is read separately by the
-comparison step.
-
 Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
 The linker loads the library members before assigning the BR23 mask ROM
 addresses for six C library functions. This keeps the flash implementations
@@ -406,7 +401,7 @@ No SDK archive is distributed here. See the [SDK comparison](../research/sdk/).
 The [SSP](../sdk/ssp.c) and [Classic](../sdk/classic.c) adapters expose library
 interfaces in `component.elf`. Resolving their imports during LTO keeps
 the BR23 archive functions in order. Both firmware links [drop the eight
-test entries](../reconstruction/probes.ld) after LTO. Their callers use
+test entries](../reconstruction/startup.ld) after LTO. Their callers use
 the SDK functions directly or inline the C adapters. The linker rejects
 any live reference to a discarded entry. [ABI tests](../tests/diff_bluetooth.py)
 compare both forms with the same SDK calls in the original.
@@ -472,34 +467,35 @@ The SDK profile uses the same RAM and ROM definitions as the default link.
 
 ## Linking at recovered addresses
 
-`make -C si layout` links the available code at the recovered addresses.
-[The layout](../reconstruction/layout.map) lists half-open ranges. When a module
-occupies one contiguous span, it keeps the compiler's short calls between
-neighbours. The linker plan chooses the base that puts the most symbols at
-their known addresses within that span, using only object offsets and the
-map. For example, both VM write entry points branch directly to a shared
-append routine in the same module. Other functions use separate sections.
-A static helper emitted in multiple objects can be named by source path,
-as in `.text.bluetooth.packet_pool.list_insert_tail`. The planner selects the
-individual object and the checker verifies the local ELF symbol against its
-source file.
+`make -C si layout` links the available modules in the recovered order.
+The [startup script](../reconstruction/startup.ld) sets the entry point,
+places the RAM routines and defines the stack and reset boundaries.
+Both firmware links use it. The [factory script](../reconstruction/layout.ld)
+then orders flash sections starting at the reset vector. The linker
+calculates symbol addresses from the sizes, order and alignment of the
+inputs. For example, both VM write entry points branch to a shared append
+routine in the same module. Linking its text as a unit preserves these
+short branches.
 
-The first link, `probe.elf`, measures the sizes of these sections after LTO
-and merging. For a named constant or initialized variable without a
-native input, the probe looks for the same section in the LTO object.
-This keeps the layout independent of which source files use LTO.
-The second pass reads section ownership and alignment from the
-link map and object headers. A body that outgrows its slot can keep its
-start if the adjacent space is free. Other inputs go into the smallest
-remaining gaps that fit, largest inputs first. The linker resolves each
-call and relocation from the original objects. An overlap, missing input
-or exhausted space stops the build. The planner reads no reference bytes.
-`check` runs against the component link and the final layout.
+The script uses whole objects and section families where their order
+matches. Individual selectors are still needed where the firmware
+interleaves native objects and the merged LTO module. Within one selector
+ld visits matching sections in input order. To force an order between two
+inputs, use separate selectors. The link rejects any unclaimed allocated
+section or common symbol and checks the boundary with the RAM copy.
+Without the SDK, three groups leave space for the imported services.
+The [independent application](#independent-application) has its own
+subsystem order and room for private data. Use the [development
+image](#offline-development-image) for code growth.
 
-LTO function sizes first appear in the probe. When two entries contend for
-an address, [placement](../tools/place.py) reserves the ones that fit their
-original spans before trying longer neighbours. This preserves the SPI
-pending test used by both the LED and Main interrupts.
+The [comparison ranges](../reconstruction/layout.map) and [SDK
+ranges](../reconstruction/sdk.map) list half-open spans for verification
+only. The [checker](../tools/layout.py) reads linked addresses, lengths
+and contents from ELF symbols. A local copy of a helper is identified by
+source file, as in `.text.bluetooth.packet_pool.list_insert_tail`.
+Merged strings, registries and complete library sections are checked as
+units. The linker's output `out/sdk/layout.map` records which input
+contributed each section and can help diagnose an ordering change.
 
 The BR23 SDK optimizes clock queries with constant names. The
 [clock lookup](../driver/clock_lookup.h) uses the same JieLi attribute as
@@ -531,9 +527,8 @@ at 0x1e15dc5. Both the key schedule and the block transform index it from
 the first base. The linked table ends at 0x1e15ec5, covering 6,485 bytes
 and omitting the trailing C structure padding.
 Each module supplies its own constants. The [catalog script](../reconstruction/catalog.ld.in)
-orders the input sections in both the component and standalone links.
-Make substitutes the output directory in native object names. The layout
-link places each constant separately and checks its size against the map.
+orders the input sections in all links. Make substitutes the output
+directory in native object names.
 The [layout tests](../tests/test_layout.py) verify the address of every member.
 
 The [initialized counters](../reconstruction/initial.h) include the Main
@@ -542,8 +537,7 @@ offsets and initializers. The comparison covers each group as a whole,
 including its internal padding. The PIN reply, startup clocks and tick
 interrupt use the same definitions in the independent application link.
 
-The compiler also groups constants of equal width. The plan keeps a
-constant pool together when every object has a matching size and relative
-offset. The comparison checks the linked address, length and bytes of each
-symbol independently. This covers the two serial characteristic UUIDs
+The compiler also groups constants of equal width. The linker keeps
+each input pool together. The comparison checks the linked address,
+length and bytes of each symbol independently. This covers the two serial characteristic UUIDs
 without splitting the object sections.

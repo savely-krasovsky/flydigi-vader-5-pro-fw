@@ -100,10 +100,10 @@ LINK += --dont-complain-call-overflow --emit-relocs
 
 LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
-                           stores.ld data.ld devices.ld init.ld tws_channels.ld probes.ld) $(OUT)/catalog.ld
+                           stores.ld data.ld devices.ld init.ld tws_channels.ld) $(OUT)/catalog.ld
 
-# The probe establishes native section sizes. The component link keeps
-# standalone test entry points instead of inlining them into these functions.
+# The component link keeps standalone test entry points instead of
+# inlining them into these functions.
 LTO_SCHEDULE ?= 1
 ifeq ($(LTO_SCHEDULE),1)
 SCHEDULED_LINKS := $(addprefix $(OUT)/,layout.elf application.elf development.elf)
@@ -135,17 +135,17 @@ ELF := $(OUT)/component.elf
 all: $(ELF)
 
 $(ELF): private LINK += $(addprefix -u ,$(STAGES))
-$(ELF): reconstruction/component.ld $(OBJECTS) $(LINK_INPUTS) \
-        reconstruction/imports.ld
+$(ELF): reconstruction/component.ld $(OBJECTS) $(LINK_INPUTS) reconstruction/imports.ld
 	$(call link,$(OBJECTS))
+
+FIRMWARE := $(LAYOUT_OBJECTS) $(LINK_INPUTS) reconstruction/startup.ld
 
 ifeq ($(SDK),1)
 .PHONY: image
 IMAGE ?= layout
 image: $(OUT)/$(IMAGE).bin
 
-APPLICATION := reconstruction/application.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
-               reconstruction/reset.ld
+APPLICATION := reconstruction/application.ld $(FIRMWARE)
 $(OUT)/development.elf: private LINK += --defsym=__relocate_cfg=1
 $(OUT)/application.elf $(OUT)/development.elf: $(APPLICATION) $(SCHEDULE_INPUTS)
 	$(call link,$(LAYOUT_OBJECTS))
@@ -154,21 +154,17 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 	$(PYTHON) tools/image.py $< $@
 endif
 
-# Only the layout comparison uses the factory map and placement tools.
+# Link by section order. Expected ranges are only used for verification.
 .PHONY: layout match
 layout: $(OUT)/layout.elf
 
-$(OUT)/probe.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
-	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(LAYOUT_OBJECTS))
-
-$(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py
-	$(PYTHON) tools/layout.py place $(SDK_MODE) $< $@
-
-$(OUT)/probe.elf $(OUT)/layout.elf: $(OUT)/%.elf: $(OUT)/%.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
-                                  reconstruction/imports.ld reconstruction/reset.ld
+$(OUT)/layout.elf: reconstruction/layout.ld $(FIRMWARE) $(SCHEDULE_INPUTS)
 	$(call link,$(LAYOUT_OBJECTS))
 
-$(OUT)/layout.elf: $(SCHEDULE_INPUTS)
+ifneq ($(SDK),1)
+$(OUT)/layout.elf: private LINK += -T reconstruction/imports.ld
+$(OUT)/layout.elf: reconstruction/imports.ld
+endif
 
 match: $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/layout.bin)
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)

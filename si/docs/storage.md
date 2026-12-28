@@ -6,10 +6,10 @@
 
 The [serial flash driver](../driver/sfc.c) suspends instruction fetches from
 external flash while changing the divider or releasing the port D pins.
-Both links keep these routines, P33 transactions and interrupt locks in
-internal RAM. The probe collects leftover RAM inputs at `0x5000`. The
-second pass places them, including the SPI0 constant pool, in the code
-area below `0x28de`. The [flash tests](../tests/flash.py) trace
+The [shared RAM script](../reconstruction/ramcode.ld) keeps these
+routines, P33 transactions and interrupt locks in internal RAM. Both
+firmware links place the flash drivers and kernel below the first
+initialized variable at `0x28de`. The [flash tests](../tests/flash.py) trace
 every instruction while SFC is off and reject fetches outside internal RAM.
 
 The [flash device](../driver/flash.c) derives capacity from the low byte of

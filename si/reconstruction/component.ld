@@ -1,5 +1,6 @@
 /* Offline component link. Keep reconstructed code separate from the
  * addresses of all imported services. No loader or reset vector here. */
+INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/imports.ld
 ENTRY(command_receive)
 __ram_load = 0;
