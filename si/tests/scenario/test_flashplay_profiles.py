@@ -1,6 +1,7 @@
 """Upload Flashplay profiles as the phone does and play them from Main: every
 kind of binding, the sequences, the stick and motion bindings and the commands."""
 
+from hashlib import blake2b
 from struct import pack
 
 from arm_link import images
@@ -8,13 +9,28 @@ from gamepad_profiles import (AIM, AIM_HELD, CANCEL_MOTION, CENTER, CENTER_HELD,
                               DIRECT, DIRECTION, DRAG, EASE, FOLLOW, HOLD, LEFT, LOCK, ON_RELEASE,
                               PAN, PRIORITY, RELEASE, REPEAT, REPLACE, RIGHT, SEQUENCE, SWITCH, TAP,
                               TOGGLE, WHILE_HELD)
-from host_radio import input_notification
+from addresses import field
+from board import controller
+from host_radio import TX, input_notification
 from machine import require
 from test_arm_flashplay import Flashplay, checked
 
 MODIFIER, THRESHOLD, AUXILIARY, PULSE = 6, 24, 50, 51
+# Versions of a profile. The older one has no chords and no auxiliary gains.
+LEGACY, CURRENT = 0xBB, 0xCC
+# The right trigger as a source: it presses the contact of a locked stick.
+RT = 13
+# The directions of the right stick and then of the left one, as sources.
+DIRECTIONS = range(64, 72)
 # Commands of 20 bytes.
 TURN, OUTPUT, WRITE, CLEAR, APPLY, FEEDBACK, READ = 0x40, 0x41, 0x51, 0x52, 0x53, 0x55, 0x5F
+# The state of the mapper, by the names and sizes its parts have in the factory image.
+STATE = (("mapping", 148), ("tracks", 216), ("chords", 36), ("hold_ticks", 32),
+         ("previous_active", 6), ("axis_directions", 2), ("touch_alternate", 1),
+         ("flashplay_input", 16), ("feedback", 16), ("feedback_buttons", 4), ("le_idle", 2),
+         ("mapping_mode", 1))
+# The LLID of a whole message of the host. The link layer has others of its own.
+MESSAGE = 2
 # Mapper outputs.
 TOUCH, ALTERNATING, DIRECT_REPORT, PAUSED = range(4)
 BLOCK = 16
@@ -32,6 +48,8 @@ PUSHED = (13000, -21000, 26000, -15000)
 EDGE = (32767, 0, 0, -32767)
 # A stick on its way back to the middle.
 HALF, LOW = (5000, -8000, 10000, -6000), (2500, -4000, 5000, -3000)
+# Rotation that takes a contact off the screen within a few frames.
+FLING = (2400, -9000, 600, 0, 0, 0)
 # Rotation that leaves a contact on the screen for some frames.
 TILT = (60, -110, 20, 0, 0, 0)
 
@@ -45,10 +63,10 @@ def source(number):
     return BITS[number] if number < len(BITS) else number
 
 
-def upload_image(*, axes=(), motion=(), buttons=(), steps=(), turn=0):
+def upload_image(*, axes=(), motion=(), buttons=(), steps=(), turn=0, version=CURRENT):
     """A profile in the order of an upload. What is not bound is ff."""
     data = bytearray(b"\xff" * UPLOAD_END)
-    data[:16] = bytes((0xFD, 0xCC)) + bytes(13) + bytes((turn,))
+    data[:16] = bytes((0xFD, version)) + bytes(13) + bytes((turn,))
     motion = [(source(row[0]), *row[1:]) for row in motion]
     buttons = [(source(row[0]), *row[1:]) for row in buttons]
     for place, rows in ((AXES, axes), (MOTIONS, motion), (BUTTONS, buttons), (STEPS, steps)):
@@ -67,6 +85,25 @@ class Phone(Flashplay):
     # Main sent a sample with motion in it.
     moved = False
 
+    def __init__(self, main, source):
+        super().__init__(main, source)
+        # What the mapper remembers after each frame. A timer that runs a
+        # frame longer shows here before it shows in a report, if it ever does.
+        self.states = []
+
+    def outgoing(self):
+        """What the radio holds: messages for the host, and what the link
+        layer says on its own in a long silence."""
+        si = self.si
+        packets = []
+        for packet in si.read(TX, "II"):
+            if packet:
+                header, size = si.read(packet + field("LePacket.header"), "HB")
+                kind = header >> 4 & 3
+                packets.append(si.l2cap_payload(packet) if kind == MESSAGE else
+                               bytes((kind,)) + si.load(packet + field("LePacket.payload"), size))
+        return packets
+
     def frame(self, sources=0, sticks=REST, motion=None, triggers=(0, 0)):
         """One sample of Main. Returns the reports that the SI queued for it."""
         self.complete()
@@ -82,6 +119,8 @@ class Phone(Flashplay):
         link.controls.update()
         self.events.extend(self.si.next_frame())
         self.moved |= any(self.si.requests[-1][13:25])
+        self.states.append(blake2b(b"".join(
+            self.si.load(controller(name), length) for name, length in STATE), digest_size=8).digest())
         return self.outgoing()
 
     def send(self, command):
@@ -199,6 +238,83 @@ def modifiers(phone):
         phone.play([(1, PUSHED)]*(4 + early) + [(3, PUSHED)]*(4 - early) + [(2, REST)]*14 + [0]*3)
 
 
+def corners(phone):
+    """Paths that take a particular profile or a particular moment."""
+    follow = (FOLLOW, 110, 120, 100, 110, 0, 0, 0, 0)
+    aim = (AIM, 100, 100, 40, 40, 0, 0, 0, 0)
+    faint = (1500, -1200, 1800, 900)
+    # A stick bound as motion moves the contact of the motion, alone and
+    # under a binding that has priority. A faint push has its own gain.
+    phone.load(axes=(aim,)*3)
+    phone.play((0, position) for position in (PUSHED,)*5 + (faint,)*5 + (REST,)*3)
+    phone.load(axes=(aim,)*3, motion=((0, PRIORITY, 100, 130, 45, 35, 6, 7),))
+    phone.play((sources, PUSHED, TILT) for sources in (1, 1, 1, 1, 0, 0))
+    # Motion that runs off the screen lifts the contact. A held one starts again.
+    for kind in (AIM, AIM_HELD, PRIORITY):
+        phone.load(motion=((0, kind, 100, 130, 45, 35, 6, 7),))
+        phone.play((int(i < 12), REST, FLING) for i in range(15))
+    # A held motion takes the contact from the ones before it, after a pause.
+    for first in (AIM, PRIORITY, AIM_HELD):
+        phone.load(motion=((0, first, 100, 130, 45, 35, 6, 7), (1, AIM_HELD, 60, 70, 30, 30, 5, 5)))
+        phone.play((sources, REST, TILT) for sources in (1, 1, 1, 3, 3, 3, 3, 3, 2, 2, 0))
+    # A locked stick: the trigger presses its contact, and a binding of the
+    # trigger itself is passed over. Other contacts wait.
+    locked = dict(motion=((0, LOCK, 100, 100, 20, 20, 0, 0), (RT, AIM, 60, 60, 9, 9, 1, 1)),
+                  buttons=((1, DIRECT, 40, 40),))
+    for output in (TOUCH, DIRECT_REPORT):
+        phone.load(output=output, **locked)
+        phone.play((sources, PUSHED, TILT, (0, level)) for sources, level in
+                   ((1, 0),)*4 + ((1, 200),)*4 + ((3, 200),)*3 + ((0, 0),)*3)
+    # A held contact that is pressed again before it fades.
+    phone.load(motion=((0, HOLD, 100, 100, 40, 10, 3, 2),))
+    phone.play([1]*14 + [0]*2 + [1]*3 + [0]*4 + [1]*2 + [0]*3)
+    # It fades when its time is over, which the profile gives in tens of frames.
+    phone.load(motion=((0, HOLD, 100, 100, 40, 10, 3, 2),))
+    phone.play([1]*14 + [0]*36)
+    # A pan leaves the screen by a margin and no further.
+    phone.load(motion=((0, PAN, 100, 100, 127, 127, 0, 0),))
+    phone.play([(1, EDGE)]*40 + [(0, REST)]*2)
+    # A pan waits while another stick has a contact.
+    phone.load(motion=((0, PAN, 100, 100, 30, 30, 0, 0), (1, LEFT, 60, 60, 10, 5, 0, 0)))
+    phone.play((sources, position) for sources, position in
+               ((1, PUSHED),)*3 + ((3, PUSHED),)*3 + ((1, PUSHED),)*3 + ((1, REST),)*2 +
+               ((1, PUSHED),)*3 + ((0, REST),)*2)
+    # The directions of the sticks press buttons of their own.
+    phone.load(buttons=tuple((direction, DIRECT, 20 + 10*i, 30 + 10*i)
+                             for i, direction in enumerate(DIRECTIONS)), axes=(follow,),
+               motion=((DIRECTIONS[1], LEFT, 120, 120, 10, 5, 0, 0),
+                       (DIRECTIONS[6], AIM_HELD, 60, 70, 30, 30, 5, 5)))
+    for x, y in ((0, 30000), (30000, 0), (0, -30000), (-30000, 0), (22000, 22000)):
+        phone.play([(0, (x, y, -x, -y))]*3 + [(0, REST)]*2)
+    # A chain that its button starts again, one whose stick is at rest, and
+    # one with a step of no known kind.
+    steps = tuple((kind, 120, 140, 12, 8, 6, 1, 0xFF) for kind in (5, 9))
+    for step in range(2):
+        phone.load(buttons=((0, SEQUENCE, step, BITS[1]),), steps=steps)
+        phone.play((1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0))
+    # The older version of a profile ranks its motions by kind alone.
+    phone.load(version=LEGACY, axes=(follow,),
+               motion=((0, AIM, 100, 130, 45, 35, 6, 7), (1, PRIORITY, 60, 70, 30, 30, 5, 5),
+                       (2, LEFT, 120, 120, 10, 5, 0, 0)),
+               buttons=((32, CHORD, BITS[3], BITS[4]), (32, DIRECT, 80, 80), (1, MODIFIER, 0, 0)))
+    phone.play((sources, PUSHED, TILT) for sources in (1, 1, 3, 3, 2, 4, 4, 24, 24, 0))
+    # While the phone maps, it gets the controls as they are and no contacts.
+    phone.load(buttons=((0, DIRECT, 80, 120),))
+    phone.send(bytes.fromhex("ac 01"))
+    phone.play((sources, PUSHED, TILT, (40, 220)) for sources in (1, 1, 3, 0))
+    phone.send(bytes.fromhex("ac 00"))
+    phone.play((1, 1, 0))
+    # The controls go on for 255 frames after the mapping mode. After 601
+    # more with nothing to send, the count of packets in flight starts anew.
+    # A command that does nothing keeps the link from timing out.
+    phone.load()
+    for _ in range(24):
+        phone.play([0] * 40)
+        phone.send(b"\0")
+    phone.load(buttons=((0, DIRECT, 80, 120),))
+    phone.play((1, 1, 0, 0))
+
+
 def sequences(phone):
     """A button starts a chain of steps, of each kind of step."""
     follow = (FOLLOW, 110, 120, 100, 110, 0, 0, 0, 0)
@@ -256,13 +372,13 @@ def run(main, source):
     phone.connect()
     # The first 30 touch reports are not sent.
     phone.play(i & 1 for i in range(30))
-    for part in (buttons, sticks, modifiers, sequences, turned, commands):
+    for part in (buttons, sticks, modifiers, corners, sequences, turned, commands):
         part(phone)
     phone.complete()
     require(phone.moved, "Motion in a sample of Main")
     require(phone.si.contents() == phone.saved, "A profile in RAM changed NOR")
     return dict(requests=phone.si.requests, replies=phone.link.bus.replies, events=phone.events,
-                radio=phone.transfers, nor=phone.saved)
+                radio=phone.transfers, nor=phone.saved, states=phone.states)
 
 
 def test_flashplay_profiles(main, elf, app):
