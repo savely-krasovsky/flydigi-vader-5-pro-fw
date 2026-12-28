@@ -19,7 +19,7 @@ typedef struct {
     uint8_t handle, transaction[2];
 } SearchRequest;
 
-static void search_channel(SearchReply *reply, uint8_t handle)
+static inline __attribute__((always_inline)) void search_channel(SearchReply *reply, uint8_t handle)
 {
     reply->handle = handle;
     const uint8_t *channel = (const uint8_t *)&controller.channels.remote_sdp;
@@ -27,7 +27,8 @@ static void search_channel(SearchReply *reply, uint8_t handle)
     reply->channel[1] = channel[1];
 }
 
-static void send_search(SearchReply *reply, SearchRequest origin, unsigned size)
+static inline __attribute__((always_inline)) void send_search(SearchReply *reply,
+                                                              SearchRequest origin, unsigned size)
 {
     reply->transaction[0] = origin.transaction[0];
     reply->transaction[1] = origin.transaction[1];
@@ -37,8 +38,8 @@ static void send_search(SearchReply *reply, SearchRequest origin, unsigned size)
 
 /* Empty replies contain their H4 header. For a match the catalog holds
  * just the SDP PDU, so the host builds the header before copying it. */
-static inline void search_empty(SearchReply *reply, SearchRequest origin, const uint8_t *packet,
-                                unsigned size)
+static inline __attribute__((always_inline)) void
+search_empty(SearchReply *reply, SearchRequest origin, const uint8_t *packet, unsigned size)
 {
     uint8_t *bytes = (uint8_t *)reply;
     for (unsigned i = 0; i < size; ++i)
@@ -47,8 +48,8 @@ static inline void search_empty(SearchReply *reply, SearchRequest origin, const 
     send_search(reply, origin, size);
 }
 
-static inline void search_records(SearchReply *reply, SearchRequest origin, const uint8_t *handles,
-                                  unsigned length)
+static inline __attribute__((always_inline)) void
+search_records(SearchReply *reply, SearchRequest origin, const uint8_t *handles, unsigned length)
 {
     reply->type = HCI_ACL;
     reply->flags = HCI_ACL_FIRST;

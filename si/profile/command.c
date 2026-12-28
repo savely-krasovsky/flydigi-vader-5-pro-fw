@@ -89,6 +89,9 @@ static void send_version(void)
     memset(reply, 0, sizeof reply);
     reply[offsetof(FlashplayVersion, command)] = FLASHPLAY_READ_IDENTITY;
     reply[offsetof(FlashplayVersion, selector)] = IDENTITY_VERSION;
+    /* Clear the four selector bytes again after the full packet fill. */
+    uint8_t *reserved = reply + offsetof(FlashplayVersion, reserved);
+    reserved[0] = reserved[1] = reserved[2] = reserved[3] = 0;
     reply[offsetof(FlashplayVersion, major)] = SI_VERSION >> 8;
     reply[offsetof(FlashplayVersion, minor)] = SI_VERSION & 0xff;
     send_reply(reply);
@@ -140,9 +143,13 @@ static void upload(unsigned offset, const uint8_t *data)
             index = offsetof(Mapping, axes[2]) + offset - 874;
         else
             continue;
-        ((uint8_t *)&mapping)[index] = data[i];
+        ((uint8_t *)&startup.mapping)[index] = data[i];
     }
 }
+
+_Static_assert(offsetof(StartupData, mapping) + 8 * BLOCKS_PER_PAGE * BLOCK_SIZE <=
+                   sizeof(StartupData),
+               "All eight profile pages lie in the startup image");
 
 static void send_profile(const ProfileBlock *block, unsigned offset)
 {
@@ -150,24 +157,37 @@ static void send_profile(const ProfileBlock *block, unsigned offset)
     reply[offsetof(ProfileBlock, command)] = 0xbb;
     reply[offsetof(ProfileBlock, page)] = 0x30 + block->page;
     reply[offsetof(ProfileBlock, block)] = block->block;
-    /* The read window is eight full pages in native RAM order. */
-    memcpy(reply + offsetof(ProfileBlock, data), (const void *)((uintptr_t)&mapping + offset),
-           BLOCK_SIZE);
-    send_reply(reply);
+    /* The eight-page read window includes the beginning of the first
+     * pattern, just past the mapping object in the startup image. */
+    memcpy(reply + offsetof(ProfileBlock, data),
+           (const uint8_t *)&startup + offsetof(StartupData, mapping) + offset, BLOCK_SIZE);
+    /* Profile reads accumulate directly in the checksum field. */
+    uint8_t *sum = reply + offsetof(ProfileBlock, checksum);
+    *sum = 0;
+    for (unsigned i = 0; i < offsetof(ProfileBlock, checksum); ++i)
+        *sum += reply[i];
+    flashplay_send(reply, sizeof reply);
 }
 
 static void configure(const ProfileBlock *block)
 {
-    unsigned offset = (block->page * BLOCKS_PER_PAGE + block->block) * BLOCK_SIZE;
-    switch (block->command) {
+    switch (__builtin_expect(block->command, WRITE_PROFILE)) {
+        case READ_PROFILE: {
+            if ((block->page | block->block) >= BLOCKS_PER_PAGE)
+                return;
+            send_profile(block,
+                         block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE);
+            return;
+        }
         case SET_AXIS_MODE:
-            mapping.axis_mode = block->page <= 3 ? block->page : 0;
+            startup.mapping.axis_mode = block->page <= 3 ? block->page : 0;
             break;
         case SET_OUTPUT:
             controller.mapping.output = block->page;
             break;
         case WRITE_PROFILE:
-            upload(offset, block->data);
+            upload(block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE,
+                   block->data);
             break;
         case CLEAR_PROFILE:
             mapping_clear();
@@ -178,12 +198,6 @@ static void configure(const ProfileBlock *block)
         case SET_FEEDBACK:
             memcpy(&controller.feedback, block->data, sizeof controller.feedback);
             break;
-        case READ_PROFILE: {
-            if (block->page >= 8 || block->block >= BLOCKS_PER_PAGE)
-                return;
-            send_profile(block, offset);
-            return;
-        }
     }
     uint8_t ack[] = {0xaa, 0xcc, block->data[BLOCK_SIZE - 1], block->checksum};
     flashplay_send(ack, sizeof ack);

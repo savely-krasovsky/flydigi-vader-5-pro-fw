@@ -220,14 +220,14 @@ stay the same across both profiles.
 ## Remaining byte differences
 
 The SDK layout has **1,692 exact ranges out of 1,697**. At fixed file
-offsets, 204,054 bytes agree (93.63%). All 13,894 differences are inside
+offsets, 204,614 bytes agree (93.88%). All 13,334 differences are inside
 the five open factory spans. Every compiled range now has its original
 length. The last column counts the differing byte positions within each
 span in `layout.bin`. A single differing byte keeps the range open.
 
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
-| `host_acl` | 9,630 | 9,630 | 8,692 |
+| `host_acl` | 9,630 | 9,630 | 8,132 |
 | `gamepad_service` | 8,400 | 8,400 | 969 |
 | `classic_rx_irq` | 5,998 | 5,998 | 563 |
 | `bluetooth_task` | 3,288 | 3,288 | 2,521 |

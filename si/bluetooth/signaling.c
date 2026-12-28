@@ -12,14 +12,16 @@
 
 enum { EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };
 
-static void prepare_signal(SignalPacket *reply, const uint8_t *form, unsigned size)
+static inline __attribute__((always_inline)) void prepare_signal(SignalPacket *reply,
+                                                                 const uint8_t *form, unsigned size)
 {
     uint8_t *bytes = (uint8_t *)reply;
     for (unsigned i = 0; i < size; ++i)
         bytes[i] = form[i];
 }
 
-static void signal_header(SignalPacket *reply, uint8_t handle, uint8_t identifier)
+static inline __attribute__((always_inline)) void signal_header(SignalPacket *reply, uint8_t handle,
+                                                                uint8_t identifier)
 {
     reply->handle = handle;
     reply->channel[0] = SIGNALING_CHANNEL;
@@ -27,13 +29,14 @@ static void signal_header(SignalPacket *reply, uint8_t handle, uint8_t identifie
     reply->identifier = identifier;
 }
 
-static void send_signal(const SignalPacket *reply, unsigned size)
+static inline __attribute__((always_inline)) void send_signal(const SignalPacket *reply,
+                                                              unsigned size)
 {
     hci_send_acl((const uint8_t *)reply + 1, size - 1);
     controller.acl_sent++;
 }
 
-static const void *remote_channel(unsigned service)
+static inline __attribute__((always_inline)) const void *remote_channel(unsigned service)
 {
     switch (service) {
         case PSM_SDP:
