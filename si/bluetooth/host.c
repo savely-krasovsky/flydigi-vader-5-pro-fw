@@ -94,7 +94,7 @@ static void select_le_peer(void)
         uint8_t key[SMP_BLOCK_SIZE];
         for (unsigned j = 0; j < sizeof key; ++j)
             key[sizeof key - 1 - j] = peer->peer_key[j];
-        _Alignas(uint16_t) uint8_t address[6];
+        uint8_t address[6];
         for (unsigned j = 0; j < sizeof address; ++j)
             address[j] = controller.peer_address[j];
         if (!address_matches(address, key))
@@ -172,7 +172,7 @@ static void distribute_keys(void)
 static void connection_complete(const HciConnectionComplete *event)
 {
     controller.connection_handle = event->link.handle[0];
-    if (__builtin_expect(event->link.status != 0, 1)) {
+    if (event->link.status) {
         /* The user task counts down the retry delay while the host
          * publishes the retry action. Preserve the separate byte writes. */
         volatile Controller *pad = &controller;
@@ -246,7 +246,7 @@ static void disconnected(const HciDisconnection *event)
             pad->wireless_selected = 0;
             if (reason == REMOTE_POWER_OFF || reason == LOCAL_HOST || reason == TIMEOUT) {
                 pad->wired_requested = 1;
-            } else if (__builtin_expect(reason == LMP_TIMEOUT, 0)) {
+            } else if (reason == LMP_TIMEOUT) {
                 pad->disconnect_pending = 0;
                 pad->wired_requested = 1;
             }
@@ -271,7 +271,7 @@ static void mode_changed(const HciModeChange *event)
     enum { ACTIVE = 0, SNIFF = 2 };
     controller.report_pending = 1;
     controller.report_delay = 0;
-    if (__builtin_expect(event->link.status != 0, 0))
+    if (event->link.status != 0)
         return;
     if (event->mode == SNIFF) {
         controller.report_flags |= REPORT_SNIFF;
@@ -288,7 +288,7 @@ static void mode_changed(const HciModeChange *event)
 static void completed_packets(const HciCompletedPackets *event)
 {
     unsigned handle = event->handle[0] | event->handle[1] << 8;
-    if (__builtin_expect(handle == controller.le_handle.value, 1)) {
+    if (handle == controller.le_handle.value) {
         if (controller.le_outstanding)
             controller.le_outstanding -= event->count[0];
     } else if (handle == controller.connection_handle) {
@@ -481,6 +481,12 @@ void host_task(void)
     for (;;) {
         if (task_wait(message.words) != MESSAGE_RECEIVED)
             continue;
+        if (__builtin_expect(message.type == HOST_EVENT, 0)) {
+            uint8_t *packet = buffer_pop(controller.host->events);
+            host_event(packet + 1);
+            buffer_release(packet);
+            continue;
+        }
         switch (message.type) {
             case HOST_START: {
                 channels_reset();
@@ -509,12 +515,6 @@ void host_task(void)
                     le_release_acl(packet);
                 else
                     classic_release_acl(packet);
-                break;
-            }
-            case HOST_EVENT: {
-                uint8_t *packet = buffer_pop(controller.host->events);
-                host_event(packet + 1);
-                buffer_release(packet);
                 break;
             }
             case HOST_STOP:
