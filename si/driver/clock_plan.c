@@ -3,6 +3,7 @@
 
 const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
 
+#pragma data_seg(".clock_data")
 ClockLimits clock_limits[CLOCK_PROFILES] = {
     {96000000, 96000000, 32000000, 100000000, 32000000},
     {120000000, 120000000, 40000000, 100000000, 32000000},

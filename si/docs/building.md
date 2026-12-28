@@ -130,9 +130,15 @@ The access address and CRC have already been copied at that point. The radio
 uses the updated window, interval, hop and channel map.
 
 The 3.6.0.5 image copies its first 0x6194 bytes of RAM from flash on
-reset. Ordinary C objects with private writable state share the unallocated
-0x4fc4–0x6143 interval between the allocator and the clock limits. The 4480
-bytes there are zero in the unmodified image. The linker places initialized
+reset. The [allocator](../system/kernel_state.c) and [clock limits](../driver/clock_plan.c)
+use the BR23 SDK input sections
+[`.mem_data`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_data.ld#L99)
+and [`.clock_data`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld#L7-L9).
+The four clock profiles retain the SI board's frequency limits.
+
+The 4,480 bytes between those sections at 0x4fc4–0x6143 are zero in the
+original image. Their original purpose is unknown. The independent links
+use this interval for private writable state. The linker places initialized
 data first and zero-initialized objects after it, preserving input alignment.
 The flat image supplies zeros even for the latter because reset copies the
 entire interval. The linker rejects any overlap with the clock limits.
