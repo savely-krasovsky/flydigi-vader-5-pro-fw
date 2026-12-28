@@ -178,7 +178,9 @@ bool discovery_receive(RadioFrame *frame)
     if (inquiry_scan && frame == inquiry_scan->frame) {
         unsigned bank = (~frame->rx_toggle) & 1;
         unsigned status = frame->rx_status[bank];
-        if ((status >> 8) == RX_GOOD) {
+        unsigned flags = status >> 8;
+        __asm__("" : "+r"(flags));
+        if (flags == RX_GOOD) {
             if (!(status & 15)) {
                 /* The clock latch may outlive this scan's ownership. */
                 struct InquiryScan *scan = inquiry_scan;
