@@ -266,7 +266,11 @@ def compare_switch(elf, app):
     expect(9, 48, 6, 34)
     expect(9, 60, 36)
     switch_packets()
+    # Both the response type and the referenced opcode must match.
+    expect(9, 60, 6, 36)
     expect(9, 60, 8, 36)
+    expect(9, 60, 36, 38)
+    require(pop(pair, link) is None, "Unrelated responses leave the switch pending")
     expect(10, 0, 8, 38)
     require(pair.factory.read(FIRST+78, "H") == (0x44,), "Clear pending resume on rejection")
     require(pop(pair, link) == bytes((254, 24)), "Resume after rejection")

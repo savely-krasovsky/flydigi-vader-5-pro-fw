@@ -186,14 +186,12 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             connection->step = WAIT_SWITCH_ACCEPTED;
             break;
         case WAIT_SWITCH_ACCEPTED:
-            if (extended == LMP_SWITCH_REQUEST) {
-                if (opcode == LMP_ACCEPTED)
-                    connection->step = WAIT_START_ACCEPTED;
-                if (opcode == LMP_REJECTED) {
-                    lmp_resume_encryption(connection);
-                    connection->step = LMP_IDLE;
-                    connection->stage = LMP_CONNECTED;
-                }
+            if (opcode == LMP_ACCEPTED && extended == LMP_SWITCH_REQUEST) {
+                connection->step = WAIT_START_ACCEPTED;
+            } else if (opcode == LMP_REJECTED && extended == LMP_SWITCH_REQUEST) {
+                lmp_resume_encryption(connection);
+                connection->step = LMP_IDLE;
+                connection->stage = LMP_CONNECTED;
             }
             break;
         case WAIT_START_ENCRYPTION:
@@ -221,7 +219,7 @@ enum {
 
 const char esco_fields[] = "b102211";
 
-static EscoParameters *local_parameters(LmpConnection *connection, uint8_t type)
+static inline EscoParameters *local_parameters(LmpConnection *connection, uint8_t type)
 {
     EscoConnection *voice = connection->esco;
     if (!voice) {
@@ -278,15 +276,15 @@ static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, Rec
             connection->step = WAIT_CONNECTION;
             break;
         case WAIT_CONNECTION:
-            if (*command == HCI_REJECT_CONNECTION) {
-                lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
-                             LMP_SCO_LINK_REQUEST >> 1, lmp_host_request(command)->option);
-                lmp_esco_close(connection, 0);
-            } else if (*command == HCI_ACCEPT_CONNECTION) {
+            if (*command == HCI_ACCEPT_CONNECTION) {
                 lmp_response(connection, catalog.literals.accept_sco_fields, LINK_VOICE_OPEN,
                              LMP_ACCEPTED, LMP_SCO_LINK_REQUEST >> 1);
                 connection->esco->state = SYNC_ACCEPTED;
                 connection->step = WAIT_REMOVE_SCO;
+            } else if (*command == HCI_REJECT_CONNECTION) {
+                lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
+                             LMP_SCO_LINK_REQUEST >> 1, lmp_host_request(command)->option);
+                lmp_esco_close(connection, 0);
             }
             break;
         case WAIT_REMOVE_SCO:
@@ -369,17 +367,17 @@ static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, Re
             connection->step = WAIT_HOST_ESCO;
             break;
         case WAIT_HOST_ESCO:
-            if (*command == HCI_REJECT_CONNECTION) {
-                lmp_response(connection, catalog.literals.extended_reject_fields,
-                             LMP_ESCAPE_EXTENDED, EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST,
-                             lmp_host_request(command)->option);
-                lmp_esco_close(connection, 0);
-            } else if (*command == HCI_ACCEPT_SYNCHRONOUS_CONNECTION) {
+            if (*command == HCI_ACCEPT_SYNCHRONOUS_CONNECTION) {
                 if (connection->esco && adjust_esco(connection, &connection->esco->parameters))
                     break;
                 if (!connection->esco_state)
                     accept_esco(connection);
                 connection->step = WAIT_REMOVE_ESCO;
+            } else if (*command == HCI_REJECT_CONNECTION) {
+                lmp_response(connection, catalog.literals.extended_reject_fields,
+                             LMP_ESCAPE_EXTENDED, EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST,
+                             lmp_host_request(command)->option);
+                lmp_esco_close(connection, 0);
             }
             break;
         case WAIT_ESCO_PARAMETERS:
