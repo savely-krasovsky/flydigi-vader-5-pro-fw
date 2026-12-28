@@ -43,8 +43,10 @@ int tws_link_build(LmpConnection *connection, void *output, int option)
     state->tx_enabled = (frame->link_control[0] >> FRAME_TX_ENCRYPTION_SHIFT) & 1;
     state->afh = (frame->format & FRAME_AFH) != 0;
     state->instant = link->link_clock;
-    state->supervision = classic_clock_elapsed(link->supervision_start, radio_native_clock()) /
-                         SUPERVISION_UNIT_SLOTS;
+    /* Read the start first. A packet can move it past a clock that was read before. */
+    uint32_t start = link->supervision_start;
+    state->supervision =
+        classic_clock_elapsed(start, radio_native_clock()) / SUPERVISION_UNIT_SLOTS;
     memcpy(state->channels, link->channel_map, sizeof state->channels);
     memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
     state->offset = 0;
