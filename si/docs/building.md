@@ -230,7 +230,23 @@ temporarily reuses registers after the reply pointers have been spilled.
 The R3 assembler otherwise shortens wide spills and chooses different
 immediate forms. The pass encodes these operations from their operands.
 
-The pass checks a digest of the compiler's unscheduled input, excluding
+The [Bluetooth main task](../link/bluetooth.c) uses an 80-byte frame.
+Its [scheduling pass](../tools/bluetooth_schedule.py) places chains of
+Clang basic blocks, retaining the original successors when a branch
+changes direction. The C task supplies the report policy, pacing, state
+updates and message tables. The pass uses compiler labels throughout.
+Neither pass reads the factory image, a linked binary or the comparison
+report. Both use the same [assembly helpers](../tools/task_assembly.py)
+to select R3 instruction forms.
+
+During USB detach, the Bluetooth task holds its controller pointer
+in r2 across the call to `board_disconnect_usb`. The final ELF check
+verifies that the wrapper tail-jumps to `usb_disable` and that the leaf
+uses only r0 and r1. If a new USB driver needs more registers, build
+with `make -C si -B SDK=1 BT_USB_IPRA=0 image` to keep that pointer in
+the compiler's callee-saved r6. Use `-B` again when switching back.
+
+Each pass checks a digest of the compiler's unscheduled input, excluding
 source locations and paths. This limits the register assignment to the
 verified live ranges. A changed function or an additional symbol falls
 back to ordinary C compilation. The scheduled object keeps line numbers
