@@ -5,8 +5,7 @@ EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon)
 EXTERN(sniff_window bluetooth_settings)
 
 /* BR23 loader contract. This board has no external RAM image. */
-__ram_start = 0;
-__ram_size = 0x6194;
+__ram_start = __ram_code_start;
 __external_load = __ram_load + __ram_size;
 __external_start = 0x800000;
 __external_size = 0;
@@ -36,7 +35,6 @@ SECTIONS
                 .text.classic_initialization_key .text.classic_combination_key)
     }
 
-    INCLUDE reconstruction/ram.ld
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
 
@@ -65,7 +63,10 @@ SECTIONS
         *(.text.scheduler_start)
         *(.text.task_cancel)
     }
-    ASSERT(. <= ADDR(.data.idle_name), "Kernel overlaps scheduler data")
 
     INCLUDE reconstruction/data.ld
+    INCLUDE reconstruction/ram.ld
 }
+
+/* Reset copies and clears whole words. */
+ASSERT((__ram_size & 3) == 0 && (__bss_size & 3) == 0, "Unaligned BR23 reset range")

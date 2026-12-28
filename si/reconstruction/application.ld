@@ -254,5 +254,5 @@ controller_library_start = move_ecc ? radio_end : ecc_end;
 code_end = __relocate_cfg ? flash_tail : stack_allocator_end;
 __ram_load = MAX(__flash_start + __fixed_code_size, ALIGN(MAX(code_end, MAX(board_services_end, ecc_end)), 4));
 constants_load = constants_start < __ram_size ? __ram_load + constants_start : constants_start;
-ASSERT(__relocate_cfg || __external_load <= 0x1e3541c, "Application overlaps cfg_tool.bin")
+ASSERT(__relocate_cfg || __external_load <= __factory_cfg_start, "Application overlaps cfg_tool.bin")
 ASSERT(__external_load + 0x370 <= 0x1e36000, "Application and cfg_tool.bin exceed protected area")

@@ -1,6 +1,6 @@
 /* Reset copies this entire prefix from flash, including gaps and zero
  * state. Keep the uninitialized slots separate from alignment padding. */
-.data.idle_name 0x28de : AT(__ram_load + ADDR(.data.idle_name)) { *(.data.idle_name) }
+.data.idle_name : AT(__ram_load + ADDR(.data.idle_name)) { *(.data.idle_name) }
 .bss.scheduler (NOLOAD) : {
     *(.bss.task_count) *(.bss.running_tasks) *(.bss.scheduler_running)
     *(.bss.task_sequence) *(.bss.ready_mask) *(.bss.deleted_count)
@@ -81,3 +81,4 @@ ASSERT(memory_ready == 0x4fb4 && heap_end == 0x4fb8 && heap_minimum == 0x4fbc &&
 
 /* Preserve the private-data window before the final clock table. */
 .data.clock_limits 0x6144 : AT(__ram_load + ADDR(.data.clock_limits)) { *(.data.clock_limits) }
+__ram_size = ABSOLUTE(.);

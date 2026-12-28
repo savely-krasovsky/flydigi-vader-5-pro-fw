@@ -2,6 +2,8 @@
 #include "system/trace.h"
 #include <string.h>
 
+uint32_t acl_tx_pool[3072 / sizeof(uint32_t)];
+uint32_t acl_rx_pool[12288 / sizeof(uint32_t)];
 LinkQuota acl_rx_quotas[BR_EDR_LINKS];
 Semaphore acl_tx_ready;
 

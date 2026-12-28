@@ -41,7 +41,7 @@ def check_flat(elf, symbols, image):
     load = check_geometry(symbols, len(image))
     require(symbols["__bss_start"] == BSS and symbols["__bss_size"] == USB_BUFFERS-BSS and
             symbols["__heap_start"] == HEAP, "BSS and USB DMA boundaries")
-    dma = []
+    retained = []
     for section in elf.iter_sections():
         if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC or not section["sh_size"]:
             continue
@@ -52,15 +52,16 @@ def check_flat(elf, symbols, image):
         if section["sh_type"] == "SHT_NOBITS":
             if end <= DATA_SIZE or BSS <= start < end <= USB_BUFFERS:
                 continue
-            dma.append((start, end, section.name))
+            retained.append((start, end, section.name))
         else:
             require(end <= DATA_SIZE or FLASH <= start < end <= load, section.name)
             offset = (load+start if end <= DATA_SIZE else start) - FLASH
             require(image[offset:offset+end-start] == section.data(), f"Flat image {section.name}")
-    require(sorted(dma) == [(USB_BUFFERS, 0x119F8, ".bss.control_dma"),
-                            (0x119F8, 0x11B08, ".bss.usb_bulk"),
-                            (0x11B08, 0x11B4C, ".bss.hid_rx"),
-                            (0x11B4C, HEAP, ".bss.usb_aux_tx")], "Objects outside reset ranges")
+    require(sorted(retained) == [(0x69C0, 0x69E8, ".bss.boot_info"),
+                                 (USB_BUFFERS, 0x119F8, ".bss.control_dma"),
+                                 (0x119F8, 0x11B08, ".bss.usb_bulk"),
+                                 (0x11B08, 0x11B4C, ".bss.hid_rx"),
+                                 (0x11B4C, HEAP, ".bss.usb_aux_tx")], "Objects outside reset ranges")
 
 
 def compare_initial_data(stock, image, symbols, pointers):

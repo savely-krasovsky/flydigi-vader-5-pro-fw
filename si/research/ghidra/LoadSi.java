@@ -98,7 +98,6 @@ public class LoadSi extends GhidraScript {
         // GNU ld starts output sections in column zero. An input section's
         // address may follow its name on the same line or on the next one.
         Pattern section = Pattern.compile("(?m)^\\h+\\.bss\\.(\\w+)\\s+(0x[\\da-f]+)\\h+0x[\\da-f]+");
-        Pattern pool = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+(acl_(?:tx|rx)_pool) = \\.$");
         Map<String, Long> names = new LinkedHashMap<>();
         String contents = Files.readString(map);
         for (String block : contents.split("(?m)(?=^\\S)")) {
@@ -107,19 +106,11 @@ public class LoadSi extends GhidraScript {
             Matcher match = section.matcher(block);
             while (match.find())
                 names.put(match.group(1), Long.decode(match.group(2)));
-            // The ACL pools reserve space directly in the script.
-            match = pool.matcher(block);
-            while (match.find())
-                names.put(match.group(2), Long.decode(match.group(1)));
         }
         // Some BSS objects occupy gaps between initialized data sections.
         names.values().removeIf(address -> address < 0x28de || address >= 0x30000);
         if (names.isEmpty())
             throw new IllegalArgumentException("No BSS sections in " + map);
-        Pattern shared = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+(boot_info|next_mode|controller_memory) = ");
-        Matcher match = shared.matcher(contents);
-        while (match.find())
-            names.put(match.group(2), Long.decode(match.group(1)));
         return names;
     }
 
@@ -132,7 +123,7 @@ public class LoadSi extends GhidraScript {
         mapImage();
         if (map == null) {
             println("No linker map found. Only fixed RAM addresses are available.");
-            symbols(dir.resolve("ram.ld"), "^(next_mode|controller_memory) = (0x[0-9a-f]+);");
+            symbols(dir.resolve("ram.ld"), "^ASSERT\\((next_mode|controller_memory) == (0x[0-9a-f]+),");
             symbols(dir.resolve("ram.ld"), "^\\.bss\\.(\\w+)\\s+(0x[0-9a-f]+|0)\\s");
         } else {
             for (var entry : ramNames.entrySet())

@@ -142,9 +142,25 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(symbols["_SPI_CODE_END"], symbols["clock_clients"])
         self.assertEqual(symbols["clock_clients_end"] - symbols["clock_clients"], 4 * 8)
 
+    def test_ram_records_have_storage(self):
+        with Path(ELF).open("rb") as stream:
+            image = ELFFile(stream)
+            symbols = image.get_section_by_name(".symtab")
+            for name, address, size in (("boot_info", 0x69C0, 40), ("next_mode", 0x6D38, 4),
+                                        ("controller_memory", 0x7310, 6712),
+                                        ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288)):
+                with self.subTest(name=name):
+                    symbol, = symbols.get_symbol_by_name(name)
+                    self.assertEqual(symbol["st_info"]["type"], "STT_OBJECT")
+                    self.assertEqual((symbol["st_value"], symbol["st_size"]), (address, size))
+                    section = image.get_section(symbol["st_shndx"])
+                    self.assertEqual(section["sh_type"], "SHT_NOBITS")
+                    if name.endswith("_pool"):
+                        end, = symbols.get_symbol_by_name(name + "_end")
+                        self.assertEqual(end["st_value"], address + size)
+
     def test_startup_data(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
-        self.assertEqual(symbols["controller_memory"], 0x7310)
         self.assertEqual(symbols["startup"], 0x2960)
         for name, offset in (("runtime", 0), ("sniff_window", 48), ("board", 60),
                              ("firmware_revision", 108), ("events", 128),
