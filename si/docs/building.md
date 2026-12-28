@@ -30,7 +30,10 @@ build.
 | Byte identity | The [layout link](../reconstruction/layout.ld) also preserves the order of unrelated functions, string pools and alignment gaps. | `make -C si SDK=1 match` |
 
 For a new module, use the [independent application](#independent-application)
-or [development image](#offline-development-image). The [sample driver](../tests/link/development.c)
+or [development image](#offline-development-image). Put the C file in one
+of the directories listed in `DIRS` in the [Makefile](../Makefile). Make
+tracks the source list in each output directory, so adding or removing a
+module triggers a new link. The [sample driver](../tests/link/development.c)
 shows how to join the startup, device and sleep registries without editing
 the linker scripts. The component ELF has no reset vector and exists for
 direct calls from tests.
@@ -187,8 +190,8 @@ The following measurements used revision [`423fc4f5`](https://github.com/savely-
 and compiler 20260730.1.
 Each probe adds one C function or array to the native link with the same
 LTO object. The numbers are extra input bytes accepted in each group.
-The single changes start from the same application. The combined column
-records one build with all groups expanded at once. In both cases the next
+Each single change starts from the unmodified development image. The combined
+column records one build with all groups expanded at once. In both cases the next
 two bytes of code or one byte of data failed to link. Actual capacity
 depends on alignment, code generation and the other groups.
 
