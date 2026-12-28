@@ -75,10 +75,12 @@ They do not measure functional completeness or hardware safety.
 
 ## Compare the linked code
 
-`match` checks each placed function and data section against the application.
-The address, length and every byte must agree. Function lengths come from
-the linked symbol table, excluding any space between bodies. Every entry
-in the [comparison map](../reconstruction/layout.map) is marked `exact`.
+`match` checks whole functions, objects and registered groups against the
+application. The address, length and every byte must agree. Function and
+object lengths come from the linked symbol table, excluding any space
+between bodies. Every entry in the [comparison map](../reconstruction/layout.map)
+is marked `exact`. Only the comparison and research tools read the
+expected ranges. The build computes addresses independently.
 The build reports code and data separately in `si/out/matches.json`.
 
 With `SDK=1`, `match` also flattens the layout ELF by load address. It

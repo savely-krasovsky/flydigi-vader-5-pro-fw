@@ -27,7 +27,7 @@ def main():
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--sdk", action="store_true", help="include the independent link and both images")
     args = parser.parse_args()
-    files = ["component.elf", "probe.elf", "layout.elf", "matches.json"]
+    files = ["component.elf", "layout.elf", "matches.json"]
     if args.sdk:
         files.extend(["application.elf", "layout.bin", "application.bin"])
 

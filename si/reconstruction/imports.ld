@@ -1,5 +1,3 @@
-INCLUDE reconstruction/rom.ld
-
 /* The optional SDK supplies these adapters in the full controller tests. */
 PROVIDE(ssp_public_key = 0x1e2ddf0);
 PROVIDE(ssp_shared_secret = 0x1e2dd4e);

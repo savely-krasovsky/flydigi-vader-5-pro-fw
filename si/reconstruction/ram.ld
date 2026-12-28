@@ -1,5 +1,8 @@
 __flash_start = 0x1e000c0;
-__flash_end = 0x1e2f288;
+/* The component link has no RAM load image. Keep the board's
+ * original flash bound in that profile. */
+__fixed_code_size = 0x2f1c8;
+__flash_end = __ram_load ? __ram_load : __flash_start + __fixed_code_size;
 __ram_code_start = 0;
 __irq_stack_guard = ALIGN(ADDR(.data.clock_limits) + SIZEOF(.data.clock_limits), 16);
 __irq_stack_bottom = __irq_stack_guard + 16;
