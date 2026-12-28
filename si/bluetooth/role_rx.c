@@ -162,14 +162,25 @@ static void receive_poll(RadioFrame *frame, RadioLink *link, struct PageScan *sc
 
 static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *scan)
 {
-    RadioRxSnapshot ready = radio_rx_snapshot(frame);
+    uint8_t low = frame->rx_control[0];
+    uint8_t high = frame->rx_control[1];
     unsigned tx = frame->tx_toggle & 1;
     unsigned preferred = frame->rx_toggle & 1;
     /* A new clock can precede the first ready flag. Until a bank is
      * selected the controller uses 0xff for both status and rearming. */
     unsigned bank = UINT8_MAX;
     for (;;) {
-        bank = radio_rx_select(ready, preferred, bank);
+        if (preferred) {
+            if (high & 1)
+                bank = 1;
+            else if (low & 1)
+                bank = 0;
+        } else {
+            if (low & 1)
+                bank = 0;
+            else if (high & 1)
+                bank = 1;
+        }
         unsigned status = *radio_bank_word(frame->rx_status, bank);
         uint8_t flags = status >> 8;
         if (flags == RX_GOOD) {
@@ -202,12 +213,12 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
     discard:
         radio_enable_rx(frame, bank);
         if (bank) {
-            ready.high = 0;
-            if (!ready.low)
+            high = 0;
+            if (!low)
                 return;
         } else {
-            ready.low = 0;
-            if (!ready.high)
+            low = 0;
+            if (!high)
                 return;
         }
     }

@@ -19,7 +19,7 @@ enum {
 
 static void transmit_pattern(RadioLink *link)
 {
-    TestMode *test = link->test;
+    register TestMode *test __asm__("r11") = link->test;
     /* TEST_OFF clears link->test before this final poll. On the BR23
      * the status byte then comes from low RAM at offset 10. */
     if (!test->started)
@@ -31,10 +31,10 @@ static void transmit_pattern(RadioLink *link)
         case TEST_PATTERN:
         case TEST_TX_NIBBLES: {
             /* Both length fields are halfwords. Resolve the fallback before allocation. */
-            register unsigned length __asm__("r12") = test->data_length;
+            register uint16_t length __asm__("r12") = test->data_length;
             if (!length)
                 length = test->packet_length;
-            __asm__("" : "+r"(length));
+            __asm__("" : "+r"(length) : "r"(test));
             queue_test_payload(link, length, NULL);
             break;
         }
