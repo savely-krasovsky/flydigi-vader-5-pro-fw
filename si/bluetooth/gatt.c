@@ -279,7 +279,7 @@ void att_receive(const AttQuery *query, AclReplies *replies)
         case ATT_WRITE_COMMAND:
             att_write_command(query->pdu + sizeof(AttWriteHeader),
                               query->l2cap_length[0] - (int)sizeof(AttWriteHeader),
-                              *replies->primary->main + SHORT_REPLY);
+                              replies->primary);
             break;
         case ATT_READ:
             att_read(query->start, &query->bearer, replies->primary);

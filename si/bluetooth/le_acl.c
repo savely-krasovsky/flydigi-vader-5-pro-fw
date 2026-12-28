@@ -1,4 +1,5 @@
 #include "bluetooth/host.h"
+#include "bluetooth/acl_reply.h"
 #include "bluetooth/att.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/le_packet.h"
@@ -71,10 +72,10 @@ void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2c
     att_update_parameters();
 }
 
-void att_write_command(const uint8_t *value, int length, uint8_t *serial)
+void att_write_command(const uint8_t *value, int length, AclPrimary *reply)
 {
     receive_value(value, length);
     controller.le_subscribed = 1;
     controller.peer_state = 1;
-    flashplay_command(controller.le_write.bytes, length, serial);
+    flashplay_command(controller.le_write.bytes, length, *reply->main + SHORT_REPLY);
 }
