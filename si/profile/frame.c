@@ -87,7 +87,8 @@ void flashplay_frame(FlashplayInput *input)
     const MainSample *sample = &controller.sample;
     /* Main can refresh the shared sample between the axis and trigger
      * transfers. Publish only after the sensor readings have joined it. */
-    *input = (FlashplayInput){.buttons = sample_buttons()};
+    *input = (FlashplayInput){.buttons = 0};
+    input->buttons = sample_buttons();
     memcpy(input->axes, sample->axes, sizeof input->axes);
     memcpy(input->triggers, sample->triggers, sizeof input->triggers);
     input->gyro_x = sample_gyro_x();

@@ -2,31 +2,6 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
-static void stick_step(MotionTrack *track, unsigned step)
-{
-    const MappingState *state = &controller.mapping;
-    unsigned axis = step == STEP_RIGHT || step == STEP_RIGHT_REVERSE;
-    /* Capture the magnitude with the coordinates. The engagement byte
-     * shares storage with the activation delay of other track types. */
-    int8_t x = state->x[axis], y = state->y[axis];
-    int8_t magnitude = state->magnitude[axis];
-    if (step == STEP_LEFT_REVERSE || step == STEP_LEFT_REVERSE_EXCLUSIVE ||
-        step == STEP_RIGHT_REVERSE) {
-        x = -x;
-        y = -y;
-    }
-
-    if (!track->engaged && state->activity[axis] > 0)
-        track->engaged = 1;
-    if (track->engaged)
-        axis_limit(track->ticks, magnitude, &x, &y);
-    else
-        x = y = 0;
-
-    track->x = track->target_x + x * track->scale_x / 4;
-    track->y = track->target_y + y * track->scale_y / 4;
-}
-
 void track_sequence(unsigned index, unsigned type)
 {
     MotionTrack *track = &controller.tracks[index];
@@ -52,6 +27,13 @@ void track_sequence(unsigned index, unsigned type)
     }
 
     track->remaining--;
+    const MappingState *state = &controller.mapping;
+    /* Sample the signed magnitude before engagement can be changed by a
+     * pending profile update. */
+    const volatile int8_t *magnitudes = state->magnitude;
+    volatile MotionTrack *control = track;
+    int8_t x, y, magnitude;
+    unsigned axis;
     switch (track->step) {
         case STEP_TOUCH:
             break;
@@ -62,12 +44,45 @@ void track_sequence(unsigned index, unsigned type)
             }
             break;
         case STEP_LEFT:
-        case STEP_RIGHT:
-        case STEP_LEFT_REVERSE:
-        case STEP_RIGHT_REVERSE:
         case STEP_LEFT_EXCLUSIVE:
+            x = state->x[0];
+            y = state->y[0];
+            magnitude = magnitudes[0];
+            axis = 0;
+            goto motion;
+        case STEP_RIGHT:
+            x = state->x[1];
+            y = state->y[1];
+            magnitude = magnitudes[1];
+            axis = 1;
+            goto motion;
+        case STEP_LEFT_REVERSE:
         case STEP_LEFT_REVERSE_EXCLUSIVE:
-            stick_step(track, track->step);
+            x = -state->x[0];
+            y = -state->y[0];
+            magnitude = magnitudes[0];
+            axis = 0;
+            goto motion;
+        case STEP_RIGHT_REVERSE:
+            x = -state->x[1];
+            y = -state->y[1];
+            magnitude = magnitudes[1];
+            axis = 1;
+            goto motion;
+        motion:
+            if (!control->engaged && state->activity[axis] > 0)
+                track->engaged = 1;
+            if (track->engaged)
+                axis_limit(track->ticks, magnitude, &x, &y);
+            else
+                x = y = 0;
+
+            track->x = track->target_x + x * track->scale_x / 4;
+            track->y = track->target_y + y * track->scale_y / 4;
+            break;
+        case 9:
+        case 10:
+            track_release(index);
             break;
         default:
             track_release(index);
