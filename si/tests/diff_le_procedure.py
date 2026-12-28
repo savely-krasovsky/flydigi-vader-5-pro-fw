@@ -53,6 +53,12 @@ def compare(elf, app):
                     "LE procedure subevent")
             pair.call("packet_release", 0x1E0E4FE, event)
 
+    index = install(pair, link, (0x08ff,))
+    pair.call("le_finish_procedure", 0x1E1AD66, link, PACKET, 4, budget=25000)
+    check_result(index)
+    require(pair.factory.events == [(4, bytes.fromhex("0c082250000934126745"))],
+            "Remote version timeout keeps the received version fields")
+
     for cpu in pair.both:
         cpu.write(link+52, "B", 7)
     pair.call("le_link_event", 0x1E1AB96, link, 3, budget=15000)

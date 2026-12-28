@@ -502,6 +502,11 @@ def compare_page(elf, app):
     pair.call("radio_start_page", 0x1E23B8E, 0, 0)
     require(pair.factory.read(PAGE, "I") == (0,), "No free frame")
 
+    # One list entry is still linked after releasing its frame. This
+    # entry must not prevent a page alongside the other active link.
+    for cpu in pair.both:
+        cpu.write(STATE, "II", first, second)
+        cpu.write(second+228, "I", 0)
     # The host can change its page timeout while the radio is setting
     # up FHS receive DMA. Only the next request sees that change.
     for cpu in pair.both:

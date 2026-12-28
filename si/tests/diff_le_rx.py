@@ -70,6 +70,23 @@ def check_trim_limit(elf, app, capacity):
 def compare(elf, app):
     pair = slot_pair(elf, app)
     pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+    # A directed advertisement targets the second address on the wire.
+    # With privacy off, both its bytes and RxAdd have to match the initiator.
+    for bank in (0, 1):
+        for kind, target in ((0, LOCAL), (1, PEER), (1, LOCAL)):
+            packet = pair.call("le_rx_alloc", 0x1E18CAE, 255, result=True)
+            for cpu in pair.both:
+                cpu.write(RADIOS+338, "B", 3)
+                cpu.write(RADIOS+488, "B", 0)
+                cpu.write(RADIOS+360, "B6sB6s", 1, LOCAL, 0, PEER)
+                cpu.store(packet+25, PEER + target)
+                descriptor(cpu, bank, 1, 1 | kind << 7, 12 << 8)
+            pair.call("le_rx_frame", 0x1E18D4E, SLOTS, packet, bank)
+            accepted = kind == 1 and target == LOCAL
+            require(pop(pair) == (packet if accepted else 0), "Directed advertising target")
+            if accepted:
+                pair.call("le_dma_release", 0x1E0E596, packet)
+
     rng = random.Random(0x18D4E)
     for case in range(512):
         packet = pair.call("le_rx_alloc", 0x1E18CAE, 255, result=True)

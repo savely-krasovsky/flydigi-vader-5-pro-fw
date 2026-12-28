@@ -32,6 +32,13 @@ def compare(elf, app):
             cpu.regs.update({28: status, 12: 1, 20: pending, 48: 1, 52: alternate})
         require(timeout() == 0, "Pending event must inhibit sleep")
 
+    # Software still allows nine skips while the controller has already
+    # reduced the anchor latency to zero. Only the current event is available.
+    prepare(30, 12, 9, 8, None)
+    for cpu in pair.both:
+        cpu.anchors[0, 9] = 5
+    require(timeout() == 26*625, "Hardware latency disables skipping")
+
     # The first clock read sees zero. A new countdown begins between
     # the two reads, so the sleep budget must be recomputed.
     prepare(30, 12, 0, 8, None)
