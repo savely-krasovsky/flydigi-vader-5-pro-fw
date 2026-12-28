@@ -1,7 +1,6 @@
 // Map the 3.6.0.5 application and name the reviewed entries.
 // @category Flydigi
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -13,6 +12,8 @@ import java.util.regex.Pattern;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.script.GhidraScript;
+import ghidra.app.util.bin.ByteArrayProvider;
+import ghidra.app.util.bin.format.elf.ElfHeader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.listing.Instruction;
@@ -23,6 +24,8 @@ import ghidra.program.model.symbol.SourceType;
 public class LoadSi extends GhidraScript {
     private static final long FLASH = 0x1e000c0;
     private static final long LOAD = 0x1e2f288;
+    private static final long DATA = 0x28de;
+    private static final long RAM_END = 0x30000;
     private static final int SIZE = 217948;
     private static final String SHA256 =
         "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c";
@@ -43,8 +46,8 @@ public class LoadSi extends GhidraScript {
         memory.split(flash, toAddr(LOAD));
         MemoryBlock ram = memory.getBlock(toAddr(LOAD));
         memory.moveBlock(ram, toAddr(0), monitor);
-        memory.split(ram, toAddr(0x28de));
-        MemoryBlock data = memory.getBlock(toAddr(0x28de));
+        memory.split(ram, toAddr(DATA));
+        MemoryBlock data = memory.getBlock(toAddr(DATA));
         flash.setName("flash");
         flash.setExecute(true);
         flash.setWrite(false);
@@ -53,7 +56,7 @@ public class LoadSi extends GhidraScript {
         data.setName("data");
         data.setExecute(false);
         long next = data.getEnd().getOffset() + 1;
-        MemoryBlock bss = memory.createUninitializedBlock("ram", toAddr(next), 0x30000 - next, false);
+        MemoryBlock bss = memory.createUninitializedBlock("ram", toAddr(next), RAM_END - next, false);
         bss.setWrite(true);
         for (long base : new long[] {0x100000, 0x1c0000, 0x1e0000, 0x1f0000}) {
             MemoryBlock io = memory.createUninitializedBlock("io_" + Long.toHexString(base),
@@ -80,13 +83,13 @@ public class LoadSi extends GhidraScript {
         }
     }
 
-    private static Path linkerMap(Path dir, String[] args) {
+    private static Path layoutElf(Path dir, String[] args) {
         if (args.length > 1) {
             Path path = Path.of(args[1]);
-            return Files.isDirectory(path) ? path.resolve("layout.map") : path;
+            return Files.isDirectory(path) ? path.resolve("layout.elf") : path;
         }
         Path out = dir.resolve("../out").normalize();
-        for (String name : new String[] {"sdk/layout.map", "layout.map"}) {
+        for (String name : new String[] {"sdk/layout.elf", "layout.elf"}) {
             Path path = out.resolve(name);
             if (Files.isRegularFile(path))
                 return path;
@@ -94,30 +97,35 @@ public class LoadSi extends GhidraScript {
         return null;
     }
 
-    private static Map<String, Long> ramSymbols(Path map) throws IOException {
-        // GNU ld starts output sections in column zero. An input section's
-        // address may follow its name on the same line or on the next one.
-        Pattern section = Pattern.compile("(?m)^\\h+\\.bss\\.(\\w+)\\s+(0x[\\da-f]+)\\h+0x[\\da-f]+");
-        // SDK section names need not match their public C symbols.
-        // Read those symbols from the map, excluding private stack bounds.
-        Pattern symbol = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+([A-Za-z]\\w*)\\h*$");
-        Pattern ram = Pattern.compile("^\\.(?:bss\\.|irq_stack\\b|\\w+_data\\b)");
+    private static Map<String, Long> ramSymbols(Path path) throws Exception {
+        // The linker's text map omits local objects in shared SDK sections.
+        // Read the ELF symbol table without loading any code from the build.
         Map<String, Long> names = new LinkedHashMap<>();
-        String contents = Files.readString(map);
-        for (String block : contents.split("(?m)(?=^\\S)")) {
-            if (!ram.matcher(block).find())
-                continue;
-            Matcher match = section.matcher(block);
-            while (match.find())
-                names.put(match.group(1), Long.decode(match.group(2)));
-            match = symbol.matcher(block);
-            while (match.find())
-                names.put(match.group(2), Long.decode(match.group(1)));
+        try (var provider = new ByteArrayProvider(Files.readAllBytes(path))) {
+            var elf = new ElfHeader(provider, null);
+            elf.parse();
+            var startup = elf.getSection(".text.startup");
+            if (startup == null || startup.getAddress() != FLASH)
+                throw new IllegalArgumentException("Expected the SI factory layout ELF at " + path);
+
+            var sections = elf.getSections();
+            for (var table : elf.getSymbolTables()) {
+                for (var symbol : table.getSymbols()) {
+                    if (!symbol.isObject() || symbol.getSize() == 0)
+                        continue;
+                    int index = Short.toUnsignedInt(symbol.getSectionHeaderIndex());
+                    long address = symbol.getValue();
+                    if (index >= sections.length || !sections[index].isAlloc() ||
+                            address < DATA || address + symbol.getSize() > RAM_END)
+                        continue;
+                    String name = symbol.getNameAsString();
+                    if (name != null && name.matches("[A-Za-z_]\\w*"))
+                        names.put(name, address);
+                }
+            }
         }
-        // Scheduler and radio state also lie in the RAM copy.
-        names.values().removeIf(address -> address < 0x28de || address >= 0x30000);
         if (names.isEmpty())
-            throw new IllegalArgumentException("No BSS sections in " + map);
+            throw new IllegalArgumentException("No RAM object symbols in " + path);
         return names;
     }
 
@@ -125,17 +133,17 @@ public class LoadSi extends GhidraScript {
     public void run() throws Exception {
         String[] args = getScriptArgs();
         Path dir = Path.of(args[0]);
-        Path map = linkerMap(dir, args);
-        Map<String, Long> ramNames = map == null ? Map.of() : ramSymbols(map);
+        Path elf = layoutElf(dir, args);
+        Map<String, Long> ramNames = elf == null ? Map.of() : ramSymbols(elf);
         mapImage();
-        if (map == null) {
-            println("No linker map found. Only fixed RAM addresses are available.");
+        if (elf == null) {
+            println("No layout ELF found. Only fixed RAM addresses are available.");
             symbols(dir.resolve("ram.ld"), "^ASSERT\\((next_mode|controller_memory) == (0x[0-9a-f]+),");
             symbols(dir.resolve("ram.ld"), "^\\.bss\\.(\\w+)\\s+(0x[0-9a-f]+|0)\\s");
         } else {
             for (var entry : ramNames.entrySet())
                 createLabel(toAddr(entry.getValue()), entry.getKey(), true, SourceType.IMPORTED);
-            println("Imported " + ramNames.size() + " RAM names from " + map);
+            println("Imported " + ramNames.size() + " RAM names from " + elf);
         }
         symbols(dir.resolve("rom.ld"), "^(\\w+)\\s*=\\s*(0x[0-9a-f]+);");
         symbols(dir.resolve("../driver/br23.h"), "^#define\\s+(\\w+)\\s+.*\\)(0x[0-9a-f]+)\\)");
