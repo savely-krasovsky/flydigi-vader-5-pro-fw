@@ -1,13 +1,17 @@
 """Check the LTO scheduling boundary without a factory image."""
 
+from io import BytesIO
 from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import MagicMock, patch
 
+from elftools.elf.relocation import RelocationSection
+from elftools.elf.sections import Section, Symbol
 from pi32v2_emu.encoding import enc
 from tools.lto_assembly import Function, Op, encode
-from tools.lto_link import expected_size, native_link, prepare, schedule
+from tools.lto_link import expected_size, inventory, native_link, prepare, schedule
 
 
 def sample(number=7, end=30):
@@ -62,6 +66,39 @@ class LTOLinkTests(unittest.TestCase):
         self.assertEqual(expected_size(section, 1450, {}, True), 1450)
         self.assertEqual(expected_size(section, 1448, plan, True), 1448)
         self.assertEqual(expected_size(".text.other", 1450, plan, True), 1450)
+
+    @patch("tools.lto_link.ELFFile")
+    def test_inventory_restricts_changes_to_the_scheduled_body(self, reader):
+        elf = reader.return_value
+        plan = {".text.handler": "handler"}
+
+        def snapshot(*, body=b"abcd", other=b"efgh", start=0, calls=(0, 2),
+                     target="send", owner=1, addend=0):
+            elf.stream = BytesIO(body + other)
+            text = dict(sh_type="SHT_PROGBITS", sh_flags=6, sh_addralign=2, sh_size=4)
+            sections = [Section(dict(text, sh_offset=0), ".text.handler", elf),
+                        Section(dict(text, sh_offset=4), ".text.helper", elf)]
+            rel = MagicMock(spec=RelocationSection)
+            rel.__getitem__.side_effect = {"sh_flags": 0, "sh_info": owner}.__getitem__
+            rel.iter_relocations.return_value = [
+                dict(r_offset=i, r_info_sym=1, r_info_type=1, r_addend=addend) for i in calls
+            ]
+            elf.iter_sections.return_value = [dict(sh_flags=0), *sections, rel]
+            info = dict(bind="STB_GLOBAL", type="STT_FUNC")
+            elf.get_section_by_name.return_value.iter_symbols.return_value = [
+                Symbol(dict(st_shndx=1, st_value=start, st_size=4, st_info=info), "handler"),
+                Symbol(dict(st_shndx="SHN_UNDEF"), target),
+            ]
+            return inventory(MagicMock(), plan)
+
+        original = snapshot()
+        self.assertEqual(snapshot(calls=(0,)), snapshot(body=b"cdab", calls=(2,)))
+        self.assertNotEqual(original, snapshot(calls=(0,)))
+        self.assertNotEqual(original, snapshot(target="drop"))
+        self.assertNotEqual(original, snapshot(addend=2))
+        self.assertNotEqual(original, snapshot(start=2))
+        self.assertNotEqual(original, snapshot(other=b"ghef"))
+        self.assertNotEqual(snapshot(owner=2, calls=(0,)), snapshot(owner=2, calls=(2,)))
 
     def test_locations_follow_operations(self):
         f = Function(sample(), "classic_rx_irq")
