@@ -23,16 +23,19 @@ static void receive_frames(void)
     for (unsigned index = 0; index < RADIO_FRAMES; index++) {
         if (!(classic_exchange.allocated & (1u << index)))
             continue;
-        RadioFrame *frame = &classic_exchange.frames[index];
         /* The completion check reads high then low. Synchronization
          * later samples the descriptor again in the opposite order. */
-        uint32_t clock = (uint32_t)frame->rx_clock_high << 16;
-        clock |= frame->rx_clock_low;
+        size_t offset = index * sizeof(RadioFrame);
+        const RadioFrame *sample =
+            (const RadioFrame *)((const uint8_t *)&classic_exchange.frames + offset);
+        uint32_t clock = (uint32_t)sample->rx_clock_high << 16;
+        clock |= sample->rx_clock_low;
         if (clock == classic_exchange.last_clock[index])
             continue;
-        /* Keep the indexed base live across the saved clock update. */
-        const uint8_t *slot = (const uint8_t *)&classic_exchange + index * sizeof(RadioFrame);
-        __asm__ volatile("" : : "r"(slot));
+        /* Keep the slot and first discovery owner together at the handoff. */
+        const uint8_t *slot = (const uint8_t *)&classic_exchange + offset;
+        __asm__ volatile("" : : "r"(&inquiry_scan), "r"(slot));
+        RadioFrame *frame = &classic_exchange.frames[index];
         classic_exchange.last_clock[index] = clock;
         if (!discovery_receive(frame))
             radio_receive_frame(frame);
