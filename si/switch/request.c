@@ -101,12 +101,10 @@ static void continue_write(const McuRequest *request)
         /* The next section starts after its two header bytes. A signed
          * count leaves the tail empty when the packet ends in the header. */
         int remaining = (int)length - 2 - (int)i;
-        uint8_t offset = 0;
+        int offset = 0;
         while (offset < remaining) {
             controller.tag[page * NFC_PAGE_SIZE + offset] = data[i + 2 + offset];
-            offset++;
-            /* The same byte counts the tail and publishes its progress. */
-            __asm__("" : "+r"(offset));
+            offset = (uint8_t)(offset + 1);
             transfer->write_offset = offset;
         }
         break;
