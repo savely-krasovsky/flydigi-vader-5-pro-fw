@@ -53,6 +53,14 @@ def check(lto_object, command):
                 name = f"{field}[{size}]"
                 probe(name, f"static char {name} __attribute__((used));", expected)
 
+        # Exhaust each RAM bank, then cross the hardware reservation.
+        for section, room, error in (
+                (".bss.usb_aux_tx", 0x2BF00 - 0x11B8E, "BR23 buffers overlap interrupt vectors"),
+                (".mmu_tlb_segment", 0x2FF80 - 0x2CC00, "BR23 MMU table overlaps update state")):
+            for size, expected in ((room, None), (room + 1, error)):
+                source = f'static char extra[{size}] __attribute__((section("{section}"), used));'
+                probe(f"{section} + {size} bytes", source, expected)
+
 
 if __name__ == "__main__":
     check(sys.argv[1], sys.argv[2:])
