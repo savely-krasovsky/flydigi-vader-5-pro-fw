@@ -558,25 +558,78 @@ def compare_faults(elf, app):
 
     # A partial mailbox record must request reset when flushed. Send
     # only the header of a one-word user message through the queue API.
-    pair = start((name, 16))
-    for cpu in pair.both:
-        cpu.write(name, "12sI", b"app_core", 0x10000001)
-    pair.call("mailbox_init", 0x279C)
-    pair.call("task_launch", 0x1E29986, 0x1DF0080, name, budget=20000)
-    task = pair.call("task_find", 0x14EA, name, result=True)
-    queue = pair.call("mailbox_find", 0x1552, task, result=True)
-    require(task and queue, "Mailbox missing before flush")
-    pair.windows += ((queue, 80 + 128),)
-    require(pair.call("queue_send", 0x1D78, queue, name + 12, result=True),
-            "Enqueue message header")
-    check(pair, "task_flush", 0x25A2, (), "p33_reset", 0x198)
-    require(pair.factory.read(queue + 56, "I") == (0,), "Partial record consumed")
+    # If the first reset is delayed the incomplete record is still
+    # missing its argument. The flush must request reset again.
+    for stop in (1, 2):
+        pair = start((name, 16))
+        for cpu in pair.both:
+            cpu.write(name, "12sI", b"app_core", 0x10000001)
+        pair.call("mailbox_init", 0x279C)
+        pair.call("task_launch", 0x1E29986, 0x1DF0080, name, budget=20000)
+        task = pair.call("task_find", 0x14EA, name, result=True)
+        queue = pair.call("mailbox_find", 0x1552, task, result=True)
+        require(task and queue, "Mailbox missing before flush")
+        pair.windows += ((queue, 80 + 128),)
+        require(pair.call("queue_send", 0x1D78, queue, name + 12, result=True),
+                "Enqueue message header")
+        for cpu in pair.both:
+            cpu.reset_at = stop
+        check(pair, "task_flush", 0x25A2, (), "p33_reset", 0x198)
+        require(pair.factory.read(queue + 56, "I") == (0,), "Partial record consumed")
+        require(all(cpu.resets == stop for cpu in pair.both), "Reset count after partial record")
 
     # Reservation slots can run out while most virtual pages are still free.
     pair = start()
     for _ in range(15):
         pair.call("stack_allocate", 0x1E2E54A, PAGE, result=True)
     check(pair, "stack_allocate", 0x1E2E54A, (PAGE,), "allocation_fault", 0x1E299CE)
+
+    # With a delayed reset, the sixteenth request can still map its
+    # top page, even though no reservation slot can record it. If all
+    # 480 virtual pages are already occupied, exhaustion is signalled
+    # again while scanning the full reservation array, before any map.
+    for pages in (1, 32):
+        pair = start()
+        for _ in range(15):
+            pair.call("stack_allocate", 0x1E2E54A, pages*PAGE, result=True, budget=20000)
+        reservations = pair.factory.load(STACKS+80, 124)
+        if pages == 1:
+            delayed(pair, "stack_allocate", 0x1E2E54A, (PAGE,), "allocation_fault", 0x1E299CE)
+            require(pair.factory.read(TABLE+30, "H")[0] & VALID and
+                    pair.factory.read(POOL + 216, "H") == (16,), "Final stack page")
+        else:
+            for cpu in pair.both:
+                cpu.reset_at = 2
+            check(pair, "stack_allocate", 0x1E2E54A, (PAGE,), "allocation_fault", 0x1E299CE)
+            require(pair.factory.read(POOL + 216, "H") == (15,), "Extra stack mapping")
+        require(pair.factory.load(STACKS+80, 124) == reservations, "Reservation table changed")
+
+    # Take the second page away after the first bit has been cleared.
+    # The scan found three consecutive pages, but reservation rechecks
+    # each bit. Delay reset to observe the subsequent booking and mapping.
+    class StaleBitmap(Faults):
+        pending = False
+
+        def run(self, count):
+            if not self.pending:
+                return super().run(count)
+            steps = super().run(1)
+            word, = self.read(STACKS, "I")
+            if word & 7 == 6:
+                self.write(STACKS, "I", word & ~2)
+                self.pending = False
+            return steps
+
+    pair = MemoryPair(elf, app, ((STACKS, 204),), StaleBitmap)
+    for cpu in pair.both:
+        cpu.start_stacks()
+        cpu.pending = True
+    delayed(pair, "stack_allocate", 0x1E2E54A, (3*PAGE,), "allocation_fault", 0x1E299CE)
+    for cpu in pair.both:
+        require(not cpu.pending and not cpu.read(STACKS, "I")[0] & 7 and
+                cpu.read(STACKS+80, "II") == (BASE, 3*PAGE), "Reservation after conflict")
+        require(cpu.read(TABLE+4, "H")[0] & VALID and cpu.read(POOL + 216, "H") == (1,),
+                "Conflicting reservation must map only its top page")
 
     # A stale free bit conflicts with the reservation. With reset
     # delayed, release still has to drop the physical page exactly once.

@@ -85,4 +85,30 @@ def compare(elf, app):
         machine.error = 13
     for slot in slots:
         pair.call("worker_remove", 0x1E0EEE6, slot, result=True)
-    return pair.results()
+    counts, coverage = pair.results()
+
+    # A callback may leave itself ready or ask for a delay, never both.
+    # Inject the conflicting result and check that the dispatcher halts
+    # before the group's wait callback can run.
+    from kernel import LOCK_DEPTH
+
+    pair = WorkerPair(elf, app, ((GROUP, 768),), Workers)
+    for cpu in pair.both:
+        cpu.store(NAMES, b"ble\0")
+        cpu.schedule[WORKERS] = (1, 1)
+    pair.call("worker_register", 0x1E0EE1C, WORKERS, NAMES, RUN, GROUP, result=True)
+    for cpu in pair.both:
+        def asserting(*_, machine=cpu):
+            machine.terminated = True
+
+        cpu.cpu.set_reg("icfg", 0x300)
+        cpu.observe_call(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserting)
+    pair.call("workers_run", 0x1E0EE76, GROUP)
+    for cpu in pair.both:
+        require(cpu.events == [("run", WORKERS)] and cpu.terminated and
+                cpu.read(LOCK_DEPTH, "I") == (1,) and cpu.cpu.get_reg("icfg") == 0x100,
+                "Ready worker with a delay")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
+    return counts, coverage

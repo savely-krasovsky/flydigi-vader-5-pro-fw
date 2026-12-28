@@ -80,6 +80,17 @@ def compare(elf, app):
             maximum = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
             require(maximum == (POOL + shift + capacity - pool - 72) & ~3, "Lost buffers")
 
+    # A stale capacity puts the free block just outside the declared
+    # pool. The trigger resumes the list scan in the emulator. A request
+    # too large for the actual block must leave the list untouched.
+    pool = pair.call("buffer_init", 0x1E2AFD6, POOL, 256, result=True)
+    for cpu in pair.both:
+        cpu.write(pool+28, "I", 40)
+    before = pair.factory.load(pool, 256)
+    require(not pair.call("buffer_alloc", 0x1E2AC18, pool, 256, result=True),
+            "Unexpected allocation after debugger trigger")
+    require(pair.factory.load(pool, 256) == before, "Damaged pool changed on failed allocation")
+
     # When the free list is inconsistent the BR23 signals a debugger
     # trigger. The emulator resumes at the next instruction. Neither a
     # bad successor nor an overlapping block may absorb the freed packet.
@@ -258,12 +269,26 @@ def compare_packets(elf, app):
             pair.call("packet_release", 0x1E0E4FE, tail)
         pair.call("packet_release", 0x1E0E4FE, first)
         require(pair.factory.read(pool + 28, "H") == (92,), "Rejoined packet span")
+    from kernel import LOCK_DEPTH
+
+    # Simulate an incorrect free extent reaching one word into the
+    # next packet. Release must keep the old list and return unlocked.
+    pool = pair.call("packet_pool_init", 0x1E0ED9E, start, 256, result=True)
+    first = pair.call("packet_alloc", 0x1E0E44C, pool, 16, result=True)
+    second = pair.call("packet_alloc", 0x1E0E44C, pool, 16, result=True)
+    require(second == first+40, "Adjacent controller packets")
+    pair.call("packet_release", 0x1E0E4FE, first)
+    for cpu in pair.both:
+        cpu.write(first-12, "H", 44)
+    before = pair.factory.load(pool, second-24-pool)
+    pair.call("packet_release", 0x1E0E4FE, second)
+    require(pair.factory.load(pool, len(before)) == before and
+            pair.factory.read(second-24, "I") == (0xA5A5A5A5,) and
+            pair.factory.read(LOCK_DEPTH, "I") == (0,), "Overlapping free extent")
     counts, coverage = pair.results()
 
     # Lose one guard word on an otherwise live packet. Release must
     # stop with both the critical section and assertion locks held.
-    from kernel import LOCK_DEPTH
-
     for guard in (-24, -4):
         pair = KernelPair(elf, app, ((start, 128),))
         pool = pair.call("packet_pool_init", 0x1E0ED9E, start, 128, result=True)

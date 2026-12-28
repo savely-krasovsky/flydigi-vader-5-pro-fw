@@ -143,6 +143,35 @@ def compare(elf, app):
     counts.update(extra)
     coverage.update(visited)
 
+    # Model stale registry ownership after task removal but before
+    # the mailbox is detached. The second lookup must leave another
+    # owner's entry linked and balance the interrupt mask.
+    pair = boot(elf, app)
+    for name in (b"sys_event", b"app_core"):
+        for machine in pair.both:
+            machine.write(NAME, "16s", name)
+        pair.call("task_launch", 0x1E29986, 0x1DF0200, NAME)
+    owner, = pair.factory.read(RUNNING, "I")
+    task = pair.call("task_find", 0x14EA, NAME, result=True)
+    queue = pair.call("mailbox_find", 0x1552, task, result=True)
+    require(owner and task and owner != task and queue, "Mailbox owner and deleting task")
+    for machine in pair.both:
+        def reassign(pointer, *_, cpu=machine):
+            require(pointer == queue and cpu.read(queue-4, "I") == (task,), "Mailbox key")
+            cpu.write(queue-4, "I", owner)
+            cpu.events.append(owner)
+
+        machine.observe_call(machine.symbols.get("queue_destroy", 0x2408), reassign)
+    pair.call("task_delete", 0x248A, NAME, budget=20000)
+    for machine in pair.both:
+        require(machine.events == [owner] and machine.read(LOCK_DEPTH, "I") == (0,),
+                "Stale mailbox interrupt depth")
+    require(pair.call("mailbox_find", 0x1552, owner, result=True) == queue and
+            not pair.call("mailbox_find", 0x1552, task, result=True), "Mailbox registry mutation")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
+
     # Refuse just the TCB after reserving four stack pages. The top page
     # already has a physical mapping. The failed call must give it back
     # along with the whole virtual reservation and leave the handle alone.
