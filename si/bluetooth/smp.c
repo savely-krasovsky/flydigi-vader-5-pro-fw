@@ -92,14 +92,17 @@ static void save_identity(const uint8_t *address, uint8_t history[sizeof(PeerHis
     controller.le_peer_slot = slot;
     /* SI compares only the first address. It publishes a new slot before
      * filling it, but resets the cursor after replacing slot zero. */
-    if (memcmp(controller.remote_address, controller.le_peers[0].address,
-               sizeof controller.remote_address) &&
-        history[SIGNATURE] == 0x55) {
+    if (!memcmp(controller.remote_address, controller.le_peers[0].address,
+                sizeof controller.remote_address)) {
+        save_peer(&controller.le_peers[0]);
+        controller.le_peer_slot = slot = 0;
+    } else if (history[SIGNATURE] == 0x55) {
         if (++slot >= LE_PEERS)
             slot = 0;
         controller.le_peer_slot = slot;
         save_peer(&controller.le_peers[slot]);
     } else {
+        /* The empty-history and matched-address paths each fill slot zero. */
         save_peer(&controller.le_peers[0]);
         controller.le_peer_slot = slot = 0;
     }
