@@ -66,7 +66,9 @@ dedicated handlers keep their own IDs when the next request arrives
 during reply construction. In report mode selection, USB publishes the
 reply before changing modes. Bluetooth changes modes and raises the
 report flag before sending the reply. The two command tables span
-`00–38` and `40–52` as in the original. The handler layout still differs.
+`00–38` and `40–52`. In the SDK layout build,
+[the dispatcher and both tables](verification.md#factory-image-identity)
+match the original byte for byte.
 
 [Tests](../tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
 compare the controller state at length publication, input sampling and
@@ -89,9 +91,8 @@ When USB selects standard mode, SI publishes the mode byte on instruction
 609. With ACL command `06` and argument `00`, SI sends the reply, calls
 `bluetooth_disconnect`, requests the wired link and clears
 `disconnect_pending`. It clears `hid_ready` on instruction 448. Tests
-inject competing writes on either side of those two stores. The shared
-return path can still change the instruction count after the reply by
-one or two.
+inject competing writes on either side of those two stores. Each count
+ends at the observed store, before the shared return path.
 
 Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with

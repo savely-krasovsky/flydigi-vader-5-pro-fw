@@ -108,6 +108,7 @@ for Main.
 | [Flashing](docs/flashing.md) | Factory images, what the device checks, recovery |
 | [Architecture](docs/architecture.md) | Main loops, report paths, shared state, memory and flash |
 | [Main MCU](main/README.md) | Layers and conventions of `main/` |
+| [SI companion](si/README.md) | Offline reconstruction and emulator tests for the JieLi chip. Do not flash the raw SI images. |
 | [Testing](docs/testing.md) | What the tests cover and what they cannot |
 | [Hardware checklist](docs/hardware-checklist.md) | What to try by hand, measurements, the log |
 | [Protocol](docs/protocol.md) | Frames, commands, radio packets, USB, the updates |
