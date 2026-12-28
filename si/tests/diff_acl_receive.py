@@ -2,10 +2,11 @@
 
 from struct import pack
 
-from diff_discovery import READY, DiscoveryPort
+from diff_discovery import DATA, READY, DiscoveryPort, intervals
 from diff_link_control import ROLE
 from diff_sniff import FIRST, LINKS, setup
 from machine import require
+from timers import HANDLER
 
 WRITE = 0x1DF6540
 TRANSPORT = 0x19200
@@ -119,10 +120,14 @@ def compare(elf, app):
     receive(pair, (FIRST, control, (0,)), delivery(second, data))
     pair.call("radio_release_packet", 0x1E23830, second)
     receive_handoff(pair)
+    timeout = pair.call("timer_add", 0x1E2ABB6, FIRST, HANDLER, 2000, result=True)
+    require(timeout and intervals(pair) == [2000], "Initial connection timeout")
     for cpu in pair.both:
+        cpu.write(FIRST+10, "H", timeout)
         cpu.write(LINKS+17, "B", 1)
     enqueue(pair, 2, data)
     receive(pair)
+    require(intervals(pair) == [10000], "Discarded ACL data still refreshes the timeout")
     return pair.results()
 
 
@@ -149,7 +154,10 @@ def compare_queue(elf, app):
         pair.call("radio_release_packet", 0x1E23830, ptr)
     for cpu in pair.both:
         cpu.write(audio+11, "B", 1)
-    pair.call("lmp_resume_acl", 0x1E1F1A2, FIRST)
+        cpu.write(DATA, "II", FIRST, 0xc35)
+    pair.call("lmp_connection_command", 0x1E1FEF2, DATA)
+    for cpu in pair.both:
+        require(cpu.events == [(FIRST, 0, (0xc35,))], "Resume acknowledged without retransmission")
     require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Pending queue drained")
     return pair.results()
 

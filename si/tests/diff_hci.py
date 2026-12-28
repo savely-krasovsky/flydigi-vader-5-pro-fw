@@ -183,6 +183,14 @@ def compare_transport(elf, app):
         pair.call("transport_send", 0x1E17EA4, 2, DATA, 0x11234)
     pair.call("task_wait", 0x2646, message, result=True)
     require(pair.factory.read(message, "3I") == (0x400002, DATA, 0x1234), "Host ACL message")
+    # The on-chip H4 transport reports zero readiness even after
+    # sending an ACL message. Closing it leaves the callback table bound.
+    close, can_send = pair.factory.read(pair.table+12, "I4xI")
+    for kind in (1, 2, 4, 255):
+        require(pair.call("h4_can_send", can_send, kind, result=True) == 0,
+                f"H4 readiness for type {kind}")
+    require(pair.call("h4_close", close, result=True) == 0, "H4 close")
+    require(pair.factory.read(pair.pointer, "I") == (pair.table,), "H4 table after close")
     for kind in (0, 1, 3, 5, 255):
         pair.call("h4_write", 0x1E18172, kind, DATA, 12, result=True)
 

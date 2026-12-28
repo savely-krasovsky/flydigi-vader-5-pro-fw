@@ -147,6 +147,24 @@ def compare_commands(elf, app):
         require(pair.factory.load(PAYLOAD, 8) == bytes([identity & 255]) + address + b"\xa5",
                 "LE address selection")
     command(pair, 10, b"\0")
+    # Each HCI command can be the first one after a full disable. No
+    # parameter command has allocated a context or filled the other record.
+    for code, record in ((10, b"\x01"), (8, b"\x1f"+ADVERT), (9, b"\x1f"+SCAN)):
+        for cpu in pair.both:
+            require(cpu.read(0x4DF8, "I") == (0,), "Stale advertising context")
+        command(pair, code, record)
+        data = record if code == 8 else bytes(32)
+        response = record if code == 9 else bytes(32)
+        for cpu in pair.both:
+            state, = cpu.read(0x4DF8, "I")
+            require(state and cpu.load(state+8, 79) == bytes(15)+data+response,
+                    f"Initial advertising context for command {code}")
+            active, sender = cpu.read(state, "B3xI")
+            require(active == (code == 10) and bool(sender) == (code == 10),
+                    "Only enable starts an advertiser")
+        if code != 10:
+            command(pair, 10, b"\x01")
+        command(pair, 10, b"\0")
     for kind, address_kind in itertools.product(range(5), range(4)):
         maximum = (60, 160, 161, 1024)[address_kind]
         channels = (1, 2, 5, 7)[address_kind]

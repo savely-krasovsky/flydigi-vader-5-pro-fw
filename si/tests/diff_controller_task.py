@@ -91,7 +91,9 @@ def compare(elf, app):
                 (0x400006, struct.pack("<II", 0x200a, 1)),
                 (0x400006, struct.pack("<II", 0x200a, 0)),
                 (0x400002, struct.pack("<II", 0xc1a, 0)),
-                (0x400001, struct.pack("<III", LINK, 1, 1))]
+                (0x400001, struct.pack("<III", LINK, 1, 1)),
+                # Ask the newly connected peripheral to switch to the central role.
+                (0x400003, struct.pack("<III", 0x11394, 0x080b, 0))]
     name = pair.address(NAME, "controller_name")
     for kind, body in messages:
         for cpu in pair.both:
@@ -117,6 +119,9 @@ def compare(elf, app):
         if kind == 0x400001:
             require(pair.factory.read(0x11394+88, "H") == (48,), "Incoming Classic handle")
             require(pair.factory.read(0x11394+116, "I") == (LINK,), "Incoming Classic link")
+            require(pair.factory.read(0x11394+42, "BB") == (1, 0), "Initial Classic role")
+        if kind == 0x400003:
+            require(pair.factory.read(0x11394+42, "BB") == (1, 1), "Deferred role switch")
         if kind == 0x400006 and body[:4] == struct.pack("<I", 0x200a):
             require(bool(pair.factory.read(SLOTS, "I")[0]) == bool(body[4]), "LE advertising")
     for cpu in pair.both:

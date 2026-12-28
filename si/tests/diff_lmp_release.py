@@ -1,13 +1,15 @@
 """Controller commands, detach reports and release of link manager resources."""
 
 from diff_acl_receive import enqueue
-from diff_discovery import DATA, INFO, PEER, READY, DiscoveryPort, event, setup
+from diff_discovery import DATA, INFO, PEER, READY, DiscoveryPort, event, intervals, setup
 from diff_exchange import ALLOCATED, EXCHANGE
 from diff_link_control import ROLE
 from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, LINKS, SNIFF, pop
+from diff_voice import open_voice
 from machine import require
+from timers import HANDLER
 
 PENDING = FIRST+32
 IDLE = bytes.fromhex("fe 02 0000")
@@ -92,7 +94,12 @@ def compare(elf, app):
 
 
 def compare_pending(elf, app):
-    pair, _ = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DecoderPort)
+    open_voice(pair, 2, 7, 12, link=link)
+    timeout = pair.call("timer_once", 0x1E2A626, FIRST, HANDLER, 1000, result=True)
+    require(timeout and intervals(pair) == [1000], "One pending timeout")
+    for cpu in pair.both:
+        cpu.write(FIRST+12, "H", timeout)
     for _ in range(2):
         pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
     change, = pair.factory.read(FIRST+132, "I")
@@ -124,6 +131,9 @@ def compare_pending(elf, app):
     require(pair.factory.read(held, "II") == (second, PENDING), "Retain host queue order")
     require(pair.factory.read(second, "II") == (PENDING, held), "Repair the tail link")
     require(pair.factory.read(FIRST+120, "5I") == (0,)*5, "Services released")
+    require(pair.factory.read(link+256, "I") == (0,), "Synchronous radio link closed")
+    require(not intervals(pair) and pair.factory.read(FIRST+12, "H") == (0,),
+            "Outstanding one-shot timer cancelled")
     require(event(pair) == bytes.fromhex("05 0b 00 2000 16 02") + PEER, "Voice released")
     require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Sniff released")
     # Each host completion can arrive on a separate pass. Only the
