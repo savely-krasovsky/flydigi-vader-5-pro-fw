@@ -107,5 +107,10 @@ against the SI. It shows two things that matter to a client:
   [Main](../../main/display/link.c) ignores them in Flashplay mode. The grips
   stay still.
 
+[A second one](../tests/scenario/test_flashplay_profiles.py) uploads whole
+profiles with every kind of binding and plays them with buttons, sticks and
+motion. It compares what the factory image and this one send to the phone and
+to Main.
+
 `make diff TARGET=si T=sweeps` compares the [stick curve](../profile/axis.c) for
 all 65,536 positions.
