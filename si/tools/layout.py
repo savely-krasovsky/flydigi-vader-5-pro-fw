@@ -495,13 +495,14 @@ def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
     if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
         raise ValueError("Wrong factory application")
+    spans = tuple(ranges(sdk))
     results, failed = [], []
     totals = Counter()
     with linked.open("rb") as f:
         elf = ELFFile(f)
         bodies = {}
         functions = set()
-        wanted = {item.section for item in ranges(sdk)}
+        wanted = {item.section for item in spans}
         source = None
         for symbol in elf.get_section_by_name(".symtab").iter_symbols():
             if symbol["st_info"]["type"] == "STT_FILE":
@@ -536,7 +537,7 @@ def check(linked, reference, report, verbose, sdk=False):
             if pos < 0 or end > containing["sh_size"] or name in bodies:
                 raise ValueError(f"Invalid or ambiguous symbol {name}")
             bodies[name] = start, containing.data()[pos:end]
-        for item in ranges(sdk):
+        for item in spans:
             code = item.section in RUNTIME or item.section.startswith((".text.", ".sdk.text."))
             if item.section.startswith(".text.") or item.section in bodies:
                 address, actual = bodies.get(item.section, (None, b""))
@@ -567,7 +568,7 @@ def check(linked, reference, report, verbose, sdk=False):
     summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
     if sdk:
         image = build_image(linked)
-        flat = compare_image(image, app, DATA - FLASH, ranges(sdk))
+        flat = compare_image(image, app, DATA - FLASH, spans)
         flat["sha256"] = hashlib.sha256(image).hexdigest()
         summary["flat_image"] = flat
         failed.extend(image_regressions(flat))
