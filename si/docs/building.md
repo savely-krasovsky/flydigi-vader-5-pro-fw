@@ -126,13 +126,15 @@ the initialized data at its original RAM offsets.
 In the development link the stack allocator follows the board code.
 The linker can move either the board services or the micro-ecc library
 to the end of the code area. If both need space, the library goes last,
-the board services replace the constant tables in flash and the tables
-share the RAM copy with private C state. Code stays in executable regions.
+and the board services follow the radio tables in the space the library
+leaves behind. The remaining constant tables can share the RAM copy with
+private C state if the profiles grow. Code stays in executable regions.
 
-The integer PLL table now shares the gap between the task code and the
-storage backends. This frees enough room for the contiguous micro-ecc
-section. See `out/sdk/application.map` for the current section boundaries.
-The development test below exercises a program with 1,400 extra bytes.
+The integer PLL table shares the gap between the task code and the
+storage backends. Small USB and controller tables sit near their users.
+This leaves room for both `gamepad_service` and `host_acl` to reach their
+original lengths in the fixed-size link. See `out/sdk/application.map` for
+the current section boundaries.
 
 For comparison, the following measurements used revision `4398258`,
 extra C objects and the 20260730.1 compiler. Each single change started
