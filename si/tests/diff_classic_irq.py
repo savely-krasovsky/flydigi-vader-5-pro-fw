@@ -1002,11 +1002,28 @@ def compare_acl(elf, app):
     return pair.results()
 
 
-def setup_test(elf, app, scenario, port=IrqPort, *, packet_type=4):
+class DutPort(IrqPort):
+    # The first ACL link lives on the paged heap. Watch the final two
+    # pointers through the MMU so that reloading the test owner is visible.
+    OWNER = 0x2FAF4
+    ordered_windows = (*IrqPort.ordered_windows, (OWNER, 8))
+
+    def __init__(self, **options):
+        from memory import BASE
+        from ram_order import RAM_SIZE
+
+        super().__init__(**options)
+        if self.ram_order is not None:
+            self.ram_order.watch_pages(BASE, RAM_SIZE, self.spans)
+
+
+def setup_test(elf, app, scenario, port=DutPort, *, packet_type=4):
     pair, link = connected(elf, app, port)
     frame, = pair.factory.read(link+228, "I")
     test = pair.call("lmp_malloc", 0x1E1CD82, 36, result=True)
     for cpu in pair.both:
+        if cpu.ram_order is not None and isinstance(cpu, DutPort):
+            require(list(cpu.spans(link+272, 8)) == [(DutPort.OWNER, 8)], "DUT owner mapping")
         cpu.store(test, bytes(36))
         cpu.write(link+276, "I", test)
         cpu.write(test, "7B", scenario, 0, 13, 47, 0, 2, packet_type)

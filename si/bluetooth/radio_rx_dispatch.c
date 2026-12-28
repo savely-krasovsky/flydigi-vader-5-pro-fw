@@ -64,6 +64,9 @@ void radio_receive_frame(RadioFrame *frame)
         RadioLink *link = (RadioLink *)entry;
         if (link->frame != frame)
             continue;
+        /* Keep the frame slot live for the adjacent role and test lookups. */
+        register RadioFrame **slot __asm__("r9") = &link->frame;
+        __asm__ volatile("" : : "r"(slot));
         if (link->role_switch)
             radio_role_received(frame, link);
         else if (link->test)
