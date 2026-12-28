@@ -73,6 +73,9 @@ $(OUT)/bluetooth/lmp_slave.o: CFLAGS += -mllvm -tail-merge-size=2
 # Keep a shared return for wireless presets. A moderate branch weight keeps
 # the history expansion out of line without moving the low-band read.
 $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-branch-weight=6
+# Give USB and SPI branches a slight preference so the ACL reply tails
+# stay within range of the short conditional jumps.
+$(OUT)/switch/subcommand.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
