@@ -330,10 +330,39 @@ def compare_power(elf, app):
             raise AssertionError(f"Power {count} {reading} {flags} {error}") from error
         if not flags & 4 and pair.factory.read(LINKS+44, "B")[0] & 4:
             notification(pair, 11)
+    power_deadlines(pair)
     role_handoff(pair)
     observe_power_request(pair)
     frequency_handoff(pair)
     return pair.results()
+
+
+def power_deadlines(pair):
+    # Two good banks share one power sample per slot. Only a request
+    # opposite to the previous one uses the shortest retry interval.
+    intervals = (10, 100, 1000, 5000)
+    for toggle, reading, reverse, band in product((0, 1), (0, 32 << 8), (False, True), range(4)):
+        decrease = reading == 0
+        before = (1, 0) if decrease != reverse else (0, 1)
+        wait = intervals[0 if reverse else band]
+        for elapsed in (wait - 1, wait, 0xffff):
+            for cpu in pair.both:
+                cpu.write(LINKS+44, "BBBxH", band << 3, *before, elapsed)
+                cpu.write(FRAMES+136, "H", reading)
+            for bank in (0, 1):
+                fill(pair, bank, 0, b"", GOOD)
+            drain(pair, toggle, slot=1)
+            if elapsed == wait:
+                notification(pair, 11)
+                direction = 1 if decrease else 2
+                require(pair.factory.read(DESCRIPTOR+12, "I") == (direction,), "Power direction")
+                count = 1 if reverse else 2
+                after = (count, 0) if decrease else (0, count)
+                expected = (4, *after, 0)
+            else:
+                expected = (band << 3, *before, (elapsed+1) & 0xffff)
+            require(pair.factory.read(LINKS+44, "BBBxH") == expected,
+                    f"Power timer {toggle=} {reading=} {reverse=} {band=} {elapsed=}")
 
 
 def observe_power_request(pair):
