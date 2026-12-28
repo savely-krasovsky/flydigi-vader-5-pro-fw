@@ -11,15 +11,15 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 186,314 bytes
-(98.87% of that map). The table groups the remaining 2,138 bytes by the
+bytes. The public entry points and full gamepad loop reach 186,396 bytes
+(98.91% of that map). The table groups the remaining 2,056 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 1,890 | 0 |
-| PI32v2 assembly | 34 | 0 |
+| C | 1,810 | 0 |
+| PI32v2 assembly | 32 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
 | Between RAM functions | 0 | 8 |
@@ -33,9 +33,11 @@ The [TWS transfer tests](../tests/diff_tws_data.py) include three groups
 that install a temporary queue over eight bytes of RAM code after startup.
 The [runner](../tests/diff.py) computes coverage twice, expanding parallel
 slots independently each time. Without the queue the trace reaches
-185,966 bytes (98.68%). The queue contributes another 348 bytes in
-five TWS handlers. `isolated_tws_queue` in both execution reports lists
-these groups and the additional file ranges. The firmware files stay
+186,392 bytes (98.91%). The queue contributes only the four-byte call
+to `tws_resume_rx` at PC `0x1e29232` (file offset `0x29172`). The normal
+completion entry already exercises the callee. Both counts round to
+98.91%. The `isolated_tws_queue` object in both reports lists the three
+groups and their additional file ranges. The firmware files stay
 unchanged. See the [peer model](../docs/classic.md) for the test boundary.
 
 Some comparisons supply states that the stock board does not normally
@@ -227,8 +229,10 @@ calls and specially injected states can reach other branches.
 | Total | 1,822 |
 
 These paths limit execution to at most 186,630 of 188,452 mapped bytes
-(99.03%) under the stated conditions. Other gaps may lower this bound.
-The denominator includes every reviewed instruction.
+(99.03%) under the stated conditions. The other 234 unvisited bytes
+fall in 16 code ranges, with 38 bytes in C and 196 in the SDK. Their
+reachability remains open. The denominator includes every reviewed
+instruction.
 
 ### Control flow at reset and task entry
 

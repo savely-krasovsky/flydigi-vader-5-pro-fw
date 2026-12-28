@@ -78,10 +78,10 @@ For the [full test run](docs/verification.md#verify-both-builds), use
 ranges**, including all 45 SDK code ranges. A range counts when the trace
 reaches at least one of its instructions.
 
-The independently linked application reaches [186,314 of 188,452 mapped
+The independently linked application reaches [186,396 of 188,452 mapped
 instruction bytes](research/coverage.md#standalone-application) in the
-emulator (98.87%). Without the [isolated TWS queue](docs/classic.md) it
-reaches 185,966 bytes (98.68%). The [execution limits](research/coverage.md#bound-for-this-configuration)
+emulator (98.91%). Without the [isolated TWS queue](docs/classic.md) it
+reaches 186,392 bytes, four fewer. The [execution limits](research/coverage.md#bound-for-this-configuration)
 include unconditionally skipped code. These bytes stay in the denominator.
 
 | Target | Evidence |
