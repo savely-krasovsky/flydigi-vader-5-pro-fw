@@ -311,4 +311,18 @@ def compare(elf, app):
     pair.signal(4, 68)
     pair.signal(5, 68)
     require(pair.factory.read(CONTROLLER+444, "B") == (1,), "HID link ready")
+
+    # A connection response publishes both peer CID octets before
+    # sampling the full local CID, unlike the incoming request above.
+    for service, remote, local in ((SDP, 180, 178), (CONTROL, 182, 186), (INTERRUPT, 184, 188)):
+        pair.prepare(service)
+        pair.replace_after(remote+1, 0x14, CONTROLLER+176, pack("<H", 0x23AB))
+        pair.signal(3, 0x1457)
+        require(pair.factory.read(CONTROLLER+remote, "H") == (0x1457,) and
+                pair.factory.read(CONTROLLER+local, "H") == (0x23AB,), "Outgoing CID order")
+
+    pair.prepare(0x15)
+    channels = pair.factory.load(CONTROLLER+176, 14)
+    pair.signal(3, 0x1457)
+    require(pair.factory.load(CONTROLLER+176, 14) == channels, "Unrecognized PSM keeps CIDs")
     return pair.results()

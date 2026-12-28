@@ -71,7 +71,7 @@ static void read_name(uint8_t *value)
 
 void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply)
 {
-    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+    if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         att_read_zero();
         controller.le_subscribed = 1;
         controller.peer_state = 1;

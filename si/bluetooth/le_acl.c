@@ -37,7 +37,7 @@ static inline void receive_value(const uint8_t *value, int length)
 
 void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2cap_length)
 {
-    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+    if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         /* The HID profile never reads the length. The serial path
          * samples it only after selecting the active profile. */
         receive_value(value, l2cap_length[0] - (int)sizeof(AttWriteHeader));
@@ -50,21 +50,23 @@ void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2c
         /* Answer before publishing readiness. The original handle selects
          * the state transition even if delivery changes the live request.
          * The firmware does not inspect the written configuration value. */
+        uint8_t *ready;
         switch (handle) {
-            case HID_BATTERY_CCCD:
-                att_write_complete();
-                controller.control_state = 1;
-                break;
             case HID_UART_CCCD:
                 att_write_complete();
                 controller.peer_state = 1;
-                controller.interrupt_state = 1;
+                ready = &controller.interrupt_state;
+                break;
+            case HID_BATTERY_CCCD:
+                att_write_complete();
+                ready = &controller.control_state;
                 break;
             default:
                 att_write_complete();
-                controller.peer_state = 1;
+                ready = &controller.peer_state;
                 break;
         }
+        *ready = 1;
     }
     att_update_parameters();
 }

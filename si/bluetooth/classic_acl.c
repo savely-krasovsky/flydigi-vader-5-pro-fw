@@ -101,12 +101,11 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             uint8_t record = packet[16];
             if (!continuation)
                 controller.sdp_phase = SDP_IDLE;
-            if (group == 1) {
-                if (record == 0)
-                    sdp_attributes(SDP_HID, SDP_ATTRIBUTE_REPLY);
-                else if (record == 1)
-                    sdp_attributes(SDP_PNP, SDP_ATTRIBUTE_REPLY);
-            }
+            unsigned handle = group << 8 | record;
+            if (handle == 0x100)
+                sdp_attributes(SDP_HID, SDP_ATTRIBUTE_REPLY);
+            else if (handle == 0x101)
+                sdp_attributes(SDP_PNP, SDP_ATTRIBUTE_REPLY);
             break;
         }
         case SEARCH_ATTRIBUTE: {
@@ -143,7 +142,7 @@ static void hid_control(const uint8_t *packet, uint8_t report)
 {
     if (packet[8] == HID_SUSPEND) {
         controller.wired_requested = 1;
-    } else if ((packet[8] & 0xa0) != 0xa0) {
+    } else if (__builtin_expect((packet[8] & 0xa0) != 0xa0, 1)) {
         if (packet[8] == HID_GET_REPORT && report == 4 && controller.mode == MODE_BLUETOOTH)
             hid_handshake(2);
         else

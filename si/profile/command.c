@@ -71,8 +71,7 @@ static inline __attribute__((always_inline)) void report_status(void)
 
 static void send_serial(uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
-    for (unsigned i = 0; i < FLASHPLAY_SERIAL_SIZE; ++i)
-        serial[i] = catalog.profile_serial_reply[i];
+    __builtin_memcpy(serial, catalog.profile_serial_reply, FLASHPLAY_SERIAL_SIZE);
     memcpy(serial + 2, controller.serial, SERIAL_SIZE);
     serial[FLASHPLAY_SERIAL_SIZE - 1] = checksum(serial, FLASHPLAY_SERIAL_SIZE - 1);
     flashplay_send(serial, FLASHPLAY_SERIAL_SIZE);
@@ -102,9 +101,14 @@ static void short_command(const uint8_t *data)
         report_status();
     }
     /* Each status request has its own ID slot in the host frame. */
-    if (data[0] == READ_STATUS && data[1] == 0xc0) {
+    if (data[0] == READ_STATUS) {
+        if (data[1] != 0xc0)
+            return;
         report_status();
-    } else if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION) {
+    }
+    if (data[0] == FLASHPLAY_READ_IDENTITY) {
+        if (data[1] != IDENTITY_VERSION)
+            return;
         send_version();
     }
     /* Motor updates have no response. Publish both levels together. */
@@ -185,10 +189,11 @@ static void configure(const ProfileBlock *block)
     flashplay_send(ack, sizeof ack);
 }
 
-void flashplay_command(const uint8_t *value, uint16_t length, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
+void flashplay_command(const uint8_t *value, unsigned length, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
-    /* The mailbox publishes a byte count. The local command uses the
-     * full length and leaves the rest of its stack slot untouched. */
+    /* The mailbox publishes the low byte. Check the full unsigned
+     * count so lengths shorter than the ATT header are rejected.
+     * The rest of the local command slot stays untouched. */
     controller.flashplay_length = length;
     memcpy(controller.flashplay_mailbox, value, controller.flashplay_length);
 

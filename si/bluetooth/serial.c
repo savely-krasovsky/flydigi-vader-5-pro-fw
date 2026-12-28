@@ -159,7 +159,7 @@ static uint16_t verify_image(void)
     return HEADER_SIZE + STATUS_SIZE;
 }
 
-static uint16_t profile(unsigned command)
+static inline __attribute__((always_inline)) uint16_t profile(unsigned command)
 {
     SerialFrame *reply = &controller.le_reply;
     if (command == SET_PROFILE)
@@ -190,7 +190,7 @@ void serial_receive(void)
     controller.le_received = 0;
     controller.serial_request = &controller.le_write;
     uint16_t length;
-    switch (controller.serial_request->opcode) {
+    switch (__builtin_expect(controller.serial_request->opcode, 0)) {
         case BEGIN_IMAGE:
             length = start_image();
             break;
@@ -206,8 +206,10 @@ void serial_receive(void)
                 return;
             break;
         case READ_PROFILE:
+            length = profile(READ_PROFILE);
+            break;
         case SET_PROFILE:
-            length = profile(controller.serial_request->opcode);
+            length = profile(SET_PROFILE);
             break;
         default:
             return;
