@@ -4,6 +4,7 @@ from collections import Counter
 
 from diff_classic_clock import STATE
 from diff_discovery import DATA, PEER
+from diff_exchange import EXCHANGE
 from diff_lmp_release import DecoderPort, connected
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND
@@ -49,6 +50,19 @@ def compare(elf, app):
         calls, reached = pair.results()
         counts.update(calls)
         covered.update(reached)
+
+    # Check the last allowed DMA offset and the first rejected one on
+    # the live exchange base. Neither API dereferences the input pointer.
+    for name, entry, args in (("radio_tx_pointer", 0x1E233E6, ()),
+                              ("radio_tx_prepare", 0x1E22280, (1, 2, 3))):
+        for bank in (0, 1):
+            pair, link = connected(elf, app, DecoderPort)
+            frame, = pair.factory.read(link+228, "I")
+            pair.call(name, entry, frame, bank, EXCHANGE+0x7FFE, *args)
+            require(pair.factory.read(frame+24+2*bank, "H") == (0x7FFE,), "Last TX offset")
+            before = pair.factory.load(frame, 180)
+            check(pair, name, entry, frame, bank, EXCHANGE+0x7FFF, *args)
+            require(pair.factory.load(frame, 180) == before, "Reject TX offset before publication")
 
     # No connection matches the requested handle or address.
     for name, address in (("lmp_handle_request", 0x1E200E2), ("lmp_address_request", 0x1E200C8)):
