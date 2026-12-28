@@ -3,15 +3,29 @@
 from itertools import product
 
 from diff_classic_clock import CLOCK, SLOTS, fire
-from diff_discovery import ALARM, DATA, INFO
+from diff_discovery import ALARM, DATA, INFO, DiscoveryPort
 from diff_exchange import BASE, EXCHANGE
 from diff_lmp_release import connected
 from diff_sniff import FIRST
 from machine import require
 
 
+class ScanPort(DiscoveryPort):
+    window_change = None
+
+    def run(self, count):
+        if self.window_change is None:
+            return super().run(count)
+        steps = super().run(1)
+        address, value = self.window_change
+        if self.read(address, "H") == (80,):
+            self.write(address, "H", value)
+            self.window_change = None
+        return steps
+
+
 def compare(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, ScanPort)
     frame, = pair.factory.read(link+228, "I")
     for index in range(16):
         for cpu in pair.both:
@@ -46,6 +60,19 @@ def compare(elf, app):
         banks = (0x80, 0x41) if rx & 1 else (0x81, 0x40)
         require(pair.factory.read(frame+92, "BB") == banks, "Only the opposite bank is armed")
         require(pair.factory.regs[ALARM] == 0x8000010, "Alarm retains the clock carry")
+        release()
+
+    # The exchange frame is shared. Replace the published scan window
+    # before the radio worker reads it back to compute the slot borrow.
+    for width, delta in ((0, 5), (9, 1), (10, 0), (11, 0), (12, -1), (0x100a, 0)):
+        for cpu in pair.both:
+            cpu.write(frame+16, "H", 0)
+            cpu.window_change = frame+16, width
+        pair.call("radio_role_scan", 0x1E23312, link, 104, budget=50000)
+        for cpu in pair.both:
+            require(cpu.window_change is None, "Published scan window")
+            require(cpu.read(link+50, "h") == (delta,), "Scan window after resampling")
+            require(cpu.read(frame+56, "H") == (delta % 625,), "Scan phase within slot")
         release()
 
     for now, before, offset in product((0, 0x7ffffff), (-1, 0, 311, 312), (0, 15, 16, 327, 328, 641, 642)):

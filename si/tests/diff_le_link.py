@@ -230,6 +230,7 @@ def connect_request(cpu, packet, kind, address, accuracy):
 
 
 def check_supervision(pair, link, state, reason):
+    from context import JIFFIES
     from timers import NORMAL, TaskTimers, timers
 
     # CONNECT_IND requested 100 units of 10 ms. The timer must own this
@@ -242,6 +243,20 @@ def check_supervision(pair, link, state, reason):
         ident, = cpu.read(timer+28, "H")
         require(ident and cpu.read(link+248, "I") == (ident,), "Active LE supervision timer")
         cpu.write(link+52, "B", state)
+    if state == 7:
+        # Change the timeout of an established connection across a tick
+        # wrap. The timer owns the same link and stores milliseconds.
+        now, timeout = 0xFFFFFFF0, 321
+        for cpu in pair.both:
+            cpu.write(JIFFIES, "I", now)
+            cpu.write(link+32, "H", timeout)
+        pair.call("le_apply_update", 0x1E1A924, link, budget=30000)
+        for cpu in pair.both:
+            active, = timers(cpu, NORMAL)
+            require(active == timer and cpu.read(active+28, "H") == (ident,) and
+                    cpu.read(active+12, "I") == (link,), "Update must retain the supervision timer")
+            require(cpu.read(active+20, "II") == ((now + timeout) & 0xFFFFFFFF, timeout * 10),
+                    "Updated LE supervision deadline and interval")
     pair.call("le_supervision_expired", 0x1E1AC18, 0)
     for cpu in pair.both:
         require(not cpu.events and cpu.read(link+52, "B") == (state,) and
