@@ -103,11 +103,12 @@ static void continue_write(const McuRequest *request)
         /* The next section starts after its two header bytes. A signed
          * count leaves the tail empty when the packet ends in the header. */
         int remaining = (int)length - 2 - (int)i;
-        int offset = 0;
+        /* Test the low byte on entry as well as on subsequent passes. */
+        uint8_t offset = 0;
+        __asm__("" : "+r"(offset));
         while (offset < remaining) {
             controller.tag[page * NFC_PAGE_SIZE + offset] = data[i + 2 + offset];
-            offset = (uint8_t)(offset + 1);
-            transfer->write_offset = offset;
+            transfer->write_offset = ++offset;
         }
         break;
     }
@@ -141,7 +142,9 @@ static void nfc_request(const McuRequest *request)
             poll->command = NFC_POLL;
             poll->write_delay = 0;
             switch_mcu_response();
-            break;
+            switch_send_extended();
+            transfer->request = 0;
+            return;
         }
         case NFC_IDLE:
             transfer->command = NFC_IDLE;
