@@ -41,8 +41,8 @@ def check(lto_object, command):
 
         # A local array extends the same input section as the last object.
         # USB level is followed by two padding bytes before the aligned wake state.
-        for field, room, error in (("led_dma", 7, "LED DMA overlaps pending mode"),
-                                   ("usb_level", 2, "Wake state overlaps controller workspace")):
+        for field, room, error in (("led_dma", 7, "LED DMA moved pending mode"),
+                                   ("usb_level", 2, "Wake state moved controller workspace")):
             for size, expected in ((room, None), (room + 1, error)):
                 name = f"{field}[{size}]"
                 probe(name, f"static char {name} __attribute__((used));", expected)

@@ -349,15 +349,18 @@ assembly modules and the pinned compiler libraries. It needs no factory
 files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](../reconstruction/imports.ld)
 lists fallback services for builds without the SDK. [rom.ld](../reconstruction/rom.ld)
-defines mask ROM entries. The [RAM script](../reconstruction/ram.ld)
-places shared memory and checks that the LED and wake state do not overlap
-the pending mode record or controller workspace. The test CPU traps on an imported
-flash service unless the test explicitly models its effects. A matched caller can still refer to an
-unimplemented service at its known address. The linker owns one controller
-workspace at `0x7310`. [controller.h](../reconstruction/controller.h) describes
-the known fields and exposes the workspace address to packet writers.
-[ram.h](../reconstruction/ram.h) defines its word-aligned storage for tasks
-and checks the field offsets. Both use the same `controller_memory` symbol.
+defines mask ROM entries. The test CPU traps on an imported flash service
+unless the test explicitly models its effects. A matched caller can still
+refer to an unimplemented service at its known address.
+
+[initial.c](../reconstruction/initial.c) defines the loader handoff,
+pending mode record and shared controller workspace. [controller.h](../reconstruction/controller.h)
+describes the fields and exposes the workspace address to packet writers.
+[ram.h](../reconstruction/ram.h) gives tasks a word-aligned view of the same
+`controller_memory` object and checks the field offsets. The [RAM script](../reconstruction/ram.ld)
+checks that LED and wake state leave the mode and controller records at their
+expected addresses. The [ACL pools](../bluetooth/bulk_pool.c) also have C
+storage. The linker exports the end of each array for the buffer allocator.
 
 Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
 The linker loads the library members before assigning the BR23 mask ROM
@@ -478,6 +481,14 @@ calculates symbol addresses from the sizes, order and alignment of the
 inputs. For example, both VM write entry points branch to a shared append
 routine in the same module. Linking its text as a unit preserves these
 short branches.
+
+The [BR23 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L373-L391)
+aligns the interrupt stack and main BSS to 32 bytes. Between them it
+places the upper stack guard and the loader handoff. This order keeps
+the handoff intact when reset clears the BSS. The [initialized data](../reconstruction/data.ld)
+follows the scheduler code. The end of the clock table determines how
+many bytes reset copies into RAM. The factory image reserves this much
+space immediately before `cfg_tool.bin`.
 
 The script uses whole objects and section families where their order
 matches. Individual selectors are still needed where the firmware

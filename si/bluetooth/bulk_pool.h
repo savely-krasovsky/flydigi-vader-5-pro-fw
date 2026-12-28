@@ -12,7 +12,7 @@ typedef struct {
 
 _Static_assert(sizeof(LinkQuota) == 4 && offsetof(LinkQuota, used) == 2, "BR/EDR quota");
 
-/* The linker supplies the bounds of both word-addressed ACL pools. */
+/* Each pool ends at a linker symbol immediately after its last word. */
 extern uint32_t acl_tx_pool[], acl_tx_pool_end[];
 extern uint32_t acl_rx_pool[], acl_rx_pool_end[];
 

@@ -1,23 +1,26 @@
 __flash_start = 0x1e000c0;
-/* The component link has no RAM load image. Keep the board's
- * original flash bound in that profile. */
-__fixed_code_size = 0x2f1c8;
+/* The factory RAM copy ends at cfg_tool.bin. The component link has no
+ * copy, but its memory monitor still needs the same flash boundary. */
+__factory_cfg_start = 0x1e3541c;
+__fixed_code_size = __factory_cfg_start - __flash_start - __ram_size;
 __flash_end = __ram_load ? __ram_load : __flash_start + __fixed_code_size;
 __ram_code_start = 0;
-__irq_stack_guard = ALIGN(ADDR(.data.clock_limits) + SIZEOF(.data.clock_limits), 16);
+__irq_stack_guard = ALIGN(__ram_size, 32);
 __irq_guard_size = 16;
 __irq_stack_bottom = __irq_stack_guard + __irq_guard_size;
 __irq_stack_top = __irq_stack_bottom + 2048;
 __irq_stack_upper_guard = __irq_stack_top;
-/* boot_accept records the loader handoff above the upper guard,
- * before reset clears the main BSS. */
-boot_info = __irq_stack_upper_guard + __irq_guard_size;
+/* boot_accept records the handoff before reset clears the main BSS.
+ * Drop the load offset inherited from the last initialized section. */
+.bss.boot_info (__irq_stack_upper_guard + __irq_guard_size) (NOLOAD) : AT(ADDR(.bss.boot_info)) {
+    *(.bss.boot_info)
+}
 __data_guard = __ram_code_start;
 ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
 
 /* Reset clears the main BSS up to, but excluding, the USB DMA buffers.
  * Several byte-sized controls each occupy a word-aligned slot. */
-.bss.feedback 0x6a00 (NOLOAD) : SUBALIGN(4) {
+.bss.feedback ALIGN(32) (NOLOAD) : SUBALIGN(4) {
     *(.bss.feedback_ticks) *(.bss.feedback_left) *(.bss.feedback_right)
 }
 .bss.wake_samples (NOLOAD) : { *(.bss.wake_samples) }
@@ -26,15 +29,15 @@ ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
     *(.bss.pattern_buffer) *(.bss.color_buffer) *(.bss.led_dma)
 }
 /* The pending ModeRecord occupies one word before the CRC lock. */
-next_mode = 0x6d38;
-ASSERT(. <= next_mode, "LED DMA overlaps pending mode")
-.bss.services (next_mode + 4) (NOLOAD) : {
+.bss.services ALIGN(8) (NOLOAD) : {
+    *(.bss.next_mode)
     *(.bss.crc_lock) *(.bss.off_attempts) *(.bss.active_wake) *(.bss.nor_active)
     *(.bss.addresses) *(.bss.current_event) *(.bss.sd_image) *(.bss.timer_pool)
     *(.bss.config_regions) *(.bss.sbc_messages) *(.bss.sbc_state)
     *(.bss.tws_power_ticks) *(.bss.tws_call_sequence) *(.bss.current_activity)
     *(.bss.bt_address_text) *(.bss.update_buffer) *(.bss.wireless_level) *(.bss.usb_level)
 }
+ASSERT(next_mode == 0x6d38, "LED DMA moved pending mode")
 .bss.wake ALIGN(4) (NOLOAD) : SUBALIGN(4) {
     *(.bss.wake_pins) *(.bss.sbc_bank) *(.bss.charge_attributes) *(.bss.input_attributes)
     *(.bss.tws_repeats) *(.bss.tws_esco_countdown)
@@ -42,18 +45,15 @@ ASSERT(. <= next_mode, "LED DMA overlaps pending mode")
 
 /* The task and packet views share the controller workspace. Keep its
  * base fixed so that growing wake state cannot move it into radio RAM. */
-controller_memory = 0x7310;
-ASSERT(. <= controller_memory, "Wake state overlaps controller workspace")
-ASSERT((controller_memory & 3) == 0, "Controller RAM word alignment")
+.bss.controller (NOLOAD) : { *(.bss.controller_memory) }
+ASSERT(controller_memory == 0x7310, "Wake state moved controller workspace")
 
 /* Word-addressed bulk buffers shared with the Classic radio. */
 .bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bss.classic_exchange) }
 .bss.acl 0xa95c (NOLOAD) : {
-    acl_tx_pool = .;
-    . += 3072;
+    *(.bss.acl_tx_pool)
     acl_tx_pool_end = .;
-    acl_rx_pool = .;
-    . += 12288;
+    *(.bss.acl_rx_pool)
     acl_rx_pool_end = .;
 }
 .bss.hci (NOLOAD) : {

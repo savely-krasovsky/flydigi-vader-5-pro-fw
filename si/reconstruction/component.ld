@@ -8,6 +8,8 @@ EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon)
 EXTERN(sniff_window bluetooth_settings)
 SECTIONS
 {
+    /* The scheduler is linked separately in this profile. */
+    . = 0x28de;
     INCLUDE reconstruction/data.ld
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
