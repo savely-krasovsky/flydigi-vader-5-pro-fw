@@ -10,17 +10,25 @@ from machine import DATA, DATA_SIZE, FLASH, IRQ_STACK, RETURN, Machine, require
 
 
 def copied_zeros(image):
-    # Reset copies the scheduler's initialized zero words and the gaps
-    # occupied by radio state before clearing the separate main BSS.
-    for section in image.iter_sections():
+    # The SDK sections can contain padding between objects. Count only
+    # named storage there, plus the radio slots filled by the image builder.
+    initialized = set()
+    for index, section in enumerate(image.iter_sections()):
         if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
             continue
-        if section.name != ".os_data" and section["sh_type"] != "SHT_NOBITS":
+        if section.name in (".os_data", ".ble_ll_data", ".classic_lmp_data", ".classic_rf_data"):
+            initialized.add(index)
+        if section["sh_type"] != "SHT_NOBITS":
             continue
         start, size = section["sh_addr"], section["sh_size"]
         if size and start < DATA_SIZE:
             require(start + size <= DATA_SIZE, f"{section.name} crosses the RAM image end")
             yield section.name, start, size
+    for symbol in image.get_section_by_name(".symtab").iter_symbols():
+        if symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_shndx"] in initialized:
+            start, size = symbol["st_value"], symbol["st_size"]
+            require(start + size <= DATA_SIZE, f"{symbol.name} crosses the RAM image end")
+            yield symbol.name, start, size
 
 
 def load_image(cpu, elf):

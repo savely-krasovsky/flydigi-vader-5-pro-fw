@@ -4,7 +4,8 @@
 
 enum { ADV_TIMEOUT = 0x3c };
 
-Advertising *advertising;
+#pragma data_seg(".ble_ll_data")
+Advertising *advertising = NULL;
 const LeCallbacks advertiser_callbacks = {.received = le_adv_received};
 
 void le_directed_timeout(void *context)

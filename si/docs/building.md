@@ -30,8 +30,9 @@ for offline tests. It has no update container or hardware validation.
 
 The [RAM copy](../reconstruction/data.ld) includes 128 bytes of
 zero-initialized scheduler and radio state. The scheduler provides 56 bytes
-in `.os_data`. The radio objects occupy 72 bytes in `SHT_NOBITS` sections
-that the image builder fills with zeros. [Reset tests](../tests/diff_reset.py)
+in `.os_data`. Radio state uses 41 bytes in `.ble_ll_data`, `.classic_lmp_data`
+and `.classic_rf_data`. The image builder supplies the remaining 31 bytes
+for radio objects in `SHT_NOBITS` sections. [Reset tests](../tests/diff_reset.py)
 start with dirty RAM and verify each object against the original at the
 kernel handoff. The boot test checks the corresponding bytes in each flat
 image. The 128 bytes exclude alignment padding and remain outside the

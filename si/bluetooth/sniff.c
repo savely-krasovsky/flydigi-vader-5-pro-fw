@@ -18,7 +18,9 @@ enum {
 const char sniff_fields[] = "112222";
 _Static_assert(sizeof sniff_fields == sizeof catalog.sniff_fields, "Sniff command format");
 
-LmpConnection *primary_sniff, *secondary_sniff;
+#pragma data_seg(".classic_lmp_data")
+uint8_t active_sniff_links = 0;
+LmpConnection *primary_sniff = NULL, *secondary_sniff = NULL;
 
 void sniff_refused(LmpConnection *connection)
 {

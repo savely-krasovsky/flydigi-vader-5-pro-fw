@@ -101,11 +101,11 @@ public class LoadSi extends GhidraScript {
         // SDK section names need not match their public C symbols.
         // Read those symbols from the map, excluding private stack bounds.
         Pattern symbol = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+([A-Za-z]\\w*)\\h*$");
+        Pattern ram = Pattern.compile("^\\.(?:bss\\.|irq_stack\\b|\\w+_data\\b)");
         Map<String, Long> names = new LinkedHashMap<>();
         String contents = Files.readString(map);
         for (String block : contents.split("(?m)(?=^\\S)")) {
-            if (!block.startsWith(".bss.") && !block.startsWith(".irq_stack") &&
-                !block.startsWith(".os_data"))
+            if (!ram.matcher(block).find())
                 continue;
             Matcher match = section.matcher(block);
             while (match.find())

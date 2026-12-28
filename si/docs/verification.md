@@ -259,10 +259,11 @@ complete matching ranges.
 | Total | 217,948 | 213,151 |
 
 The last three groups include half-open file offsets and counts of
-nonzero bytes. The reset vector copies 56 zero bytes from `.os_data`
-to the scheduler and 72 to radio objects described by `SHT_NOBITS`
-sections in the layout ELF. The four gaps
-between RAM functions contain five nonzero bytes and remain in the
+nonzero bytes. The reset vector copies 56 zero bytes to the scheduler
+and 72 to radio objects. The ELF provides 97 of these bytes. The image
+builder fills 31 bytes in `SHT_NOBITS` sections. The three alignment
+bytes after the active sniff count stay outside the object total.
+The four gaps between RAM functions contain five nonzero bytes and remain in the
 188,452-byte instruction denominator. The remaining 4,661 bytes are
 all zero. They include the 64-byte debug guard at the start of the RAM
 copy. The [layout tests](../tests/test_layout.py) check its contents and

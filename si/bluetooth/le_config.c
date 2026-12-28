@@ -29,11 +29,6 @@ LeInfo le_info = {
     .resolving_capacity = 1,
 };
 
-/* The transport reads the two suggestions directly. The connection
- * handler consumes the two limits prepared at startup. */
-uint16_t le_suggested_tx_octets, le_suggested_tx_time;
-uint16_t le_initial_tx_octets, le_initial_tx_time;
-
 uint8_t le_accept_count;
 static uint8_t le_event_memory[512];
 

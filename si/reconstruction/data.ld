@@ -26,20 +26,16 @@ ASSERT(patterns == 0x2db9 && startup == 0x2960 && SIZEOF(.data.patterns) == 7040
 }
 
 /* Initialized controller records alternate with zero-filled state. */
-.bss.advertising (NOLOAD) : { *(.bss.advertising) }
-.bss.le_default_length (NOLOAD) : {
-    *(.bss.le_suggested_tx_octets) *(.bss.le_suggested_tx_time)
-    *(.bss.le_initial_tx_octets) *(.bss.le_initial_tx_time)
-}
+.ble_ll_data : { *(.ble_ll_data) }
 ASSERT(le_suggested_tx_octets == 0x4dfc && le_suggested_tx_time == 0x4dfe,
        "LE suggested data length")
 ASSERT(le_initial_tx_octets == 0x4e00 && le_initial_tx_time == 0x4e02,
        "LE initial data length")
-ASSERT(SIZEOF(.bss.le_default_length) == 8, "LE data length defaults")
+ASSERT(SIZEOF(.ble_ll_data) == 12, "LE data length defaults")
 .data.le_info : { *(.data.le_info) }
 .bss.radio_scan (NOLOAD) : { *(.bss.le_current_radio) *(.bss.scan_turn) }
-.bss.window (NOLOAD) : { *(.bss.extra_window) *(.bss.active_sniff_links) }
-.bss.sniff_links (NOLOAD) : { *(.bss.primary_sniff) *(.bss.secondary_sniff) }
+.bss.extra_window (NOLOAD) : { *(.bss.extra_window) }
+.classic_lmp_data : { *(.classic_lmp_data) }
 ASSERT(primary_sniff == 0x4ebc && secondary_sniff == 0x4ec0, "Classic sniff owners")
 .data.last_sync_handle : { *(.data.last_sync_handle) }
 
@@ -50,9 +46,7 @@ ASSERT(SIZEOF(.bss.lmp_calibrating) == 1 && SIZEOF(.bss.lmp_update_flags) == 4,
 .bss.page_request (NOLOAD) : { *(.bss.page_request) }
 .data.classic_device : { *(.data.classic_device) }
 .bss.schedule_flags (NOLOAD) : { *(.bss.schedule_flags) }
-.bss.discovery (NOLOAD) : {
-    *(.bss.page) *(.bss.page_scan) *(.bss.inquiry) *(.bss.inquiry_scan) *(.bss.random_page)
-}
+.classic_rf_data : { *(.classic_rf_data) }
 .data.voice_state : { *(.data.voice_state) }
 
 /* The SDK emits static high-priority timers immediately before the
