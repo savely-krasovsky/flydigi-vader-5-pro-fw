@@ -305,6 +305,37 @@ def compare_state(original, rebuilt, pointers):
         raise AssertionError(f"Unexpected image difference at {min(differences):#x}")
 
 
+def request_idle_and_back(cpu):
+    """Submit two application requests from the running user task."""
+    from diff_application import ACTIVE, APPS, IDLE
+    from kernel import RUNNING
+
+    # After the last input frame the caller still owns its stack. Use it
+    # for the public mailbox API and let the scheduler run app_core.
+    cpu.call_stack = cpu.cpu.get_reg("sp")
+    task, = cpu.read(RUNNING, "I")
+    require(cpu.load(task+8, 10) == b"user_main\0", "Application request owner")
+    sem = cpu.call(cpu.symbols.get("malloc", 0x1E2E53E), 116)
+    require(sem, "Application request storage")
+    intent, args, result = sem+80, sem+96, sem+112
+    cpu.call(cpu.symbols.get("semaphore_create", 0x2424), sem, 0)
+    cpu.write(args, "4I", 32, intent, sem, result)
+    core = cpu.symbols.get("core_name", 0x1E1488F)
+    idle = cpu.symbols.get("idle_app_name", IDLE)
+    for seq, name, action, states in ((0, idle, 2, (2, 1)), (1, 0, 0xA1B2C00, (1, 5))):
+        cpu.write(intent, "4I", name, action, 0, 0)
+        cpu.write(result, "I", 0xFFFFFFFF)
+        status = cpu.call(cpu.symbols.get("task_post", 0x259E), core, 0x400000 | seq, 4, args)
+        require(status == 0, "Post application request")
+        wait = cpu.call(cpu.symbols.get("semaphore_wait", 0x2442), sem, 200, budget=200000)
+        require(wait == 0 and cpu.read(result, "I") == (0,), "Application completion")
+        require(cpu.read(RUNNING, "I") == (task,), "Return to requesting task")
+        require(tuple(cpu.read(app, "B")[0] for app in (APPS, APPS+32)) == states,
+                "Pause dongle for idle, then resume it")
+        require(cpu.read(ACTIVE, "I") == (APPS+(48 if name else 16),), "Active application")
+    cpu.call(cpu.symbols.get("free", 0x1E2E340), sem)
+
+
 def compare_boot(elf, app):
     from collections import Counter
     from board import packet
@@ -338,6 +369,11 @@ def compare_boot(elf, app):
                 compare_state(a, b, pointers)
                 counts["boot input frames"] += 1
         require(a.switches == b.switches and a.switches >= 40, "Context switches after startup")
+        if (mode, action) == (15, 1):
+            for cpu in (a, b):
+                request_idle_and_back(cpu)
+            compare_state(a, b, pointers)
+            counts["scheduled application requests"] += 2
         counts["dongle_boot" if calibrated else "boot without trims"] += 1
         coverage.update(a.coverage())
     return counts, coverage
