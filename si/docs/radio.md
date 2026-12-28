@@ -95,6 +95,14 @@ and successful allocation in the opposite direction.
 
 ## Controller queues and startup
 
+In the [BR23 archive](building.md#include-the-br23-bluetooth-libraries),
+`hci_controller.o` reserves 2,560 bytes for `pHci_buffer_static` and passes
+512 to `lbuf_init_btctrler`. The same allocation in the [SI controller](../bluetooth/controller.c)
+places the LE layer immediately after the buffer at `0xefac`. The
+[HCI tests](../tests/diff_hci.py) fill the remaining 2,048 bytes with a
+pattern and check that startup and command traffic leave it intact in both
+the factory and reconstructed images.
+
 The [controller mailbox](../bluetooth/controller_mail.c) stages a
 [link event](../bluetooth/link_event.c)
 48 bytes below the caller's stack pointer. The link and three arguments

@@ -148,7 +148,8 @@ class PlacementTests(unittest.TestCase):
             symbols = image.get_section_by_name(".symtab")
             for name, address, size in (("boot_info", 0x69C0, 40), ("next_mode", 0x6D38, 4),
                                         ("controller_memory", 0x7310, 6712),
-                                        ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288)):
+                                        ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288),
+                                        ("command_memory", 0xE5AC, 2560), ("le_layer", 0xEFAC, 44)):
                 with self.subTest(name=name):
                     symbol, = symbols.get_symbol_by_name(name)
                     self.assertEqual(symbol["st_info"]["type"], "STT_OBJECT")
