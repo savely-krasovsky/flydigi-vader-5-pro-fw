@@ -59,9 +59,8 @@ controller does not enable LE privacy. BR23's `le_hw_ioctrl` identifies
 command 20 as `__set_rf_debug`. Its index occupies the low halfword of
 a PI32v2 argument slot. The test replaces the argument at the enable
 register read and checks that the original value reaches the trigger.
-The compiler reads a halfword here. The factory code reads a word and
-narrows it after checking the register, so this 1236-byte range remains
-open.
+Both versions read the argument word before the enable register and
+narrow it to 16 bits when the trigger is enabled.
 
 The [channel tables](../bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels

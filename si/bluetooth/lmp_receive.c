@@ -408,6 +408,9 @@ static void special_request(LmpConnection *connection, const uint8_t *packet)
 static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t *payload,
                              uint8_t *extended)
 {
+    /* Keep the common format table base live across the jump table.
+     * The BR23 decoder reuses it for both requests and event reports. */
+    __asm__ volatile("" : : "r"(&catalog));
     switch (opcode) {
         case LMP_ACCEPTED:
             *extended = payload[0] << 1;

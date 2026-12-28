@@ -15,6 +15,8 @@ enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, ESCO_INTERVAL = 5, SLOT_US
 static uint8_t tws_repeats;
 uint8_t tws_esco_countdown;
 
+/* Empty constraints preserve the BR23 compiler's register lifetimes across
+ * the clock read and keep the two packet length decisions independent. */
 int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
 {
     RadioLink *link = connection->link;
@@ -25,9 +27,11 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     state->rx_enabled = frame->link_control[0] >> 15;
     state->tx_enabled = (frame->link_control[0] >> 7) & 1;
     state->afh = (frame->format >> 6) & 1;
+    __asm__ volatile("" : : "r"(option));
     state->instant = link->link_clock;
     /* Latching the native clock can race a new supervision timestamp. */
-    uint32_t start = link->supervision_start;
+    register uint32_t start __asm__("r3") = link->supervision_start;
+    __asm__ volatile("" : : "r"(start));
     state->supervision = classic_clock_elapsed(start, radio_native_clock()) / SUPERVISION_UNIT;
     memcpy(state->channels, link->channel_map, sizeof state->channels);
     memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
@@ -35,29 +39,35 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     state->phase = 0;
     state->reserved = 0;
     if (connection->esco) {
-        if (option || !tws_esco_countdown)
+        if (option)
             return 0;
-        if (--tws_esco_countdown % ESCO_INTERVAL == 0)
-            return sizeof *state;
-        return 0;
+        if (!tws_esco_countdown)
+            return 0;
+        unsigned length = --tws_esco_countdown % ESCO_INTERVAL == 0 ? sizeof *state : 0;
+        __asm__ volatile("" : : "r"(length));
+        return length;
     }
 
     uint32_t hash = 5381;
+    __asm__ volatile("" : : "r"(hash));
     for (unsigned i = 0; i < sizeof *state; ++i)
         hash = hash * 33 + output[i];
-    if (hash != controller.tws_link_hash || tws_repeats >= REFRESH_INTERVAL) {
+    if (controller.tws_link_hash != hash || tws_repeats >= REFRESH_INTERVAL) {
         controller.tws_link_hash = hash;
         controller.tws_link_pending = 1;
         tws_repeats = 0;
         return sizeof *state;
     }
     ++tws_repeats;
-    if (!controller.tws_link_pending)
-        return 0;
+    uint8_t pending = controller.tws_link_pending;
+    unsigned length = 0;
+    __asm__ volatile("" : : "r"(length));
+    if (!pending)
+        return length;
     if (option)
         return sizeof *state;
     controller.tws_link_pending = 0;
-    return 0;
+    return length;
 }
 
 static void synchronize_offset(RadioFrame *frame, const TwsLinkState *state)

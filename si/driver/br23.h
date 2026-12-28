@@ -235,7 +235,8 @@ _Static_assert(sizeof(AfhBank) == 12, "AFH register bank");
 #define BT_TEST_CONTROL     (*(volatile uint32_t *)0x1c00f0)
 #define BT_TEST_DATA        (*(volatile uint32_t *)0x1c00f4)
 #define BT_COMMON_TIMING    (*(volatile uint32_t *)0x1cfc48)
-#define BT_CONTROL          (*(volatile uint32_t *)0x1c0000)
+#define BT_CONTROL_BASE     0x1c0000u
+#define BT_CONTROL          (*(volatile uint32_t *)BT_CONTROL_BASE)
 #define BT_INTERRUPT_MASK   (*(volatile uint32_t *)0x1c000c)
 #define BT_INTERRUPT_STATUS (*(volatile const uint32_t *)0x1c0010)
 #define BT_INTERRUPT_CLEAR  (*(volatile uint32_t *)0x1c0018)

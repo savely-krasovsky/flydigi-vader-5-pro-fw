@@ -35,15 +35,18 @@ void radio_measure_tx_iq(void)
     BT_MODEM->tx_iq &= ~0xff0000u;
     BT_MODEM->tx_iq |= 0;
 
-    best = UINT32_MAX;
+    /* Keep the minimum phase error in the BR23 saved register across
+     * the measurement delay. The amplitude pass has its own minimum. */
+    register uint32_t phase_error __asm__("r4") = UINT32_MAX;
     for (value = -30; value < 30; ++value) {
         BT_MODEM->tx_iq &= ~(0xffu << 16);
         BT_MODEM->tx_iq |= (uint8_t)value << 16;
+        __asm__ volatile("" : : "r"(phase_error));
         uint32_t error;
         RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, 2);
         RADIO_READ_ENERGY(error, &BT_CALIBRATION->tx);
-        if (error < best) {
-            best = error;
+        if (error < phase_error) {
+            phase_error = error;
             setting = value;
         }
     }

@@ -54,13 +54,6 @@ static void classic_sleep_resume(void *context, uint32_t usec)
     BT_PHASE_ADJUST = elapsed % BT_SLOT_US;
 }
 
-static bool timer_elapsed(uint16_t now, uint16_t deadline)
-{
-    if (now > deadline)
-        return now - deadline < 0x7fff;
-    return deadline - now >= 0x8000;
-}
-
 static void classic_sleep_finish(void *context, uint32_t usec)
 {
     (void)context;
@@ -77,17 +70,32 @@ static void classic_sleep_finish(void *context, uint32_t usec)
     }
 
     uint16_t now = classic_clock();
-    bool expired = false;
-    for (unsigned i = 0; i < CLASSIC_TIMERS; ++i) {
-        unsigned mask = 1u << i;
+    /* BR23 reuses the low byte of the aligned control address (0x1c0000)
+     * for the initially clear expiry flag. */
+    _Static_assert((BT_CONTROL_BASE & 0xff) == 0, "BT control alignment");
+    uintptr_t control = BT_CONTROL_BASE;
+    __asm__ volatile("" : "+r"(control));
+    uint8_t expired = (uint8_t)control;
+
+    /* Keep the hardware slot index separate from the callback cursor. */
+    for (unsigned slot = 0, timer = 0; slot != CLASSIC_TIMERS; ++slot, ++timer) {
+        __asm__ volatile("" : "+r"(slot));
+        unsigned mask = 1u << slot;
         /* The radio polls enable again before dispatch. An inactive slot
          * inherits the previous expiry test until the next enabled one. */
-        if (BT_SLOT_TIMERS->control & mask)
-            expired = timer_elapsed(now, BT_SLOT_TIMERS->deadline[i].low);
+        if (BT_SLOT_TIMERS->control & mask) {
+            uint16_t deadline = BT_SLOT_TIMERS->deadline[slot].low;
+            expired = 0;
+            if (now > deadline) {
+                if (now - deadline < 0x7fff)
+                    expired = 1;
+            } else if (deadline - now >= 0x8000)
+                expired = 1;
+        }
         if (expired && (BT_SLOT_TIMERS->control & mask)) {
-            BT_SLOT_TIMERS->control |= mask << TIMER_ACK;
+            BT_SLOT_TIMERS->control |= 1u << (slot + TIMER_ACK);
             BT_SLOT_TIMERS->control &= ~mask;
-            if (slot_timer_fire(i))
+            if (slot_timer_fire(timer))
                 baseband.timers_used &= ~mask;
         }
     }
