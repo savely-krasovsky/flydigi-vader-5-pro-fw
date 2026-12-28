@@ -15,6 +15,8 @@ SECTIONS
     INCLUDE catalog.ld
     .text 0x1e40000 : {
         *.lto.o(.spi_code)
+        *.lto.o(.text.profile.step)
+        */profile/step.o(.text.profile.step)
         *(.text .text.* .gpio_ram .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }

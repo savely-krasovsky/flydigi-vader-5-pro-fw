@@ -33,6 +33,15 @@ $(OUT)/bluetooth/link_event.o: bluetooth/link_event.c tools/cursor.py $(COMPILE_
 	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -ffunction-sections $(OPT) -Xclang -disable-llvm-passes \
 	    -x ir -c $(@:.o=.local.ll) -o $@
 
+# Preserve zero-duration drag division and predicate the straight-line
+# register operations before assembling the contact step loader.
+$(OUT)/profile/step.o: profile/step.c profile/track.c tools/predicate.py $(COMPILE_RULES)
+	@mkdir -p $(@D)
+	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
+	$(PI32_CLANG) $(CFLAGS) $(OPT) -c profile/track.c -o $(@:.o=.prefix.o)
+	$(PYTHON) tools/predicate.py $(@:.o=.prefix.o) < $(@:.o=.s) > $(@:.o=.pred.s)
+	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -c $(@:.o=.pred.s) -o $@
+
 $(OUT)/%.o: %.c $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -c $< -o $@
