@@ -7,7 +7,7 @@ from diff_kernel import KernelPair
 from idle import NAME, Startup
 from kernel import DEADLINE, LOCK_DEPTH, MAX, READY, RUNNING, SCHEDULER, STORAGE, TICKS, WRAPS
 from machine import require
-from memory import PAGE
+from memory import PAGE, POOL_WINDOWS
 
 LINK_EVENT = 0x400001
 ROLE_CHANGE, RECEIVED = 4, 5
@@ -141,4 +141,58 @@ def compare(elf, app):
     while messages:
         receive()
     run(first, "Controller drained")
+
+    # Cancel a message after the receiver has peeked at its header and
+    # before it can drain the record with interrupts masked.
+    send(first, short_event, accepted=True)
+    run(receiver, "task_delay", 0x1908, 1)
+    for machine in pair.both:
+        cpu = machine.cpu
+        cpu.set_reg("rets", cpu.pc)
+        cpu.set_reg(0, STORAGE)
+        cpu.pc = machine.symbols.get("task_wait", 0x2646)
+        peek = machine.symbols.get("queue_receive", 0x1AAE)
+        stops = (peek, peek + 0x2000000)
+        for address in stops:
+            cpu.add_breakpoint(address)
+        require(machine.resume(cpu.pc, 5000, stops) in stops, "Mailbox peek")
+        for address in stops:
+            cpu.del_breakpoint(address)
+        after = cpu.get_reg("rets")
+        cpu.add_breakpoint(after)
+        require(machine.resume(cpu.pc, 5000, (after,)) == after and cpu.r[0] == 1,
+                "Mailbox peek succeeded")
+        cpu.del_breakpoint(after)
+    run(first, "Preempt after peek")
+    messages.popleft()
+    run(first, "task_cancel", 0x2806, NAME, LINK_EVENT, status=0)
+    for machine in pair.both:
+        require(machine.invoke("task_delay", 0x1908, 1, allow_idle=True) is None,
+                "Receiver must wait again after cancellation")
+    pair.check("Recheck cancelled message")
+    run(first, "Wake sender after cancellation")
+    send(first, long_event, accepted=True)
+    messages.popleft()
+    run(receiver, "task_delay", 0x1908, 1, status=DELIVERED)
+    require(original.read(STORAGE, "4I") == long_event, "Replacement message")
+
+    # Deleting the receiver while it is blocked must remove it from
+    # both wait lists before releasing its stack and mailbox.
+    for machine in pair.both:
+        require(machine.invoke("task_wait", 0x2646, STORAGE, allow_idle=True) is None,
+                "Receiver must block on empty mailbox")
+    pair.check("Waiting for controller event")
+    # The pages can be unmapped during teardown. Keep comparing the
+    # same physical bytes as well as the resulting page table.
+    pair.windows = (*POOL_WINDOWS, *(span for window in pair.windows
+                                     for span in original.spans(*window)))
+    run(first, "Sender wakes before task removal")
+    require(original.read(queue+36, "I") == (1,), "Missing mailbox waiter")
+    for machine in pair.both:
+        require(machine.invoke("task_delete", 0x248A, NAME) == first, "Delete waiting controller")
+    pair.check("Delete waiting controller")
+    for machine in pair.both:
+        require(machine.invoke("task_find", 0x14EA, NAME) == first and not machine.cpu.r[0],
+                "Deleted controller still present")
+    pair.check("Controller absent")
     return pair.results()

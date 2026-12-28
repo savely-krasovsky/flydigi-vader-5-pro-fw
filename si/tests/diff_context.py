@@ -139,6 +139,45 @@ def compare_blocking(elf, app):
         run("waiting for data", None, (), low)
         run("receive timeout", None, (), high, 0)
         require(factory.read(target, "I") == (sentinel,), "Timed out receive copied data")
+    # An IRQ sender can leave the preemption request to its caller. The
+    # current task peeks before yielding. It wakes the second reader, so
+    # both peeks finish before the consuming reader releases the slot.
+    for machine in (factory, rebuilt):
+        machine.write(STORAGE+4, "4I", 0, 0xC0FFEE, 0, 0)
+    run("queue_receive", 0x1AAE, (QUEUE, peek, MAX, 1), low)
+    run("queue_receive", 0x1AAE, (QUEUE, target, MAX, 0), idle)
+    run("queue_send_irq", 0x16BC, (QUEUE, source, 0), idle)
+    run("queue_receive", 0x1AAE, (QUEUE, STORAGE+4, 0, 1), high, 1)
+    require(factory.read(STORAGE+4, "4I") == (0xC0FFEE, 0xC0FFEE, 0xC0FFEE, 0),
+            "Two peeks before the waiting consumer runs")
+    run("task_delay", 0x1908, (1,), low, 1)
+    require(factory.read(target, "I") == (0xC0FFEE,), "Consume after both peeks")
+    run("task_delay", 0x1908, (1,), idle, 1)
+    run("wake readers", None, (), high)
+
+    # A tick wakes the sender after the receiver observes an empty queue
+    # but before it suspends scheduling. On resumption the reader must
+    # see the posted item before joining the queue's waiter list.
+    run("task_delay", 0x1908, (1,), low)
+    for machine in (factory, rebuilt):
+        machine.write(source, "I", 0xA551)
+        cpu = machine.cpu
+        suspend = machine.symbols.get("scheduler_suspend", 0x11F0)
+        stops = (suspend, suspend + 0x2000000)
+        for address in stops:
+            cpu.add_breakpoint(address)
+        cpu.set_reg("rets", cpu.pc)
+        for i, arg in enumerate((QUEUE, target, 5, 0)):
+            cpu.set_reg(i, arg)
+        cpu.pc = machine.symbols.get("queue_receive", 0x1AAE)
+        require(machine.resume(cpu.pc, 5000, stops) in stops, "Wait preparation")
+        for address in stops:
+            cpu.del_breakpoint(address)
+    run("wake sender", None, (), high)
+    run("queue_send", 0x1D78, (QUEUE, source), high, 1)
+    run("task_delay", 0x1908, (1,), low, 1)
+    require(factory.read(target, "I") == (0xA551,), "Reader rechecks queue after preemption")
+    run("wake sender", None, (), high)
     run("semaphore_create", 0x2424, (QUEUE, 0), high)
     for timeout in (1, 2, 3, 10, 31):
         run("semaphore_wait", 0x2442, (QUEUE, timeout), low)
