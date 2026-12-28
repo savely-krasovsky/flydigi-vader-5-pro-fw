@@ -81,6 +81,25 @@ def compare(elf, app):
             pair.call("stack_release", 0x1E2E636, base)
         if mode == 2:
             pair.call("heap_release", 0x1E2E22A, task)
+    # The board creates caller-owned queues. Exercise both ownership
+    # policies of queue_destroy on a real heap-backed semaphore, handing
+    # over the allocation explicitly in the dynamic case.
+    for dynamic in (False, True):
+        available, = pair.factory.read(0x4FC0, "I")
+        sem = pair.call("heap_allocate", 0x1E2E342, 80, result=True)
+        require(sem, "Allocate semaphore")
+        pair.call("semaphore_create", 0x2424, sem, 2)
+        for machine in pair.both:
+            require(machine.read(sem + 70, "B") == (1,), "Caller-owned semaphore")
+            if dynamic:
+                machine.write(sem + 70, "B", 0)
+        pair.call("queue_destroy", 0x2408, sem)
+        if not dynamic:
+            require(pair.factory.read(sem + 76, "B") == (0,), "Cleared queue type")
+            require(pair.factory.read(0x4FC0, "I") == (available - 88,), "Borrowed storage")
+            pair.call("heap_release", 0x1E2E22A, sem)
+        require(pair.factory.read(0x4FC0, "I") == (available,), "Queue storage reclaimed")
+
     # Both task_terminate callers discard the SDK status. Check the
     # task registry after deletion, including a repeated stop request.
     counts, coverage = pair.results()

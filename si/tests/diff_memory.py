@@ -344,7 +344,7 @@ def compare_heap(elf, app):
 def compare_faults(elf, app):
     """Stop at the first P33 reset write unless explicitly testing a delayed reset."""
     from collections import Counter
-    from memory import STACKS, Stacks
+    from memory import POOL, STACKS, Stacks
     from p33 import WRITE
 
     class Reset(Exception):
@@ -395,13 +395,36 @@ def compare_faults(elf, app):
         counts.update(pair.counts)
         reached.update(pair.factory.coverage())
 
+    def delayed(pair, name, address, args, fault, entry):
+        for cpu in pair.both:
+            cpu.reset_at = 2
+            cpu.tracing = True
+            cpu.visited.clear()
+        pair.call(name, address, *args)
+        for cpu in pair.both:
+            require(cpu.resets == 1 and cpu.symbols.get(fault, entry) in cpu.visited,
+                    f"Expected one delayed reset from {name}")
+        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "Delayed reset sequence")
+        counts.update(pair.counts)
+        reached.update(pair.factory.coverage())
+
     for name, address, args, fault, entry in cases:
-        pair = start()
-        if args == (BASE, PAGE):
-            # A valid translation to a page still in the free bitmap.
-            for cpu in pair.both:
-                cpu.write(TABLE, "H", VALID | 0x5E0)
-        check(pair, name, address, args, fault, entry)
+        # Releasing a page already marked free first trips the bitmap
+        # guard. If reset is delayed the zero usage count trips a second
+        # guard before removing the tag or decrementing the count.
+        for reset_at in ((1, 2) if fault == "page_release_fault" else (1,)):
+            pair = start()
+            if args == (BASE, PAGE):
+                # A valid translation to a page still in the free bitmap.
+                for cpu in pair.both:
+                    cpu.write(TABLE, "H", VALID | 0x5E0)
+                    cpu.reset_at = reset_at
+            check(pair, name, address, args, fault, entry)
+            if fault == "page_release_fault":
+                for cpu in pair.both:
+                    require(cpu.resets == reset_at and cpu.read(POOL + 216, "H") == (0,),
+                            "Page count at release fault")
+                    require(cpu.read(TABLE, "H") == (VALID | 0x5E0,), "Premature page removal")
 
     # If reset is delayed, exhaustion returns MAP_FAILED without installing
     # any part of the requested range. The pool has 941 physical pages.
@@ -455,11 +478,41 @@ def compare_faults(elf, app):
         for cpu in pair.both:
             require(cpu.spawn_requests == expected, "Task configuration lookup")
 
+    # A partial mailbox record must request reset when flushed. Send
+    # only the header of a one-word user message through the queue API.
+    pair = start((name, 16))
+    for cpu in pair.both:
+        cpu.write(name, "12sI", b"app_core", 0x10000001)
+    pair.call("mailbox_init", 0x279C)
+    pair.call("task_launch", 0x1E29986, 0x1DF0080, name, budget=20000)
+    task = pair.call("task_find", 0x14EA, name, result=True)
+    queue = pair.call("mailbox_find", 0x1552, task, result=True)
+    require(task and queue, "Mailbox missing before flush")
+    pair.windows += ((queue, 80 + 128),)
+    require(pair.call("queue_send", 0x1D78, queue, name + 12, result=True),
+            "Enqueue message header")
+    check(pair, "task_flush", 0x25A2, (), "p33_reset", 0x198)
+    require(pair.factory.read(queue + 56, "I") == (0,), "Partial record consumed")
+
     # Reservation slots can run out while most virtual pages are still free.
     pair = start()
     for _ in range(15):
         pair.call("stack_allocate", 0x1E2E54A, PAGE, result=True)
     check(pair, "stack_allocate", 0x1E2E54A, (PAGE,), "allocation_fault", 0x1E299CE)
+
+    # A stale free bit conflicts with the reservation. With reset
+    # delayed, release still has to drop the physical page exactly once.
+    pair = start()
+    base = pair.call("stack_allocate", 0x1E2E54A, PAGE, result=True)
+    for cpu in pair.both:
+        bitmap, = cpu.read(STACKS, "I")
+        require(base == BASE and not bitmap & 1 and cpu.read(TABLE, "H")[0] & VALID,
+                "First stack page not reserved")
+        cpu.write(STACKS, "I", bitmap | 1)
+    delayed(pair, "stack_release", 0x1E2E636, (base,), "allocation_fault", 0x1E299CE)
+    for cpu in pair.both:
+        require(cpu.read(STACKS + 200, "B") == (0,) and cpu.read(POOL + 216, "H") == (0,)
+                and not cpu.read(TABLE, "H")[0] & VALID, "Stack page still owned")
 
     def allocation():
         pair = start((0xB55C, 256))
@@ -491,6 +544,11 @@ def compare_faults(elf, app):
     span = pair.call("buffer_size", 0x1E2AE58, data, result=True)
     require(span == 28 + 32, "Live block span")
     check(pair, "buffer_shrink", 0x1E2AEB6, (data, span + 1), "buffer_fault", 0x1E2AD08)
+
+    pair, pool, data = allocation()
+    before = pair.factory.load(pool, 256)
+    delayed(pair, "buffer_shrink", 0x1E2AEB6, (data, span + 1), "buffer_fault", 0x1E2AD08)
+    require(pair.factory.load(pool, 256) == before, "Oversized shrink changed the pool")
 
     # One past each short port, then unassigned RTC and auxiliary codes.
     for pin in (28, 40, 53, 56, 60, 65, 255):
