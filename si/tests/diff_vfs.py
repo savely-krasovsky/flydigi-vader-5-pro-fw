@@ -225,6 +225,21 @@ def compare_release(elf, app):
     first = open_file(pair, b"mnt/sdfile/app/btif")
     second = open_file(pair, b"mnt/sdfile/res/hello")
     require(pair.factory.read(mount+72, "I") == (3,), "Two open files")
+    # Model a filesystem without a seek method. Keep sd_close for the
+    # live handles, and observe whether unmount runs after unlinking.
+    ops, unmount = INFO, 0x1DF0420
+    pair.bind_pointer(ops+60, 0x1E2BAE8, "sd_close")
+    for cpu in pair.both:
+        cpu.store(ops, bytes(100))
+        table, = cpu.read(mount+8, "I")
+        cpu.write(ops+8, "I", unmount)
+        cpu.write(ops+60, "I", cpu.read(table+60, "I")[0])
+        cpu.write(mount+8, "I", ops)
+        cpu.hook(unmount, lambda owner, *_, m=cpu:
+                 m.events.append((owner, m.read(MOUNTS, "II"))) or 0)
+    before = pair.factory.load(first, 16)
+    require(seek(pair, first, 3) == 0 and pair.factory.load(first, 16) == before,
+            "Missing seek is a no-op")
     for cpu in pair.both:
         cpu.write(mount+156, "B", 0)
         cpu.write(mount+72, "I", 2)
@@ -235,5 +250,7 @@ def compare_release(elf, app):
     pair.windows = tuple(window for window in pair.windows if window != (mount, 160))
     for file in (second, first):
         require(close(pair, file) == (-22 & 0xffffffff), "Close after removal")
+        expected = [(mount, (MOUNTS, MOUNTS))] if file == first else []
+        require(pair.factory.events == expected, "Unmount only after unlinking the last handle")
     require(pair.factory.read(MOUNTS, "II") == (MOUNTS, MOUNTS), "Last close unlinks the mount")
     return pair.results()

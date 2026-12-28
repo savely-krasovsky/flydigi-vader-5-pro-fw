@@ -169,6 +169,31 @@ def compare_bulk(elf, app):
         rng.shuffle(packets)
         for ptr in packets:
             pair.call("receive_release", 0x1E1DE0A, ptr)
+
+    # A completed transmission can free the pool just as allocation
+    # starts waiting. Capture a real release and replay its RAM effects
+    # at entry to the semaphore wait, letting the kernel consume the post.
+    pool, ready = 0xA95C, 0x114CC
+    pair.call("bulk_start", 0x1E1F90C)
+    full = pair.call("transmit_alloc", 0x1E1CB4C, 2976, result=True)
+    require(full == pool+72, "Maximum transmit packet")
+    pair.call("transmit_release", 0x1E1CC3C, full)
+    for cpu in pair.both:
+        def complete(address, ticks, *_, m=cpu, released=cpu.load(pool, 3072),
+                     sem=cpu.load(ready, 80)):
+            m.events.append((address, ticks))
+            m.store(pool, released)
+            m.store(ready, sem)
+
+        cpu.observe_call(cpu.symbols.get("semaphore_wait", 0x2442), complete)
+    pair.call("bulk_start", 0x1E1F90C)
+    require(pair.call("transmit_alloc", 0x1E1CB4C, 2976, result=True) == full, "Fill TX pool")
+    retry = pair.call("transmit_alloc", 0x1E1CB4C, 17, result=True)
+    for cpu in pair.both:
+        require(cpu.events == [(ready, 0)], "Wait for the first TX release")
+        require(cpu.read(ready+56, "I") == (0,), "Consumed one TX completion")
+        require(retry == full and cpu.read(retry+12, "II") == (retry+12, retry+12),
+                "Reused the full TX block as an unqueued packet")
     return pair.results()
 
 
