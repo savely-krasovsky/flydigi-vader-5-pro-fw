@@ -194,6 +194,18 @@ def compare_commands(elf, app):
         require(pair.factory.events == pair.rebuilt.events == expected, "Feature request target")
         require(pair.factory.read(link+68+8*index, "B") == (1,), "Outgoing step not consumed")
 
+    # Unlike feature exchange, the vendor request always looks for
+    # handle 1. Normal peripheral handles start at 0x50. Supply a link
+    # with the reserved handle separately to check the outgoing fields.
+    for handle in (HANDLE, 1):
+        index = install(pair, link, (0x48, 0x8000, 0x0FFF))
+        for cpu in pair.both:
+            cpu.write(link+112, "H", handle)
+        pair.call("le_run_procedure", 0x1E1B002, link, PACKET)
+        expected = [(slot, 0, 3, link+172, bytes((0x48, 6, 1, 0)))] if handle == 1 else []
+        require(pair.factory.events == pair.rebuilt.events == expected, "Vendor request target")
+        require(pair.factory.read(link+68+8*index, "B") == (1,), "Vendor step not consumed")
+
     data = bytes(range(48))
     for cpu in pair.both:
         cpu.store(PACKET, data)
