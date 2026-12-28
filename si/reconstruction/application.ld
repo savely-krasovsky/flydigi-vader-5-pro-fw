@@ -119,8 +119,8 @@ SECTIONS
         */input/reports.o(.rodata.xinput_buttons)
         board_end = .;
     }
-    /* The fixed-length link has room for the allocator after the
-     * tables. The expandable image reserves that area for larger groups. */
+    /* Keep the stack allocator after the tables unless it can share
+     * the board area or a larger group needs the end of flash. */
     .stack_allocator stack_allocator_start : {
         */system/stack.o(.text.stack_allocate)
         stack_allocator_end = .;
@@ -241,11 +241,16 @@ SECTIONS
  * cfg_tool.bin before the end of the first protected range. */
 PROVIDE(__relocate_cfg = 0);
 ASSERT(__relocate_cfg == 0 || __relocate_cfg == 1, "Invalid cfg_tool.bin relocation mode")
-stack_allocator_start = __relocate_cfg ? board_end : flash_tail;
-board_limit = __relocate_cfg ? stack_allocator_end : board_end;
-move_board_services = __relocate_cfg && board_limit + SIZEOF(.board_services) > ADDR(.vm);
 move_ecc = __relocate_cfg && radio_end + SIZEOF(.micro_ecc) + SIZEOF(.controller_library)
            + SIZEOF(.apps) + SIZEOF(.radio_tables) > ADDR(.services);
+/* Prefer the larger services group before the VM reader. Moving the
+ * allocator there first would displace the services even on a stock build. */
+board_groups_fit = board_end + SIZEOF(.stack_allocator) + SIZEOF(.board_services) <= ADDR(.vm);
+move_board_services = __relocate_cfg && !board_groups_fit &&
+                      (move_ecc || board_end + SIZEOF(.board_services) > ADDR(.vm));
+stack_on_board = __relocate_cfg && (board_groups_fit || move_board_services);
+stack_allocator_start = stack_on_board ? board_end : flash_tail;
+board_limit = stack_on_board ? stack_allocator_end : board_end;
 /* Only one group fits at the end of flash. If both grow, board services
  * follow the radio tables in the space vacated by the curve library. */
 board_services_start = move_board_services ? (move_ecc ? radio_tables_end : flash_tail) : board_limit;
@@ -253,7 +258,7 @@ move_constants = __relocate_cfg && channels_end + SIZEOF(.constants) > ADDR(.cat
 constants_start = move_constants ? private_end : channels_end;
 ecc_start = move_ecc ? flash_tail : radio_end;
 controller_library_start = move_ecc ? radio_end : ecc_end;
-code_end = __relocate_cfg ? flash_tail : stack_allocator_end;
+code_end = stack_on_board ? flash_tail : stack_allocator_end;
 __ram_load = MAX(__flash_start + __fixed_code_size, ALIGN(MAX(code_end, MAX(board_services_end, ecc_end)), 4));
 constants_load = constants_start < __ram_size ? __ram_load + constants_start : constants_start;
 ASSERT(__relocate_cfg || __external_load <= __factory_cfg_start, "Application overlaps cfg_tool.bin")
