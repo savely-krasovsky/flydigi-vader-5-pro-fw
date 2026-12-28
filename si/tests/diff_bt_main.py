@@ -18,15 +18,14 @@ FRAME = STACK - FRAME_SIZE
 class Bluetooth(Host):
     # The mode word is cleared in one access before the selected transport
     # and peer are sampled again. Include the live Controller in this trace.
-    # Trace the outgoing arguments, mailbox, page address and wake record.
-    # The compiler spills two private pointers at +8 and +12 in opposite
-    # order on entry. Compare those values at each wait below.
+    # Include both saved pointers, outgoing arguments, the mailbox,
+    # page address and wake record in the ordered stack trace.
     ordered_windows = ((CONTROLLER, 5924), (BOARD, 4), (BOARD+92, 4), (MODE, 4),
-                       (FRAME, 8), (FRAME+16, FRAME_SIZE-16))
+                       (FRAME, FRAME_SIZE))
     replacement_mode = None
     flag_history = None
     wake_history = None
-    watch_simple = False
+    watch_report = None
     mode_on_clear = None
     mode_on_copy = None
     mode_on_write = None
@@ -40,7 +39,7 @@ class Bluetooth(Host):
                 self.page_change = None
             return steps
         if (self.flag_history is None and self.wake_history is None and
-                not self.watch_simple and self.mode_on_clear is None):
+                not self.watch_report and self.mode_on_clear is None):
             return super().run(count)
         steps = super().run(1)
         if self.flag_history is not None:
@@ -54,15 +53,16 @@ class Bluetooth(Host):
         if self.mode_on_clear is not None and not self.read(CONTROLLER+103, "B")[0]:
             self.write(CONTROLLER+92, "B", self.mode_on_clear)
             self.mode_on_clear = None
-        if self.watch_simple:
-            self.step_simple()
+        if self.watch_report:
+            self.step_report()
         return steps
 
-    def step_simple(self):
+    def step_report(self):
+        source, length, first = self.watch_report
         if self.cpu.pc == self.symbols.get("hid_input_header", 0x1E0518E):
-            require(self.cpu.r[0] == 12, "Simple report length")
+            require(self.cpu.r[0] == length, "HID input report length")
             self.payload = self.cpu.r[1] + 10
-            self.store(self.payload, bytes(12))
+            self.store(self.payload, bytes(length))
         if not self.payload:
             return
         # Replace the next source byte only after the preceding byte has
@@ -70,12 +70,12 @@ class Bluetooth(Host):
         value, = self.read(self.payload+self.copied, "B")
         if not value:
             return
-        require(value == 0x3f+self.copied, "Simple report sampled one byte at a time")
+        require(value == first+self.copied, "HID input sampled one byte at a time")
         self.copied += 1
-        if self.copied == 12:
-            self.watch_simple = False
+        if self.copied == length:
+            self.watch_report = None
         else:
-            self.write(CONTROLLER+1564+self.copied, "B", value+1)
+            self.write(CONTROLLER+source+self.copied, "B", value+1)
 
     def copy(self, dst, src, size, unused):
         result = super().copy(dst, src, size, unused)
@@ -394,16 +394,19 @@ def compare(elf, app):
             require(cpu.wake_history == [(4, 0), (7, 0), (7, 0xff00)],
                     "Publish wake mode before its delay")
             cpu.wake_history = None
-    for usb in (0, 1):
-        data = initial(18)
+    for mode, usb, source, length in ((18, 0, 1564, 12), (18, 1, 1564, 12), (19, 0, 1628, 16)):
+        data = initial(mode)
         data[121], data[128], data[224] = 0x3f, 1, 1
         data[440], data[444], data[488], data[520] = 1, 1, 1, usb
-        data[1564:1576] = bytes([0xa5])*12
+        data[source:source+length] = bytes([0xa5])*length
+        # Switch emits its own ID. Xbox reads the first byte from RAM.
+        if mode == 19:
+            data[source] = 0x21
         for cpu in pair.both:
             cpu.payload = cpu.copied = 0
-            cpu.watch_simple = True
+            cpu.watch_report = source, length, 0x3f if mode == 18 else data[source]
         deliver(CLASSIC, data)
-        require(all(not cpu.watch_simple for cpu in pair.both), "Complete simple report copy")
+        require(all(not cpu.watch_report for cpu in pair.both), "Complete HID input copy")
     for delay, flags, pending in product((0, 79, 65535), (0, 1 << 24, 1 << 28), (0, 1)):
         data = initial(19)
         data[440] = pending

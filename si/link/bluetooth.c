@@ -48,48 +48,30 @@ static void post(BluetoothEvent event)
 
 static void set_request(bool pair)
 {
+    /* The BR23 loop keeps the wake selector live through both request paths. */
+    __asm__ volatile("" : : "r"(WAKE_MODE));
     controller.mode_request = pair ? INCOMING_CONNECTION : OUTGOING_CONNECTION;
     controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
     controller.service_requested = 1;
 }
 
-static inline void restore_profile(bool pair)
+static inline void restore_connection(bool request)
 {
     switch (controller.mode) {
         case MODE_FIXED_CLOCK:
-            if (pair && controller.alternate_peer) {
-                controller.peer_option = 10;
-                controller.profile_mask = 2;
-            } else {
-                controller.profile_mask = 1;
-            }
-            break;
-        case MODE_SWITCH:
-            controller.profile_mask = 15;
+            shared->profile_mask = 1;
             break;
         case MODE_BLUETOOTH:
             controller.profile_mask = 3;
             break;
-        case MODE_FLASHPLAY:
-            /* A restored Flashplay pairing reasserts the active transport. */
-            if (pair)
-                shared->mode = MODE_FLASHPLAY;
+        case MODE_SWITCH:
             controller.profile_mask = 15;
-            if (pair) {
-                controller.flashplay.pair = 1;
-                controller.flashplay.connect = LE_PAIR_REQUEST;
-            } else {
-                controller.flashplay.connect = LE_CONNECT_REQUEST;
-            }
-            return;
+            break;
+        case MODE_FLASHPLAY:
+            controller.profile_mask = 15;
+            controller.flashplay.connect = LE_CONNECT_REQUEST;
+            break;
     }
-    if (pair)
-        controller.wireless_selected = 1;
-}
-
-static inline void restore_connection(bool request)
-{
-    restore_profile(false);
     controller.mode_delay = 0;
     if (request)
         controller.mode_flags |= CONNECT_REQUEST;
@@ -100,8 +82,36 @@ static inline void restore_connection(bool request)
 
 static void restore_pairing(void)
 {
-    restore_profile(true);
-    set_request(true);
+    switch (controller.mode) {
+        case MODE_FIXED_CLOCK:
+            if (controller.alternate_peer) {
+                controller.peer_option = 10;
+                controller.profile_mask = 2;
+            } else {
+                controller.profile_mask = 1;
+            }
+            break;
+        case MODE_BLUETOOTH:
+            controller.profile_mask = 3;
+            break;
+        case MODE_SWITCH:
+            controller.profile_mask = 15;
+            break;
+        case MODE_FLASHPLAY:
+            /* A restored Flashplay pairing reasserts the active transport. */
+            shared->mode = MODE_FLASHPLAY;
+            controller.profile_mask = 15;
+            controller.flashplay.pair = 1;
+            controller.flashplay.connect = LE_PAIR_REQUEST;
+            controller.mode_request = INCOMING_CONNECTION;
+            shared->indicator_period = PAIR_INTERVAL;
+            goto post_pair;
+    }
+    controller.wireless_selected = 1;
+    controller.mode_request = INCOMING_CONNECTION;
+    controller.indicator_period = PAIR_INTERVAL;
+post_pair:
+    controller.service_requested = 1;
     controller.pending_mode = PENDING_PAIR;
     post(BT_PAIR);
 }
@@ -150,14 +160,14 @@ static void start(void)
         next_mode.word = 0;
         records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
         switch (controller.restored_action) {
-            case RESUME_LINK:
-                restore_connection(false);
+            case PENDING_PAIR:
+                restore_pairing();
                 break;
             case PENDING_CONNECT:
                 restore_connection(true);
                 break;
-            case PENDING_PAIR:
-                restore_pairing();
+            case RESUME_LINK:
+                restore_connection(false);
                 break;
         }
     } else {
@@ -193,7 +203,7 @@ static inline void leave_usb(void)
 
 static void cable_removed(void)
 {
-    if (!controller.link_state)
+    if (__builtin_expect(!controller.link_state, 0))
         return;
     if (controller.mode == MODE_SWITCH) {
         if ((controller.report_flags & SWITCH_DETACH) ||
@@ -319,32 +329,38 @@ static uint8_t select_peer(void)
 }
 
 typedef struct {
-    bool enabled, incoming;
     uint16_t delay;
+    bool enabled, incoming;
     uint8_t request;
 } ConnectionPolicy;
 
-static ConnectionPolicy connection_policy(bool outgoing)
+static inline ConnectionPolicy reconnect_policy(uint8_t mode)
 {
-    return (ConnectionPolicy){
-        .enabled = outgoing,
-        .incoming = !outgoing,
-        .delay = outgoing ? 0 : 200,
-        .request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION,
-    };
-}
-
-static ConnectionPolicy reconnect_policy(uint8_t mode)
-{
+    ConnectionPolicy result;
     switch (mode) {
         case MODE_SWITCH:
         case MODE_BLUETOOTH:
-            return connection_policy(true);
-        case MODE_FIXED_CLOCK:
-            return connection_policy(controller.alternate_peer);
+            result.delay = 0;
+            result.enabled = true;
+            result.incoming = false;
+            result.request = OUTGOING_CONNECTION;
+            break;
+        case MODE_FIXED_CLOCK: {
+            bool peer = controller.alternate_peer;
+            result.delay = peer ? 0 : 200;
+            result.enabled = peer;
+            result.incoming = !peer;
+            result.request = peer ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
+            break;
+        }
         default:
-            return connection_policy(false);
+            result.delay = 200;
+            result.enabled = false;
+            result.incoming = true;
+            result.request = INCOMING_CONNECTION;
+            break;
     }
+    return result;
 }
 
 static void clear_peer(void)
@@ -389,7 +405,7 @@ static void pair_link(void)
     clear_peer();
     uint8_t mode = shared->mode;
     startup.board.pairing = PAIRING_REQUESTED;
-    if (mode == MODE_FLASHPLAY) {
+    if (__builtin_expect(mode == MODE_FLASHPLAY, 0)) {
         restart_flashplay();
         return;
     }
@@ -402,7 +418,7 @@ static void reconnect(void)
 {
     uint8_t mode = select_peer();
     clear_peer();
-    if (mode == MODE_FLASHPLAY) {
+    if (__builtin_expect(mode == MODE_FLASHPLAY, 1)) {
         restart_flashplay();
         return;
     }
@@ -610,14 +626,16 @@ static void hid_connected(void)
 
 static void update_hid(void)
 {
-    if (!controller.hid_ready) {
-        if (controller.disconnect_pending & 1) {
+    uint8_t online = controller.hid_ready;
+    uint8_t pending = controller.disconnect_pending;
+    if (!online) {
+        if (pending & 1) {
             controller.mode_request = OUTGOING_CONNECTION;
             controller.motors[0] = 0;
             controller.motors[1] = 0;
         }
         controller.disconnect_pending = 0;
-    } else if (!(controller.disconnect_pending & 1)) {
+    } else if (!(pending & 1)) {
         hid_connected();
     } else if (controller.report_delay && !--controller.report_delay &&
                !controller.report_pending) {
@@ -633,7 +651,10 @@ static void send_xbox(void)
     } Packet;
     Packet *packet = malloc(50);
     hid_input_header(sizeof packet->input, &packet->header);
-    packet->input = controller.report_current.xbox;
+    const volatile uint8_t *report = (const volatile uint8_t *)&shared->report_current.xbox;
+    uint8_t *input = (uint8_t *)&packet->input;
+    for (size_t i = 0; i < sizeof packet->input; ++i)
+        input[i] = report[i];
     hci_send_acl((const uint8_t *)packet + 1, packet->header.acl_size[0] + 4);
     controller.acl_sent++;
     free(packet);
@@ -661,9 +682,15 @@ static void send_switch(void)
     hid_input_header(sizeof packet->input, &packet->header);
     const volatile uint8_t *report = (const volatile uint8_t *)&shared->report_simple.simple;
     uint8_t *input = (uint8_t *)&packet->input;
-    packet->input.id = SWITCH_SIMPLE;
-    for (size_t i = 1; i < sizeof packet->input; ++i)
-        input[i] = report[i];
+    /* Emit the ID locally and read the remaining bytes in report order. */
+    size_t i = 0;
+    uint8_t value = SWITCH_SIMPLE;
+    for (;;) {
+        input[i] = value;
+        if (i == sizeof packet->input - 1)
+            break;
+        value = report[++i];
+    }
     const uint8_t *data = (const uint8_t *)packet + 1;
     unsigned length = packet->header.acl_size[0] + 4;
     if (controller.switch_usb) {
@@ -711,9 +738,9 @@ static void classic_tick(void)
         if (controller.hid_ready)
             send_report();
     }
-    if (controller.wired_requested) {
+    if (__builtin_expect(controller.wired_requested != 0, 0)) {
         disconnect();
-        if (controller.input_power) {
+        if (__builtin_expect(controller.input_power != 0, 1)) {
             mode_reset();
         } else {
             controller.wake_delay = 0;

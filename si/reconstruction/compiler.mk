@@ -97,8 +97,9 @@ $(addprefix $(OUT)/bluetooth/,le_acl.o attributes.o gatt.o): CFLAGS += \
     -mllvm -likely-branch-weight=4 -mllvm -unlikely-branch-weight=3
 # Preserve the host inbox and four saved reply pointers in the BR23 task frame.
 $(OUT)/bluetooth/host.o: CFLAGS += -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=7
-# Use a moderate bias toward the active Classic report path.
-$(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=5
+# Preserve the mailbox case order and test the two HID copy loops before entry.
+$(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=4 -mllvm -static-likely-prob=82 \
+    -mllvm -pi32v2-sched-type=0 -mllvm -rotation-max-header-size=0
 # Small biases in the sampling path keep the four report modes in order.
 $(OUT)/input/feedback.o $(OUT)/input/service.o: CFLAGS += \
     -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=50
