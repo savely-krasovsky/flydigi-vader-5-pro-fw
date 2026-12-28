@@ -8,7 +8,7 @@ from diff_dongle import check_hci, compare_state
 from diff_flashplay import DELAY
 from diff_le import RADIOS, SLOTS
 from diff_le_adv import PEER
-from host_radio import ATT, TX
+from host_radio import ATT, TX, input_notification
 from le_callbacks import CALLBACKS
 from machine import require
 
@@ -172,5 +172,70 @@ def compare_flashplay(original, rebuilt, pointers):
         consume(3)
         previous = motors
 
+    # Keep Right, A and B held across a live profile output change.
+    # Subscribe to the UART for the acknowledgements and direct reports.
+    receive(0, pack("<BHH", 0x12, 41, 1))
+    require(step() == [(2, pack("<HH", 0x50, 5) + response)] and not step(),
+            "UART subscription response without a second parameter request")
+    for cpu in pair:
+        require(cpu.tx_payload(0) == response and not cpu.read(TX+4, "I")[0], "UART response")
+    require(complete(1) == step(), "UART subscription completion")
+
+    def notifications(*expected):
+        for cpu in pair:
+            banks = cpu.read(TX, "II")
+            require(tuple(map(bool, banks)) == (len(expected) >= 1, len(expected) == 2) and
+                    cpu.read(CONTROLLER+5, "B") == (len(expected),), "Output banks and credits")
+            actual = tuple(cpu.tx_payload(i) for i in range(len(expected)))
+            require(actual == expected, f"Profile output {actual!r} != {expected!r}")
+
+    def contacts(down):
+        # Default bindings in button order, portrait and model jitter.
+        positions = ((177, 143), (173, 87), (113, 228))
+        values = [pack("<BHH", 4*i + (3 if down else 0), 4095 - 16*y - 5, 16*x + 7)
+                  for i, (x, y) in enumerate(positions)]
+        return pack("<HHBH", 19, ATT, 0x1B, 23) + b"".join(values) + b"\x03"
+
+    def held(x, y):
+        axes = bytes((128, 128, x, y))
+        buttons = bytes([0x32])
+        check_feedback(packet(0x24, bytes([74]) + axes + buttons + bytes(18)), bytes(2))
+        return input_notification(axes + buttons + bytes(13) + b"\xfe\0")
+
+    def set_output(bank, mode, completed, *prior):
+        command = bytes((0x41, mode)) + bytes(17)
+        checksum = sum(command)
+        receive(bank, b"\x52\x27\0" + command + bytes([checksum]))
+        require(step() == completed, "Profile output command")
+        notifications(*prior, input_notification(bytes((0xaa, 0xcc, 0, checksum))))
+        require(original.read(CONTROLLER+57, "B") == (20,) and
+                original.read(CONTROLLER+3026, "B") == (mode,), "Published profile output")
+        require(complete(len(prior)+1) == step() and original.read(CONTROLLER+57, "B") == (0,),
+                "Consume profile command without sending another report")
+        notifications()
+        require(not step(), "First service in the new output mode")
+
+    direct = held(228, 63)
+    require(not step(), "First three contacts")
+    for _ in range(3):
+        notifications(contacts(True))
+        require(complete(1) == step(), "Touch repeat completion")
+    notifications()
+    set_output(1, 2, [])
+    notifications(direct, contacts(False))
+
+    # The input task runs once before the host applies the change back
+    # to touch. It sends the new right stick position without a second
+    # release. Held contacts then return without another button press.
+    direct = held(28, 192)
+    set_output(0, 0, complete(2), direct)
+    notifications(contacts(True))
+    check_feedback(sample, bytes(2))
+    for _ in range(3):
+        require(complete(1) == step(), "Normal touch release")
+        notifications(contacts(False))
+    require(complete(1) == step(), "Last touch completion")
+    notifications()
+
     require(original.contents() == rebuilt.contents() == saved, "Flashplay changed cold NOR")
-    print("Cold Flashplay, 51 Main samples, four overlapping polls and 21 HID reports match")
+    print("Cold Flashplay, 54 Main samples, four overlapping polls and 29 HID reports match")

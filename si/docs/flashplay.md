@@ -56,7 +56,7 @@ on the same scheduler. A simulated Central connects, enables the HID input
 CCCD at handle 25 and binds button zero to both motors through the UART
 write characteristic. It then changes the binding to the left motor alone.
 One input tick consumes that command without advancing the touch startup
-delay. The test supplies 51 SPI samples, including nine centered samples at
+delay. This phase supplies 51 SPI samples, including nine centered samples at
 the end. It compares 21 complete notifications at handle 23, including
 unused contact slots, and acknowledges them through the radio DMA banks.
 Each contact reports release three times. NOR contents stay unchanged
@@ -80,6 +80,17 @@ now matches in full. The [motion selector](../profile/motion.c) starts
 with a cleared activity flag when neither a binding nor the anchor
 suppresses the sticks. This restores the missing step before the
 selector publishes the two motion deltas.
+
+Finally, the Central enables UART notifications at handle 41. Main holds
+Right, A and B while the peer changes the [profile output](../profile/output.c)
+with command `0x41`. After the command is consumed, the first DMA bank
+carries direct input and the second carries one release of all three
+contacts. With the right stick moved, one more direct report precedes
+the acknowledgement of the return to touch. The three contacts reappear
+without another button press. Releasing the buttons produces three normal
+release reports. These three additional SPI samples exercise eight touch
+reports, two direct reports and two command acknowledgements. The test
+checks each complete L2CAP packet in both images and the return of TX credits.
 
 ## Using a profile from Main
 
