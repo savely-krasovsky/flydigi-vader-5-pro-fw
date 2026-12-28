@@ -100,6 +100,8 @@ at `0x1e14578`. The offsets in the second column are decimal.
 
 | Caller | Name and offset | PC after matching call | Unvisited bytes |
 | --- | --- | --- | ---: |
+| `dongle_transition` | sys +80 | `0x1e03508` | 112 |
+| `app_core` (ADC startup) | lsb +68 | `0x1e2c4ca` | 102 |
 | `tick_start` | sys +80 | `0x1e2ebf4` | 110 |
 | `tick_restart` | sys +80 | `0x1e2e8a2` | 110 |
 | `tick_resume` | sys +80 | `0x1e2ea92`, `0x1e2eb24` | 220 |
@@ -109,16 +111,39 @@ at `0x1e14578`. The offsets in the second column are decimal.
 | `timer_clock_restart` | timer +240 | `0x1e0ca26` | 68 |
 | `spi_set_rate` | spi +72 | `0x1e02880` | 50 |
 
-Sum the lengths of the eight `.text.*` entries, excluding the six-byte
-null-configuration assertion at file offset `0xc808` in `charger_start`.
-The **808 bytes** cover later comparisons and alternate rate selections.
+For [ADC startup](../driver/adc_start.c) only the gap at file offset
+`0x2c412` belongs to the clock lookup. The [dongle](../link/dongle.c)
+uses the same `sys` pointer for both arguments on its first comparison.
+The six-byte null-configuration assertion at file offset `0xc808` in
+`charger_start` is separate. The **1,022 bytes** in the table cover
+later comparisons and alternate rate selections.
 Changing a clock rate leaves the name and the matching branch unchanged.
 
-Together the fixed clock names (808 bytes), nonblocking sends (170)
-and empty tables (12 + 28 + 52) account for 1,070 disjoint instruction
-bytes. With those inputs fixed, the tests can reach at most 187,382 of
-188,452 bytes (99.43%). Other unreachable paths may lower that bound.
-All 1,070 bytes are inside ranges that already match in full.
+## Heap page adjustments
+
+The [page helper](../system/heap_internal.h) recognizes zero and
+`UINTPTR_MAX` as special requests for the bottom and top pages.
+[Heap initialization](../system/heap.c) uses both. The two inlined calls
+in `take_block` pass addresses inside the arena. With a valid free list
+these addresses are positive and page-aligned. The lowest possible
+address is `0xf000` (480 stack pages of 128 bytes each) or `0x20f000`
+with the [MMU](../driver/mmu.h) enabled. The virtual limit is `0x230000`.
+Thus the signed tests at `0x1e2e452` and `0x1e2e498` cannot select the
+sentinel paths. They account for 4 and 60 bytes at file offsets
+`0x2e3ae` and `0x2e3e2`.
+
+[Heap release](../system/heap_release.c) passes `-spare` only if
+`spare > 0`. At `0x1e2e2ee` the increment is always negative and
+selects the unmap call. The three allocation paths at file offsets
+`0x2e232`, `0x2e24a` and `0x2e25c` account for 14, 6 and 36 bytes.
+
+## Bound for this configuration
+
+Fixed clock names (1,022 bytes), nonblocking sends (170), empty tables
+(12 + 28 + 52) and valid heap operations (64 + 56) account for 1,404
+disjoint instruction bytes. With these conditions the tests can reach
+at most 187,048 of 188,452 bytes (99.25%). Other unreachable paths may
+lower that bound. All 1,404 bytes are inside ranges that match in full.
 
 ## VM bank limits
 
