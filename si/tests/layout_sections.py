@@ -42,6 +42,9 @@ def check(lto_object, command):
             source = f'const int unclaimed __attribute__((section("{section}"))) = 1;'
             probe(f"unclaimed {section}", source, "Unplaced application section")
 
+        probe("duplicate catalog field", "static const char word_field[2] __attribute__((used));",
+              "BR23 report table offset")
+
         # A local array extends the same input section as the last object.
         # USB level is followed by two padding bytes before the aligned wake state.
         for field, room, error in (("led_dma", 7, "LED DMA moved pending mode"),

@@ -563,13 +563,12 @@ the first base. The linked table ends at 0x1e15ec5, covering 6,485 bytes
 and omitting the trailing C structure padding.
 Each module supplies its own constants. The [catalog generator](../tools/catalog.py)
 reads the direct fields of `FirmwareCatalog` and `ReportCatalog` from
-the PI32v2 Clang record layout. It uses native object names for the
-sections they own, preserving their relative link order. The remaining
-fields come from LTO. The [shared script](../reconstruction/catalog.ld)
+the PI32v2 Clang record layout. Each field selects its input section
+by name across both native and LTO objects. The [shared script](../reconstruction/catalog.ld)
 checks the table sizes. The factory image aligns the catalog after the
 board constants. The independent and component images retain its base
 for the listener ID.
-The [layout tests](../tests/test_layout.py) verify the address of every member.
+The [layout tests](../tests/test_layout.py) verify the name, address and size of every member.
 
 The [initialized counters](../reconstruction/initial.h) include the Main
 version and both tick sources. These C objects have checked field

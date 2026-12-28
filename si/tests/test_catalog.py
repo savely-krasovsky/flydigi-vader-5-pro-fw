@@ -31,11 +31,11 @@ class CatalogTests(unittest.TestCase):
          0 |   uint8_t [8] response
            | [sizeof=8, align=1]
 """
-        self.assertEqual(render(reports + firmware, []).splitlines(), [
+        self.assertEqual(render(reports + firmware).splitlines(), [
             "    *(.rodata.tag)", "    *(.rodata.record)",
             "    report_catalog = .;", "    *(.rodata.response)",
         ])
         with self.assertRaisesRegex(ValueError, "same input section"):
-            render(reports.replace("response", "tag") + firmware, [])
+            render(reports.replace("response", "tag") + firmware)
         with self.assertRaisesRegex(ValueError, "must end"):
-            render(reports + firmware.replace("reports", "later"), [])
+            render(reports + firmware.replace("reports", "later"))
