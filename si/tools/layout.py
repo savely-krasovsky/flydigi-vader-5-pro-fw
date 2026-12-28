@@ -455,15 +455,31 @@ def compare_body(placed, actual, original):
     return "exact", 0
 
 
-def compare_image(actual, original, ram_offset):
+def compare_image(actual, original, ram_offset, spans=None):
     """Count fixed file positions, including gaps outside the symbol map."""
     if len(actual) != len(original) or not 0 < ram_offset < len(original):
         raise ValueError("Unexpected application geometry")
-    differences = sum(a != b for a, b in zip(actual, original))
-    ram = actual[ram_offset:]
-    ram_differences = sum(a != b for a, b in zip(ram, original[ram_offset:]))
-    return dict(equal_bytes=len(original) - differences, different_bytes=differences,
-                ram_bytes=len(ram), ram_different_bytes=ram_differences)
+    changed = bytearray(a != b for a, b in zip(actual, original))
+    differences = sum(changed)
+    result = dict(equal_bytes=len(original) - differences, different_bytes=differences,
+                  ram_bytes=len(original) - ram_offset, ram_different_bytes=sum(changed[ram_offset:]))
+    if spans is not None:
+        # Compare full factory spans even if a shorter body leaves a tail
+        # for padding or another function. Keep symbol comparisons separate.
+        sections = Counter()
+        end = 0
+        for item in sorted(spans, key=lambda item: item.offset):
+            start = item.offset
+            if start < end or item.size <= 0 or start + item.size > len(changed):
+                raise ValueError(f"Invalid factory span {item}")
+            end = start + item.size
+            count = sum(changed[start:end])
+            if count:
+                sections[item.section] += count
+                changed[start:end] = bytes(item.size)
+        gaps = [match.span() for match in re.finditer(b"\x01+", changed)]
+        result.update(differences_by_section=sections, differences_outside_sections=gaps)
+    return result
 
 
 def check(linked, reference, report, verbose, sdk=False):
@@ -541,7 +557,7 @@ def check(linked, reference, report, verbose, sdk=False):
     exact = totals["code"] + totals["data"]
     summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
     if sdk:
-        flat = compare_image(build_image(linked), app, DATA - FLASH)
+        flat = compare_image(build_image(linked), app, DATA - FLASH, ranges(sdk))
         summary["flat_image"] = flat
         if flat["ram_different_bytes"]:
             failed.append("RAM load image")
