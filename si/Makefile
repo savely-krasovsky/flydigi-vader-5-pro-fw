@@ -33,6 +33,18 @@ $(OUT)/bluetooth/link_event.o: bluetooth/link_event.c tools/cursor.py $(COMPILE_
 	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -ffunction-sections $(OPT) -Xclang -disable-llvm-passes \
 	    -x ir -c $(@:.o=.local.ll) -o $@
 
+# Preserve the host task's register assignment and event block order.
+# A changed task gets the compiler's native object, including full DWARF.
+$(OUT)/bluetooth/host.o: bluetooth/host.c tools/host_schedule.py tools/predicate.py $(COMPILE_RULES)
+	@mkdir -p $(@D)
+	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
+	$(PYTHON) -m tools.host_schedule < $(@:.o=.s) > $(@:.o=.scheduled.s)
+	@if test -s $(@:.o=.scheduled.s); then \
+	    $(PI32_CLANG) -target pi32v2 -mcpu=r3 -c $(@:.o=.scheduled.s) -o $@; \
+	else \
+	    $(PI32_CLANG) $(CFLAGS) $(OPT) -c $< -o $@; \
+	fi
+
 # Optimize each LMP dispatcher separately. Including either in the main LTO
 # changes the order of functions in the controller archive. A relocatable
 # LTO link would reserve a PIC register on R3. Keep the compiler's object

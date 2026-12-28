@@ -73,12 +73,13 @@ static bool address_matches(const uint8_t address[6], const uint8_t key[SMP_BLOC
     input[14] = prand[1];
     input[15] = prand[0];
     memcpy(block, key, sizeof block);
-    if (!aes128_init(&aes, block))
-        return false;
-    memcpy(block, input, sizeof block);
-    if (!aes128_encrypt(hash, block, &aes))
-        return false;
-    smp_reverse_block(hash);
+    /* Both helpers reject only null pointers. The local buffers make
+     * the result available at the common comparison below. */
+    if (aes128_init(&aes, block)) {
+        memcpy(block, input, sizeof block);
+        if (aes128_encrypt(hash, block, &aes))
+            smp_reverse_block(hash);
+    }
     actual[0] = hash[0];
     actual[1] = hash[1];
     actual[2] = hash[2];

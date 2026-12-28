@@ -220,6 +220,23 @@ repeats the same field address calculation at `va_arg` in the optimized LLVM
 input. The backend can then use the stack pointer directly. The pass adds
 no memory access and reads no firmware or layout data.
 
+The [HCI host](../bluetooth/host.c) is a C task with a 380-byte frame.
+The [host scheduling pass](../tools/host_schedule.py) takes Clang's assembly
+before the assembler sees it. It moves the event blocks ahead of ACL
+dispatch, retaining the jump table labels and all call relocations. The
+cuts follow unconditional jumps. The pass also assigns callee-saved registers,
+exchanges two spill slots and schedules independent loads. The peer loop
+temporarily reuses registers after the reply pointers have been spilled.
+The R3 assembler otherwise shortens wide spills and chooses different
+immediate forms. The pass encodes these operations from their operands.
+
+The pass checks a digest of the compiler's unscheduled input, excluding
+source locations and paths. This limits the register assignment to the
+verified live ranges. A changed function or an additional symbol falls
+back to ordinary C compilation. The scheduled object keeps line numbers
+and unwind information. Variable location lists refer to the old registers
+and are omitted. Both paths work without the original firmware.
+
 The [drag step](../profile/step.c) uses signed hardware division because
 the duration can be zero. Clang emits a branch around the inline divisions.
 Before assembly, the [predicate pass](../tools/predicate.py) converts that
