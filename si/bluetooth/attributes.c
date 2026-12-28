@@ -4,7 +4,7 @@
 #include "bluetooth/gatt_database.h"
 #include "bluetooth/att_packet.h"
 #include "reconstruction/initial.h"
-#include "link/bluetooth.h"
+#include "system/bluetooth_events.h"
 #include "reconstruction/ram.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"

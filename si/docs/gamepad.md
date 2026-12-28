@@ -4,7 +4,7 @@
 
 ## Input loop
 
-The [gamepad service](../input/service.c) processes input and dispatches
+The [gamepad service](../control/gamepad.c) processes input and dispatches
 one report format per pass. The factory image has
 the whole loop in one function, so the tests compare complete passes.
 
@@ -19,7 +19,7 @@ The axis getters read the live SPI frame.
 The IMU history keeps three samples per axis. Tests follow a sample from
 a `24` request through the history to the Switch report.
 
-The [gamepad service](../input/service.c) takes a Main sample, updates Home
+The [gamepad service](../control/gamepad.c) takes a Main sample, updates Home
 button timing, motor feedback and inactivity counters, then dispatches
 the current report mode. The USB XInput path refreshes the sticks and
 report nine times before taking that sample. The [XInput encoder](../input/reports.c)

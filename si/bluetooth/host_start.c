@@ -1,5 +1,5 @@
 #include "bluetooth/host_init.h"
-#include "link/bluetooth.h"
+#include "system/bluetooth_events.h"
 #include "reconstruction/ram.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"

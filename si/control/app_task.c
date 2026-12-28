@@ -3,10 +3,10 @@
 #include "kernel/init.h"
 #include "driver/adc.h"
 #include "driver/regulator.h"
-#include "storage/user_config.h"
+#include "bluetooth/user_config.h"
 #include "system/application.h"
 #include "driver/device.h"
-#include "system/startup.h"
+#include "control/startup.h"
 
 void app_core(void)
 {

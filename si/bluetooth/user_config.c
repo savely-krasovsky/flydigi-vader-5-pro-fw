@@ -1,4 +1,4 @@
-#include "storage/user_config.h"
+#include "bluetooth/user_config.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/random.h"

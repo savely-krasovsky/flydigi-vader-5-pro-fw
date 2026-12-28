@@ -6,7 +6,6 @@
 #include "link/mode.h"
 #include "link/upload.h"
 #include "link/board.h"
-#include "link/pairing.h"
 #include <stdbool.h>
 
 void command_ack(Command command, uint8_t value)

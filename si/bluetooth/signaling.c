@@ -4,11 +4,11 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
-#include "link/bluetooth.h"
+#include "bluetooth/host.h"
+#include "system/bluetooth_events.h"
 #include "reconstruction/ram.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
-#include "usb/device.h"
 
 enum { EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };
 
@@ -169,7 +169,7 @@ static void configuration_complete(void)
     volatile uint32_t *flags = &controller.flags;
     if ((*flags & VENDOR_SESSION) && (*flags & USB_HOST)) {
         *flags &= ~USB_HOST;
-        usb_disable();
+        bluetooth_release_usb();
     }
 }
 

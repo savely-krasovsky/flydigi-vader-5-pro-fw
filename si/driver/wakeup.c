@@ -299,3 +299,20 @@ void wake_configure(const WakeConfig *config)
     RTC_CONTROL |= 1u << 4;
     interrupt_register(IRQ_RTC, 1, wake_irq);
 }
+
+void wake_clear(unsigned index)
+{
+    p33_or(P3_WKUP_CPND, 1u << index);
+}
+
+void wake_enable_pin(unsigned index)
+{
+    p33_or(P3_WKUP_EN, 1u << index);
+}
+
+void wake_enable(unsigned index)
+{
+    wake_clear(index);
+    wake_enable_pin(index);
+    wake_mask |= 1u << index;
+}

@@ -3,7 +3,6 @@
 #include "driver/regulator.h"
 #include "driver/wakeup.h"
 #include "reconstruction/ram.h"
-#include "system/event.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"
 
@@ -17,16 +16,6 @@ enum {
     FULL_SAMPLES = 25,
     OFF_SAMPLES = 10
 };
-
-void charger_notify(ChargeEvent code)
-{
-    SystemEvent event;
-    event.type = EVENT_DEVICE;
-    event.source = SOURCE_CHARGER;
-    event.device.code = code;
-    event.device.value = 0;
-    event_post(&event);
-}
 
 void wake_disable_charger(void)
 {

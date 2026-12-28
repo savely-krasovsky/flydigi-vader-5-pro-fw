@@ -115,7 +115,7 @@ The [layout tests](../tests/test_layout.py) verify the sizes and positions
 of the SI objects inside those groups, including the private event buffer.
 
 SI keeps the four USB DMA buffers together after the BSS clear and before
-the heap. The [endpoint](../usb/endpoint_config.c) and [HID](../usb/hid.c)
+the heap. The [endpoint](../usb/endpoint_config.c) and [HID](../control/usb_output.c)
 modules use the SDK names
 [`.usb_ep0`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/cpu/br23/sdk_ld.c#L329-L332),
 [`.usb_msd_dma` and `.usb_hid_dma`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/cpu/br23/sdk_ld.c#L382-L408).
@@ -127,7 +127,7 @@ The [SDK system script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd
 collects registrations from the modules that define them. For example,
 [SDFILE](../storage/sdfile.c) emits its startup function pointer in
 `.early.initcall` and its filesystem operations in `.vfs_operations`.
-The [startup loop](../system/startup.c) walks the bounds supplied by
+The [startup loop](../control/startup.c) walks the bounds supplied by
 [ld](../reconstruction/init.ld). The charger uses `.device`, sleep clients
 use `.lp_target` and the [record backends](../reconstruction/stores.ld)
 use `.syscfg.2.ops` through `.syscfg.0.ops` in descending priority.

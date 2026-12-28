@@ -2,7 +2,7 @@
 #include "reconstruction/initial.h"
 #include "link/frame.h"
 #include "reconstruction/ram.h"
-#include "storage/records.h"
+#include "system/settings.h"
 #include <string.h>
 
 static ModelRecord *model_record(void)

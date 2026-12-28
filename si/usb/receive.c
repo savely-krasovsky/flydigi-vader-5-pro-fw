@@ -6,6 +6,9 @@
 #include "usb/hid.h"
 #include <string.h>
 
+uint8_t hid_rx[USB_DMA_STRIDE] __attribute__((section(".usb_hid_dma")));
+uint8_t usb_aux_tx[USB_PACKET_SIZE + 2] __attribute__((section(".usb_hid_dma")));
+
 enum { RX_STATUS_CLEAR = 0x174 };
 
 static unsigned received(unsigned endpoint)

@@ -170,14 +170,14 @@ gyro `(gx, gy, gz)` and acceleration `(ax, ay, az)`, Main transmits
 `(gz, gy, -gx, ay, ax, az)`. SI packs `(ay, -ax, az, gz, -gy, -gx)` into
 each Switch history slot. At this SPI boundary the SI task has already
 called [motion_push](../input/motion.c) and is entering
-[gamepad_service](../input/service.c). Crossing from 127 to 128 changes
+[gamepad_service](../control/gamepad.c). Crossing from 127 to 128 changes
 ZL or ZR in the current USB report. The matching motion reading appears
 in the next report. All three history slots are checked until the last
 sample leaves the report.
 
 ## Buttons and bus routing
 
-[Board startup](../driver/board_io.c) reads PA15 after the
+[Board startup](../control/board_io.c) reads PA15 after the
 [button setup](../driver/buttons.c). A low level drives PA14 high and low
 for one Timer 1 tick each. Both paths release PA14 as a digital input with
 the pulls off. [Sleep I/O](../driver/power_io.c) clears ADC
@@ -232,7 +232,7 @@ command 0x24 and a poll follow this sequence under the modeled priorities.
 ## Sampling on XInput ticks
 
 The timing tests start the user task with mode 10 selected. That is a
-test input. On the cable path [startup](../link/bluetooth.c) selects
+test input. On the cable path [startup](../control/bluetooth.c) selects
 Switch. [Profile restoration](../tests/diff/test_diff_dongle.py) accepts modes 15,
 18, 19 and 20 in record 120 and falls back to Switch for other values,
 including 10. When one-shot record 121 starts with `0x53`, the

@@ -1,4 +1,4 @@
-#include "link/reconnect.h"
+#include "control/reconnect.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
 

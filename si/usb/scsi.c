@@ -1,5 +1,5 @@
+#include "driver/boot.h"
 #include "usb/mass.h"
-#include "driver/board_power.h"
 #include "reconstruction/ram.h"
 #include "usb/media.h"
 #include <string.h>

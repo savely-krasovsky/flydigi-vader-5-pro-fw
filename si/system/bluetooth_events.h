@@ -15,6 +15,4 @@ typedef enum {
 
 enum { IDLE_MODE = 2, RECONNECT_MODE = 4, WAKE_MODE = 7 };
 
-void bluetooth_task(void);
-
 #endif

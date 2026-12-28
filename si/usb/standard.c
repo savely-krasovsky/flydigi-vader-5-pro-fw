@@ -1,5 +1,4 @@
 #include "usb/device.h"
-#include "bluetooth/hci.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
 #include "kernel/task.h"
@@ -18,7 +17,7 @@ static const struct {
 static inline void reset_mode(void)
 {
     if (controller.disconnect_pending)
-        bluetooth_disconnect();
+        usb_release_radio();
     task_delay(1);
     usb_request_reset();
 }

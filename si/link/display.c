@@ -1,5 +1,6 @@
 #include "link/display.h"
 #include "lighting/animation.h"
+#include "lighting/render.h"
 #include "link/command.h"
 #include "link/identity.h"
 #include "link/board.h"
@@ -107,6 +108,12 @@ static void apply(const DisplayState *state)
             bank = level < 2 ? CHARGE_LOW : level < 4 ? CHARGE_MEDIUM : CHARGE_HIGH;
     }
     animation_loop(bank);
+}
+
+/* While docked, command 33 owns the strip. */
+bool leds_borrowed(void)
+{
+    return board.display.mode == DISPLAY_DOCK;
 }
 
 void display_receive(const DisplayState *state)

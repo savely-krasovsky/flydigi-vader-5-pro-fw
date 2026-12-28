@@ -24,3 +24,12 @@ INTERRUPT void timer_clock_irq(void)
     if (subsecond == 1000 / HIGH_TICK_MS)
         controller.subsecond = 0;
 }
+
+/* Timer 1 decrements the shared countdown. PA14 stays at each level
+ * until the next tick. */
+void timer_clock_delay(unsigned ticks)
+{
+    controller.countdown = ticks;
+    while (controller.countdown) {
+    }
+}

@@ -1,29 +1,8 @@
-#include "driver/board_power.h"
+#include "control/board_power.h"
 #include "driver/buttons.h"
 #include "driver/gpio.h"
 #include "driver/rtc_gpio.h"
 #include "usb/controller.h"
-
-void rtc_trigger_low(void)
-{
-    p33_write(R3_PR_OUT, p33_read(R3_PR_OUT) & ~1u);
-    p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) & ~1u);
-}
-
-static inline void switch_low(unsigned mask)
-{
-    GPIO_A->pulldown &= ~mask;
-    GPIO_A->pullup &= ~mask;
-    GPIO_A->output &= ~mask;
-    GPIO_A->direction &= ~mask;
-    GPIO_A->digital |= mask;
-}
-
-void buttons_power_off(void)
-{
-    switch_low(1u << POWER_FIRST);
-    switch_low(1u << POWER_SECOND);
-}
 
 /* Both USB pins remain digital inputs. Only D+ retains its pull-up. */
 static inline void usb_input(unsigned pin, bool pullup)

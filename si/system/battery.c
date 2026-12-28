@@ -1,4 +1,4 @@
-#include "input/battery.h"
+#include "system/battery.h"
 #include "driver/adc_voltage.h"
 #include "reconstruction/ram.h"
 

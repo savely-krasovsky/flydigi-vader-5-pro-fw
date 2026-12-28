@@ -20,7 +20,7 @@ endif
 OUT ?= out
 include sdk/Makefile.inc
 
-DIRS := base bluetooth driver feedback input kernel lighting link profile reconstruction storage switch system usb
+DIRS := base bluetooth control driver feedback input kernel lighting link profile reconstruction storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 

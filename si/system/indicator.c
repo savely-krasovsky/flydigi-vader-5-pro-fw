@@ -1,4 +1,4 @@
-#include "lighting/indicator.h"
+#include "system/indicator.h"
 #include "reconstruction/ram.h"
 
 /* The board's indicator hook samples the shared report and link flags

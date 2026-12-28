@@ -67,7 +67,7 @@ are listed with their reasons.
 | RTOS | [Tasks, interrupts and memory](docs/kernel.md), [clocks and power](docs/power.md) |
 | Storage | [Serial flash, VM and records](docs/storage.md) |
 | Main link | [SPI interrupts](link/bus.c), [exchange](link/exchange.c), [protocol](../docs/protocol.md#main-and-si) |
-| Input | [Gamepad service](input/service.c), [lighting and feedback](docs/gamepad.md), [Switch reports](docs/switch.md) |
+| Input | [Gamepad service](control/gamepad.c), [lighting and feedback](docs/gamepad.md), [Switch reports](docs/switch.md) |
 | Host transports | [USB](docs/usb.md), [Bluetooth host](docs/host.md), [Flashplay mappings](docs/flashplay.md) |
 | Bluetooth controller | [Radio and packet memory](docs/radio.md), [Classic](docs/classic.md), [Low Energy](docs/le.md) |
 | Build and tests | [Build and memory layout](docs/building.md), [verification](docs/verification.md), [coverage](docs/coverage.md) |

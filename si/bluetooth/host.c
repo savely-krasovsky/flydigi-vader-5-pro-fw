@@ -13,7 +13,7 @@
 #include "bluetooth/smp.h"
 #include "bluetooth/smp_block.h"
 #include "bluetooth/transport.h"
-#include "link/bluetooth.h"
+#include "system/bluetooth_events.h"
 #include "bluetooth/smp_packets.h"
 #include "kernel/task_config.h"
 #include "reconstruction/initial.h"

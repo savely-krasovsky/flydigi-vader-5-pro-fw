@@ -1,4 +1,4 @@
-#include "driver/board_power.h"
+#include "control/board_power.h"
 #include "driver/wakeup.h"
 #include "usb/device.h"
 
@@ -8,23 +8,6 @@ static void pa6_low(void)
 {
     GPIO_A->direction &= ~PA6;
     GPIO_A->output &= ~PA6;
-}
-
-void wake_clear(unsigned index)
-{
-    p33_or(P3_WKUP_CPND, 1u << index);
-}
-
-void wake_enable_pin(unsigned index)
-{
-    p33_or(P3_WKUP_EN, 1u << index);
-}
-
-void wake_enable(unsigned index)
-{
-    wake_clear(index);
-    wake_enable_pin(index);
-    wake_mask |= 1u << index;
 }
 
 void board_sleep_enter(unsigned stage)

@@ -1,6 +1,6 @@
-#include "system/startup.h"
+#include "control/startup.h"
 #include "kernel/init.h"
-#include "driver/board_power.h"
+#include "control/board_power.h"
 #include "driver/gpio.h"
 #include "driver/power.h"
 

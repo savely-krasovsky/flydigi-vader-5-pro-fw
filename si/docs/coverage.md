@@ -135,7 +135,7 @@ timeout and suspension logic. The [preemption tests](../tests/diff/test_diff_con
 can suspend a reader, but a blocked reader cannot change the sender's
 timeout.
 
-Three loops in [app_core](../system/app_task.c) call initializers from
+Three loops in [app_core](../control/app_task.c) call initializers from
 the [ordinary, module and late tables](../reconstruction/init.ld).
 Each table has identical start and end addresses in the SI image.
 Their three four-byte call sites at `0x1e2c764`, `0x1e2c77a` and
@@ -167,7 +167,7 @@ at `0x1e14578`. The offsets in the second column are decimal.
 | `spi_set_rate` | spi +72 | `0x1e02880` | 50 |
 
 For [ADC startup](../driver/adc_start.c) only the gap at file offset
-`0x2c412` belongs to the clock lookup. The [dongle](../link/dongle.c)
+`0x2c412` belongs to the clock lookup. The [dongle](../control/dongle.c)
 uses the same `sys` pointer for both arguments on its first comparison.
 The [missing charger descriptor test](../tests/diff/test_diff_charge.py) reaches
 the call to `cpu_assert_debug` at file offset `0xc808`. The two-byte

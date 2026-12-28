@@ -2,7 +2,7 @@
 #define SI_LE_PACKET_H
 
 #include "bluetooth/hci.h"
-#include "link/dongle.h"
+#include "bluetooth/product.h"
 
 enum { LE_SIGNALING = 5, SMP_CID = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19 };
 

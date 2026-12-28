@@ -1,29 +1,26 @@
-#include "link/bluetooth.h"
-#include "link/dongle.h"
+#include "driver/buttons.h"
+#include "system/bluetooth_events.h"
+#include "bluetooth/product.h"
 #include "kernel/task_config.h"
 #include "reconstruction/initial.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hid_input.h"
 #include "bluetooth/host_init.h"
 #include "bluetooth/random_page.h"
-#include "driver/board_power.h"
-#include "driver/board_io.h"
+#include "control/board_power.h"
 #include "usb/endpoint.h"
 #include "driver/br23.h"
 #include "driver/shutdown.h"
 #include "input/gamepad.h"
 #include "link/board.h"
 #include "link/mode.h"
-#include "link/peer.h"
 #include "reconstruction/ram.h"
-#include "storage/profiles.h"
-#include "storage/records.h"
+#include "system/peers.h"
+#include "system/settings.h"
 #include "switch/report.h"
 #include "kernel/heap.h"
 #include "kernel/message.h"
 #include <stdbool.h>
-
-const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
 
 enum {
     ALTERNATE_WAKE = 1u << 22,
@@ -311,15 +308,15 @@ static uint8_t select_peer(void)
     uint8_t mode = shared->mode;
     board.pairing = PAIRING_INITIAL;
     if (mode == MODE_BLUETOOTH) {
-        COPY_PEER(&controller.peers[PEER_BLUETOOTH]);
+        peers_select(&controller.peers[PEER_BLUETOOTH]);
     } else if (mode == MODE_SWITCH) {
-        COPY_PEER(&controller.peers[PEER_SWITCH]);
+        peers_select(&controller.peers[PEER_SWITCH]);
     } else if (mode == MODE_FIXED_CLOCK) {
         if (controller.alternate_peer) {
-            COPY_PEER(&controller.peers[PEER_ALTERNATE]);
+            peers_select(&controller.peers[PEER_ALTERNATE]);
         } else {
             controller.peer_option = 0;
-            COPY_PEER(&controller.peers[PEER_PRIMARY]);
+            peers_select(&controller.peers[PEER_PRIMARY]);
         }
     } else {
         return mode;

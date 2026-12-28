@@ -5,15 +5,11 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "bluetooth/services.h"
-#include "link/board.h"
 #include "bluetooth/classic_templates.h"
 #include "reconstruction/ram.h"
-#include "switch/request.h"
-#include "switch/rumble.h"
-#include "switch/subcommand.h"
 
 enum { SERVICE_SEARCH = 2, SERVICE_ATTRIBUTE = 4, SEARCH_ATTRIBUTE = 6 };
-enum { HID_DATA_OUT = 0xa2, HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
+enum { HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
 
 typedef struct {
     uint8_t handle, transaction[2];
@@ -148,55 +144,6 @@ static void hid_control(const uint8_t *packet, uint8_t report)
     }
 }
 
-static void xbox_output(const uint8_t *packet, ClassicRequest request)
-{
-    if (request.identifier != 3 || (controller.rumble_override.active & 1))
-        return;
-    controller.motors[MOTOR_LEFT] = request.argument[1] * 255 / 100;
-    controller.motors[MOTOR_RIGHT] = packet[14] * 255 / 100;
-    board.left = controller.motors[MOTOR_LEFT];
-    board.right = controller.motors[MOTOR_RIGHT];
-    rumble_update(board.left, board.right);
-    if (packet[13])
-        controller.rumble.timeout[MOTOR_LEFT] = 30;
-    if (packet[14])
-        controller.rumble.timeout[MOTOR_RIGHT] = 30;
-}
-
-static void hid_interrupt(const uint8_t *packet, ClassicRequest request)
-{
-    controller.wireless_ready = 1;
-    if (packet[8] != HID_DATA_OUT)
-        return;
-    if (controller.mode == MODE_BLUETOOTH) {
-        xbox_output(packet, request);
-        return;
-    }
-    switch (request.identifier) {
-        case 1:
-            controller.subcommand = packet[19];
-            controller.switch_usb = 0;
-            if (controller.hid_ready)
-                switch_subcommand(packet);
-            break;
-        case 0x10: {
-            uint8_t *report = (uint8_t *)&controller.switch_rumble;
-            for (unsigned i = 0; i < sizeof(RumblePacket); ++i)
-                report[i] = packet[SWITCH_ACL_PREFIX + i];
-            switch_rumble_apply();
-            break;
-        }
-        case 0x11: {
-            uint8_t size = packet[2] + 4;
-            controller.mcu_length = size;
-            for (unsigned i = 0; i < size; ++i)
-                controller.mcu_mailbox[i] = packet[i];
-            controller.report_flags |= MCU_PENDING;
-            break;
-        }
-    }
-}
-
 void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *replies)
 {
     bt_copy16(&controller.classic_channel, packet + 6);
@@ -217,5 +164,5 @@ void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *r
     else if (channel == controller.channels.local_control)
         hid_control(packet, request.identifier);
     else if (channel == controller.channels.local_interrupt)
-        hid_interrupt(packet, request);
+        hid_output(packet, request);
 }

@@ -1,23 +1,9 @@
 #include "driver/shutdown.h"
-#include "driver/board_power.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "driver/rtc_gpio.h"
 #include "driver/sfc.h"
 #include "driver/spi_regs.h"
-#include "reconstruction/ram.h"
-#include "kernel/task.h"
 #include <string.h>
-
-void shutdown_signal(void)
-{
-    controller.stopping = 1;
-    task_delay(1);
-    rtc_pullup(0, false);
-    rtc_pulldown_disable(0);
-    rtc_digital(0, true);
-    rtc_trigger_low();
-}
 
 enum { HOLD_FLASH_PINS = 1u << 14, ISOLATE = 1u << 4, POWER_DOWN = 1u << 2, RESET = 1u << 4 };
 

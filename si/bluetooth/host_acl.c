@@ -4,7 +4,7 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/smp.h"
 #include "reconstruction/ram.h"
-#include "storage/profiles.h"
+#include "system/peers.h"
 
 void host_acl(uint8_t *packet, uint16_t length)
 {

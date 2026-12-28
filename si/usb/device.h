@@ -80,4 +80,7 @@ void usb_set_address(unsigned address);
 void usb_resume(void);
 void usb_suspend(void);
 
+/* Provided by control/: ends the Bluetooth connection before a mode reset. */
+void usb_release_radio(void);
+
 #endif

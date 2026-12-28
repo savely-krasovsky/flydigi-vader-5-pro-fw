@@ -17,6 +17,16 @@ static void post_otg(unsigned code)
     event_post(&event);
 }
 
+void charger_notify(ChargeEvent code)
+{
+    SystemEvent event;
+    event.type = EVENT_DEVICE;
+    event.source = SOURCE_CHARGER;
+    event.device.code = code;
+    event.device.value = 0;
+    event_post(&event);
+}
+
 static int dongle_event(Application *app, SystemEvent *event)
 {
     (void)app;

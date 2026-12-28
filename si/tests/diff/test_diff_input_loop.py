@@ -28,7 +28,6 @@ SAMPLE = controller("sample")
 POWER_ONLY = packet(0x24, b"\x33" + bytes(5) + b"\x01")
 XINPUT_FEEDBACK = packet(0x24, b"\x11" + bytes(5) + b"\x02")
 
-
 class InputLoop(Lights, UsbPort, Startup):
     windows = ((BOARD - 8, 124), (RX - 8, LED_DMA + 244 - (RX - 8)),
                        (CONTROLLER, size("Controller")), (STATE, WORK + 1024 - STATE), USER_PAGES,
@@ -198,7 +197,6 @@ class InputLoop(Lights, UsbPort, Startup):
             require(self.tokens == 1, "LED DMA completion")
         return tuple(self.packets)
 
-
 def controls(index):
     # Main sends A, B, Select, X, Y, Start and LB in adjacent mask bits.
     buttons = (0x2000, 0x1000, 0x20, 0x8000, 0x4000, 0x10, 0x100)[index]
@@ -207,7 +205,6 @@ def controls(index):
     sample = pack("<5BIB6hBB", 75, lx, ly, rx, ry, 1 << (4 + index), 0, 0, 1, 2, 3, 4, 5, lt, rt)
     axes = tuple(value * 257 ^ 0x8000 for value in (lx, 255 - ly, rx, 255 - ry))
     return packet(0x24, sample), pack("<BBHBB4H6x", 0, 20, buttons, lt, rt, *axes)
-
 
 class TimedInputLoop(TimedFrame, InputLoop):
     def frame_at(self, steps, deliver):
@@ -220,7 +217,6 @@ class TimedInputLoop(TimedFrame, InputLoop):
         self.start_request(request)
         reports = self.frame_at(steps, lambda: self.clock(request[-1]))
         return reports, self.reply()
-
 
 class InputPair(KernelPair):
     def __init__(self, elf, app, mode, *, configure=True, model=InputLoop):
@@ -239,6 +235,7 @@ class InputPair(KernelPair):
             self.bind_pointer(pointer, name)
         for device in self.both:
             device.begin(mode, configure)
+            self.follow_task(device.task)
         self.check(f"Scheduled USB initialization in mode {mode}")
 
     def check(self, label):
@@ -247,7 +244,6 @@ class InputPair(KernelPair):
                      "control_packets", "packets"):
             require(getattr(self.factory, name) == getattr(self.rebuilt, name), f"{label}: {name}")
         require(self.factory.p33.accesses == self.rebuilt.p33.accesses, f"{label}: P33")
-
 
 def test_input_loop(elf, app):
     pair = InputPair(elf, app, 10)
@@ -296,17 +292,14 @@ def test_input_loop(elf, app):
     stacks.finish(tasks=2)
     return pair.results()
 
-
 SWITCH_MOTION = pack("<6h", 3, -4, 5, 0, -1, 2)
 SILENT_BAND = bytes.fromhex("00 01 40 40")
 ACTIVE_BAND = bytes.fromhex("80 40 41 40")
 SWITCH_LEFT = b"\x10\x00" + ACTIVE_BAND + SILENT_BAND
 SWITCH_RIGHT = b"\x10\x01" + SILENT_BAND + ACTIVE_BAND
 
-
 def switch_feedback(motors):
     return packet(0x24, bytes([0x13, 0, 0, 0, 0, 0, 2, 0, *motors]))
-
 
 class SwitchPair(InputPair):
     def __init__(self, elf, app, *, model=InputLoop):
@@ -354,7 +347,6 @@ class SwitchPair(InputPair):
         self.tick(b"\x30")
         require(self.factory.packets[0][13:49] == SWITCH_MOTION * 3, "Enabled motion history")
 
-
 def test_switch(elf, app):
     pair = SwitchPair(elf, app)
     pair.start_standard()
@@ -401,7 +393,6 @@ def test_switch(elf, app):
         previous = motion
     return pair.results()
 
-
 def test_update_pause(elf, app):
     pair = InputPair(elf, app, 10)
     request, expected = controls(1)
@@ -438,7 +429,6 @@ def test_update_pause(elf, app):
     pair.check("USB resumes on the next user tick")
     return pair.results()
 
-
 def usb_during_reply(device, frame, expected, stage, *, steps=None):
     """An equal-priority USB IRQ must wait for SPI to arm the current response."""
     cpu = device.cpu
@@ -472,13 +462,11 @@ def usb_during_reply(device, frame, expected, stage, *, steps=None):
     require(reply == expected, "USB changed the pending SPI reply")
     return reports
 
-
 def configure_during_reply(device, frame):
     require(device.read(controller("link_state"), "B") == (0,), "USB already configured")
     usb_during_reply(device, frame, POWER_ONLY, lambda: device.stage_setup(9, 1))
     device.check_configuration()
     require(device.transaction(frame) == XINPUT_FEEDBACK, "Main missed the USB connection")
-
 
 def test_pending_usb(elf, app):
     results = Counter()

@@ -1,27 +1,26 @@
-#include "link/dongle.h"
+#include "bluetooth/product.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/controller_task.h"
 #include "bluetooth/host.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_packet.h"
 #include "bluetooth/radio_config.h"
-#include "driver/board_io.h"
+#include "control/board_io.h"
 #include "driver/clock.h"
 #include "driver/clock_lookup.h"
 #include "driver/usb_pad.h"
 #include "driver/p33.h"
 #include "driver/random.h"
 #include "input/gamepad.h"
-#include "link/bluetooth.h"
-#include "link/bus_start.h"
-#include "link/peer.h"
-#include "link/user.h"
+#include "link/bus.h"
+#include "system/bluetooth_events.h"
+#include "control/user.h"
 #include "reconstruction/initial.h"
 #include "reconstruction/controller.h"
 #include "profile/mapping.h"
-#include "storage/profiles.h"
-#include "storage/records.h"
-#include "storage/user_config.h"
+#include "system/peers.h"
+#include "system/settings.h"
+#include "bluetooth/user_config.h"
 #include "switch/calibration.h"
 #include "system/apps.h"
 #include "kernel/task_config.h"
@@ -120,22 +119,22 @@ static void restore_mode(SavedProfile profile)
         pad->peer_option = profile.option;
         pad->alternate_peer = profile.alternate;
         if (profile.mode == MODE_BLUETOOTH) {
-            COPY_PEER(&pad->peers[PEER_BLUETOOTH]);
+            peers_select(&pad->peers[PEER_BLUETOOTH]);
         } else if (profile.mode == MODE_SWITCH) {
-            COPY_PEER(&pad->peers[PEER_SWITCH]);
+            peers_select(&pad->peers[PEER_SWITCH]);
         } else if (profile.mode == MODE_FIXED_CLOCK) {
             if (profile.alternate) {
-                COPY_PEER(&pad->peers[PEER_ALTERNATE]);
+                peers_select(&pad->peers[PEER_ALTERNATE]);
             } else {
                 pad->peer_option = 0;
-                COPY_PEER(&pad->peers[PEER_PRIMARY]);
+                peers_select(&pad->peers[PEER_PRIMARY]);
             }
         }
     } else {
         pad->mode = MODE_SWITCH;
         pad->peer_option = 0;
         pad->alternate_peer = 0;
-        COPY_PEER(&pad->peers[PEER_SWITCH]);
+        peers_select(&pad->peers[PEER_SWITCH]);
     }
 
     /* Read the mode back after selecting the peer. Switch leaves the

@@ -12,16 +12,15 @@ from test_diff_kernel import KernelPair
 START, CABLE, MODE_CHANGE, PAIR, CONNECT, CLASSIC, OFF, LE = (
     0x400000 + i for i in (1, 2, 3, 4, 7, 8, 10, 14))
 STACK = 0x21000
-FRAME_SIZE = 80
-FRAME = STACK - FRAME_SIZE
-# Locals of bluetooth_task, which both images keep at the same offsets.
-MAILBOX = FRAME + 16
-PAGE_ADDRESS = FRAME + 50
-WAKE_RECORD = FRAME + 56
+# The mailbox, the page address and the wake record of bluetooth_task are the
+# last locals in its frame. What lies below them is up to the compiler.
+LOCALS = 64
+MAILBOX = STACK - LOCALS
+PAGE_ADDRESS = STACK - 30
+WAKE_RECORD = STACK - 24
 STACK_PAGES = 0x28000, 0x3F00
 PAIRING = at("board", "pairing")
 LE_HANDLE = field("Controller.le_handle")
-
 
 class Bluetooth(Host):
     replacement_mode = None
@@ -104,12 +103,13 @@ class Bluetooth(Host):
         for address in self.stops:
             self.cpu.add_breakpoint(address)
         # The settings writer leaves part of its local record untouched.
-        self.store(FRAME, bytes(range(FRAME_SIZE)))
+        self.store(MAILBOX, bytes(range(16, 16 + LOCALS)))
         self.cpu.set_reg("sp", STACK)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols["bluetooth_task"]
         self.terminated = False
         self.resume(self.cpu.pc, 2000, self.stops)
+        self.frame = self.cpu.get_reg("sp")
 
     def page(self, address, timeout, *_):
         require(address == PAGE_ADDRESS, "Reversed page address on Bluetooth stack")
@@ -147,7 +147,7 @@ class Bluetooth(Host):
         self.events.clear()
         cpu = self.cpu
         require(cpu.pc in self.stops[:2], "Bluetooth task waiting")
-        require(cpu.get_reg("sp") == FRAME and cpu.r[0] == MAILBOX, "Bluetooth mailbox frame")
+        require(cpu.get_reg("sp") == self.frame and cpu.r[0] == MAILBOX, "Bluetooth mailbox frame")
         self.write(cpu.r[0], "I", code)
         cpu.set_reg(0, result)
         cpu.pc = cpu.get_reg("rets")
@@ -157,10 +157,17 @@ class Bluetooth(Host):
         else:
             require(cpu.pc in self.stops[:2], "Back to Bluetooth mailbox")
 
+    def check_local_handle(self, handle):
+        """The command holds the address of its argument, so it differs between
+        the images. Replace it in the trace once it is right for this one."""
+        expected = b"\x06\x04\x03" + (self.frame & 0xFFFF).to_bytes(2, "little") + b"\x13"
+        require(self.events[-2] == ("hci", 1, expected), "Disconnect command uses outgoing copy")
+        require(self.load(self.frame, 2) == handle, "By-value LE handle")
+        self.events[-2] = "disconnect", "outgoing copy"
 
 def test_bt_main(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 5924), (BOARD, 4), (PAIRING, 1),
-                                  (MODE, 4), STACK_PAGES, (FRAME, FRAME_SIZE)), Bluetooth)
+                                  (MODE, 4), STACK_PAGES, (MAILBOX, LOCALS)), Bluetooth)
     for cpu in pair.both:
         cpu.launch()
         cpu.store(BOARD, bytes(4))
@@ -187,16 +194,15 @@ def test_bt_main(elf, app):
         try:
             pair.check("bluetooth_task")
             a, b = pair.both
+            if local_handle:
+                for cpu in pair.both:
+                    cpu.check_local_handle(data[LE_HANDLE:LE_HANDLE + 2])
             require(a.events == b.events, f"Task effects {a.events} != {b.events}")
             if local_handle:
                 delay, packet, post = a.events[-3:]
                 require(delay == ("delay", 1) and post == ("post", b"btmainstack", OFF, 0, 0),
                         "Flashplay shutdown order")
-                expected = b"\x06\x04\x03" + (FRAME & 0xFFFF).to_bytes(2, "little") + b"\x13"
-                require(packet == ("hci", 1, expected), "Disconnect command uses outgoing copy")
-                for cpu in pair.both:
-                    require(cpu.load(FRAME, 2) == data[LE_HANDLE:LE_HANDLE + 2],
-                            "By-value LE handle")
+                require(packet == ("disconnect", "outgoing copy"), "Flashplay disconnect")
         except AssertionError as error:
             mode = data[field("Controller.mode")]
             raise AssertionError(f"Message {code:#x}, mode {mode}, record {record.hex()}, "

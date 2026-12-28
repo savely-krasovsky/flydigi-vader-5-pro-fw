@@ -48,7 +48,7 @@ interrupted register set. The board does not return from this handler.
 
 The BR23 [startup tables](../reconstruction/init.ld) run in a different
 order from their placement in flash. After the version check, the
-[board](../system/startup.c) runs three system services and the storage
+[board](../control/startup.c) runs three system services and the storage
 initializer. [Device startup](../driver/device.c) visits one charger. The
 application samples its online flag and selects LDO15 for either state.
 It then visits the general, module and late initializers, in that order.
@@ -87,7 +87,7 @@ each volume label. The resource volume starts in zeroed heap storage.
 
 ## Application task
 
-The [application task](../system/app_task.c) contains the board setup,
+The [application task](../control/app_task.c) contains the board setup,
 [power](../driver/power_setup.c), [ADC trim](../driver/adc_start.c) and record
 loader. The [stage tests](../tests/app_stages.py) enter the same inline
 regions in both executables. The board and ADC tests continue directly
@@ -113,7 +113,7 @@ hold task stacks and can contain return addresses specific to each link.
 The test compares their mappings, leaving stack contents to the
 [context tests](../tests/diff/test_diff_context.py).
 
-The [dongle and idle applications](../system/apps.c) each register a writable
+The [dongle and idle applications](../control/apps.c) each register a writable
 32-byte record using [`REGISTER_APPLICATION`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/app_core.h#L35-L54).
 The [BR23 linker](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_data.ld#L79-L83)
 collects the records in `.app`. [Startup](../system/app_start.c) initializes
@@ -123,7 +123,7 @@ also starts in the destroyed state and supplies both transition and event handle
 
 The [application test](../tests/diff/test_diff_application.py) runs the boot path through
 `app_core` to the first `dongle` transition. The core initializes the
-[ADC](../driver/adc_start.c), loads the [user records](../storage/user_config.c),
+[ADC](../driver/adc_start.c), loads the [user records](../bluetooth/user_config.c),
 starts the charger and registers a system event listener. A separate
 lifecycle test supplies the results of the dongle transition so that it
 can force a failed pause or resume. It checks the active application list,
@@ -169,7 +169,7 @@ I/Q readings and sample DMA on the scheduled task's stack. The test checks
 the trim checksum and the full record appended to the emulated flash
 before comparing host startup and input frames.
 
-The [dongle transition](../link/dongle.c) includes the [Main bus startup](../link/bus_start.h)
+The [dongle transition](../control/dongle.c) includes the [Main bus startup](../link/bus_start.c)
 and the two [USB pad](../driver/usb_pad.h) configurations. Its writes set up the SPI port,
 chip-select interrupt and command callbacks before the first report.
 
@@ -180,7 +180,7 @@ registers computed by each image to test profile loading and the SPI
 setup independently.
 
 The boot test reaches the first mailbox wait and delay in
-[user_main](../link/user.c) before dispatching
+[user_main](../control/user.c) before dispatching
 the host. The [message tests](../tests/diff/test_diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.
 They exercise battery hysteresis, charge debounce, indicator timing,
@@ -190,7 +190,7 @@ transient 16 and 0 before the mask and direction change at either end.
 A link notification six, seven or eight PI32 instructions after the
 indicator time update can advance the Switch mask instead of taking
 the linked or idle path. The tests inject the notification on both sides
-of each sample. The [indicator refresh](../lighting/indicator.c) runs on
+of each sample. The [indicator refresh](../system/indicator.c) runs on
 opposite blink edges for low battery and charging. Wake mode still reads
 the shared indicator byte. In idle mode SI reads both charge bytes before
 testing the blink interval. The later debounce step samples the charger
@@ -218,7 +218,7 @@ order, even with a disconnect pending. A request arriving during the
 100-tick period check takes effect on a later tick. When due, the task
 reads the page flag and then the mode. Switching to Flashplay between
 those samples blocks the call. Tests count instructions from the
-[reconnect timer](../link/reconnect.c) update to gamepad dispatch, including
+[reconnect timer](../control/reconnect.c) update to gamepad dispatch, including
 the 600-tick boundary and timer wraparound. The Bluetooth callback is
 hooked. The branch after rendering can still delay the next mailbox
 post by one instruction.
@@ -236,7 +236,7 @@ seeds both stacks identically at entry and checks all 383 read lengths.
 The routine copies all ten slots even on a zero-length read. The settings
 test also observes the stored startup option and rumble profile before SI
 overrides both. The last Classic peer, list of four peers and profile
-selection share a buffer in [startup](../link/dongle.c). A missing mode can
+selection share a buffer in [startup](../control/dongle.c). A missing mode can
 therefore select a host using the first bytes of a previous read. The tests
 check truncated records with three stack fill patterns.
 
@@ -245,7 +245,7 @@ The [address writer](../storage/address.c) encodes a record on the task stack.
 the encoded header at write time. When the records of peers are missing, SI
 later copies what is left on this stack as peer data.
 
-On save, [profiles_save](../storage/profiles.c) writes the last peer and
+On save, [profiles_save](../system/peers.c) writes the last peer and
 selection through one 22-byte buffer. Only its first four bytes change
 between the two writes. SI then samples the live mode and alternate flag
 to update one of four Classic slots. A callback changing the mode can

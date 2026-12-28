@@ -1,6 +1,5 @@
 #include "driver/buttons.h"
 #include "driver/br23.h"
-#include "driver/board_io.h"
 #include "driver/rtc_gpio.h"
 
 /* The report is also the physical sampling order. The two trigger
@@ -128,4 +127,28 @@ bool board_wake_held(void)
 bool board_home_released(void)
 {
     return true;
+}
+
+void buttons_power_init(void)
+{
+    BUTTON_INPUT_PULLUP(GPIO_A, POWER_FIRST);
+    BUTTON_INPUT_PULLUP(GPIO_A, POWER_SECOND);
+    /* Like the report path, sample PA9 only when PA8 is inactive. */
+    if (GPIO_A->input & (1u << POWER_FIRST))
+        (void)GPIO_A->input;
+}
+
+static inline void switch_low(unsigned mask)
+{
+    GPIO_A->pulldown &= ~mask;
+    GPIO_A->pullup &= ~mask;
+    GPIO_A->output &= ~mask;
+    GPIO_A->direction &= ~mask;
+    GPIO_A->digital |= mask;
+}
+
+void buttons_power_off(void)
+{
+    switch_low(1u << POWER_FIRST);
+    switch_low(1u << POWER_SECOND);
 }

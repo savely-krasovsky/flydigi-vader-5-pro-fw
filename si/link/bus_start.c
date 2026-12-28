@@ -1,6 +1,3 @@
-#ifndef SI_BUS_START_H
-#define SI_BUS_START_H
-
 #include "link/bus_port.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
@@ -11,7 +8,7 @@
 #include "link/board.h"
 #include <string.h>
 
-static inline void bus_start(void)
+void bus_start(void)
 {
     Controller *pad = controller_workspace();
     board.pairing = PAIRING_INITIAL;
@@ -49,5 +46,3 @@ static inline void bus_start(void)
     pad->receive = command_receive;
     pad->report = exchange_report;
 }
-
-#endif

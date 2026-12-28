@@ -16,7 +16,5 @@ const uint8_t *hid_descriptor(unsigned interface);
 void hid_expect_report(UsbDevice *device);
 unsigned hid_set_report(UsbDevice *device, UsbRequest *request);
 void hid_receive(UsbDevice *device, unsigned endpoint);
-void hid_send_address(void);
-void hid_process(void);
 
 #endif

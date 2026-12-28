@@ -45,4 +45,9 @@ _Static_assert(sizeof(FlashplayProfile) == 52 && offsetof(FlashplayProfile, loca
 void profiles_load_peers(void);
 void profiles_save(void);
 
+/* Make a slot the peer that the next page or pairing uses. */
+void peers_select(const ClassicPeer *peer);
+/* The address of the active peer in the order of a page request. */
+void read_page_address(uint8_t peer[6]);
+
 #endif

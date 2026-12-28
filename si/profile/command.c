@@ -1,3 +1,4 @@
+#include "bluetooth/flashplay.h"
 #include "profile/report.h"
 #include "link/board.h"
 #include "profile/mapping.h"

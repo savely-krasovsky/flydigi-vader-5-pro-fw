@@ -4,9 +4,9 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/random_page.h"
-#include "link/peer.h"
 #include "reconstruction/ram.h"
 #include "kernel/task.h"
+#include "system/peers.h"
 
 enum { COMPLETE_NAME = 9, INQUIRY_AND_PAGE_SCAN = 3 };
 

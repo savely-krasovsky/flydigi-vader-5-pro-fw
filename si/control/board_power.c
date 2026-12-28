@@ -1,8 +1,9 @@
-#include "driver/board_power.h"
+#include "control/board_power.h"
 #include "driver/p33.h"
 #include "driver/power.h"
+#include "driver/rtc_gpio.h"
 #include "reconstruction/ram.h"
-#include "storage/records.h"
+#include "system/settings.h"
 #include "driver/wakeup.h"
 #include "usb/device.h"
 
@@ -24,4 +25,14 @@ void board_power_setup(void)
 void board_disconnect_usb(void)
 {
     usb_disable();
+}
+
+void shutdown_signal(void)
+{
+    controller.stopping = 1;
+    task_delay(1);
+    rtc_pullup(0, false);
+    rtc_pulldown_disable(0);
+    rtc_digital(0, true);
+    rtc_trigger_low();
 }

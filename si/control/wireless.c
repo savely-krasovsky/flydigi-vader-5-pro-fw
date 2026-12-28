@@ -1,16 +1,27 @@
 #include "link/mode.h"
-#include "link/bluetooth.h"
+#include "system/bluetooth_events.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
-#include "storage/records.h"
-#include "link/pairing.h"
+#include "system/settings.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include <stdbool.h>
 
-void pairing_reset(void)
+static void pairing_reset(void)
 {
     p33_reset();
+}
+
+/* Both the standalone PAIR command and SELECT with a pairing action
+ * let a pending disconnect settle for one tick before the reset. */
+void mode_pair(void)
+{
+    if (controller.disconnect_pending) {
+        bluetooth_disconnect();
+        task_delay(1);
+    }
+    records_save_mode(PENDING_PAIR);
+    pairing_reset();
 }
 
 void select_wireless(Group group, PendingMode pending)

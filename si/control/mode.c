@@ -1,6 +1,6 @@
+#include "driver/boot.h"
 #include "link/mode.h"
 #include "driver/p33.h"
-#include "driver/board_power.h"
 #include "reconstruction/ram.h"
 
 static inline void select_action(Group group, Action action)

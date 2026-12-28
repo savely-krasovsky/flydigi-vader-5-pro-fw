@@ -1,6 +1,6 @@
-#include "storage/profiles.h"
+#include "system/peers.h"
 #include "reconstruction/ram.h"
-#include "storage/records.h"
+#include "system/settings.h"
 #include "kernel/task.h"
 #include <string.h>
 
@@ -65,4 +65,26 @@ void profiles_save(void)
             break;
     }
     task_delay(1);
+}
+
+void peers_select(const ClassicPeer *peer)
+{
+    memcpy(controller.link_key, peer->link_key, sizeof controller.link_key);
+    memcpy(controller.peer_address, peer->address, sizeof controller.peer_address);
+}
+
+/* The HCI event handler can replace the peer during paging. Read
+ * the low two LAP bytes first, then the remaining four address bytes. */
+void read_page_address(uint8_t peer[6])
+{
+    const volatile uint8_t *address = controller.peer_address;
+    uint8_t lap_low = address[5], lap_mid = address[4];
+    peer[0] = lap_low;
+    peer[1] = lap_mid;
+    uint8_t lap_high = address[3], uap = address[2];
+    uint8_t nap_low = address[1], nap_high = address[0];
+    peer[2] = lap_high;
+    peer[3] = uap;
+    peer[4] = nap_low;
+    peer[5] = nap_high;
 }

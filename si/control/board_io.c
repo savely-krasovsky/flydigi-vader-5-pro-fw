@@ -1,31 +1,13 @@
-#include "driver/board_io.h"
+#include "control/board_io.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
 #include "lighting/led.h"
 #include "link/board.h"
-#include "storage/records.h"
+#include "system/settings.h"
 #include "reconstruction/ram.h"
 #include "kernel/timer_clock.h"
 
-void buttons_power_init(void)
-{
-    BUTTON_INPUT_PULLUP(GPIO_A, POWER_FIRST);
-    BUTTON_INPUT_PULLUP(GPIO_A, POWER_SECOND);
-    /* Like the report path, sample PA9 only when PA8 is inactive. */
-    if (GPIO_A->input & (1u << POWER_FIRST))
-        (void)GPIO_A->input;
-}
-
 enum { PULSE_PIN = 1u << 14 };
-
-/* Timer 1 decrements the shared countdown. PA14 stays at each level
- * until the next tick. */
-void timer_clock_delay(unsigned ticks)
-{
-    controller.countdown = ticks;
-    while (controller.countdown) {
-    }
-}
 
 void board_pulse(void)
 {

@@ -2,7 +2,6 @@
 #include "lighting/animation.h"
 #include "lighting/led.h"
 #include "lighting/patterns.h"
-#include "link/board.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -96,8 +95,7 @@ void render_tick(void)
         controller.phase = PLAYING;
     }
 
-    /* While docked, command 33 owns the strip. */
-    if (board.display.mode == DISPLAY_DOCK)
+    if (leds_borrowed())
         return;
     blend();
     if (++controller.animation_tick >= controller.playback.interval) {

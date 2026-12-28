@@ -124,6 +124,8 @@ VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
 _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
                "GATT firmware revision");
 
+const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
+
 const SerialLiterals serial_literals = {
     .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
     .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};

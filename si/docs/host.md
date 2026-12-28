@@ -19,7 +19,7 @@ checks the HCI Disconnect command before the nonvolatile write and reset.
 
 ## Mode selection and host startup
 
-The [Bluetooth main task](../link/bluetooth.c) consumes the one-shot mode
+The [Bluetooth main task](../control/bluetooth.c) consumes the one-shot mode
 record, schedules pairing or reconnection, and switches between cable,
 Classic and Flashplay operation. [Mailbox tests](../tests/diff/test_diff_bt_main.py)
 compare delays, records, outgoing HCI commands and input reports. They

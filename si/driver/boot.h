@@ -1,6 +1,8 @@
 #ifndef SI_BOOT_H
 #define SI_BOOT_H
 
+#include "driver/br23.h"
+#include "driver/p33.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -45,6 +47,17 @@ typedef struct {
 _Static_assert(sizeof(BootParameters) == 24 && offsetof(BootParameters, chip_id) == 12 &&
                    offsetof(BootParameters, address) == 16,
                "boot parameters");
+
+/* Service mode is requested by Main or by the USB maintenance command. */
+static inline _Noreturn void board_boot_service(void)
+{
+    enum { BOOT_SERVICE = 2 };
+    nvram_set_boot_state(BOOT_SERVICE);
+    p33_and(P3_ANA_LAT, 0xff);
+    POWER_CONTROL |= RESET_CPU;
+    for (;;) {
+    }
+}
 
 extern BootInfo boot_info;
 uint16_t battery_trim(void);
