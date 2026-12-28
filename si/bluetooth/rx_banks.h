@@ -36,14 +36,19 @@ static inline RadioRxSnapshot radio_rx_snapshot(const RadioFrame *frame)
 
 static inline unsigned radio_rx_select(RadioRxSnapshot ready, unsigned first, unsigned fallback)
 {
+    unsigned bank = fallback;
     if (first) {
         if (ready.high & 1)
-            return 1;
-        return ready.low & 1 ? 0 : fallback;
+            bank = 1;
+        else if (ready.low & 1)
+            bank = 0;
+    } else {
+        if (ready.low & 1)
+            bank = 0;
+        else if (ready.high & 1)
+            bank = 1;
     }
-    if (ready.low & 1)
-        return 0;
-    return ready.high & 1 ? 1 : fallback;
+    return bank;
 }
 
 static inline bool radio_rx_advance(RadioRxSnapshot *ready, unsigned bank)
