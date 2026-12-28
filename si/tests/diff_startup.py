@@ -63,6 +63,47 @@ class Startup(ClockPort):
         else:
             super().p33_access(op, address, value)
 
+    def idle_failure(self):
+        """Leave both existing tasks ready but refuse the idle task control block."""
+        from pi32v2_emu import IDLE
+
+        from idle import IDLE_HANDLE
+        from kernel import LOCK_DEPTH
+
+        self.loader()
+        core = self.cpu
+        kernel = self.symbols.get("kernel_start", 0x1E2BC8A)
+        reset(self, kernel)
+        core.del_breakpoint(kernel)
+        scheduler = self.symbols.get("scheduler_start", 0x27A8)
+        stops = scheduler, scheduler+0x2000000
+        for pc in stops:
+            core.add_breakpoint(pc)
+        require(self.resume(kernel, 400000, stops) in stops, "Scheduler startup")
+        for pc in stops:
+            core.del_breakpoint(pc)
+        require(self.read(SCHEDULER, "I") == (2,) and self.read(LOCK_DEPTH, "I") == (0,),
+                "Expected timer and application tasks")
+        original = self.load(SCHEDULER, 56)
+        stacks = self.load(STACKS, 204)
+
+        def deny(size, *_):
+            require(self.read(STACKS+200, "B") == (3,), "Idle stack was not reserved")
+            self.events.append(size)
+            return 0
+
+        self.hook(self.symbols.get("heap_allocate", 0x1E2E342), deny)
+        self.resume(core.pc, 100000, allow_idle=True)
+        require(core.status == IDLE and self.events == [92], "Failed idle task startup")
+        # Resume after IDLE once to check the back edge in kernel_start.
+        wait = core.pc
+        require(self.run(2) == 2 and core.status == IDLE and core.pc == wait,
+                "Kernel must keep waiting")
+        require(self.load(STACKS, 204) == stacks and self.load(SCHEDULER, 56) == original and
+                self.read(IDLE_HANDLE, "I") == (0,), "Published a failed idle task")
+        # The factory executes one extra unlock on this failure path.
+        require(self.read(LOCK_DEPTH, "I") == (0xFFFFFFFF,), "Kernel fallback lock depth")
+
     def exception(self):
         require(not self.events, "Unexpected reset during startup")
         handler, = self.read(VECTORS+4, "I")
@@ -93,4 +134,12 @@ def compare(elf, app):
             require(factory.load(start, size) == rebuilt.load(start, size), f"Startup RAM {start:#x}")
         require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "Startup registers")
         visited.update(factory.coverage())
-    return Counter(kernel_start=2, fault_entry=2), visited
+    factory, rebuilt = Startup(app=app), Startup(elf=elf)
+    load_image(rebuilt, elf)
+    for cpu in (factory, rebuilt):
+        cpu.idle_failure()
+    require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "Fallback registers")
+    for start, size in (*POOL_WINDOWS, (STACKS, 204), (SCHEDULER, 56), (READY, 268)):
+        require(factory.load(start, size) == rebuilt.load(start, size), f"Fallback RAM {start:#x}")
+    visited.update(factory.coverage())
+    return Counter(kernel_start=3, fault_entry=2), visited
