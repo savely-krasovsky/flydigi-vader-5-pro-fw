@@ -123,10 +123,16 @@ to the end of the code area. If both need space, the library goes last,
 the board services replace the constant tables in flash and the tables
 share the RAM copy with private C state. Code stays in executable regions.
 
-The following limits in bytes were measured with extra C objects and the
-20260730.1 compiler. Each single change started from the same application.
-The combined column gives one tested combination, with all groups expanded
-at once. Actual room depends on section alignment and compiler output.
+The integer PLL table now shares the gap between the task code and the
+storage backends. This frees enough room for the contiguous micro-ecc
+section. See `out/sdk/application.map` for the current section boundaries.
+The development test below exercises a program with 2,120 extra bytes.
+
+For comparison, the following measurements used revision `4398258`,
+extra C objects and the 20260730.1 compiler. Each single change started
+from the same application. The combined column records one build with all
+groups expanded at once. The figures depend on that revision's section
+alignment and compiler output.
 
 | Output group | Single change | Combined |
 | --- | ---: | ---: |
@@ -267,9 +273,10 @@ The [key agreement adapter](../sdk/curve.c) uses the P-192 build of micro-ecc
 with `uECC_SQUARE_FUNC=0`. The [AC63 0.4.0 configuration](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/crypto_toolbox/micro-ecc/uECC.h#L10-L20)
 sets both options, even though its compiled toolbox supplies the newer
 multi-curve interface. This source revision predates runtime curve selection.
-Its three constant sections total 96 bytes. They and 14 complete functions
-(564 bytes including the public key adapter) match after linking. The
-[layout](../reconstruction/sdk.map) leaves the other six entries open.
+With the shared secret adapter first, LTO emits the helpers in the order
+used by the original. Both adapters and the library share a code section
+so the assembler can choose short calls. All 20 functions (2,386 bytes)
+and three constant sections (96 bytes) match at their original addresses.
 Several upstream revisions produce the same code in this configuration.
 
 The bare-metal fallback in that release has no entropy source.
@@ -284,19 +291,33 @@ the reconstructed C implementations of the assertion handler, byte order
 conversion, controller packet formatting and receive pool allocation.
 See `si/out/sdk/layout.map` for library membership.
 
-[The SDK layout](../reconstruction/sdk.map) places entire compiler sections.
-The linker places the adapters in free space. As in the native modules, each match
-requires a complete named function or section at its original address.
-The SDK subtotal of 3,802 code bytes and 1,665 data bytes comes from vendor
-IR. The same toolbox appears in thirteen releases. This match alone cannot
-identify the SDK version. Two arithmetic helpers differ in size and shift
-later functions in their section. No space is inserted to compensate.
+The [BR23 build](../sdk/Makefile.inc) extracts `bigint.o` from the
+[AC63 archive](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/liba/br23).
+The [counter adapter](../sdk/counts.py) works on the textual LLVM input
+before LTO. In `bi_free` and `comp_right_shift` it rewrites the comparison
+`n - 1 > 0` as `n > 1`.
+The SDK marks both signed decrements `nsw`, so the two predicates agree
+for every defined result. Both decrements and their uses in the store
+and loop remain intact. The build requires one substitution per function.
+Compare `out/sdk/sdk/bigint.ll` and `out/sdk/sdk/counts.ll` under `si/` to
+inspect the two changes. The downloaded archive stays unchanged.
+
+The two comparisons restore six bytes in the bigint section. This puts
+the remaining functions at their original addresses and restores the
+call displacements in `function_E3`. All [SDK ranges](../reconstruction/sdk.map)
+match, including 6,922 bytes of code and 1,761 bytes of data. The same
+toolbox appears in thirteen releases so these results cannot identify
+the SDK version. The [SDK tests](../tests/diff_bluetooth.py) check shifts,
+serialization, shared references and block reuse against the original.
+They also verify shifted values with Python integers and check two small
+binary polynomial products and remainders.
 
 The tests compare both sets of four adapter calls against the original
 library ABI with synthetic inputs, including the receive pool contents
 after each Classic operation. They also check SHA-256 against Python's
-hashlib at padding boundaries. The SDK profile uses the same RAM and ROM
-definitions as the default link.
+hashlib at padding boundaries and HMAC-SHA-256 against
+[RFC 4231, case 6](https://www.rfc-editor.org/rfc/rfc4231#section-4.7).
+The SDK profile uses the same RAM and ROM definitions as the default link.
 
 ## Linking at recovered addresses
 

@@ -29,7 +29,7 @@ ifeq ($(SDK),1)
 OUT ?= out/sdk
 SDK_MODE := --sdk
 ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o curve.o)
-SDK_INPUTS := $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(CONTROLLER) $(TOOLBOX)
+SDK_INPUTS := $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(CONTROLLER) $(OUT)/sdk/bigint.o $(TOOLBOX)
 
 # Link only the controller's pairing parameter. A relocatable LTO link
 # exports all of lmp.o and would retain unrelated TWS policy tables.
@@ -38,6 +38,14 @@ $(OUT)/sdk/params.o: $(CONTROLLER) sdk/Makefile.inc | sdk
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
 	    --plugin-opt=obj-path=$@.lto.o -u local_private_key -e local_private_key -o $@.elf $<
 	$(BIN)ld -r --gc-sections -u local_private_key -o $@ $@.lto.o
+
+# Recompile the two count tests from the SDK's LLVM input. Resolve this
+# member before the toolbox so the linker loads only one copy of bigint.
+$(OUT)/sdk/bigint.o: $(TOOLBOX) sdk/counts.py sdk/Makefile.inc | sdk
+	@mkdir -p $(@D)
+	$(BIN)ar p $< bigint.o | $(PI32_CLANG) -target pi32v2 -mcpu=r3 -S -emit-llvm -x ir - -o $(@D)/bigint.ll
+	$(PYTHON) sdk/counts.py < $(@D)/bigint.ll > $(@D)/counts.ll
+	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -c -emit-llvm -x ir $(@D)/counts.ll -o $@
 
 # Use the generic multiplication routine for squaring, as in the BR23 build.
 UECC_FLAGS := -I$(UECC_DIR) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0

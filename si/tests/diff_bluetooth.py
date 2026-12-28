@@ -51,6 +51,19 @@ def compare_pairing(elf, app):
                 if name == "ssp_compare":
                     require(left == right, "SSP comparison value")
                 pair.check(name)
+
+    # RFC 4231, test case 6. The BR23 HMAC entry selects SHA-256 at
+    # link time. A key larger than one block is hashed before use.
+    key = b"\xaa" * 131
+    message = b"Test Using Larger Than Block-Size Key - Hash Key First"
+    digest = bytes.fromhex("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+    for cpu in pair.both:
+        cpu.store(DATA, key)
+        cpu.store(DATA + 144, message)
+        cpu.store(DATA + 255, b"[" + bytes(32) + b"]")
+    pair.call("hmacCompute", 0x1E2D16A, DATA, len(key), DATA + 144, len(message), DATA + 256,
+              budget=100000)
+    require(pair.factory.load(DATA + 255, 34) == b"[" + digest + b"]", "RFC 4231 case 6")
     return pair.results()
 
 
@@ -83,6 +96,73 @@ def compare_classic(elf, app):
                     pair.factory.load(output+16, 112) == contents[144:], "Classic ABI guard")
         size = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
         require(size == 12216, "Leaked controller buffer")
+    return pair.results()
+
+
+def compare_bigint(elf, app):
+    from machine import Machine, require
+
+    # The BR23 SDK's bigint_impl.h puts the reference count at byte 8,
+    # the active and free counts at 44 and 48 in BI_CTX. bi_initialize
+    # owns the first 72-byte block for the radix until termination.
+    ctx, pool, source = DATA, DATA+80, DATA+368
+
+    class Pool(Machine):
+        ordered_windows = ((DATA-4, 416),)
+
+    pair = KernelPair(elf, app, Pool.ordered_windows, model=Pool)
+
+    def read_number(value):
+        # The linked importer always consumes sixteen big-endian bytes.
+        for cpu in pair.both:
+            cpu.store(source, value.to_bytes(16, "big"))
+        return pair.call("bi_read_from_byte", 0x1E2CC4C, ctx, source, result=True)
+
+    pair.call("bi_initialize", 0x1E2CC06, ctx, pool)
+    value = int.from_bytes(bytes(range(0x40, 0x50)), "big")
+    for shift in (0, 1, 31, 33, 65, 97, 129):
+        number = read_number(value)
+        require(number == pool+72, "Reuse the second block")
+        # Move four, three, two, one or no whole words in comp_right_shift.
+        pair.call("bi_rshift", 0x1E2CD5A, number, shift, result=True)
+        expected = value >> shift
+        size = max(1, (expected.bit_length()+31)//32)
+        require(pair.factory.read(number+4, "H") == (size,), "Shifted word count")
+        require(pair.factory.load(number+16, 4*size) == expected.to_bytes(4*size, "little"),
+                "Shifted word contents")
+
+        if expected:
+            # LTO removes the unused context from bi_lshift and splits
+            # the integer into a word count and pointer on export.
+            pair.call("bi_lshift", 0x1E2CCB2, number, shift)
+            words, = pair.factory.read(number+4, "H")
+            require(words == 4, "Restored word count")
+            pair.call("bi_wirte_to_byte", 0x1E2CF54, words, number+16, source+16)
+            require(pair.factory.load(source+16, 16) == (expected << shift).to_bytes(16, "big"),
+                    "Export after dropping low bits")
+
+        for cpu in pair.both:
+            cpu.write(number+8, "I", 2)
+        pair.call("bi_free", 0x1E2CE34, ctx, number)
+        require(pair.factory.read(number+8, "I") == (1,) and
+                pair.factory.read(ctx+44, "II") == (2, 0), "Retain shared block")
+        pair.call("bi_free", 0x1E2CE34, ctx, number)
+        require(pair.factory.read(ctx+4, "I") == (number,) and
+                pair.factory.read(ctx+44, "II") == (1, 1), "Release final reference")
+
+    # A bit at position i represents x^i. Check (x^3 + 1)(x^2 + x + 1)
+    # modulo x^3 + x + 1, then (x + 1)^2 modulo x^2 + 1 for a zero result.
+    for a, b, product, divisor, residue in ((9, 7, 63, 11, 5), (3, 3, 5, 5, 0)):
+        number = read_number(a)
+        pair.call("bi_poly_mul", 0x1E2CED2, ctx, number, read_number(b), result=True)
+        require(pair.factory.read(number+16, "I") == (product,), "Binary polynomial product")
+        pair.call("bi_poly_mod2", 0x1E2CE60, ctx, number, read_number(divisor), result=True)
+        require(pair.factory.read(number+16, "I") == (residue,), "Binary polynomial remainder")
+        pair.call("bi_free", 0x1E2CE34, ctx, number)
+        require(pair.factory.read(ctx+44, "II") == (1, 3), "Release operands and temporary")
+
+    pair.call("bi_terminate", 0x1E2CF7E, ctx)
+    require(pair.factory.read(ctx+44, "II") == (0, 4), "Return all four blocks")
     return pair.results()
 
 
