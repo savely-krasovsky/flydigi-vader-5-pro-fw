@@ -11,9 +11,8 @@ the end marker, links in both directions and the fifth queue argument on
 the target stack. The scheduler has eight ready lists, two delay lists
 for tick rollover and a separate pending list. The [BR23 task slots](../kernel/scheduler_state.c)
 keep the running task distinct from the one selected for the next switch.
-The [boot copy](../reconstruction/data.ld) checks both task slots and the
-scheduler state size. The [RAM script](../reconstruction/ram.ld) checks the
-list addresses and total size. The tests compare the selected
+The [layout tests](../tests/test_layout.py) check
+the addresses of both slots and of the lists. The tests compare the selected
 task, wait and timeout state, preemption flag and software
 interrupt request. Scheduler unit tests can acknowledge SWI 0 at the switch
 boundary. The [context tests](../tests/diff/test_diff_context.py) deliver the tick and
@@ -75,7 +74,7 @@ The [MMU driver](../driver/mmu.c) manages 941 physical pages in two RAM
 extents. [Startup](../kernel/kernel.c) rounds the extents inward to leave
 the interrupt vectors and translation table untouched. Following the
 [BR23 RAM layout](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L434-L445),
-the driver places its 1,536 page tags in `.mmu_tlb_segment`. The [linker](../reconstruction/ram.ld)
+the driver places its 1,536 page tags in `.mmu_tlb_segment`. The [linker](../linker/ram.ld)
 aligns the table to 16 KiB at 0x2c000. The upper heap begins
 after the table and ends before the 128 bytes of bootloader update state.
 The first extent supplies 838 pages and the second supplies 103.
@@ -235,7 +234,7 @@ the Switch connect request through both SPI controllers to the real
 
 The [high resolution timer](../kernel/timer.c) runs callbacks every two
 milliseconds or a multiple of that interval. Before walking the dynamic
-queues, it checks the SDK [static timer registry](../reconstruction/data.ld).
+queues, it checks the SDK [static timer registry](../linker/data.ld).
 The stock board has no static entries. The [BR23 macro](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/timer.h#L9-L35)
 `SYS_HI_TIMER_ADD` puts a 16-byte writable record in `.hi_timer`. Each
 record holds a callback, its argument, a period in milliseconds and the

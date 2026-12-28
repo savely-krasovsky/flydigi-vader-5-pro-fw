@@ -107,7 +107,7 @@ tests find its fields.
 
 | Area | Entry points and notes |
 | --- | --- |
-| Startup | [Reset](kernel/reset.S), [board and application](docs/startup.md), [RAM layout](reconstruction/ram.ld) |
+| Startup | [Reset](kernel/reset.S), [board and application](docs/startup.md), [RAM layout](linker/ram.ld) |
 | RTOS | [Tasks, interrupts and memory](docs/kernel.md), [clocks and power](docs/power.md) |
 | Storage | [Serial flash, VM and records](docs/storage.md) |
 | Main link | [SPI interrupts](link/bus.c), [exchange](link/exchange.c), [protocol](../docs/protocol.md#main-and-si) |

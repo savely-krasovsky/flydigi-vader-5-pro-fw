@@ -136,7 +136,7 @@ can suspend a reader, but a blocked reader cannot change the sender's
 timeout.
 
 Three loops in [app_core](../control/app_task.c) call initializers from
-the [ordinary, module and late tables](../reconstruction/init.ld).
+the [ordinary, module and late tables](../linker/init.ld).
 Each table has identical start and end addresses in the SI image.
 Their three four-byte call sites at `0x1e2c764`, `0x1e2c77a` and
 `0x1e2c790` stay unvisited. The same applies to 28 bytes of

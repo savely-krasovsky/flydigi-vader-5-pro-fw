@@ -288,7 +288,7 @@ the interrupt handshake and overdue timers on both sides of a 16-bit wrap.
 ## TWS channels
 
 The [BR23 channel numbers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/classic/tws_event.h)
-identify a [ten-entry registry](../reconstruction/tws_channels.ld) after
+identify a [ten-entry registry](../linker/tws_channels.ld) after
 the Classic link manager. Each module registers its own callbacks.
 The [BR23 linker](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/btctler_lib_text.ld)
 collects numbered slots in ascending order. In that revision's

@@ -14,7 +14,7 @@ walks the clock clients before and after changing the dividers.
 The board, I/O, timer and tick clients register their stop and restart
 callbacks with `CLOCK_CRITICAL_HANDLE_REG`. As in the [BR23 driver
 script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld),
-the [linker](../reconstruction/image.ld) collects them from
+the [linker](../linker/image.ld) collects them from
 `.clock_critical_txt`. The [link tests](../tests/test_layout.py)
 check both pointers in each entry in traversal order.
 

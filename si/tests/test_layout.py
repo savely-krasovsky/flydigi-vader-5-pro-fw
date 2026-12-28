@@ -116,13 +116,24 @@ def test_data_guard_before_ram_code(elf):
         assert image.get_section_by_name(".ram_code")["sh_addr"] == 64
 
 
-def test_startup_data(elf, subtests):
+def test_shared_addresses(elf, subtests):
+    """The state that the comparisons read in both images at one address."""
     _, _, symbols = load_elf(elf.read_bytes())
-    for name, offset in (("sniff_window", 48), ("board", 60),
-                         ("firmware_revision", 108), ("events", 128),
-                         ("bluetooth_settings", 164), ("mapping", 213)):
+    for name, address in (("running_tasks", 0x28E8), ("ready_mask", 0x28F4),
+                          ("scheduler_ticks", 0x2904), ("selected_tasks", 0x2914),
+                          ("idle_task", 0x2918), ("sniff_window", 0x2990), ("board", 0x299C),
+                          ("firmware_revision", 0x29CC), ("events", 0x29E0),
+                          ("bluetooth_settings", 0x2A04), ("mapping", 0x2A35),
+                          ("patterns", 0x2DB9),
+                          ("le_suggested_tx_octets", 0x4DFC), ("le_suggested_tx_time", 0x4DFE),
+                          ("le_initial_tx_octets", 0x4E00), ("le_initial_tx_time", 0x4E02),
+                          ("primary_sniff", 0x4EBC), ("secondary_sniff", 0x4EC0),
+                          ("delay_bank_a", 0x1173C), ("delay_bank_b", 0x11750),
+                          ("pending_ready", 0x11764), ("delayed_tasks", 0x117A0),
+                          ("page_table", 0x11880), ("page_limit", 0x11884),
+                          ("page_pool", 0x11888)):
         with subtests.test(name=name):
-            assert symbols[name] == 0x2960 + offset
+            assert symbols[name] == address
 
 
 def test_allocator_reset_data(elf):

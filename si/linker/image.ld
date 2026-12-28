@@ -1,6 +1,6 @@
 /* The program of the SI: code and tables run from flash, and reset copies
  * the RAM image that follows them. */
-INCLUDE reconstruction/rom.ld
+INCLUDE linker/rom.ld
 ENTRY(si_reset)
 
 /* The loader starts the program behind its header in the application area.
@@ -20,9 +20,9 @@ __bss_size = ADDR(.bss.usb_dma) - __bss_start;
 
 SECTIONS
 {
-    INCLUDE reconstruction/ramcode.ld
-    INCLUDE reconstruction/data.ld
-    INCLUDE reconstruction/ram.ld
+    INCLUDE linker/ramcode.ld
+    INCLUDE linker/data.ld
+    INCLUDE linker/ram.ld
 
     /* The state of the modules takes the place of the struct in which 3.6.0.5
      * keeps most of it, so that the radio buffers and the heap stay where
@@ -37,11 +37,11 @@ SECTIONS
         *(.gpio_ram .spi_code)
     }
     .registries ALIGN(4) : {
-        INCLUDE reconstruction/devices.ld
-        INCLUDE reconstruction/stores.ld
-        INCLUDE reconstruction/event_hooks.ld
-        INCLUDE reconstruction/file_systems.ld
-        INCLUDE reconstruction/tws_channels.ld
+        INCLUDE linker/devices.ld
+        INCLUDE linker/stores.ld
+        INCLUDE linker/event_hooks.ld
+        INCLUDE linker/file_systems.ld
+        INCLUDE linker/tws_channels.ld
         targets = .;
         KEEP(*(.lp_target))
         idle_targets_end = .;
@@ -52,7 +52,7 @@ SECTIONS
         KEEP(*(.tws_sync_call))
         tws_calls_end = .;
     }
-    INCLUDE reconstruction/init.ld
+    INCLUDE linker/init.ld
     .rodata ALIGN(4) : {
         *(.rodata .rodata.* .bt_stack_const .ble_att_const .crypto_const)
         *(.classic_lmp_auth_const .classic_lmp_const .uECC_const)

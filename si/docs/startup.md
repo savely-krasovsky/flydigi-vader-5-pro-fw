@@ -46,7 +46,7 @@ tables before comparing exception entry and the P33 reset request. The
 exception assembly saves both stack pointers, special registers and the
 interrupted register set. The board does not return from this handler.
 
-The BR23 [startup tables](../reconstruction/init.ld) run in a different
+The BR23 [startup tables](../linker/init.ld) run in a different
 order from their placement in flash. After the version check, the
 [board](../control/startup.c) runs three system services and the storage
 initializer. [Device startup](../driver/device.c) visits one charger. The

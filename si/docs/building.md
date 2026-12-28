@@ -49,16 +49,16 @@ of the application and overlapping loads. It fills gaps with zeros.
 
 ## Memory layout
 
-[image.ld](../reconstruction/image.ld) places the program. It includes one
+[image.ld](../linker/image.ld) places the program. It includes one
 script for each part.
 
 | Script | Contents |
 | --- | --- |
-| [ramcode.ld](../reconstruction/ramcode.ld) | Code that reset copies to RAM |
-| [data.ld](../reconstruction/data.ld) | Initialized data, which follows it |
-| [ram.ld](../reconstruction/ram.ld) | Stacks, cleared state, DMA buffers and the heap |
-| [init.ld](../reconstruction/init.ld) | Startup tables |
-| [rom.ld](../reconstruction/rom.ld) | Entry points of the mask ROM |
+| [ramcode.ld](../linker/ramcode.ld) | Code that reset copies to RAM |
+| [data.ld](../linker/data.ld) | Initialized data, which follows it |
+| [ram.ld](../linker/ram.ld) | Stacks, cleared state, DMA buffers and the heap |
+| [init.ld](../linker/init.ld) | Startup tables |
+| [rom.ld](../linker/rom.ld) | Entry points of the mask ROM |
 | `devices.ld`, `stores.ld`, `event_hooks.ld`, `file_systems.ld`, `tws_channels.ld` | Registries |
 
 Code and tables in flash go wherever the linker puts them. RAM is different,
@@ -68,7 +68,6 @@ because much of it is shared with something that knows the address.
 | --- | --- |
 | Interrupt vectors, MMU table, interrupt stack and its guards, boot handoff | BR23, its loader and mask ROM |
 | Exchange memory of the radio, ACL pools, USB DMA buffers | Descriptors of the hardware hold short offsets into them |
-| Scheduler lists and allocator state | The fixed layout of the BR23 kernel |
 | The rest of the state at the addresses of 3.6.0.5 | The comparisons see the same addresses and the same free heap in both images |
 
 The state of the modules is an exception. 3.6.0.5 keeps most of it in one
@@ -107,7 +106,7 @@ The [BR23 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e2
 aligns the interrupt stack and main BSS to 32 bytes. The stack sits
 between two [four-word guards](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/cpu/br23/setup.c#L176-L187)
 in `.stack_magic` and `.stack_magic0`. The loader handoff follows the upper
-guard, keeping it intact when reset clears the BSS. The [initialized data](../reconstruction/data.ld)
+guard, keeping it intact when reset clears the BSS. The [initialized data](../linker/data.ld)
 follows the scheduler code. The end of that data determines how many
 bytes reset copies into RAM.
 
@@ -132,8 +131,8 @@ collects registrations from the modules that define them. For example,
 [SDFILE](../storage/sdfile.c) emits its startup function pointer in
 `.early.initcall` and its filesystem operations in `.vfs_operations`.
 The [startup loop](../control/startup.c) walks the bounds supplied by
-[ld](../reconstruction/init.ld). The charger uses `.device`, sleep clients
-use `.lp_target` and the [record backends](../reconstruction/stores.ld)
+[ld](../linker/init.ld). The charger uses `.device`, sleep clients
+use `.lp_target` and the [record backends](../linker/stores.ld)
 use `.syscfg.2.ops` through `.syscfg.0.ops` in descending priority.
 
 The board of the SI adds nothing to the general, module and late initializers.

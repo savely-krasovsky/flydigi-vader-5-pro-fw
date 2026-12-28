@@ -6,7 +6,7 @@
 
 The [serial flash driver](../driver/sfc.c) suspends instruction fetches from
 external flash while changing the divider or releasing the port D pins.
-The [shared RAM script](../reconstruction/ramcode.ld) keeps these
+The [shared RAM script](../linker/ramcode.ld) keeps these
 routines, P33 transactions and interrupt locks in internal RAM. The
 flash drivers and kernel lie below the first
 initialized variable at `0x28de`. The [flash tests](../tests/flash.py) trace
@@ -163,7 +163,7 @@ from fresh instances initialized with only the retained NOR banks.
 ## Record routing and peer addresses
 
 The [record router](../storage/router.c) visits three backends in the
-[BR23 registry order](../reconstruction/stores.ld). Each entry has six
+[BR23 registry order](../linker/stores.ld). Each entry has six
 callbacks, including indexed reads. User keys 1 through 49 and SDK keys
 50 through 99 go directly to VM. Keys 512 through 700 use the file.
 For other keys the first backend to return exactly one wins. Reads check

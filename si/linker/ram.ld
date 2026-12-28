@@ -56,17 +56,12 @@ ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 /* The first task initializes the delay lists. */
 .bss.power ALIGN(16) (NOLOAD) : { *(.bss.power) *(.bss.mailboxes) }
 .bss.task_lists (NOLOAD) : { *(.os_bss) }
-ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
-       delay_bank_a == 0x1173c && delay_bank_b == 0x11750 &&
-       delayed_tasks == 0x117a0, "Scheduler list ABI")
 .bss.kernel (NOLOAD) : {
     *(.mem_bss) *(.bss.mmu_enabled)
     */kernel/kernel_state.o(.bss.page_*)
     *(.bss.lock_depth) *(.bss.os_ticks) *(.bss.tick_client)
     *(.bss.sleep_cycles) *(.bss.paused_count) *(.bss.tick_paused)
 }
-ASSERT(stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
-ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
 .bss.clocks (NOLOAD) : {
     */driver/clock.o(.clock_bss)
     . = ALIGN(4);

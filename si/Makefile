@@ -20,7 +20,7 @@ endif
 OUT ?= out
 include sdk/Makefile.inc
 
-DIRS := base bluetooth control driver feedback input kernel lighting link profile reconstruction storage switch system usb
+DIRS := base bluetooth control driver feedback input kernel lighting link profile storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 
@@ -64,12 +64,12 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard reconstruction/*.ld)
+LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard linker/*.ld)
 
 # $(1) is the objects. A changed list of sources links again, because the
 # list of an earlier build no longer matches.
 define link
-$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T reconstruction/image.ld \
+$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T linker/image.ld \
     -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@
 endef
