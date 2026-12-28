@@ -43,9 +43,13 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
     LmpRequest request;
     switch (opcode) {
         case HCI_INQUIRY: {
+            /* Keep the inquiry arguments live in the BR23 saved register
+             * across the status callback. Sample the LAP after it returns. */
+            register uint8_t *inquiry __asm__("r4") = parameters;
+            __asm__ volatile("" : : "r"(inquiry));
             HCI_COMMAND_STATUS(opcode, 0);
-            uint32_t lap = bt_read24(parameters, 0);
-            radio_start_inquiry((uint8_t *)&lap, parameters[3] * 1280, parameters[4]);
+            uint32_t lap = bt_read24(inquiry, 0);
+            radio_start_inquiry((uint8_t *)&lap, inquiry[3] * 1280, inquiry[4]);
             return 1;
         }
         case HCI_INQUIRY_CANCEL:
@@ -63,15 +67,21 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
             request.option = parameters[6];
             lmp_address_request(parameters, &request);
             return 1;
+        /* Copy both positive replies before acknowledging them to the host.
+         * The address request uses the saved payload after the callback. */
         case HCI_LINK_KEY_REPLY:
             request.opcode = opcode;
             memcpy(request.key, parameters + 6, sizeof request.key);
-            break;
+            hci_command_complete(opcode, catalog.literals.local_address_fields, 0, parameters);
+            lmp_address_request(parameters, &request);
+            return 1;
         case HCI_PIN_REPLY:
             request.opcode = opcode;
             request.pin.length = parameters[6];
             memcpy(request.pin.data, parameters + 7, sizeof request.pin.data);
-            break;
+            hci_command_complete(opcode, catalog.literals.local_address_fields, 0, parameters);
+            lmp_address_request(parameters, &request);
+            return 1;
         case HCI_LINK_KEY_NEGATIVE_REPLY:
         case HCI_PIN_REJECT:
         case HCI_USER_CONFIRMATION_REPLY:

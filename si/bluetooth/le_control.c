@@ -138,24 +138,11 @@ static void update_connection(LeSlot *slot, const LeParameters *parameters)
     le_set_period(slot, parameters->interval * INTERVAL_US, 1);
 }
 
-/* BR23 le_hw_ioctrl passes a halfword to __set_rf_debug. Read this field
- * before sampling LE_CONTROL. Using va_arg with uint16_t would violate
- * the default integer promotions. */
-_Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
-
-static uint16_t read_debug_index(va_list *cursor)
-{
-    const unsigned *slot = (const unsigned *)*cursor;
-    uint16_t index;
-    *cursor += sizeof *slot;
-    __builtin_memcpy(&index, slot, sizeof index);
-    return index;
-}
-
 /* LE_LOAD_ADV_DATA and LE_LOAD_SCAN_RESPONSE have two callers. A live
  * update passes a byte pointer. Scheduling passes an AdvData by value,
  * for which PI32v2 supplies the address of the caller's temporary copy.
  * Read that common word without applying va_arg to mismatched C types. */
+_Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
 _Static_assert(sizeof(const uint8_t *) == sizeof(unsigned), "PI32v2 record pointer");
 static const uint8_t *adv_record(va_list *cursor)
 {
@@ -255,10 +242,15 @@ void le_control(LeSlot *slot, LeControl command, ...)
             *va_arg(args, unsigned *) = radio->received.next == &radio->received;
             break;
         case LE_SET_RF_DEBUG: {
-            /* The trigger field occupies bits 8 through 23. */
-            uint16_t index = read_debug_index(&args);
-            if (LE_CONTROL)
+            /* Sample the full argument before the enable register. Keep
+             * the 16-bit index in a register before packing bits 8..23,
+             * as in the BR23 __set_rf_debug path. */
+            unsigned argument = va_arg(args, unsigned);
+            if (LE_CONTROL) {
+                unsigned index = (uint16_t)argument;
+                __asm__ volatile("" : : "r"(index));
                 LE_PORT->event_trigger = index << 8 | 1;
+            }
             break;
         }
         case LE_LOAD_ADV_DATA: {

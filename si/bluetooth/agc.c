@@ -109,10 +109,16 @@ void radio_gain_start(uint8_t classic, uint8_t le)
     BT_RADIO_CONTROL |= 0x40;
     BT_AGC->address = 0;
     /* Rows are streamed in descending order. The two data strobes
-     * for a row are consecutive, with the low word first. */
-    for (unsigned remaining = GAIN_ENTRIES; remaining; --remaining) {
-        const GainEntry *row = &gain_program[remaining - 1];
-        BT_AGC->data = row->low;
+     * for a row are consecutive, with the low word first. Keep the byte
+     * offset and the address of the same row live together, as BR23 uses
+     * indexed addressing for the low word and row-relative for the high. */
+    const uint8_t *program = (const uint8_t *)&gain_program;
+    for (size_t offset = sizeof gain_program - sizeof(GainEntry); offset != -sizeof(GainEntry);
+         offset -= sizeof(GainEntry)) {
+        const GainEntry *row = (const GainEntry *)(program + offset);
+        __asm__ volatile("" : "+r"(offset) : "r"(row));
+        const GainEntry *indexed = (const GainEntry *)(program + offset);
+        BT_AGC->data = indexed->low;
         BT_AGC->data = row->high;
     }
     BT_MODEM->divider &= 0x3fffffff;
