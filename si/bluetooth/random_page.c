@@ -42,13 +42,13 @@ static void send_address(RadioFrame *frame)
      * only after programming the corrected bit offset. */
     /* Both clock paths share the two phase selections. */
     unsigned phase;
-    if (delta < 0) {
-        frame->bit_offset = delta + BT_SLOT_US;
-        if (frame->rx_clock_low & 1)
-            goto phase_one;
-    } else {
+    if (delta >= 0) {
         frame->bit_offset = delta;
         if (!(frame->rx_clock_low & 1))
+            goto phase_one;
+    } else {
+        frame->bit_offset = delta + BT_SLOT_US;
+        if (frame->rx_clock_low & 1)
             goto phase_one;
     }
     phase = 0;
