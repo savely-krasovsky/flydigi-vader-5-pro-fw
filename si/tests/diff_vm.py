@@ -4,6 +4,7 @@ from diff_storage import StoragePair, WINDOWS
 from files import entry
 from machine import require
 from nor import BASE, GEOMETRY, PARTITION, STATE, VM_DATA
+from p33 import WRITE
 from storage import BUFFER
 from vm import BUSY, COPIED, COPYING, CURRENT, EMPTY, VM, Vm
 
@@ -166,6 +167,9 @@ def compare_writes(elf, app):
         pair.call(method, address, 121, BUFFER, 3, result=True, budget=50000)
         pair.call("vm_read", 0x1E0D5C4, 121, BUFFER, 3, result=True)
     counts, seen = pair.results()
+    calls, visited = bank_header(elf, app)
+    counts.update(calls)
+    seen.update(visited)
     for room in (1, 0):
         calls, visited = bank_limit(elf, app, room)
         counts.update(calls)
@@ -173,19 +177,52 @@ def compare_writes(elf, app):
     return counts, seen
 
 
+class RetainedPower(Vm):
+    """Record the P33 reset request while power remains on for the return path."""
+
+    def p33_access(self, op, address, value):
+        if op == WRITE and address == 0xA0 and value & 16:
+            cursor, = self.read(VM + 360, "I")
+            self.events.append(("reset", cursor))
+            return
+        super().p33_access(op, address, value)
+
+
+def bank_header(elf, app):
+    # A normal scan leaves the cursor four bytes beyond the bank marker.
+    # Supply a pending spare erase and a cursor at the marker, then observe
+    # the order of erase, reset request and programming with delayed reset.
+    pair = StoragePair(elf, app, VM_WINDOWS, RetainedPower)
+    for cpu in pair.both:
+        cpu.start_stacks()
+    for active in (0, 1):
+        markers = (EMPTY, CURRENT) if active else (CURRENT, EMPTY)
+        for cpu in pair.both:
+            cpu.prepare(*markers)
+        pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        start = PARTITION + active * 4096
+        spare = 1 - active
+        pending = VM + spare * 12 + 8
+        body = b"data"
+        for cpu in pair.both:
+            require(cpu.read(VM + 360, "I") == (start + 4,), "Empty VM bank")
+            cpu.write(VM + 360, "I", start)
+            cpu.write(pending, "H", 1)
+            cpu.store(VM_DATA + spare * 4096, b"old")
+            cpu.store(BUFFER, body)
+        size = pair.call("vm_write", 0x1E0D8EA, 121, BUFFER, len(body), result=True, budget=500000)
+        require(size == len(body), "VM write with delayed reset")
+        for cpu in pair.both:
+            require(cpu.events == [("erase", 200, PARTITION + spare * 4096), ("reset", start),
+                                   ("program", start, entry(121, body)[:4]),
+                                   ("program", start + 4, body)], "VM bank header access order")
+            require(cpu.read(pending, "H") == (0,), "Clear pending erase")
+            require(cpu.load(VM_DATA + spare * 4096, 4096) == b"\xff" * 4096, "Erase spare bank")
+            require(cpu.read(VM + 360, "I") == (start + 4 + size,), "Advance VM cursor")
+    return pair.results()
+
+
 def bank_limit(elf, app, room):
-    from p33 import WRITE
-
-    class RetainedPower(Vm):
-        def p33_access(self, op, address, value):
-            if op == WRITE and address == 0xA0 and value & 16:
-                # Record the actual P33 command. Keep power long enough to
-                # observe the return path if the reset does not take effect.
-                require(self.read(VM + 360, "I") == (PARTITION + 4096,), "VM reset cursor")
-                self.events.append(("reset",))
-                return
-            super().p33_access(op, address, value)
-
     # One bank has a four-byte marker and the record has a four-byte header.
     data = bytes([0x5A]) * (4096 - 8 - room)
     pair = StoragePair(elf, app, VM_WINDOWS, RetainedPower)
@@ -203,7 +240,8 @@ def bank_limit(elf, app, room):
     for cpu in pair.both:
         erased = [event[2] for event in cpu.events if event[0] == "erase"]
         require(erased == [PARTITION, PARTITION + 4096], "VM threshold and capacity collections")
-        require(cpu.events.count(("reset",)) == int(room == 0), "Reset only at the bank boundary")
+        resets = [event[1] for event in cpu.events if event[0] == "reset"]
+        require(resets == ([PARTITION + 4096] if not room else []), "Reset at the bank boundary")
         require(cpu.load(VM_DATA, 8192) == before, "Collection changed a full VM bank")
 
     # Rebuild the index from the retained banks on a fresh CPU.
