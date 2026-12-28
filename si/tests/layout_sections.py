@@ -11,6 +11,7 @@ from tools.lto_link import native_link
 CASES = {
     "COMMON": "int unclaimed;",
     ".text.unclaimed": "void unclaimed(void) {}",
+    ".rodata.unclaimed": "const int unclaimed = 1;",
 }
 
 

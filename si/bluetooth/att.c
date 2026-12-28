@@ -8,6 +8,7 @@
 #include "reconstruction/ram.h"
 #include <string.h>
 
+#pragma const_seg(".ble_att_const")
 static const uint8_t parameter_request[] = {
     LE_PACKET(LE_SIGNALING, 12), UPDATE_REQUEST, 1, WORD(8), WORD(9), WORD(9), WORD(99), WORD(600)};
 static const uint8_t mtu_reply[] = {ATT_PACKET(3), ATT_EXCHANGE_MTU_REPLY, WORD(23)};
@@ -17,6 +18,8 @@ static const uint8_t service_reply[] = {
 static const uint8_t write_reply[] = {ATT_PACKET(1), ATT_WRITE_REPLY};
 static const uint8_t zero_reply[] = {ATT_PACKET(2), ATT_READ_REPLY, 0, 0};
 static const uint8_t error_reply[] = {ATT_PACKET(5), ATT_ERROR, ATT_READ_BY_TYPE, WORD(3), 10};
+#pragma const_seg()
+
 /* The shared constant table supplies the offsets of these H4 templates. */
 const uint8_t word_reply[] = {ATT_PACKET(3), ATT_READ_REPLY, WORD(1)};
 const uint8_t configuration_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1,
@@ -44,6 +47,7 @@ const uint8_t serial_write[] = {SERIAL_UUID(2)};
         (dst)[L2CAP_CHANNEL + 1] = channel_bytes[1];                                               \
     } while (0)
 
+#pragma code_seg(".text.ble_att_code")
 void att_mtu(unsigned mtu)
 {
     uint8_t reply[SHORT_REPLY];
@@ -140,6 +144,8 @@ void att_write_complete(void)
     LOAD_REPLY(reply, write_reply);
     hci_send_acl(reply + 1, sizeof write_reply - 1);
 }
+
+#pragma code_seg()
 
 /* Only the high input octet is returned, followed by zero. */
 void att_read_word(uint16_t value)
