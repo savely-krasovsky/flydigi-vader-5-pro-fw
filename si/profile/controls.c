@@ -24,8 +24,12 @@ static inline bool chord_released(Chord *chord, uint8_t first_hold, unsigned fir
     return true;
 }
 
-static inline uint32_t chord_buttons(uint32_t buttons, unsigned source, Chord *chord)
+static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *chord)
 {
+    /* The cursor is relative to the end of the chord table. Keep its
+     * second column available before checking the first key. */
+    enum { CHORD_END = offsetof(Controller, chords) + sizeof controller.chords };
+    __asm__("" : : "r"(CHORD_END + offsetof(Chord, second)));
     uint8_t first_key = chord->first;
     unsigned first = first_key & ~KEEP_BUTTON;
     if (__builtin_expect(first >= BUTTON_SOURCES, false))
@@ -40,10 +44,10 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned source, Chord *c
     /* Profile indexing can reset both tables. Sample the first hold
      * counter before the chord latch. A press refreshes either the
      * counter or the latch according to the pass-through bits. */
-    const volatile Controller *input = &controller;
-    uint8_t first_hold = input->hold_ticks[first];
+    const volatile uint8_t *key = controller_memory.bytes + first;
+    uint8_t first_hold = key[offsetof(Controller, hold_ticks)];
     uint8_t active = ((const volatile Chord *)chord)->active;
-    __asm__("" : : "r"(active), "r"(offsetof(Controller, hold_ticks)));
+
     /* Withhold both keys for the three-tick window unless one passes through. */
     if (!((first_key | second_key) & KEEP_BUTTON)) {
         if (active) {
@@ -55,7 +59,9 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned source, Chord *c
         if (first_hold && controller.hold_ticks[second]) {
             chord->active = 1;
             mapping_press(source);
-            first_hold = controller.hold_ticks[first];
+            /* Reuse the first row and reindex the second after the call. */
+            __asm__("" : "+r"(key), "+r"(second));
+            first_hold = key[offsetof(Controller, hold_ticks)];
         }
         if (first_hold <= CHORD_WINDOW)
             buttons &= ~(1u << first);
@@ -94,8 +100,10 @@ static inline void buttons_update(uint32_t buttons)
             (*held)++;
     }
     /* Source numbers follow the raw buttons. The table cursor runs
-     * from the first three-byte chord to the end of the array. */
+     * from the first three-byte chord to the end of the array. The scan
+     * increments a word but dispatches a byte source. */
     unsigned source = BUTTON_SOURCES;
+    __asm__("" : "+r"(source));
     for (int offset = -(int)sizeof controller.chords; offset != 0;
          source++, offset += (int)sizeof(Chord)) {
         Chord *chord = (Chord *)((uint8_t *)&controller.chords + sizeof controller.chords + offset);
