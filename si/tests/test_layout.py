@@ -201,7 +201,14 @@ class PlacementTests(unittest.TestCase):
                                         ("boot_info", 0x69C0, 40), ("next_mode", 0x6D38, 4),
                                         ("controller_memory", 0x7310, 6712),
                                         ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288),
-                                        ("command_memory", 0xE5AC, 2560), ("le_layer", 0xEFAC, 44),
+                                        ("hci_controller", 0xE57C, 48), ("command_memory", 0xE5AC, 2560),
+                                        ("le_layer", 0xEFAC, 44),
+                                        ("le_event_memory", 0xEFD8, 512),
+                                        ("le_request_rejected", 0xF1D8, 4),
+                                        ("le_accept_count", 0xF1DC, 1), ("le_controller", 0xF1E0, 0x2144),
+                                        ("free_list", 0x117A8, 8), ("stacks", 0x117B0, 204),
+                                        ("sleep_cycles", 0x11970, 4), ("paused_count", 0x11974, 4),
+                                        ("tick_paused", 0x11978, 1),
                                         ("mmu_table", 0x2C000, 3072)):
                 with self.subTest(name=name):
                     symbol, = symbols.get_symbol_by_name(name)

@@ -56,12 +56,9 @@ ASSERT(controller_memory == 0x7310, "Wake state moved controller workspace")
 }
 .bss.hci (NOLOAD) : {
     *(.bss.radio_trim) *(.bss.hci_transport) *(.bss.controller_pending)
-    *(.bss.send_packet) *(.bss.hci_controller) *(.bss.command_memory)
+    *(.bss.send_packet) *(.hci_controller_bss)
 }
-.bss.le_layer (NOLOAD) : { *(.bss.le_layer) }
-.bss.le_event_memory (NOLOAD) : { *(.bss.le_event_memory) }
-ASSERT(SIZEOF(.bss.le_event_memory) == 512, "LE event buffer")
-.bss.le_requests (NOLOAD) : { *(.bss.le_request_rejected) *(.bss.le_accept_count) }
+.bss.le (NOLOAD) : { *(.ble_ll_bss) }
 .bss.le_controller (NOLOAD) : { *(.bss.le_controller) }
 ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 .bss.links (NOLOAD) : {
@@ -77,10 +74,10 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
        delay_bank_a == 0x1173c && delay_bank_b == 0x11750 &&
        delayed_tasks == 0x117a0, "Scheduler list ABI")
 .bss.kernel (NOLOAD) : {
-    *(.bss.free_list) *(.bss.stacks) *(.bss.mmu_enabled)
-    *(.bss.page_table) *(.bss.page_limit) *(.bss.page_pool)
+    *(.mem_bss) *(.bss.mmu_enabled)
+    */system/kernel_state.o(.bss.page_*)
     *(.bss.lock_depth) *(.bss.os_ticks) *(.bss.tick_client)
-    *(.bss.sleep_cycles) *(.bss.paused_count) *(.bss.tick_paused)
+    */system/tick.o(.bss.*)
 }
 ASSERT(stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
 ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")

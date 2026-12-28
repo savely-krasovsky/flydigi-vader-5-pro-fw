@@ -29,8 +29,10 @@ LeInfo le_info = {
     .resolving_capacity = 1,
 };
 
-uint8_t le_accept_count;
+#pragma bss_seg(".ble_ll_bss")
+LeLayer le_layer;
 static uint8_t le_event_memory[512];
+uint8_t le_request_rejected;
 
 void le_set_public_address(void)
 {
@@ -48,9 +50,10 @@ void le_accept_init(void)
 
 void le_start(void)
 {
-    le_layer.event_memory = le_event_memory;
-    le_layer.links.next = &le_layer.links;
-    le_layer.links.previous = &le_layer.links;
+    LeLayer *layer = &le_layer;
+    layer->event_memory = le_event_memory;
+    layer->links.next = &layer->links;
+    layer->links.previous = &layer->links;
     le_accept_init();
     le_info.resolving_list.next = &le_info.resolving_list;
     le_info.resolving_list.previous = &le_info.resolving_list;
@@ -69,10 +72,10 @@ void le_start(void)
         time = LE_MAX_TIME_US;
     le_initial_tx_time = time;
 
-    le_layer.events = packet_pool_init(le_layer.event_memory, sizeof le_event_memory);
-    BR23_ASSERT(le_layer.events);
+    layer->events = packet_pool_init(layer->event_memory, sizeof le_event_memory);
+    BR23_ASSERT(layer->events);
     le_radio_start();
-    worker_register(&le_layer.worker, catalog.le_worker_name, le_process, &controller_workers);
+    worker_register(&layer->worker, catalog.le_worker_name, le_process, &controller_workers);
     memcpy(le_info.features, &catalog.literals.le_features, sizeof catalog.literals.le_features);
     le_info.manufacturer = hci_info.manufacturer;
     le_info.version = hci_info.hci_version;
@@ -169,8 +172,6 @@ const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])
     }
     return NULL;
 }
-
-uint8_t le_request_rejected;
 
 void le_filter_request(const struct LeReceive *packet)
 {

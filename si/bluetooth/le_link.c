@@ -4,7 +4,8 @@
 #include "bluetooth/le_rx.h"
 #include "bluetooth/transport.h"
 
-LeLayer le_layer;
+#pragma bss_seg(".ble_ll_bss")
+uint8_t le_accept_count;
 
 enum { HANDLE_BITS = 0xfff };
 

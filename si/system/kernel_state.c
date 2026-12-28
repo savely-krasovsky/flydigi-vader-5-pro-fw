@@ -9,9 +9,9 @@ Block *heap_end = NULL;
 unsigned heap_minimum = 0;
 unsigned heap_available = 0;
 
-Block free_list;
-PagePool page_pool;
+Block free_list __attribute__((section(".mem_bss")));
+Stacks stacks __attribute__((section(".mem_bss")));
 PageTag *page_table;
 uintptr_t page_limit;
-Stacks stacks;
+PagePool page_pool;
 Mutex crc_lock;
