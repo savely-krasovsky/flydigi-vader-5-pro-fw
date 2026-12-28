@@ -24,7 +24,7 @@ _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25,
 
 static void status_request(void)
 {
-    if (__builtin_expect(!controller.report_mode, true)) {
+    if (__builtin_expect(!controller.report_mode, false)) {
         CLEAR_MCU_RESPONSE();
         switch_send_extended();
         return;
@@ -183,10 +183,15 @@ static void handle_request(McuRequest *request)
     for (unsigned i = 0; i < sizeof controller.switch_rumble; i++)
         motor[i] = vibration[i];
     switch_rumble_apply();
-    if (request->operation == 1)
-        status_request();
-    else if (__builtin_expect(request->operation == 2, false))
+    unsigned operation = request->operation;
+    if (__builtin_expect(operation == 2, false)) {
         nfc_request(request);
+    } else {
+        /* Retain both the operation and the flag address across the NFC test. */
+        __asm__("" : : "r"(operation), "r"(&controller.report_flags));
+        if (operation == 1)
+            status_request();
+    }
 }
 
 void switch_requests(void)
@@ -216,7 +221,7 @@ void switch_requests(void)
         controller.report_flags &= ~MCU_READY;
     }
     McuRequest *request = malloc(sizeof *request);
-    if (controller.report_flags & MCU_PENDING)
+    if (__builtin_expect((controller.report_flags & MCU_PENDING) != 0, false))
         handle_request(request);
     free(request);
 }
