@@ -220,7 +220,7 @@ stay the same across both profiles.
 ## Remaining byte differences
 
 The SDK layout has **1,692 exact ranges out of 1,697**. At fixed file
-offsets, 201,225 bytes agree (92.33%). All 16,723 differences are inside
+offsets, 201,285 bytes agree (92.35%). All 16,663 differences are inside
 the five open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
@@ -230,7 +230,7 @@ the complete range in `match`.
 | --- | ---: | ---: | ---: |
 | `host_acl` | 9,630 | 9,630 | 8,776 |
 | `gamepad_service` | 8,400 | 8,330 | 3,191 |
-| `classic_rx_irq` | 5,998 | 5,998 | 735 |
+| `classic_rx_irq` | 5,998 | 5,998 | 675 |
 | `bluetooth_task` | 3,288 | 3,288 | 2,872 |
 | `radio_drain_rx` | 1,454 | 1,454 | 1,149 |
 
@@ -264,9 +264,9 @@ the order of the reply paths. The [link event sender](../bluetooth/link_event.c)
 matches all 112 bytes with a [stack-relative argument cursor](building.md).
 
 The [two center modes](../profile/tick.c) share the call to `track_clamp`.
-The input loop now has all seven inline tables and the same 102 direct
-call targets as the original, counting repeated calls. The function is
-still 70 bytes shorter and some calls occur in a different order.
+The input loop has all seven inline tables. The 102 direct calls visit the
+same targets in the same order, counting repeated calls. The function is
+still 70 bytes shorter.
 
 All 144 bytes of [track_load_step](../profile/step.c) match. The
 [predicated drag block](building.md#build-and-test-the-recovered-code)
