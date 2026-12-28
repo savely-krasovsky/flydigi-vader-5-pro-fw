@@ -116,7 +116,28 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
         cpu.write(FIRST+120, "I", a)
-    return pair.results()
+    counts, coverage = pair.results()
+
+    # Deny storage for a second window. The first remains attached and
+    # no timer or secondary owner may be published before the assertion.
+    from diff_classic_faults import deny_malloc, halt
+    from diff_lmp_release import DecoderPort
+
+    pair = setup(elf, app, DecoderPort)
+    first = pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
+    require(first and pair.factory.read(STATE+96, "B") == (1,), "Primary sniff timer")
+    before = pair.factory.load(first, 32)
+    deny_malloc(pair)
+    halt(pair, "sniff_open", 0x1E2741A, SECOND)
+    for cpu in pair.both:
+        require(cpu.events == [32] and cpu.read(SECOND+120, "I") == (0,) and
+                cpu.read(STATE+96, "B") == (1,), "No second sniff timer on allocation failure")
+        require(cpu.read(FIRST+120, "I") == (first,) and cpu.load(first, 32) == before and
+                cpu.read(SNIFF, "II") == (FIRST, 0), "Preserve the primary sniff window")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
+    return counts, coverage
 
 
 def compare_requests(elf, app):
