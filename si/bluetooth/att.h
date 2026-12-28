@@ -81,7 +81,7 @@ void att_write_command(const uint8_t *value, int length, uint8_t *serial);
 void att_write_complete(void);
 void att_read_word(uint16_t value);
 void att_read_zero(void);
-void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply);
+void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply);
 void att_read_blob(uint16_t handle);
 /* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, uint8_t length);

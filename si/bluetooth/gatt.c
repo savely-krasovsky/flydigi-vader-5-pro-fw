@@ -117,7 +117,8 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
         return;
-    if (controller.le_request.start != 1 || controller.le_request.end != LAST_HANDLE) {
+    if (controller.le_request.start != 1 ||
+        __builtin_expect(controller.le_request.end != LAST_HANDLE, 1)) {
         ATT_LOAD_REPLY(reply->standard, catalog.service_missing, query->bearer);
         reply->standard[ATT_VALUE + 1] = 12;
         reply->standard[ATT_VALUE + 2] = 0;
@@ -150,7 +151,7 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             }
             break;
         case GATT_DECLARATION:
-            if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+            if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
                 if (start == 8) {
                     ATT_SEND_REPLY(reply->standard, catalog.gatt_values, query->bearer);
                     return;
@@ -275,7 +276,7 @@ void att_receive(const AttQuery *query, AclReplies *replies)
                               replies->primary->transfer.serial);
             break;
         case ATT_READ:
-            att_read(query->start, query->bearer, replies->primary);
+            att_read(query->start, &query->bearer, replies->primary);
             break;
         case ATT_READ_BLOB:
             att_read_blob(query->start);
