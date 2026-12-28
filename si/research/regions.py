@@ -79,7 +79,7 @@ def compare_instructions(factory, linked, address, length):
                 register_only=registers, register_bytes=register_bytes)
 
 
-def file_inventory(app, rows, code, tables, copied):
+def file_inventory(app, rows, code, tables, copied, *, guard=frozenset(), private=frozenset()):
     """Partition the original file independently of any execution trace."""
     claimed, exact = set(), set()
     for row in rows:
@@ -106,21 +106,47 @@ def file_inventory(app, rows, code, tables, copied):
         "unassigned_data": offsets - claimed - code - copied,
     }
     require(sum(map(len, parts.values())) == len(app), "Incomplete file inventory")
+
+    def details(span):
+        return dict(nonzero=sum(app[i] != 0 for i in span), ranges=byte_ranges(span))
+
     result = {}
     for name, offsets in parts.items():
         counts = dict(bytes=len(offsets), exact=len(offsets & exact))
         if name.startswith("unassigned_") or name == "copied_zeros":
-            counts.update(nonzero=sum(app[i] != 0 for i in offsets), ranges=byte_ranges(offsets))
+            counts.update(details(offsets))
         result[name] = counts
+
+    remaining = parts["unassigned_data"]
+    known = guard | private
+    require(guard.isdisjoint(private) and known <= remaining and not any(app[i] for i in known),
+            "Expected disjoint zero-filled RAM guard and private window")
+    spans = dict(data_guard=guard, private_window=private, other=remaining - known)
+    result["unassigned_data"]["parts"] = {
+        name: dict(bytes=len(span), **details(span)) for name, span in spans.items()
+    }
     return result
 
 
-def copied_offsets(elf):
-    """Locate the zeroed scheduler and radio objects in the reset image."""
+def reset_ranges(elf):
+    """Project the reset objects and the application link's private window onto the file."""
     with elf.open("rb") as stream:
-        for _, start, size in copied_zeros(ELFFile(stream)):
-            offset = DATA - FLASH + start
-            yield from range(offset, offset + size)
+        image = ELFFile(stream)
+        base = DATA - FLASH
+        copied = {base + i for _, start, size in copied_zeros(image)
+                  for i in range(start, start + size)}
+
+        def span(name):
+            section = image.get_section_by_name(name)
+            require(section is not None and section["sh_type"] == "SHT_PROGBITS",
+                    f"Missing initialized data section {name}")
+            start = base + section["sh_addr"]
+            return range(start, start + section["sh_size"])
+
+        begin = span(".data.allocator").stop
+        end = span(".data.clock_limits").start
+        require(begin <= end, "Allocator overlaps clock limits")
+        return dict(copied=copied, guard=set(span(".data_magic")), private=set(range(begin, end)))
 
 
 def implementation_map(rows, instructions):
@@ -285,7 +311,7 @@ def report(app, output, *, verify=False):
             identical.update(range(row["offset"], row["offset"] + row["size"]))
     providers = implementation_map(matches["ranges"], mapped)
     inventory = file_inventory(app, matches["ranges"], mapped, tables,
-                               set(copied_offsets(output / "layout.elf")))
+                               **reset_ranges(output / "layout.elf"))
     require(sum(item["exact"] for item in inventory.values()) == matches["exact_bytes"],
             "File inventory and exact totals disagree")
     native = providers["c"]

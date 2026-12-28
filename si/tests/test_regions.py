@@ -125,6 +125,21 @@ class RegionTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             file_inventory(app, rows, code, {1, 2}, {11})
 
+    def test_unassigned_data(self):
+        # An unclaimed SDK byte may be nonzero. Only the guard and private window must be zero.
+        app = bytes([0, 0, 7, 0, 0, 0])
+        parts = file_inventory(app, [], {1}, set(), {5}, guard={0}, private={3, 4})
+        data = parts["unassigned_data"]
+        self.assertEqual(data["bytes"], 4)
+        self.assertEqual(data["parts"], {
+            "data_guard": dict(bytes=1, nonzero=0, ranges=[[0, 1]]),
+            "private_window": dict(bytes=2, nonzero=0, ranges=[[3, 5]]),
+            "other": dict(bytes=1, nonzero=1, ranges=[[2, 3]]),
+        })
+        for invalid in ({0}, {1}, {2}, {5}, {6}):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                file_inventory(app, [], {1}, set(), {5}, guard={0}, private=invalid)
+
     def test_implementation_map(self):
         rows = [{"provider": "c", "offset": 4, "size": 6},
                 {"provider": "sdk", "offset": 10, "size": 2},
