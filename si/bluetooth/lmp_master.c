@@ -199,12 +199,10 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             connection->step = WAIT_SWITCH_ACCEPTED;
             break;
         case WAIT_SWITCH_ACCEPTED:
-            if (extended == LMP_SWITCH_REQUEST) {
-                if (opcode == LMP_ACCEPTED)
-                    connection->step = WAIT_START_ACCEPTED;
-                if (opcode == LMP_REJECTED)
-                    connection->step = SEND_START_ENCRYPTION;
-            }
+            if (opcode == LMP_ACCEPTED && extended == LMP_SWITCH_REQUEST)
+                connection->step = WAIT_START_ACCEPTED;
+            else if (opcode == LMP_REJECTED && extended == LMP_SWITCH_REQUEST)
+                connection->step = SEND_START_ENCRYPTION;
             break;
     }
 }
