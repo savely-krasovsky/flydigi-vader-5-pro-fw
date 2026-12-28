@@ -34,9 +34,9 @@ or [development image](#offline-development-image). Put the C file in one
 of the directories listed in `DIRS` in the [Makefile](../Makefile). Make
 tracks the source list in each output directory, so adding or removing a
 module triggers a new link. The [sample driver](../tests/link/development.c)
-shows how to join the startup, device and sleep registries without editing
-the linker scripts. The component ELF has no reset vector and exists for
-direct calls from tests.
+registers a startup function, a device, a sleep callback, an application
+and a timer without editing the linker scripts. The component ELF has no
+reset vector and exists for direct calls from tests.
 
 ## Layout image
 
@@ -141,11 +141,12 @@ The four clock profiles retain the SI board's frequency limits.
 
 The 4,480 bytes between those sections at 0x4fc4–0x6143 are zero in the
 original image. Their original purpose is unknown. The independent links
-use this interval for private writable state. Each additional [application
-record](startup.md#application-task) moves the allocator
-state forward by 32 bytes and reduces the space available for private data
-by the same amount. The linker places initialized
-data first and zero-initialized objects after it, preserving input alignment.
+use this interval for private writable state. Each static high-priority
+timer moves the [application registry](startup.md#application-task) forward
+by 16 bytes. Each application adds 32 bytes to the registry. The allocator
+follows the last record, so both kinds of registration reduce the space
+available for private data. The linker places initialized data first and
+zero-initialized objects after it, preserving input alignment.
 The flat image supplies zeros even for the latter because reset copies the
 entire interval. The linker rejects any overlap with the clock limits.
 
@@ -230,12 +231,15 @@ start and a restart from the same [simulated NOR](storage.md#spi0-and-instructio
 with the defaults following the linked program. The sample registers a
 callback through `platform_initcall`. The test checks that the startup
 loop calls it exactly once per boot and that the device manager passes
-the sample driver its 2 KiB lookup table. A third application allocates
-the history from the heap when selected. Returning to `dongle` releases
-the buffer and restores the original free byte count. With a 30 ms idle window, the
-sample's low-power callback permits sleep until the history contains
-data. The test checks the resulting ATT packets, both file size limits and one
-word beyond each. Neither test module enters the regular images.
+the sample driver its 2 KiB lookup table. The 6 ms timer and third
+application move the allocator forward by 48 bytes.
+
+Selecting the sample application allocates the history from the heap.
+With a 30 ms idle window, the low-power callback permits sleep until the
+history contains data. Returning to `dongle` releases the buffer, restores
+the original free byte count and permits sleep again. The test checks the
+resulting ATT packets, both file size limits and one word beyond each.
+Neither test module enters the regular images.
 
 ## Build and test the recovered code
 
@@ -613,7 +617,9 @@ libraries and checks both ends of the imported function ranges.
 Run `make -C si SDK=1 check-layout` to [test these section rules](../tests/layout_sections.py)
 without a reference image. It repeats the native link using the existing
 LTO object and checks rejection of an extra function, an unknown allocated
-section and a common symbol. It extends LED and USB state up to their
+section and a common symbol. It also checks truncated records, padding
+before an application and an extra static timer in the stock layout.
+It extends LED and USB state up to their
 reserved boundaries, then by one byte too many. It repeats the same
 check at the interrupt vectors and bootloader update area in the two RAM
 banks. Omit `SDK=1` for the link with imports.

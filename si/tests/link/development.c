@@ -5,6 +5,7 @@
 #include "system/heap.h"
 #include "system/init.h"
 #include "system/sleep.h"
+#include "system/timer.h"
 #include <stdint.h>
 
 enum { WINDOW = 16, ACTION_SAMPLE = 3 };
@@ -12,6 +13,15 @@ static const uint16_t sample_table[1024] = {[0] = 7, [511] = 91, [1023] = 4095};
 static const uint16_t *sample_levels;
 static uint16_t sequence = 1;
 static uint16_t total;
+
+static unsigned sample_ticks;
+
+static void sample_tick(void *argument)
+{
+    ++*(volatile unsigned *)argument;
+}
+
+SYS_HI_TIMER_ADD(sample_tick, &sample_ticks, 6);
 
 static unsigned sample_starts;
 

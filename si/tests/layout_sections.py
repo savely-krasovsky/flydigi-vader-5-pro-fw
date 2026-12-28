@@ -50,6 +50,10 @@ def check(lto_object, command):
               "Invalid BR23 application registry")
         probe("gap before application", 'int record[8] __attribute__((section(".app"), aligned(64)));',
               "Invalid BR23 application registry")
+        probe("short timer", 'int partial __attribute__((section(".hi_timer")));',
+              "Invalid BR23 high-priority timer registry")
+        probe("extra factory timer", 'int timer[4] __attribute__((section(".hi_timer")));',
+              "Unexpected high-priority timers")
 
         # A local array extends the same input section as the last object.
         # USB level is followed by two padding bytes before the aligned wake state.

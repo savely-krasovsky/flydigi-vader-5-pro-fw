@@ -56,7 +56,8 @@ ASSERT(SIZEOF(.bss.lmp_calibrating) == 1 && SIZEOF(.bss.lmp_update_flags) == 4,
     KEEP(*(.hi_timer))
     static_hi_timer_end = .;
 }
-ASSERT(SIZEOF(.hi_timer) == 0, "Unexpected high-priority timers")
+ASSERT(ALIGNOF(.hi_timer) <= 4 && SIZEOF(.hi_timer) % 16 == 0,
+       "Invalid BR23 high-priority timer registry")
 .data.applications : {
     applications = .;
     KEEP(*(.app))
