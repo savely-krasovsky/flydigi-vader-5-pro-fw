@@ -73,7 +73,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
     controller.sdp.transaction[0] = origin.transaction[0];
     origin.transaction[1] = packet[10];
     controller.sdp.transaction[1] = origin.transaction[1];
-    switch (packet[8]) {
+    switch (__builtin_expect(packet[8], SERVICE_ATTRIBUTE)) {
         case SERVICE_SEARCH:
             packet[8] = 0;
             switch (bt_load16(packet + (request.argument[0] == 10 ? 18 : 16))) {
