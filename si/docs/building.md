@@ -9,6 +9,26 @@ link also exposes the internal stages of the gamepad loop. The [SDK
 rules](../sdk/Makefile.inc) supply optional library inputs. [Test
 targets](../tests/Makefile.inc) run separately from compilation.
 
+## Which addresses matter
+
+The public BR23 SDK gives us section names, registration rules and a
+memory map. The exact Flydigi build flags, source files and link order
+are unknown. The following checks distinguish the constraints on each
+build.
+
+| Scope | What fixes the placement | How to check it |
+| --- | --- | --- |
+| BR23 ROM and SDK | Mask ROM entry points, interrupt vectors, the aligned MMU table and the update area | [Link limits](../tests/layout_sections.py) and [MMU tests](../tests/diff_memory.py) |
+| SI 3.6.0.5 startup | Reset saves the loader parameters, clears the main BSS and copies the RAM image. The BSS clear excludes the stack and its guards, the saved handoff and the USB DMA buffers. | [Boot contract](../tests/boot_contract.py) and [reset comparison](../tests/diff_reset.py) |
+| Compatibility with 3.6.0.5 | Listener IDs include addresses. A search timeout includes six bytes of RAM code in an HCI event. A missing peer record can expose saved return addresses and a pointer to the file mode string. | [Classic IRQ tests](../tests/diff_classic_irq.py) and [restart](../tests/first_boot.py) with only NOR retained |
+| Byte identity | The [layout link](../reconstruction/layout.ld) also preserves the order of unrelated functions, string pools and alignment gaps. | `make -C si SDK=1 match` |
+
+For a new module, use the [independent application](#independent-application)
+or [development image](#offline-development-image). The [sample driver](../tests/link/development.c)
+shows how to join the startup, device and sleep registries without editing
+the linker scripts. The component ELF has no reset vector and exists for
+direct calls from tests.
+
 ## Layout image
 
 After [setup](../README.md#tools-and-reference), build and boot the
@@ -79,9 +99,11 @@ For the independent application, run
 and writes `si/out/sdk/application.bin`. Building and booting this file
 requires the local toolchain, SDK inputs and emulator. Neither the factory
 image nor the comparison maps are inputs to either firmware build.
-The event registry computes IDs over pointers, so both links retain the addresses of the two listeners and
-their task name. For this link, section placement and call destinations
-can change. Use [`practical`](verification.md#test-the-independent-application)
+The event registry computes IDs over pointers, so both links retain the
+addresses of the two listeners and their task name. The linker also keeps
+the file mode string `"r"` at the end of `"edr"`. Moving that string
+changes [record 119](startup.md) at byte 22 on restart. Other code and
+data can move. Use [`practical`](verification.md#test-the-independent-application)
 to check cold boots, ARM interoperation and observable behaviour.
 
 Run `make -C si IMAGE=application compare-image` for the boot
@@ -217,6 +239,14 @@ The compiler uses the HID project's `-pi32v2-enable-rep-memop` backend option
 for the native C modules. It enables hardware repeat loops for memory
 operations such as copying the USB control state in
 [`hid_set_report`](../usb/features.c).
+
+For the [HCI formats](../bluetooth/commands.c), [H4 callbacks](../bluetooth/transport.c)
+and [ATT templates](../bluetooth/att.c), the compiler normally defers
+private declarations until their first use. The three modules use
+`-femit-all-decls` to keep declaration order within each BR23 section.
+Without this flag Clang emits `hci_set_sender` before the private H4
+callbacks. The SDK archives and [Bluetooth linker script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btstack/btstack_lib_text.ld#L30-L37)
+give us section names. The flag itself is a reconstruction choice.
 
 The [outgoing](../bluetooth/lmp_master.c) and [incoming](../bluetooth/lmp_slave.c)
 Classic link dispatchers each have a separate LTO pass. Clang first optimizes
@@ -365,6 +395,15 @@ describes the fields and exposes the workspace address to packet writers.
 checks that LED and wake state leave the mode and controller records at their
 expected addresses. The [ACL pools](../bluetooth/bulk_pool.c) also have C
 storage. The linker exports the end of each array for the buffer allocator.
+
+Two gaps in the main BSS still have unknown owners. There are 12 bytes
+between the end of the controller workspace at 0x8d48 and the start of
+[Classic exchange RAM](../bluetooth/exchange.h) at 0x8d54. The known
+exchange fields end at 0xa15c, leaving 2,048 bytes before the ACL pools
+at 0xa95c. The [SDK script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btctrler/btctler_lib_bss.ld#L6-L18)
+allows a `.bredr_rxtx_bulk` input here. The available archives do not
+establish what SI placed in that space. The linker keeps both start
+addresses explicit. Reset clears both gaps and neither consumes flash.
 
 Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
 The linker loads the library members before assigning the BR23 mask ROM
