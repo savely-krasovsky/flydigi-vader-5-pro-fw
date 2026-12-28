@@ -37,8 +37,11 @@ static void receive_frames(void)
         __asm__ volatile("" : : "r"(&inquiry_scan), "r"(slot));
         RadioFrame *frame = &classic_exchange.frames[index];
         classic_exchange.last_clock[index] = clock;
-        if (!discovery_receive(frame))
+        if (!discovery_receive(frame)) {
+            /* Retain the TX headers across the active link walk. */
+            __asm__ volatile("" : : "r"(frame->tx_header));
             radio_receive_frame(frame);
+        }
     }
 }
 

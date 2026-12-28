@@ -52,8 +52,9 @@ static inline void role_complete(RadioLink *link, enum RoleSide side, bool faile
 
 static void role_headers(RadioFrame *frame, unsigned bank)
 {
-    frame->link_control[bank] = 0x4011;
-    frame->link_control[bank ^ 1] = 0x4001;
+    volatile uint16_t *controls = frame->link_control;
+    controls[bank] = 0x4011;
+    controls[bank ^ 1] = 0x4001;
     frame->tx_header[bank] = FHS;
     frame->tx_header[bank ^ 1] = FHS;
 }
@@ -77,14 +78,15 @@ static inline void use_local_clock(RadioFrame *frame, struct Page *request, bool
     radio_set_address(frame, request->address);
     radio_set_parity(frame, request->parity);
     frame->bit_offset = 0;
-    frame->rx_toggle = 0;
     /* On page entry the base for both status words and the window is
-     * the mode byte. Rollback keeps the original frame base. */
+     * the mode byte. Leave r0 free for the status updates. Rollback
+     * keeps the original frame base. */
     if (entering) {
         volatile uint8_t *control = &frame->mode;
-        __asm__("" : "+r"(control));
+        __asm__("" : "+r"(control) : : "r0");
         frame = (RadioFrame *)((uintptr_t)control - offsetof(RadioFrame, mode));
     }
+    frame->rx_toggle = 0;
     reset_role_sync(frame, true);
     request->remote.peer.clock_offset = 0;
 }
@@ -93,7 +95,8 @@ static void received_page(RadioFrame *frame, RadioLink *link, struct Page *reque
 {
     unsigned bank = (~frame->rx_toggle) & 1;
     unsigned tx = frame->tx_toggle & 1;
-    unsigned status = frame->rx_status[bank];
+    const volatile uint16_t *samples = frame->rx_status;
+    unsigned status = samples[bank];
     (void)frame->rx_header[bank];
     if ((status & 0xff0f) != 0x8f00)
         return;
