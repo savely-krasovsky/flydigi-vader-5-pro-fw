@@ -3,6 +3,7 @@
 #include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 
+#pragma const_seg(".bt_stack_const")
 static const char create_fields[] = "B21121";
 static const char handle_byte[] = "H1";
 static const char address_only[] = "B";
@@ -19,6 +20,8 @@ static const char extended_response[] = "1E";
 static const char advertising_parameters[] = "22111B11";
 static const char advertising_data[] = "1LV";
 static const char handle_key[] = "HP";
+#pragma const_seg()
+
 const char handle_four_words[] = "H2222";
 const char word_field[] = "2";
 const char opcode_only[] = "1";

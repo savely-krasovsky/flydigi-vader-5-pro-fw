@@ -27,6 +27,7 @@ static const char hci_worker_name[] = "hci_controller";
 
 /* These workers share the existing btctrler task. The first registration
  * and last removal therefore require no RTOS task creation or deletion. */
+#pragma code_seg(".text.hci_controller_code")
 static int controller_start(WorkerDispatch run, unsigned id)
 {
     (void)run;
@@ -54,6 +55,8 @@ static int controller_wake(void)
     task_post(controller_name, 255, 0, NULL);
     return 0;
 }
+
+#pragma code_seg()
 
 WorkerGroup controller_workers = {
     .start = controller_start,

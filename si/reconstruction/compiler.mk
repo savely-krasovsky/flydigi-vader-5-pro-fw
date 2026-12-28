@@ -57,6 +57,10 @@ OPT_SPEED := bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o dri
 $(addprefix $(OUT)/,$(OPT_SIZE)): OPT := -Os
 $(addprefix $(OUT)/,$(OPT_SPEED)): OPT := -O2
 
+# Clang normally defers static functions and constants until first use.
+# Keep H4 init/open/close before hci_set_sender and HCI/ATT tables in source order.
+$(addprefix $(OUT)/bluetooth/,commands.o att.o transport.o): CFLAGS += -femit-all-decls
+
 # The BR23 SDK allows ordinary helpers in kernel RAM, controller, timer and clock sections.
 $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o heap.o heap_release.o) \
 $(addprefix $(OUT)/driver/,clock_switch.o clock_boot.o) \

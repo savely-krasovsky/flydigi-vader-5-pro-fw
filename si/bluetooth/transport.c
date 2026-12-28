@@ -9,16 +9,12 @@ const HciTransport *hci_transport;
 
 HciSend send_packet;
 
-void hci_set_sender(HciSend send)
-{
-    send_packet = send;
-}
-
 void hci_send_acl(const uint8_t *data, uint16_t size)
 {
     send_packet(HCI_ACL, data, size);
 }
 
+#pragma code_seg(".text.hci_controller_code")
 static void h4_init(const void *config)
 {
     (void)config;
@@ -32,6 +28,11 @@ static int h4_open(void)
 static int h4_close(void)
 {
     return 0;
+}
+
+void hci_set_sender(HciSend send)
+{
+    send_packet = send;
 }
 
 static int h4_can_send(uint8_t type)
@@ -64,6 +65,8 @@ static int h4_write(unsigned type, const uint8_t *packet, unsigned size)
     }
     return 0;
 }
+
+#pragma code_seg()
 
 static const char h4_name[] = "H4_Controller";
 const HciTransport h4_controller = {

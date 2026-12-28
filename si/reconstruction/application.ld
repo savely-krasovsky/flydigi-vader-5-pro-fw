@@ -46,7 +46,7 @@ SECTIONS
         *(.rodata.sdp_services)
         *.lto.o(.rodata.address_reply)
         *(.rodata.otg_port .rodata.idle_app_name .rodata.charger_name)
-        */bluetooth/commands.o(.rodata.*)
+        */bluetooth/commands.o(.bt_stack_const .rodata.*)
         /* The empty command format shares the terminator of "(null)". */
         */system/diagnostic.o(.rodata.str1.1)
         */bluetooth/lmp*.o(.rodata.*_fields)
@@ -214,7 +214,7 @@ SECTIONS
     .constants constants_start : AT(constants_load) {
         /* Keep the fractional PLL table and charger operations with the
          * device constants, leaving room for the host and Switch profiles. */
-        *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o */driver/devices.o) .rodata.*)
+        *(.ble_att_const .rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o */driver/devices.o) .rodata.*)
     }
     ASSERT(channels_end <= ADDR(.catalog) &&
            (constants_start == private_end || constants_start + SIZEOF(.constants) <= ADDR(.catalog)),
