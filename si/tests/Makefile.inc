@@ -39,6 +39,11 @@ diff-axis: $(OUT)/layout.elf
 diff-rumble: $(OUT)/layout.elf
 	$(PYTHON) tests/diff_rumble.py $< "$(REF)"
 
+# The linker writes this object before layout.elf. If it is missing,
+# let the ELF recipe regenerate both files before the native link probes.
+$(OUT)/layout.elf.lto.o: ;
+$(OUT)/layout.elf: $(OUT)/layout.elf.lto.o
+
 .PHONY: check-layout
 check-layout: reconstruction/layout.ld $(OUT)/layout.elf
 	$(PYTHON) -m tests.layout_sections $(OUT)/layout.elf.lto.o $(call link_command,$(LAYOUT_OBJECTS))
