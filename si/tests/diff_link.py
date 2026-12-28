@@ -151,6 +151,28 @@ class Comparison:
             self.check_accesses("frame initialization")
             self.count["frame initialization"] += 1
 
+        for device in (self.original, self.rebuilt):
+            require(device.call(device.symbols.get("frame_checksum", 0x1E03ECA), 0) == 0,
+                    "Checksum without a frame")
+        self.check_accesses("Null checksum input")
+        self.count["null checksum"] += 1
+
+        # The first model query loads record 21, even without an IDENTIFY
+        # frame. A short read caches the default until the next boot.
+        for size, expected in ((32, 145), (31, 128)):
+            for device in (self.original, self.rebuilt):
+                model = device.symbols.get("identity_model", 0x1E042DC)
+                device.write(CONTROLLER + 284, "B", 0)
+                device.model_record = bytes(range(16)) + b"\x91" + bytes(15)
+                device.read_size = size
+                require(device.call(model) == expected and device.events == [("read", 21, 32)],
+                        "Initial model query")
+                require(device.read(CONTROLLER + 284, "B") == (1,), "Model cached")
+                device.model_record = bytes(32)
+                require(device.call(model) == expected and not device.events, "Cached model query")
+            self.check_accesses("Lazy model lookup")
+            self.count["model lookup"] += 2
+
     def cases(self):
         self.report_services()
         self.run("invalid", None)
