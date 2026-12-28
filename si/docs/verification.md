@@ -220,7 +220,7 @@ stay the same across both profiles.
 ## Remaining byte differences
 
 The SDK layout has **1,685 exact ranges out of 1,697**. At fixed file
-offsets, 183,357 bytes agree (84.13%). Of the 34,591 differences, 34,564
+offsets, 183,409 bytes agree (84.15%). Of the 34,539 differences, 34,523
 are inside the twelve open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
@@ -229,7 +229,7 @@ the complete range in `match`.
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
 | `host_acl` | 9,630 | 9,260 | 9,281 |
-| `gamepad_service` | 8,400 | 8,066 | 8,114 |
+| `gamepad_service` | 8,400 | 8,080 | 8,073 |
 | `classic_rx_irq` | 5,998 | 5,998 | 5,412 |
 | `bluetooth_task` | 3,288 | 3,288 | 3,000 |
 | `switch_subcommand` | 4,346 | 4,346 | 2,147 |
@@ -241,9 +241,9 @@ the complete range in `match`.
 | `track_load_step` | 144 | 142 | 121 |
 | `controller_post_link` | 112 | 112 | 21 |
 
-The other 27 differences are in four gaps. The linker places helpers
-there for `ssp_compare`, `classic_combination_key`, `rumble_expire_override`,
-and `classic_authenticate`. See the `.relocated` sections in
+The other 16 differences are in three gaps. The linker places helpers
+there for `ssp_compare`, `classic_combination_key` and `classic_authenticate`.
+See the `.relocated` sections in
 `si/out/sdk/layout.map`. All 24,980 bytes copied to RAM match, including
 the bytes excluded from the range count.
 

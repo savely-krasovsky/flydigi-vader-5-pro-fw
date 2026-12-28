@@ -307,12 +307,12 @@ EP1 reports. The last arrival serviced on the current tick is at step
 All 18 arrivals around those cutoffs agree. Both the configuration and
 output tests run in `practical`.
 
-The [override latch](../feedback/override.c) is released on the tick
-after the left timeout reaches zero. The factory inlines this check.
-The reconstruction calls it before advancing either motor. Inlining the
-simpler C test moved the pending bank check two emulator steps earlier
-and delayed six commands by a tick. Matching these observations does
-not establish hardware cycle counts.
+The [override latch](../feedback/rumble.c) is checked in the gamepad
+loop on the tick after the left timeout reaches zero. When bit zero
+is set, the whole latch byte clears before either motor advances.
+Keeping the byte sample and low-bit inversion separate preserves the
+EP2 timing above. Folding them into a single test delayed six commands
+by a tick in the emulator. These checks do not measure hardware cycles.
 
 Each case also checks a poll and a new Main sample on both ticks. All
 72 replies agree, including the two zero motor bytes. XInput changes
