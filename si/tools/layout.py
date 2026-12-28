@@ -483,7 +483,8 @@ def compare_image(actual, original, ram_offset, spans=None):
 
 
 def image_regressions(flat):
-    """Protect the reset copy and all bytes between comparison ranges."""
+    """Require a byte-identical SDK image, including fill and reset storage."""
+    yield from flat["differences_by_section"]
     if flat["ram_different_bytes"]:
         yield "RAM load image"
     for start, end in flat["differences_outside_sections"]:
@@ -565,11 +566,14 @@ def check(linked, reference, report, verbose, sdk=False):
     exact = totals["code"] + totals["data"]
     summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
     if sdk:
-        flat = compare_image(build_image(linked), app, DATA - FLASH, ranges(sdk))
+        image = build_image(linked)
+        flat = compare_image(image, app, DATA - FLASH, ranges(sdk))
+        flat["sha256"] = hashlib.sha256(image).hexdigest()
         summary["flat_image"] = flat
         failed.extend(image_regressions(flat))
     report.write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"SI layout link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
+    print(f"SI layout link: {totals['exact']}/{len(results)} exact ranges, "
+          f"covering {exact} bytes ({exact / size:.2%} of the file)")
     print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
           f"exact data: {totals['data']} bytes ({totals['data'] / size:.2%})")
     print(f"Toolchain runtime subset: {totals['runtime_code']} code bytes")
@@ -581,7 +585,7 @@ def check(linked, reference, report, verbose, sdk=False):
     print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
           f"{totals['unplaced']} unplaced. See {report}")
     if failed:
-        raise SystemExit("Regressed ranges: " + ", ".join(failed))
+        raise SystemExit("Regressed ranges: " + ", ".join(dict.fromkeys(failed)))
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
