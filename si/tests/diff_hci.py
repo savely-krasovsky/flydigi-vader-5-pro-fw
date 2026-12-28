@@ -477,6 +477,9 @@ def compare_mail_retry(elf, app):
 
 
 def compare_dispatch(elf, app):
+    from diff_le import LAYER
+    from machine import OK, RETURN
+
     pair = start_controller(elf, app)
     info, host, pool, worker = 0x4D58, 0x18600, 0x18700, 0xE594
     pair.windows += ((info, 160), (host, 0x500), (0x6EC4, 18), (0x11394, 288))
@@ -552,9 +555,29 @@ def compare_dispatch(elf, app):
 
     for opcode, args, reply in ((0x2001, mask, b"\0"), (0x2004, b"", b"\1"),
                                 (0x200F, b"", b"\x00\x19"), (0x2010, b"", b"\0"),
+                                (0x2012, b"\1ABCDEF", b"\x12"),
                                 (0x202F, b"", bytes.fromhex("00 fb00 4808 fb00 4808"))):
         submit(opcode, args)
         process(complete(opcode, reply))
+
+    # The shared disconnect and version commands select the LE handler
+    # by the low twelve bits. The handler checks the entire host word.
+    # A tagged handle therefore selects a link but fails the second lookup.
+    link = 0x18C00
+    pair.windows += ((LAYER+32, 12), (link, 304))
+    for cpu in pair.both:
+        cpu.write(LAYER+32, "HB", 1, 1)
+        cpu.write(LAYER+36, "II", link+44, link+44)
+        cpu.store(link, bytes(304))
+        cpu.write(link+44, "II", LAYER+36, LAYER+36)
+        cpu.write(link+52, "B", 7)
+        cpu.write(link+112, "H", 0x50)
+    for opcode in (0x0406, 0x041D, 0x2016):
+        submit(opcode, b"\x50\xf0" + (b"\x13" if opcode == 0x0406 else b""))
+        process(bytes((15, 4, 2, 1)) + opcode.to_bytes(2, "little"))
+    submit(0x2022, bytes.fromhex("50 f0 50 00 e8 03"))
+    process(complete(0x2022, bytes.fromhex("02 50 00")))
+    require(pair.factory.read(link+52, "B") == (7,), "Tagged commands must not close the link")
 
     for selector, item in ((0, 0), (0x19, 0), (0x1A, 0), (0x59, 0), (3, 0x8C),
                            (3, 0x28C), (3, 0x25C), (3, 0x5C), (3, 0)):
@@ -602,6 +625,24 @@ def compare_dispatch(elf, app):
         process(None)
         for cpu in pair.both:
             require(cpu.commands.pop() == (0x2034, length, payload), "LE controller call ABI")
+
+    # An unsupported command in a known group gets a completion above.
+    # An unrecognised group stops the worker in the fatal handler.
+    submit(0x1C01)
+    for cpu in pair.both:
+        core = cpu.cpu
+        assertion = cpu.symbols.get("cpu_assert_debug", 0x1E003AC)
+        core.add_breakpoint(assertion)
+        core.pc = cpu.symbols.get("workers_run", 0x1E0EE76)
+        core.set_reg("sp", cpu.call_stack)
+        core.set_reg("rets", RETURN)
+        core.set_reg(0, GROUP)
+        require(cpu.resume(core.pc, 20000, (assertion,)) == assertion, "Unknown HCI group")
+        core.del_breakpoint(assertion)
+        require(cpu.run(128) == 128 and core.status == OK, "Fatal HCI assertion")
+        spin = core.pc
+        require(core.step() == 1 and core.pc == spin, "Controller halted")
+    pair.check("Unsupported HCI command group")
     return pair.results()
 
 

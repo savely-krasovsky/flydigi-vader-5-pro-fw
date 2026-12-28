@@ -229,6 +229,38 @@ def connect_request(cpu, packet, kind, address, accuracy):
     cpu.store(packet+25, connect_payload(address, LOCAL, accuracy))
 
 
+def check_supervision(pair, link, state, reason):
+    from timers import NORMAL, TaskTimers, timers
+
+    # CONNECT_IND requested 100 units of 10 ms. The timer must own this
+    # link, and a late second expiry must not report the disconnect twice.
+    for cpu in pair.both:
+        timer, = timers(cpu, NORMAL)
+        callback = cpu.symbols.get("le_supervision_expired", 0x1E1AC18)
+        require(cpu.read(timer+8, "II") == (callback, link), "LE supervision callback")
+        require(cpu.read(timer+24, "I") == (1000,), "LE supervision interval")
+        ident, = cpu.read(timer+28, "H")
+        require(ident and cpu.read(link+248, "I") == (ident,), "Active LE supervision timer")
+        cpu.write(link+52, "B", state)
+    pair.call("le_supervision_expired", 0x1E1AC18, 0)
+    for cpu in pair.both:
+        require(not cpu.events and cpu.read(link+52, "B") == (state,) and
+                cpu.read(link+248, "I") == (ident,), "Ignore expiry without a link")
+    handle, = pair.factory.read(link+112, "H")
+    for expected in ([(4, bytes((5, 4, 0, handle, 0, reason)))], []):
+        pair.call("le_supervision_expired", 0x1E1AC18, link, budget=20000)
+        for cpu in pair.both:
+            require(cpu.events == expected, "LE supervision disconnect")
+            require(cpu.read(link+52, "B") == (8,), "Terminated LE link")
+            timer, = timers(cpu, NORMAL)
+            require(cpu.read(link+248, "I") == (0,) and cpu.read(timer+27, "B") == (1,),
+                    "Cancelled LE supervision timer")
+    for cpu in pair.both:
+        require(TaskTimers.process(cpu) == 0 and not list(timers(cpu, NORMAL)),
+                "Timer task reclaimed the cancelled timer")
+    pair.check("LE supervision cleanup")
+
+
 def compare_requests(elf, app):
     from diff_le_adv import command, LOCAL, PEER
 
@@ -281,6 +313,9 @@ def compare_requests(elf, app):
             event = pair.call("packet_pop", 0x1E0E8DE, LAYER+44, result=True)
             require(event and pair.factory.read(event, "BBB") == (62, size, subevent), "LE event")
             pair.call("packet_release", 0x1E0E4FE, event)
+        if index < 3:
+            state, reason = ((6, 8), (7, 8), (0, 0x3E))[index]
+            check_supervision(pair, link, state, reason)
         pair.call("le_close", 0x1E1B26C, link, budget=30000)
         require(pair.factory.read(LAYER+32, "HB") == ((1 << index)-1, 254), "Teardown byte")
 
