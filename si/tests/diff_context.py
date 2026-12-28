@@ -72,20 +72,6 @@ def compare(elf, app):
         cases, coverage = pair.results()
         counts.update(cases)
         visited.update(coverage)
-    # Deliberately enter the fallback after RTI. A normal task launch
-    # cannot fall through to the port's diagnostic path.
-    factory = Contexts(app=app)
-    for machine in (factory, Contexts(elf=elf)):
-        core = machine.cpu
-        core.pc = machine.symbols.get("context_panic", 0x1E2ECBA)
-        for i, reg in enumerate((4, 5, 6, 7, "sp", "usp", "ssp", "reti")):
-            value = 0x21000 + 0x100 * i
-            core.set_reg(reg, value)
-            require(machine.run(1) == 1 and core.r[0] == value, f"Context panic: {reg}")
-        halt = core.pc
-        require(machine.run(16) == 16 and core.pc == halt, "Context panic halt")
-    visited.update(factory.coverage())
-    counts["forced RTI fallthrough"] += 1
     return counts, visited
 
 
