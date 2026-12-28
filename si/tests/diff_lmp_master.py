@@ -74,6 +74,9 @@ def compare_switch(elf, app):
     require(pop(pair, link) == bytes([36]), "Stop request")
     require(advance(pair, 6, 36) == (9, 60), "Switch after stop")
     require(pop(pair, link)[0] == 38, "Switch request")
+    for opcode, extended in ((6, 36), (8, 36), (36, 38)):
+        require(advance(pair, opcode, extended) == (9, 60), "Only a switch response ends the wait")
+    require(pop(pair, link) is None, "No reply to an unrelated response")
     require(advance(pair, 6, 38) == (9, 43), "Wait for acceptance")
     require(advance(pair, 8, 34) == (9, 43), "Start rejected")
     require(advance(pair, 6, 34) == (10, 0), "Encryption restored")
