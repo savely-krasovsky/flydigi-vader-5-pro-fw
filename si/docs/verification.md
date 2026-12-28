@@ -220,7 +220,7 @@ stay the same across both profiles.
 ## Remaining byte differences
 
 The SDK layout has **1,686 exact ranges out of 1,697**. At fixed file
-offsets, 184,673 bytes agree (84.73%). Of the 33,275 differences, 33,259
+offsets, 184,696 bytes agree (84.74%). Of the 33,252 differences, 33,236
 are inside the eleven open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
@@ -228,8 +228,8 @@ the complete range in `match`.
 
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
-| `host_acl` | 9,630 | 9,260 | 9,281 |
-| `gamepad_service` | 8,400 | 8,080 | 8,073 |
+| `host_acl` | 9,630 | 9,260 | 9,285 |
+| `gamepad_service` | 8,400 | 7,900 | 8,046 |
 | `classic_rx_irq` | 5,998 | 5,998 | 5,412 |
 | `bluetooth_task` | 3,288 | 3,288 | 3,000 |
 | `host_task` | 2,272 | 2,212 | 2,070 |
@@ -255,6 +255,11 @@ sections in `si/out/sdk/layout.map`.
 
 All 24,980 bytes copied to RAM match, including the bytes excluded from
 the range count.
+
+The [two center modes](../profile/tick.c) share the call to `track_clamp`.
+This gives `gamepad_service` the same 102 direct call targets as the
+original, counting repeated calls. The function is still 500 bytes
+shorter and some calls occur in a different order in the file.
 
 In [track_load_step](../profile/track.c) only the four bytes at
 `0x1e07530` differ. The original predicates two shifts and two signed
