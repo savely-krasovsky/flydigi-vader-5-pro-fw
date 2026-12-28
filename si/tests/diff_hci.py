@@ -113,7 +113,8 @@ def compare(elf, app):
         require(data[3:] == address[::-1]+b"\x04"+block, "HCI address and fixed block")
 
     for n in (0, 1, 2, 4, 8, 16, 32, 63):
-        custom("YX", n, DATA)
+        packet = custom("YX", n, DATA)
+        require(packet[3:] == bytes([n]) + bytes(range(4*n)), "HCI word array through byte 255")
         custom("LZV", n, DATA, DATA+32)
         custom("LX", n, DATA)
         if n <= 16:
@@ -311,7 +312,7 @@ def compare_controller(elf, app):
 
     # The first disallowed command length must not consume any of the
     # pool or wake the worker. The preceding case accepted 254 bytes.
-    from diff_classic_faults import halt
+    from diff_classic_faults import deny_malloc, halt
     from kernel import RUNNING
 
     snapshot = pair.factory.load(pool, 512)
@@ -330,12 +331,7 @@ def compare_controller(elf, app):
     pair = start_controller(elf, app)
     queue = pair.call("mailbox_find", 0x1552, pair.factory.read(RUNNING, "I")[0], result=True)
     require(queue and pair.factory.read(queue+56, "I") == (0,), "Controller mailbox")
-    for cpu in pair.both:
-        def deny(size, *_, machine=cpu):
-            machine.events.append(size)
-            return 0
-
-        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+    deny_malloc(pair)
     halt(pair, "controller_wait_ready", 0x1E17E48)
     for cpu in pair.both:
         require(cpu.events == [80] and cpu.read(queue+56, "I") == (0,),
