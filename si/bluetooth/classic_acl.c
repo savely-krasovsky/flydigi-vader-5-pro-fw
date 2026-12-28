@@ -73,7 +73,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
     controller.sdp.transaction[0] = origin.transaction[0];
     origin.transaction[1] = packet[10];
     controller.sdp.transaction[1] = origin.transaction[1];
-    switch (__builtin_expect(packet[8], SERVICE_ATTRIBUTE)) {
+    switch (packet[8]) {
         case SERVICE_SEARCH:
             packet[8] = 0;
             switch (bt_load16(packet + (request.argument[0] == 10 ? 18 : 16))) {
@@ -116,14 +116,24 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
                 low = packet[18];
                 high = packet[19];
             }
+            unsigned service = low | high << 8;
             if (packet[length - 3] != 2 && !packet[length - 1])
                 controller.sdp_phase = SDP_IDLE;
-            unsigned service = low | high << 8;
-            if (service == SDP_ALL || service == SDP_HID || service == SDP_PNP)
-                sdp_attributes(service, SDP_SEARCH_ATTRIBUTE_REPLY);
-            else
-                search_empty(reply, origin, catalog.empty_attributes,
-                             sizeof catalog.empty_attributes);
+            switch (service) {
+                case SDP_ALL:
+                    sdp_attributes(SDP_ALL, SDP_SEARCH_ATTRIBUTE_REPLY);
+                    break;
+                case SDP_HID:
+                    sdp_attributes(SDP_HID, SDP_SEARCH_ATTRIBUTE_REPLY);
+                    break;
+                case SDP_PNP:
+                    sdp_attributes(SDP_PNP, SDP_SEARCH_ATTRIBUTE_REPLY);
+                    break;
+                default:
+                    search_empty(reply, origin, catalog.empty_attributes,
+                                 sizeof catalog.empty_attributes);
+                    break;
+            }
             break;
         }
     }
