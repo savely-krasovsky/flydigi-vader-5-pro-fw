@@ -73,11 +73,16 @@ def check(elf, binary):
         require(cpu.load(packet, 9) == pack("<BHIH", 0x1B, 0x1234, report, mean), "ATT report")
     require(cpu.call("sleep_timeout", 0) == 0, "Active sample history prevents sleep")
     require(cpu.call("sample_select", 0) == 0, "Leave sample application")
+    require(cpu.call("sample_select", 0) == 0, "Leave inactive sample application")
     require(cpu.read(symbols["heap_available"], "I") == (available,), "History freed")
     require(cpu.read(link, "3I") == (link, link, 0), "Sample list and context after exit")
     require(cpu.read(symbols["active_apps"], "I") == (symbols["dongle_app"] + 16,) and
             cpu.call("sample_report", 0) == 0, "Return to dongle")
     require(cpu.call("sleep_timeout", 0) == 30000, "Released history allows sleep")
+    require(cpu.call("sample_select", 1) == 0 and cpu.call("sample_report", 0) == (1 << 16 | 7),
+            "Restart clears sample history and restores the sequence")
+    require(cpu.call("sample_select", 0) == 0 and cpu.read(symbols["heap_available"], "I") == (available,),
+            "Restarted sample releases its history")
     print(f"Development: NOR boot and restart, {len(history)} reports, {symbols['__ram_load'] - DATA} extra bytes")
 
 
