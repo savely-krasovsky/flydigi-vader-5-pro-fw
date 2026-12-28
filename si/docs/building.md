@@ -205,6 +205,21 @@ repeats the same field address calculation at `va_arg` in the optimized LLVM
 input. The backend can then use the stack pointer directly. The pass adds
 no memory access and reads no firmware or layout data.
 
+The [drag step](../profile/step.c) uses signed hardware division because
+the duration can be zero. Clang emits a branch around the inline divisions.
+Before assembly, the [predicate pass](../tools/predicate.py) converts that
+branch into a register comparison guarding up to four shifts and divisions.
+It rejects unexpected operations or labels. The pinned PI32v2 encoder selects
+the signed 12-bit comparison and preserves the two-address adds that the
+assembler otherwise expands. The operands come from Clang's assembly.
+
+The same pass measures `track_release` from a native compile of
+[track.c](../profile/track.c). The linked definition stays in LTO so the
+button scanner can reuse registers across its calls. Each link puts
+`track_load_step` immediately after it. The [link check](../tools/relocations.py)
+verifies the short tail jump against the final address of `track_release`.
+Neither the pass nor the compiler reads the reference image.
+
 Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 

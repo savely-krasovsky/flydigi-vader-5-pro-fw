@@ -273,7 +273,7 @@ def plan(objects, output, sdk=False):
         elif item.section == ".text.packet_detach":
             selector = "*.lto.o(.text.le.pool)"
         elif item.section == ".text.track_release":
-            selector = "*.lto.o(.text.profile.step)"
+            selector = "*.lto.o(.text.profile.step) */profile/step.o(.text.profile.step)"
         elif item.section == ".text.watchdog_command":
             selector = "*/driver/power.o(.text.power.watchdog)"
         elif item.section == ".text.update_submit":

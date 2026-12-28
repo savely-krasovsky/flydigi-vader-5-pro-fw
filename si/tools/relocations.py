@@ -39,6 +39,22 @@ def destination(kind, pc, data, offset):
     return (pc + 4 + 2 * distance) & PC_MASK
 
 
+def verify_step(elf):
+    """The local short tail branch has no external relocation record."""
+    from pi32v2_emu.encoding import enc
+
+    symbols = elf.get_section_by_name(".symtab")
+    jump, = symbols.get_symbol_by_name("__track_release_jump")
+    release, = symbols.get_symbol_by_name("track_release")
+    section = elf.get_section(jump["st_shndx"])
+    pc = jump["st_value"]
+    offset = pc - section["sh_addr"]
+    delta = release["st_value"] - (pc + 2)
+    if (delta % 2 or not -2048 <= delta < 2048 or
+            section.data()[offset:offset+2] != enc("goto.s", n=(delta // 2) & 0x7ff)):
+        raise ValueError(f"Short branch at {pc:#x} does not reach track_release")
+
+
 def verify(elf):
     counts = Counter()
     for records in elf.iter_sections():
@@ -63,6 +79,7 @@ def verify(elf):
             counts[kind] += 1
     if not counts[LONG_JUMP_23M2]:
         raise ValueError("No linked calls found. Link with --emit-relocs")
+    verify_step(elf)
     return counts
 
 
