@@ -52,7 +52,7 @@ _Static_assert(sizeof(AttBearer) == 4, "ATT handle and channel");
  * before publishing the shared request. Only writes consume the length,
  * using the low octet of the incoming L2CAP header at dispatch time. */
 typedef struct {
-    const uint8_t *pdu, *packet;
+    const uint8_t *packet;
     AttBearer bearer;
     uint8_t start[2];
     uint16_t type;

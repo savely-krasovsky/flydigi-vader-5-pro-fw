@@ -1,6 +1,6 @@
 #include "bluetooth/host.h"
 #include "bluetooth/acl_reply.h"
-#include "bluetooth/att.h"
+#include "bluetooth/att_packet.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/smp.h"
 #include "reconstruction/ram.h"
@@ -52,17 +52,16 @@ __attribute__((minsize)) void host_acl(uint8_t *packet, uint16_t length)
     bt_copy16(&request->end, packet + 11);
     uint16_t channel_id = request->channel;
     if (__builtin_expect(channel_id == SMP_CID, 1)) {
-        smp_receive(packet + 8, &replies);
+        smp_receive(packet + RX_L2CAP_PAYLOAD, &replies);
         return;
     }
-    uint8_t opcode = packet[8];
+    uint8_t opcode = packet[RX_L2CAP_PAYLOAD];
     if (channel_id == LE_SIGNALING) {
         if (opcode == UPDATE_REQUEST)
             le_parameter_update(connection, first, main);
         return;
     }
     AttQuery query = {
-        .pdu = packet + 8,
         .opcode = opcode,
         .packet = packet,
         .bearer = {{connection, connection >> 8}, {low, high}},

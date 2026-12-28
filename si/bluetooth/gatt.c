@@ -114,14 +114,21 @@ static inline __attribute__((always_inline)) void single_descriptor(unsigned sta
         att_error(start, ATT_FIND_INFORMATION, NOT_FOUND);
 }
 
+/* Reconstruct the handle from the two saved bytes, since callbacks may
+ * have changed the shared request by the time a reply is prepared. */
+static inline __attribute__((always_inline)) unsigned query_start(const AttQuery *query)
+{
+    return query->start[0] | query->start[1] << 8;
+}
+
 static void find_information(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
-        single_descriptor((query->start[0] | query->start[1] << 8));
+        single_descriptor(query_start(query));
         return;
     }
     if (!descriptor_list(query, reply))
-        single_descriptor((query->start[0] | query->start[1] << 8));
+        single_descriptor(query_start(query));
 }
 
 static void find_by_type(const AttQuery *query, AclPrimary *reply)
@@ -137,7 +144,7 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
         return;
     }
     /* Read the two service octets in wire order before comparing the UUID. */
-    const volatile uint8_t *value = query->pdu + 7;
+    const volatile uint8_t *value = query->packet + RX_L2CAP_PAYLOAD + 7;
     uint8_t low = value[0], high = value[1];
     unsigned service = low | high << 8;
     if (service == GAP)
@@ -151,7 +158,7 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
 static void read_type(const AttQuery *query, AclReplies *replies)
 {
     AclPrimary *reply = replies->primary;
-    unsigned start = (query->start[0] | query->start[1] << 8);
+    unsigned start = query_start(query);
     const LeRequest *range = &controller.le_request;
     switch (query->type) {
         default:
@@ -218,13 +225,13 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
 {
     if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         if (query->type == PRIMARY) {
-            if ((query->start[0] | query->start[1] << 8) == 12) {
+            if (query_start(query) == 12) {
                 ATT_LOAD_REPLY((*reply->main), catalog.serial_group, query->bearer);
                 enum { UUID_OFFSET = sizeof catalog.serial_group - sizeof catalog.serial_service };
                 for (unsigned i = 0; i < sizeof catalog.serial_service; i++)
                     (*reply->main)[UUID_OFFSET + i] = catalog.serial_service[i];
                 hci_send_acl((*reply->main) + 1, sizeof catalog.serial_group - 1);
-            } else if ((query->start[0] | query->start[1] << 8) == 1)
+            } else if (query_start(query) == 1)
                 ATT_SEND_REPLY((*reply->main), catalog.serial_groups, query->bearer);
         }
         return;
@@ -278,7 +285,7 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
     } else {
         return;
     }
-    att_error((query->start[0] | query->start[1] << 8), ATT_READ_GROUP, NOT_FOUND);
+    att_error(query_start(query), ATT_READ_GROUP, NOT_FOUND);
 }
 
 void att_receive(const AttQuery *query, AclReplies *replies)
@@ -286,17 +293,16 @@ void att_receive(const AttQuery *query, AclReplies *replies)
     uint8_t opcode = query->opcode;
     switch (opcode) {
         case ATT_WRITE:
-            att_write_request((query->start[0] | query->start[1] << 8), query->packet);
+            att_write_request(query_start(query), query->packet);
             break;
         case ATT_WRITE_COMMAND:
-            att_write_command(query->packet, query->packet[4] - (int)sizeof(AttWriteHeader),
-                              replies->primary);
+            att_write_command(query->packet, att_write_length(query->packet), replies->primary);
             break;
         case ATT_READ:
-            att_read((query->start[0] | query->start[1] << 8), &query->bearer, replies->primary);
+            att_read(query_start(query), &query->bearer, replies->primary);
             break;
         case ATT_READ_BLOB:
-            att_read_blob((query->start[0] | query->start[1] << 8));
+            att_read_blob(query_start(query));
             break;
         case ATT_EXCHANGE_MTU:
             att_mtu(controller.flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);
