@@ -125,6 +125,7 @@ def compare_start(elf, app):
 
     from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
     from context import RATE
+    from kernel import LOCK_DEPTH
 
     pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 16), (0x2934, 2),
                                  (CONTROLLER, 412),
@@ -160,4 +161,25 @@ def compare_start(elf, app):
                     "Route and mask the charger wake channel")
             device.io.clear()
             device.p33.accesses.clear()
+
+    # A missing board descriptor clears the saved pointer and enters the
+    # same interrupt-masked wait as a failed bus assertion. No charger
+    # control register should be touched before the descriptor is valid.
+    for device, entry in ((pair.factory, 0x1E0C5F0), (pair.rebuilt, "charger_start")):
+        device.write(LOCK_DEPTH, "I", 0)
+        device.cpu.set_reg("icfg", 0x300)
+        try:
+            device.call(entry, 0, 0, budget=128)
+        except AssertionError as error:
+            if not str(error).startswith("Execution budget exhausted"):
+                raise
+        else:
+            raise AssertionError("Charger started without a descriptor")
+        wait = device.cpu.pc
+        require(device.run(1) == 1 and device.cpu.pc == wait, "Charger assertion wait")
+        require(device.read(LOCK_DEPTH, "I") == (1,) and not device.cpu.get_reg("icfg") & 0x200,
+                "Interrupt mask during charger assertion")
+        require(device.read(ONLINE - 4, "I") == (0,), "Clear missing charger descriptor")
+        require(not device.io and not device.p33.accesses, "Charger I/O without a descriptor")
+    pair.check("Missing charger descriptor")
     return pair.results()
