@@ -529,7 +529,7 @@ static void report_delay(void)
         wait_interval(5);
     } else if (interval == 3) {
         wait_interval(4);
-    } else if (interval >= 2) {
+    } else if (__builtin_expect(interval >= 2, 1)) {
         wait_interval(3);
     } else {
         task_delay(1);
@@ -705,7 +705,7 @@ static void classic_tick(void)
     delayed_connect();
     report_delay();
     check_cable();
-    if (controller.wireless_ready) {
+    if (__builtin_expect(controller.wireless_ready != 0, 1)) {
         update_hid();
         profiles_save();
         if (controller.hid_ready)
