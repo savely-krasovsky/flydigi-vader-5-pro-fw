@@ -2,214 +2,110 @@
 
 [SI 3.6.0.5](../README.md)
 
-## Profile commands
+In mode 20 the SI is a touch screen for a phone. A profile from the Flashplay
+application says which button, stick or motion moves which finger. Main sends
+raw input over SPI, and the SI does the rest.
 
-[Flashplay commands](../profile/command.c) return the Main serial number and
-SI revision, select the reporting mode, drive the motors and transfer a
-profile in 16-byte blocks. The upload order adds a third axis, five motions
-and twenty buttons after the macro steps. Reads follow native slot order.
-Mode changes and status requests share a [20-byte status reply](../profile/report.c).
-The version and profile reads reuse one 20-byte reply slot, separate from
-the request. The dispatcher publishes an eight-bit length and copies that
-many bytes into the mailbox. It then stages commands of up to 20 bytes,
-including the empty write. The remainder of the local command is untouched.
-The [Main exchange test](../tests/interop.py) checks both identity notifications
-against the serial number and version exchanged over SPI.
-The [write tests](../tests/diff/test_diff_gatt.py) check all 64 blocks in both directions,
-feedback, checksums, subscriptions and the subsequent parameter request.
-Both serial Write Requests and Flashplay Write Commands copy the incoming
-value one byte at a time. Tests replace the next byte at each boundary of
-a 20-byte write and trace an updated motor request through to the Main
-feedback fields. The frame loop consumes the length before resuming input
-reports.
+Each input frame runs through [frame.c](../profile/frame.c): feedback,
+[buttons and sticks](../profile/controls.c), [motion](../profile/motion.c),
+[contacts](../profile/tick.c), [report](../profile/report.c). A frame that
+finds a command from the phone handles the command and sends no input.
 
-The [running LE host test](../tests/diff/test_diff_hci_host.py) requests Main SPI DMA
-completion while a short motor command stores its two levels. The
-[command](../profile/command.c) masks interrupts for both stores, so a
-reply has either both old levels or both new ones. In 3.6.0.5 the stores share one
-conditional block, which the interrupt cannot divide either. This checks interrupt ordering in the model and does not
-establish cycle timing or interrupt latency on the physical chip.
+## Commands
 
-## Input and touch notifications
+The phone sends commands of up to 20 bytes as ATT Write Commands to the
+[UART service](host.md#low-energy). Replies are notifications of handle 39.
 
-Flashplay sends [direct input and touch reports](../profile/report.c) on
-separate [ATT characteristics](../bluetooth/notification.c). Both share
-five outstanding credits. The touch path skips its first 30 attempts.
-Both paths stage the full value before building the packet. The second
-copy clears the high byte of the length. For example, the factory code
-stages 257 bytes but copies just one of them to the packet. The ACL and
-L2CAP lengths wrap separately after adding seven and three respectively.
-The direct input path checks the subscription after reserving two
-512-byte buffers. With the interrupt channel enabled and no subscription,
-only the first buffer is freed. [Tests](../tests/diff/test_diff_flashplay.py) also run
-the real PI32v2 heap. In that state both images retain 520 bytes including
-overhead for each of the first five attempts, then stop at the credit
-limit. This measurement uses synthetic state and does not establish how
-often that combination occurs on hardware.
+| Short command | Effect | Reply |
+| --- | --- | --- |
+| `ac` mode | Bit 0 selects the direct mapping | Status |
+| `ba c0` | | Status |
+| `a5 01` | | Version |
+| `a5 a0 00 00` | | `a5 a0`, Main's serial number (13), sum |
+| `11` left right | Motor levels | None |
 
-The [cold-boot test](../tests/flashplay_boot.py) starts with an erased VM.
-After calibration and IDENTIFY, a Main SELECT command starts LE advertising
-on the same scheduler. A simulated Central connects, enables the HID input
-CCCD at handle 25 and binds button zero to both motors through the UART
-write characteristic. It then changes the binding to the left motor alone.
-One input tick consumes that command without advancing the touch startup
-delay. This phase supplies 51 SPI samples, including nine centered samples at
-the end. It compares 21 complete notifications at handle 23, including
-unused contact slots, and acknowledges them through the radio DMA banks.
-Each contact reports release three times. NOR contents stay unchanged
-after IDENTIFY.
+Values are hexadecimal. A long command has 20 bytes: command, page, block,
+16 data bytes and the 8-bit sum of the first 19.
 
-A poll at the start of each frame sees the previous motor levels. Two
-additional polls repeat the same button sample while the input task
-publishes the new levels. Both images
-return `49 00` on press and `00 49` on release. The profile stores are
-interruptible.
+| Command | Effect |
+| --- | --- |
+| `40` | Turn the sticks. Page: 0 clockwise, 1 direct, 2 counterclockwise, 3 reversed |
+| `41` | Output. Page: 0 touch, 1 alternating, 2 direct, 3 paused |
+| `51` | Write a block of the profile |
+| `52` | Clear the profile |
+| `53` | Apply the profile: rebuild its index |
+| `55` | Feedback: an enable byte, then three bindings of source, mode (0 press, 1 held), level, duration, motor (0 both, 1 left, 2 right) |
+| `5f` | Read a block. Reply: `bb`, page + `30`, block, 16 bytes, sum |
 
-The same connection then receives two direct `0x11` commands. The test
-[finds the step](../tests/boundary.py) at which each image publishes the new
-levels. A poll right before it sees the old pair, and a poll right after it
-sees both new levels. The input task consumes the pending three-byte command
-between updates. Each poll uses the same centered sample and the test
-compares the entire SPI reply. The [motion selector](../profile/motion.c)
-starts with a cleared activity flag when neither a binding nor the anchor
-suppresses the sticks.
+Every long command but `5f` is acknowledged with `aa cc`, its last data byte
+and its sum, even an unknown one.
 
-Finally, the Central enables UART notifications by writing the CCCD at
-handle 41. The notifications carry value handle 39. Main holds
-Right, A and B while the peer changes the [profile output](../profile/report.c)
-with command `0x41`. After the command is consumed, the first DMA bank
-carries direct input and the second carries one release of all three
-contacts. With the right stick moved, one more direct report precedes
-the acknowledgement of the return to touch. The three contacts reappear
-without another button press. Releasing the buttons produces three normal
-release reports. These three additional SPI samples exercise eight touch
-reports, two direct reports and two command acknowledgements. The test
-checks each complete L2CAP packet in both images and the return of TX credits.
+| Reply | Bytes |
+| --- | --- |
+| Status | `ac c0 11 22 33 44 ff ff` battery `00` mode `01` output `82 69 00` major minor `fd 10` |
+| Version | `a5 01`, zeros, major at 6, minor at 7, sum at 19 |
 
-After SELECT, the test sends 62 input requests (`0x24`). These include
-the 51 initial samples, four overlapping polls, four feedback checks
-before and after the two direct commands, and the three samples during
-the output change. The 29 HID reports at handle 23 exclude the UART notifications.
+## Profile
+
+A [mapping](../profile/mapping.h) has 900 bytes: 3 axis bindings, 15 motion
+bindings, 60 button bindings and 60 sequence steps. It stays in RAM and is lost
+at power off. A block has the offset `page * 128 + block * 16`.
+
+**Writes and reads use different offsets.** An upload has some of the bindings
+of each kind after the sequence steps:
+
+| Upload offset | Contents |
+| ---: | --- |
+| 0 | Header, 2 axes |
+| 34 | 10 motions |
+| 114 | 40 buttons |
+| 274 | 60 steps |
+| 754 | 5 motions |
+| 794 | 20 buttons |
+| 874 | 1 axis |
+
+A read returns the memory order, in which all bindings of a kind are together.
+Upload offset 144, for example, is read at 193. A read beyond the profile
+returns the memory that follows it.
+
+## Reports
+
+| Report | Handle | Contents |
+| --- | ---: | --- |
+| Touch | 23 | 3 contacts of 5 bytes (`id << 2`, plus 3 when down, x, y), count. x and y go from 0 to 4095 |
+| Direct | 39 | Axes (4), buttons (2), triggers (2), extra buttons, system buttons, `00`, gyro X and Y (3), its origin (3), flags, `fe 00` |
+
+Both reports stop while the radio still holds five notifications. After 601
+frames with nothing to send the count starts again. The first
+30 touch reports are not sent, and a changed contact is sent three times.
+[Tests](../tests/diff/test_diff_flashplay.py)
+
+## Contacts
+
+At most six [contacts](../profile/track.c) are down at once. A released one
+keeps its place until the release has been sent.
+
+A binding names its source by number:
+
+| Source | Input |
+| --- | --- |
+| 0–31 | Button |
+| 32–43 | Chord of two buttons |
+| 64–67, 68–71 | Direction of the right stick, of the left stick |
+| `f0` and up | Whole stick, `f3` motion |
+
+Two buttons are a chord if they go down within three frames. Sticks have a dead
+zone of 30 and reach the end at 115. [Tests](../tests/gamepad_profiles.py)
 
 ## Using a profile from Main
 
-The [ARM and SI test](../tests/scenario/test_arm_flashplay.py) boots Flashplay from
-erased storage. The Central enables HID and UART notifications, writes
-an A+B binding with `0x51` and reads it back with `0x5f`. Upload offset
-144 maps to native offset 193. The test reads from offset 192 and checks
-the one-byte shift. Pressing A then B still sends two contacts. After
-`0x53` rebuilds the chord index, the same Main input sends one contact
-at the new position. The profile stays in RAM.
+[A scenario](../tests/scenario/test_arm_flashplay.py) runs Main and a phone
+against the SI. It shows two things that matter to a client:
 
-A held-A binding also returns `cc cc` on SPI. [Main](../../main/display/link.c)
-disables companion feedback in Flashplay mode. The test follows those
-bytes through Main's input mapping and checks that both grip timers
-remain at their idle duty.
+* A new binding of a chord works only after `53`.
+* The SI returns feedback levels in its SPI reply, but
+  [Main](../../main/display/link.c) ignores them in Flashplay mode. The grips
+  stay still.
 
-Two commands overlap the final repeats of a release. The user task's
-saved PC and return address occupy bytes 4 through 11 of the next touch
-buffer. A single contact overwrites byte 4. The remaining seven bytes
-appear in unused contact slots and can differ between links. The test
-checks the registers, the saved context immediately after the interrupt,
-the actual buffer and the transmitted values. It reports the number of
-differing address bytes and compares every other byte directly.
-
-## Contact state and sequences
-
-A [mapping](../profile/mapping.h) holds three axis bindings, fifteen motion
-bindings, sixty button bindings and sixty sequence steps. At most six
-[contacts](../profile/track.c) can move at once. A release occupies its slot
-until the report producer acknowledges it. [Contact setup](../profile/start.c)
-positions the track before sampling the two signed jitter bytes. It reads
-the scale and curve fields after the callback returns. [Analog movement](../profile/follow.c)
-uses separate ramps for continuous movement and triggered movement.
-A [stick sequence step](../profile/sequence.c) samples the coordinates and
-magnitude before marking the track engaged. Any nonzero engagement byte
-survives the step, including values inherited from the activation word.
-[Tests](../tests/diff/test_diff_controls.py) change the magnitude at first engagement
-and verify the coordinates for all six normal and reversed stick steps.
-The [tick handler](../profile/tick.c) selects the sequence before checking
-for cancellation. If a binding changes during that check, the current
-tick retains the original sequence type and uses the new source. A fresh
-release activates its slot, resets the age and then records tick one.
-The tests watch this transition on each of the six slots and compare the
-order of controller and profile accesses throughout the tick.
-`make -C si diff-sweeps` compares [normalization](../profile/axis.c) for all
-65,536 signed stick pairs on one axis binding. This checks both the raw
-and filtered coordinates. At a radius of 115, the second pass uses the
-intermediate level of 128 even though the stored magnitude is 127.
-
-## Direction buttons and chords
-
-The [controls stage](../profile/controls.c) takes the button snapshot before
-incrementing the touch report phase, then samples both sticks before
-normalizing either. Changing the input at each boundary tests which frame
-supplies the mask and the right stick, including phase wraparound.
-The [direction classifier](../profile/axis.c) returns one of four
-directions. Its caller uses the low byte and clears the previous mask
-for any other value. The tests inject out-of-range return
-values at this call, which the real classifier never gives.
-
-The [profile tests](../tests/gamepad_profiles.py) load and index complete
-bindings, then pass Main samples through the gamepad service. They check
-both release orders of a chord, stick takeover, all eight sequence steps,
-and the lifetimes of taps and held contacts. A centered hold resets its
-counter when the contact activates. Releasing it after twelve samples
-ends the contact immediately. After thirteen samples it survives release.
-A replacement waits two ticks. A pan stops when a stick binding takes
-over and resumes after the right stick returns to neutral. When switching
-to direct input, the release report holds three contacts. The remaining
-releases follow in a second frame. With no more contacts to send, the
-idle count advances. A frame starting at 601 clears all pending credits.
-
-## Changes during a frame
-
-Two tests inject a change to shared state during a frame. Replacing a
-left follow binding before contact allocation makes the new contact
-use easing. Publishing a synthetic third stick at the direction call
-checks the held, ordinary and toggle motion paths. Normal Main samples
-have two sticks. These probes leave the called functions intact.
-
-During chord detection the gamepad service reads the first hold counter
-before the active flag. Profile indexing can clear both tables.
-Starting a new two-button chord can invoke the contact jitter callback.
-The host retains the two original keep flags. When neither is set it
-checks the updated hold counts against the three-frame chord window.
-
-An exclusive left track arms a seven-frame hold and consumes its first
-tick immediately. The left stick then stays blocked for six more frames.
-The right stick clears its follow timers without this delay. Tests trace
-the intermediate count and both timer resets, then release the blocker.
-
-## Motion and output
-
-[Motion processing](../profile/motion.c) samples both gyro axes before
-publishing either. Held and bound movement use this sample even when
-the published readings change. The response curve takes a local copy of
-the stick coordinates. Its caller samples the profile gains after the
-curve returns. A latched toggle bypasses the button lookup. An ordinary
-binding samples its type after that lookup. A held track starts a
-two-tick countdown. If its source is no longer active, SI consumes
-one tick immediately. Otherwise it reads the current count after the
-movement calculation.
-
-Stick and binding actions publish the movement before
-inspecting the contact cooldown and setting the timer. Direct contacts
-keep their type across the source check and use the current delay.
-An idle frame also publishes the zero delta before decrementing the timer.
-
-The [Flashplay frame](../profile/frame.c) reads the uncalibrated Main axes
-and forwards the selected feedback levels to the SPI reply. Each feedback
-binding has a one-byte button index. Both modes skip `0xff`. A press tests
-the low five bits of the index. A held binding uses a PI32v2 register shift
-that yields zero for every index above 31. The explicit shift keeps the
-poll timing and avoids shifting a C word by its width or more. The
-[full input loop tests](../tests/diff/test_diff_gamepad.py) compare all 256 indices
-in each mode against the original.
-
-During [output](../profile/report.c) a contact packet carries three five-byte
-records and a count. The builder overwrites only the selected slots.
-[Tests](../tests/diff/test_diff_controls.py) compare all 17 workspace bytes when the
-initial contents are identical. Across whole frames they compare the
-count and populated records because unused bytes depend on stack history.
-A direct report always has 20 defined bytes.
+`make diff TARGET=si T=sweeps` compares the [stick curve](../profile/axis.c) for
+all 65,536 positions.

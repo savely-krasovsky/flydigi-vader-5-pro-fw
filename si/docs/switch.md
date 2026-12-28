@@ -2,115 +2,93 @@
 
 [SI 3.6.0.5](../README.md)
 
-## Input and motion
+The [Switch code](../switch/) serves the cable and Bluetooth with the same
+formats. A command over Bluetooth has nine bytes in front of the report. The
+names of the commands follow the
+[notes of dekuNukem](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md).
 
-[Switch reports](../switch/report.c) carry button and stick state, charging
-indicators and motion history. Report 30 checks the IMU setting before
-the first template byte is copied. The tests toggle that setting during
-the copy and compare the three motion samples. [Report 31](../switch/report.c)
-also carries a 312-byte
-[MCU response](../switch/mcu.c) and its CRC-8. The [tests](../tests/diff/test_diff_switch_report.py)
-check USB and wireless packets, simulate polling and reassemble a synthetic
-540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
-selector requests a single four-byte page, starting at page one.
-The [NFC mailbox](../switch/mcu.h) holds up to four pairs of inclusive page
-numbers before the first fragment. Write status samples the completion
-flag before publishing the first response byte. The test flips that
-flag during publication and checks each intermediate header change.
-The [request handler](../switch/request.c) resets the command byte before
-the poll count when starting a scan. A poll writes the two fields in
-reverse order. A write continuation samples its page and length once
-per section, then publishes progress after each tag byte. The tests
-replace both fields during a transfer and check where each byte lands.
+## Reports
 
-The same request cases run through the isolated handler and the complete
-input loop. The RAM observer follows the MMU mapping of the 100-byte
-request between allocation and release. A write reads the payload length
-once, before storing page 4 or continuing a section. A separate test
-replaces the shared mailbox after the first byte reaches the private
-copy. The handler keeps that byte and the original length, then copies
-the remaining bytes from the updated mailbox.
+| ID | Direction | Contents |
+| --- | --- | --- |
+| `30` | To the console | Buttons, sticks and motion, 49 bytes. Padded to 64 on USB |
+| `31` | To the console, Bluetooth only | Report `30`, a 312-byte MCU response and its CRC-8 (polynomial `07`) |
+| `3f` | To the console | Simple buttons and 16-bit sticks |
+| `21` | To the console | Reply to a subcommand |
+| `81` | To the console, USB only | Reply to a handshake |
+| `01` | From the console | Subcommand with vibration |
+| `10` | From the console | Vibration |
+| `11` | From the console, Bluetooth only | MCU request |
+| `80` | From the console, USB only | Handshake |
 
-The full input loop sends the extended report before acknowledging the
-NFC request. The [ACL callback tests](../tests/diff/test_diff_switch_report.py) replace
-the request, status counter and read phase during transmission. A read
-has already advanced its phase at this point. The handler clears only
-the request byte on return. A status query outside scan mode increments
-the replacement counter when reporting is enabled. An empty reply sets
-the first byte to 0xff, clears the next seven and preserves the rest.
+Report `30` carries the three latest motion samples, the oldest first. Main
+sends gyro `(gz, gy, -gx)` and acceleration `(ay, ax, az)` in its own axes. SI
+negates the second value of each, so the console gets
+`(ay, -ax, az, gz, -gy, -gx)`.
 
-## Vibration
-
-The [vibration receiver](../switch/rumble.c) selects the transport
-once per packet. Changing the selector during the ten-byte copy never
-moves the remaining bytes to a different input offset.
+The battery level in a subcommand reply uses the raw state of the charger, the
+one in a periodic report the filtered state.
 
 ## Subcommands
 
-[Switch subcommands](../switch/subcommand.c) share a 49-byte reply on USB
-and Bluetooth. The wireless request includes nine bytes before the report.
-The [acknowledgement](../switch/acknowledge.c) publishes the input length
-before sampling the pending command. Both routes prepare the HID header.
-USB places only the reply in the endpoint mailbox. ACL sends the channel
-and reply without the H4 packet type.
+| ID | Command | Acknowledgement and effect |
+| --- | --- | --- |
+| `01` | Pairing | `81`, see below |
+| `02` | Device info | `82` |
+| `03` | Report mode | `80` |
+| `04` | Trigger times | `83` |
+| `06` | Power state | `80`. Argument 0 disconnects |
+| `08` | Shipment state | `80` |
+| `10`, `11` | Read or write SPI flash | `90` for a read |
+| `21`, `22` | MCU mode and state | `a0` for the mode |
+| `30`, `38` | Player lights, Home light | `80` |
+| `40` | Motion | `80`. Motion stays on for any argument |
+| `48` | Vibration | `80` |
+| `43` | Read motion register | No reply |
 
-The [Switch command list](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md)
-identifies 17 operations that SI only acknowledges, including SPI erase
-and GPIO read. They use the same generic reply as unknown IDs and can
-echo a replacement command. IMU register read receives no reply. The
-dedicated handlers keep their own IDs when the next request arrives
-during reply construction. In report mode selection, USB publishes the
-reply before changing modes. Bluetooth changes modes and raises the
-report flag before sending the reply. The two command tables span
-`00–38` and `40–52`.
+All other IDs only get an acknowledgement with the data byte 3. That includes
+erasing the SPI flash and reading GPIO.
 
-[Tests](../tests/diff/test_diff_subcommand.py) sweep all 256 command IDs on both routes,
-compare the controller state at length publication, input sampling and
-handoff to each transport, then exercise pairing, LED and IMU controls
-and in-range transfers on the factory and user calibration pages.
-On both transports SI reads the low and high SPI address bytes with
-separate loads. Replacing the request between reads
-can combine the old low byte with the new high byte. The transport stays
-fixed while the length is sampled after address publication.
+The SPI flash is emulated by [two pages in RAM](../switch/spi_page.c): factory
+data at `0x6000` and user calibration at `0x8000`. Only the low two bytes of the
+address count.
 
-## Mode and pairing replies
+[Pairing](../switch/pairing.c) over the cable has four steps: the addresses, the
+link key (each byte XOR `aa`, in reverse order), the confirmation, and a
+reconnection. The last compares the console's address with the stored peer, and
+starts over if they differ. Only the second step saves the peer. Over Bluetooth
+SI always answers with step 3.
 
-The [pairing steps](../switch/pairing.c) and the [SPI pages](../switch/spi_page.c)
-have files of their own.
+A vendor report over USB reads or writes the colours of the controller. It
+starts with `55 aa`, then `a1` to read or `a0` to write, page `60` and offset
+`50`.
 
-The mode reply copies the payload using the length from its local HID
-header. On ACL, commands `21` and `22` sample the rumble sequence after handing
-off their response. Tests replace the byte just before and just after
-the read for mode 4 and resume respectively.
-When USB selects standard mode, SI publishes the reply before the mode byte. With ACL command `06` and argument `00`, SI sends the reply, calls
-`bluetooth_disconnect`, requests the wired link and clears
-`disconnect_pending`. It then clears `hid_ready`. Tests
-inject competing writes on either side of those two stores.
+## NFC
 
-Pairing chooses USB or ACL between length publication and input sampling.
-The four wired pairing steps use a separate table. Replacing step 2 with
-step 3 or vice versa during the reply copy leaves the sampled step intact.
-Only wired step 2 marks the profile for saving. SI then reads the first
-two peer bytes separately. Tests replace the address on both sides of
-each read. An update between them can produce the vendor marker even
-when neither address has that prefix.
+The [MCU emulation](../switch/mcu.c) reports version 5.24. A
+[request](../switch/request.c) selects one of these operations:
 
-Wired step 4 compares each request byte with a stored peer byte, starting
-at opposite ends of the addresses. A mismatch restarts the
-address exchange and reads the address again.
+| Value | Operation |
+| ---: | --- |
+| 0 | Initialize |
+| 1 | Poll for a tag |
+| 2 | Idle |
+| 4 | Finish a write |
+| 6 | Read |
+| 8 | Write |
 
-## Payload transfers
+A tag has 540 bytes, or 135 pages of four. A read returns them in two parts of
+245 and 295 bytes, with up to four page ranges in front of the first. A nonzero
+selector, which counts from one, returns a single page. The
+[tests](../tests/diff/test_diff_switch_report.py) use a synthetic tag.
 
-[Byte transfers](../switch/reply.c) preserve the order of the firmware's
-address exchange. Wired pairing sends the local address in storage order
-and stores the peer from the last byte down. Device info reads the local
-address in reverse order on both transports. The tests replace each
-address after one byte and check the resulting mixed values.
-Ordinary commands choose after sampling inputs. A link change at handoff
-can still redirect the rumble prefix. For example, an SPI read can queue
-its reply on USB and take the rumble sequence from the ACL frame.
-USB reads the requested report mode after handoff. ACL reads it before
-sending. Both routes read the HCI state argument after handoff and
-the player lights argument before. IMU enable publishes the requested
-state, then forces the flag on. Only USB checks for a new disconnect
-request between these two writes.
+## Vibration
+
+The console sends four bytes per motor: a high and a low band, each with a
+frequency and an amplitude. SI only decides whether one of them is
+[active](../switch/rumble.c). If so, it asks for full strength. See
+[Motors](gamepad.md#motors) for what follows.
+
+The [cable](../switch/rumble_usb.c) and Bluetooth have different lists of
+frequencies that do not count. Both motors of a transport share the last low
+amplitude, which some special values depend on. The factory does the same.

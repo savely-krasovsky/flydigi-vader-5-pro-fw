@@ -4,140 +4,77 @@
 
 ## Clocks
 
-[Clock startup](../driver/clock_boot.c) reads the eFuse trim and configures
-the PLL for 192 MHz. Once scaling is enabled, the [PLL driver](../driver/pll.c)
-selects the first profile whose system limit covers the request. It uses
-the last profile if no row qualifies or scaling is disabled.
-Flash modes 3, 5, 7 and 9 lower the serial clock
-limit to 50 MHz in all four voltage profiles. The [runtime switch](../driver/clock_switch.c)
-walks the clock clients before and after changing the dividers.
-The board, I/O, timer and tick clients register their stop and restart
-callbacks with `CLOCK_CRITICAL_HANDLE_REG`. As in the [BR23 driver
-script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld),
-the [linker](../linker/image.ld) collects them from
-`.clock_critical_txt`. The [link tests](../tests/test_layout.py)
-check both pointers in each entry in traversal order.
+The PLL runs at 480 MHz. The chip starts at 192 MHz, the dongle lowers it to 96
+MHz, and USB needs 192 MHz. The [clock plan](../driver/clock_plan.c) takes the
+first profile that is fast enough:
 
-[Clock tests](../tests/diff/test_diff_clock.py) compare voltage and PLL selection, all
-16 flash modes, the bus divider boundaries and both timer clients during
-system clock changes. [Flash tests](../tests/diff/test_diff_flash.py) check all 256
-serial flash divider values and the order of the cache and bus polls.
-The divider routine must stay in RAM across the clock write. Inlining
-it into the PLL code would fetch instructions from the disabled flash.
-The emulator checks every fetch while SFC is off. Its timer supplies the
-completion flag for the three eFuse reads. There is no analog PLL or
-crystal model.
+| System, MHz | Peripherals, MHz | Core voltage |
+| ---: | ---: | ---: |
+| 96 | 32 | 1.05 V |
+| 120 | 40 | 1.08 V |
+| 160 | 53 | 1.14 V |
+| 192 | 64 | 1.20 V |
 
-## P33 and interrupt locks
+The flash runs at up to 100 MHz, or 50 MHz in the modes with four data lines (3,
+5, 7 and 9). A driver that depends on the clock registers two functions with
+`CLOCK_CRITICAL_HANDLE_REG`. They stop it before a change and restart it after.
 
-The [P33 bus](../driver/p33.c) and the [interrupt masks](../kernel/interrupt.c)
-run from internal RAM. The compiler fences of the masks keep ordinary memory
-accesses in the masked interval and emit no instructions.
-The lock count is an unsigned word. An unmatched unlock wraps it to
-`UINT32_MAX` and skips STI. [Kernel tests](../tests/diff/test_diff_kernel.py)
-check the enable bit and active priority bits across both wrap boundaries.
-A pending timer IRQ during a page transfer under two locks waits until
-the outer unlock has published a zero count.
-PMU timer reads and writes use the same [bus protocol](../driver/p33_bus.h).
-The [wake timer](../driver/wake_timer.c) notifies clients of the planned
-duration before the board saves its peripherals. After the regulators
-and [peripherals](../driver/power_io.c) are back, it reads the elapsed cycles on early wake. Both paths share the conversion
-to microseconds. The scheduler advances by the elapsed time in that case.
+The clock change must not fetch code from flash, see
+[Flash and records](storage.md#spi0-and-instruction-fetch). There is no model of
+the PLL or the crystal, so the tests only check the registers.
 
-## Sleep at startup
+## Sleep
 
-On [cold boot and restart](../tests/nor_boot.py), the idle task calls
-`power_sleep` twice before the first input service. Both times the next
-deadline is two ticks away. [Power setup](../driver/power.c)
-clears `power.flags`, so [timer setup](../driver/wake_timer.c) leaves the
-system client list empty. Neither image enters PMU standby in these boots.
+The PMU has its registers behind the [P33 bus](../driver/p33.c). Each transfer
+holds the interrupt lock and runs from RAM.
 
-The [scheduled sleep test](../tests/diff/test_diff_power_cycle.py) separately
-exercises entry and wake. Its [timer fixture](../tests/sleep.py) sets
-the system sleep flag (`0x04`) before registering the scheduler client.
-This tests the callbacks under that condition. It does not establish
-that the board enables standby during normal operation.
+[power_sleep](../driver/power.c) takes the deadlines of the scheduler and the
+other clients and sets the [wake timer](../driver/wake_timer.c). Then it tells
+the clients, saves the [peripherals](../driver/power_io.c) and lowers the
+regulators. The flash controller is off in standby. After an early wake the
+scheduler advances by the time that has really passed.
 
-## Sleep clock
+This board clears the flag for system sleep (`0x04`) at startup, so no client
+registers and the emulated boots never enter standby. The
+[tests](../tests/diff/test_diff_power_cycle.py) set the flag themselves. Whether
+the controller ever sets it in use is not known.
 
-The [sleep source](../driver/sleep_source.c) programs the oscillator both at
-power-on and on a [client sleep request](../driver/power.c). The
-BR23 helper `__tcnt_us` in `cpu.a(power_hw.c.o)` rounds a 64-bit product
-up to whole cycles and returns a 32-bit interval. The PI32v2 addition
-also leaves the high word in the second register. The
-[tests](../tests/diff/test_diff_sleep_timer.py) check both the return value used by
-the caller and that extra word at the overflow boundary.
+The [RC clock](../driver/sleep_clock.c) is calibrated against the main clock.
+While its source changes, its rate can be zero. A division by it then gives
+zero, as the divide instruction of the factory code does.
 
-The [sleep clock](../driver/sleep_clock.c) can receive a zero rate while
-changing sources. PI32v2 integer division returns zero on a zero divisor.
-Both `div.u.rrr` and `div.s.rrr` have this behavior in the
-[PI32v2 hardware measurements](https://github.com/jvitkauskas/pi32v2-isa/blob/252f224d3f35598d65120ec32558a6cc2166785e/isa/pi32v2.toml#L4497-L4541).
-The [divider wrappers](../kernel/arithmetic.h) use those operations because C
-leaves division by zero undefined. The [contact tests](../tests/diff/test_diff_track.py)
-also check that zero-duration drag steps produce no motion on either axis.
-The [clock tests](../tests/diff/test_diff_sleep_clock.py)
-check all seven stabilization delays and the RC measurement window.
-When averaging is disabled after a valid sample, the interrupt writes the
-preceding word. The TWS transmit queue pointer occupies that same word.
+## Wake sources
 
-## Wake sources and fault reports
+[wake_source.c](../driver/wake_source.c) handles the wake pins, the charger
+comparators and the RTC pads. Bit 7 of the source reports a fault: the handler
+reads the registers and stops. For an RTC pad the factory takes the pad number
+from the byte at address 0. What writes that byte is not known.
 
-The [BR23 diagnostics](../kernel/trace.h) read the PI32v2 return register
-even with the log sink disabled. The memory and timer objects in
-`system.a` still contain these volatile reads in their LLVM IR. They
-also appear on the packet release paths and after a failed event enqueue.
-With bit 7 of the wake source set, [the driver](../driver/wake_source.c)
-samples the interrupt return address and stack pointers before halting.
-[The wake tests](../tests/diff/test_diff_wakeup.py) check the last sampled pointer and
-the terminal loop in addition to the returning paths. On the pad event
-the interrupt reads the first byte of internal RAM. Address zero is RAM
-on this target. A volatile byte access with the pinned freestanding
-compiler preserves this load. Changing the selector during the P33 read
-confirms the handler uses the earlier sample for acknowledgement. The
-source of this selector on a physical board remains unknown.
+## Charger
 
-## Charge comparators and USB power
+The [charger](../driver/charger_start.c) stops at 4.2 V and an end current of 15
+mA. At startup it takes 20 samples 1 ms apart. Six with a supply are enough.
 
-Swapping the two charger callback addresses confirms that the wake logic tests them for
-presence and calls the fixed handler for each event. An input wake starts
-the input timer even if the stored pointer names the full-charge handler.
+Later the comparators wake it, and a [2 ms timer](../driver/charger_detect.c)
+waits for a stable state:
 
-[Charger startup](../driver/charger_start.c) applies the eFuse trim and
-checks the supply over 20 nominal 1 ms intervals. Six positive samples are
-enough. Timer 0 reads its clock for every interval. The
-[startup tests](../tests/diff/test_diff_charge.py) change that clock halfway through
-the sample window and check the ROM lookup order.
+| State | Samples | Effect |
+| --- | ---: | --- |
+| Supply present | 51 | Main sees input power, USB connects |
+| Battery full | 26 | `app_core` gets the event |
+| Supply present but below the battery | 51 | Main sees no input power, USB disconnects. The charger stays online |
+| Supply gone | 111 | The charger goes offline |
 
-[The timer callbacks](../driver/charger_detect.c) distinguish a stable
-supply, no input and an input below the battery threshold. The latter
-keeps the online flag set but reports no input power to Main. The
-wake handlers see the full timer handle during cancellation. The timer
-service receives the low 16 bits and the callback clears the handle
-only when the service returns.
-
-The [running board test](../tests/charge_cycle.py) follows a restart and a
-Main identification request. Four P33 wakes drive 275 Timer 1 interrupts
-between 55 SPI and LED frames. With the board's off filter of 100, the
-charger reports input on sample 51, full on 26, low supply on 51 and loss
-of supply on 111 of the respective stages. The low supply event initiates
-USB disconnect while the charger still reports online. The test compares
-the order of events reaching `app_core`, the USB transactions and Main's
-input power bit. Comparator levels and interrupt timing are simulated.
+The [charge test](../tests/charge_cycle.py) goes through all four with simulated
+comparators.
 
 ## Shutdown
 
-The [shutdown path](../driver/shutdown.c) stops the user task, signals the
-RTC pin and enters [soft off](../driver/shutdown.c). The preparation step
-selects the LDO, invokes the board power-off callback and samples the
-remaining wake sources with interrupts masked.
-The final loop runs in RAM. Tests check the 5 V input condition and trace
-the shutdown of USB, flash, SPI, SD and I²C to the first PMU power-down
-write. With a delayed supply cut, SI increments its retry counter, clears
-the analog registers again and calls `board_disconnect_usb` in flash.
-The flash controller is still disabled. The ordinary model stops before
-that fetch. A separate test assumes that the previously executed
-instructions in `board_disconnect_usb` and `usb_disable` remain cached.
-It checks every retry against the first pass and observes the P33 reset
-request after 101 power-down writes. Delaying the effect of that reset
-allows a 102nd write and a second reset request, with the flash controller
-still off. Actual cache retention and supply timing remain unverified.
+The [shutdown](../driver/shutdown.c) stops the user task, selects the LDO, arms
+the wake sources and cuts the power from a loop in RAM with interrupts masked.
+If the 5 V input has already changed, it asks for a reset first. It also asks
+for one on each pass after 100 attempts.
+
+A repeated pass calls `board_disconnect_usb`, which is in flash, while the flash
+controller is off. This works only if the code is still in the cache. The
+factory does the same, and it has not been checked on hardware.

@@ -20,8 +20,8 @@ the commands above are the only check before the review.
 
 ## Code
 
-These rules hold everywhere, though `si/` does not meet all of them yet. `main/` has
-[more of its own](main/README.md#conventions).
+These rules hold everywhere, though `si/` still has register values without a name or
+a comment. `main/` has [more of its own](main/README.md#conventions).
 
 - **Names instead of numbers.** A number whose meaning is unknown gets a comment that
   says so, and a line under "Not understood yet" in the

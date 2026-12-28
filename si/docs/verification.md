@@ -10,65 +10,43 @@
 | `make check TARGET=si` | The same, the unit and [native tests](../../docs/testing.md#the-si-companion), the exchange with Main's client and the [development image](building.md#room-for-new-code) |
 | `make diff TARGET=si` | Compares the image with the factory's, function by function and in whole scenarios |
 
-[pytest](../tests/pytest.ini) runs all of them. `T=` names a file and `K=`
-selects tests by name. This compares the records and nothing else:
-
-```sh
-make diff TARGET=si T=vm K=writes
-```
-
-The scenarios run Main's ARM client against both images. They include
-[ten output transitions](main-link.md#wireless-startup),
-[four Classic HID and reconnect sessions](main-link.md#classic-hid-and-reconnection),
-[an LE profile update with live touches](flashplay.md#using-a-profile-from-main)
-and cold boots of both images from the same simulated NOR. `TEST_JOBS` sets the
-number of processes of each suite.
+The scenarios run Main's ARM client against both images: output changes,
+Bluetooth sessions and cold boots. `TEST_JOBS` sets the number of processes of
+each suite. For `T=` and `K=` see the [README](../README.md#tools-and-reference).
 
 ## How the comparison works
 
-A comparison loads the factory image into one emulator and this one into
-another, and gives both the same state and inputs. It then compares the
-results, shared memory, register accesses, packets and calls. The harness models
-I/O, flash records, task messages, reset and selected callbacks. The emulator
-delivers IRQs through the PI32v2 vector table.
+Two emulators start the factory image and this one from the same state. The
+test then compares results, shared memory, register accesses, packets and calls.
+It also counts the interrupt locks taken and released: no interrupt arrives by
+itself in the emulator, so a lost lock would change nothing else.
 
-Tests name the code and data of the SI by symbol and field, such as
-`at("controller_memory", "state.vm.next")`. [addresses.py](../tests/addresses.py)
-reads the fields from the debug information of each ELF, and each emulator
-finds the address in its own image. In the factory image these names come from
-the ELF of the tag `si-reconstruction-v1`, whose code and data have the
-addresses of the factory image. A number stands for a register, a mask ROM
-function, memory that the test itself fills, or a claim about the layout.
+Tests name code and data by symbol and field, such as
+`at("controller_memory", "state.vm.next")`, and find the address in each image
+from [its debug information](../tests/addresses.py). A number stands for a
+register, a mask ROM function, memory that the test fills itself, or a claim
+about the layout. The factory image keeps the state of most modules in one
+struct, `controller_memory`. [factory_state.py](../tests/factory_state.py) maps
+its fields to the variables of this image, so a new or moved variable belongs
+there.
 
-The factory image keeps the state of most modules in one struct,
-`controller_memory`, and this one in a variable for each module.
-[factory_state.py](../tests/factory_state.py) maps every field of the struct to
-the variable that holds it here. A comparison of the struct goes field by field,
-and a pointer into it counts as equal when both point to the same field. The
-bytes between the fields must stay as they were. Three fields that 3.6.0.5
-writes and nothing reads are not compared, because this image leaves them out:
+What only follows from the compiler is not compared:
+
+* **Pointers** to code or constants are equal when both images point to the
+  [same symbol or the same contents](../tests/pointers.py).
+* **Stack**: the size of a frame, saved registers and unused bytes.
+* **Time**: the number of instructions. Where the arrival of an interrupt
+  matters, the test [finds the last step](../tests/boundary.py) at which each
+  image still reacts, and compares both sides of it.
+* **Order of memory accesses**, unless hardware or another task can see it. Tests
+  of these cases [watch the memory](../tests/watched_ram.py).
+
+Three fields that 3.6.0.5 writes and nothing reads are left out of this image:
 the address of a function that checked a mapping, a copy of the board's
 Bluetooth address and the identity key of an LE pairing.
 
-The two images have different code, so the comparison leaves out what only
-follows from the compiler:
-
-* **Pointers.** A pointer to code or to a constant counts as equal when both
-  images point to the [same symbol or the same contents](../tests/pointers.py).
-* **Stack.** The size of a frame, saved registers and unused bytes in a frame
-  are not compared. Some records leave unused bytes of the stack in a packet
-  or in flash. The tests check the bytes that the firmware assigns, and give
-  both images the same bytes for the rest where these have an effect later.
-* **Time.** The number of instructions is not compared. Where the arrival
-  of an interrupt matters, the test [finds the last step](../tests/boundary.py)
-  at which each image still reacts, and compares what happens on both sides
-  of it.
-* **Order of memory accesses.** Only the final contents count, unless the order
-  is visible to hardware or to another task. Tests of these cases
-  [watch the memory](../tests/watched_ram.py) or change it at a boundary.
-
-A match covers the state and calls observed in those cases. It says nothing
-about interrupt timing on hardware or the code behind a modelled call.
+A match covers the observed cases. It says nothing about timing on hardware, or
+about code behind a modelled call.
 
 ## Known differences
 
@@ -98,12 +76,24 @@ Both images share these faults of the factory firmware:
   slots, and sends them over the air.
 
 These look like faults too, but only from reading the code. No test reproduces
-them, and this image keeps them:
+them, and this image keeps them. The first five let the other side of a
+connection read or write memory out of bounds:
 
+* A block of an update over [the serial profile](../bluetooth/serial.c) is copied
+  to the place that its number gives, up to 4 KiB into a buffer of 1 KiB.
+* A [Flashplay command](../profile/command.c) of up to 255 bytes is copied into a
+  mailbox of 100 before its length is checked.
+* A read of the LE [report map](../bluetooth/attributes.c) with an offset past its
+  end sends 22 bytes from behind it.
+* A console's request for [SPI flash](../switch/spi_page.c) can name up to 255
+  bytes, more than the reply or the page has.
+* The [LE receiver](../bluetooth/le_rx.c) never compares the MIC, and an encrypted
+  packet shorter than one makes the length wrap.
 * A read of a file copies before it limits the length, so it can run past the
   end of [the file](../storage/sdfile.c).
 * An SDP reply hangs the Bluetooth task when one octet of
   [the record](../bluetooth/sdp.c) is left for the last fragment.
+* Several [LE control packets](le.md#control-procedures) stop the controller.
 * A peer that does not answer the LE version request in time makes
   [the controller](../bluetooth/le_procedure.c) read a packet it does not have.
 * The radio test has the longest 3-EV3 and 2-EV5 packets
@@ -111,23 +101,15 @@ them, and this image keeps them:
 
 ## Coverage
 
-The complete comparison writes `out/si/execution.json` with the hashes of both
-images, the number of cases of each test and the bytes of factory code reached.
-`mapped_bytes` is the [size of that code](../tests/factory_code.py), and
-`areas` divides it by subsystem. A pair of parallel instructions has one address
-in a trace, so the [decoder](../tests/trace_slots.py) adds the second one. The
-unit tests, the exchange with Main and the scenarios do not count. See
-[what is not reached](coverage.md).
-
-These figures describe the emulator. They measure neither functional
-completeness nor safety on hardware.
+`make diff` runs 393 comparisons of functions and 31 of whole scenarios. The
+functions reach 184,768 of the 188,452 instruction bytes of the factory image
+(98.05%). [Most of the rest](coverage.md) cannot run on this board, or nothing
+calls it. The figures are in `out/si/execution.json`, divided by subsystem.
+The unit tests, the exchange with Main and the scenarios do not count.
 
 ## The emulator
 
-The test targets [stage a local copy](../tools/emulator.py) of the pinned
-[pi32v2-emu](https://github.com/pskillen/pi32v2-emu) under `work/si/test-cpu`.
-The JieLi assembler counts a parallel pair as one step in a conditional block.
-Upstream revision `2b37a8b` counts two and executes the back edge of the flash
-`memset` alignment loop even for an aligned destination. A synthetic then/else
-test checks both paths and the store's use of the old register. The installed
-package stays unchanged.
+The tests use a [patched copy](../tools/emulator.py) of the pinned
+[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). Upstream counts a pair of
+parallel instructions as two steps of a conditional block, where the JieLi
+assembler counts one, and so runs the wrong branch.

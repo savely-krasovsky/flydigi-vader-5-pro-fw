@@ -370,7 +370,7 @@ first one.
 
 ## Not understood yet
 
-None of the three sources explains what is listed here.
+None of the sources explains what is listed here.
 
 ### The Telink chips
 
@@ -422,3 +422,15 @@ On the board:
   pull-downs before standby (`main/driver/pins.c`).
 - Registers `06` and `08` of the SC7I22 motion sensor, and `30` in its bank
   `8C` (`main/driver/imu.c`).
+
+### The SI companion
+
+Most bits of the radio and USB registers have no public description. The sources of
+`si/` mark each one that is written without knowing why. Beyond them:
+
+- LMP commands `101`, `103` and `104` of the vendor, and the fields of the request with
+  opcode 0 (`si/bluetooth/lmp_vendor.c`). They look like a test of the radio.
+- Variable `59` and the stored keys `25C` and `28C` of the CSR Harmony interface, and the
+  chip number 7 in its reply (`si/bluetooth/vendor.c`).
+- Events 36 and 37, which clear the state of the SBC channel of a stereo pair
+  (`si/bluetooth/tws.h`).
