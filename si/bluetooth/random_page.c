@@ -25,7 +25,7 @@ static const uint8_t search_frequencies[] = {0, 0, 78};
 
 static inline void search_offset(RadioFrame *frame, uint8_t channel, unsigned target)
 {
-    if (channel < 2)
+    if (__builtin_expect(channel < 2, 0))
         radio_set_offset(frame, 0);
     else if (channel == 2)
         radio_set_offset(frame, target - classic_clock());
@@ -88,7 +88,7 @@ static void listen(struct RandomPage *request)
     if (channel == 2) {
         BT_CONTROL &= ~(1u << 19);
         radio_set_offset(frame, 13 - classic_clock());
-    } else if (channel < 2) {
+    } else if (__builtin_expect(channel < 2, 0)) {
         BT_CONTROL |= 1u << 19;
         radio_set_offset(frame, 0);
     }
@@ -137,14 +137,17 @@ static void accept_response(struct RandomPage *request)
      * relinquishes the frame. The 27-bit clock starts at bit 2. */
     struct RandomPage *owner = random_page;
     const uint8_t *clock = owner->received + 13;
-    uint32_t encoded = (clock[3] & 0x1f) << 24 | clock[2] << 16 | clock[1] << 8 | clock[0];
-    remote->peer.clock = encoded >> 2;
+    uint32_t encoded = (uint32_t)clock[3] << 24 | clock[2] << 16 | clock[1] << 8 | clock[0];
+    remote->peer.clock = (encoded >> 2) & 0x7ffffff;
     remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
     frame->window = BT_RX_WINDOW;
-    int delta = (int)(frame->rx_bit & 1023) - 88;
-    frame->bit_offset = delta < 0 ? delta + BT_SLOT_US : delta;
-    if (delta < 0)
+    unsigned bit = frame->rx_bit & 1023;
+    if (bit < 88) {
+        frame->bit_offset = bit + BT_SLOT_US - 88;
         ++remote->peer.clock_offset;
+    } else {
+        frame->bit_offset = bit - 88;
+    }
     radio_access_parity(remote->peer.parity, remote->peer.address);
     radio_set_lt_address(frame, remote->lt_address);
     radio_set_offset(frame, remote->peer.clock_offset);
