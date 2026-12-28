@@ -161,7 +161,10 @@ class PlacementTests(unittest.TestCase):
         with Path(ELF).open("rb") as stream:
             image = ELFFile(stream)
             symbols = image.get_section_by_name(".symtab")
-            for name, address, size in (("boot_info", 0x69C0, 40), ("next_mode", 0x6D38, 4),
+            for name, address, size in (("__irq_stack_guard", 0x61A0, 16),
+                                        ("irq_stack", 0x61B0, 2048),
+                                        ("__irq_stack_upper_guard", 0x69B0, 16),
+                                        ("boot_info", 0x69C0, 40), ("next_mode", 0x6D38, 4),
                                         ("controller_memory", 0x7310, 6712),
                                         ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288),
                                         ("command_memory", 0xE5AC, 2560), ("le_layer", 0xEFAC, 44)):
@@ -174,6 +177,13 @@ class PlacementTests(unittest.TestCase):
                     if name.endswith("_pool"):
                         end, = symbols.get_symbol_by_name(name + "_end")
                         self.assertEqual(end["st_value"], address + size)
+
+    def test_data_guard_before_ram_code(self):
+        with Path(ELF).open("rb") as stream:
+            image = ELFFile(stream)
+            guard = image.get_section_by_name(".data_magic")
+            self.assertEqual((guard["sh_addr"], guard.data()), (0, bytes(64)))
+            self.assertEqual(image.get_section_by_name(".ram_code")["sh_addr"], 64)
 
     def test_startup_data(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())

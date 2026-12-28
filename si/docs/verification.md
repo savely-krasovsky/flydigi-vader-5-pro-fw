@@ -263,8 +263,10 @@ nonzero bytes. The reset vector copies the 128 zero bytes to objects
 described by `SHT_NOBITS` sections in the layout ELF. The four gaps
 between RAM functions contain five nonzero bytes and remain in the
 188,452-byte instruction denominator. The remaining 4,661 bytes are
-all zero. Zero contents alone do not establish the purpose of a span
-or make it available for other uses.
+all zero. They include the 64-byte debug guard at the start of the RAM
+copy. The [layout tests](../tests/test_layout.py) check its contents and
+the position of the code that follows it. Zero contents alone do not
+establish the purpose of a span or make it available for other uses.
 
 Without the SDK, 6,922 more instruction bytes and 1,761 more data bytes
 fall outside comparison ranges. The file size and instruction denominator

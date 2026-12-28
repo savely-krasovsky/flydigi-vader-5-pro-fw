@@ -35,7 +35,6 @@ SECTIONS
                 .text.classic_initialization_key .text.classic_combination_key)
     }
 
-    . = 0x40;
     INCLUDE reconstruction/ramcode.ld
 
     /* A return from interrupt_unlock survives in the boot task's

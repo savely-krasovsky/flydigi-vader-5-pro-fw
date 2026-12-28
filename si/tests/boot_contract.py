@@ -57,7 +57,7 @@ def check_flat(elf, symbols, image):
             require(end <= DATA_SIZE or FLASH <= start < end <= load, section.name)
             offset = (load+start if end <= DATA_SIZE else start) - FLASH
             require(image[offset:offset+end-start] == section.data(), f"Flat image {section.name}")
-    require(sorted(retained) == [(0x69C0, 0x69E8, ".bss.boot_info"),
+    require(sorted(retained) == [(0x61A0, 0x69E8, ".irq_stack"),
                                  (USB_BUFFERS, 0x119F8, ".bss.control_dma"),
                                  (0x119F8, 0x11B08, ".bss.usb_bulk"),
                                  (0x11B08, 0x11B4C, ".bss.hid_rx"),

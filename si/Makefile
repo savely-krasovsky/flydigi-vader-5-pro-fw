@@ -97,6 +97,9 @@ LINK = $(BIN)lto-wrapper -L$(OUT) $(addprefix -u ,$(PUBLIC_API)) \
 # Flash-to-RAM calls wrap at the 25-bit PC boundary. Verify their decoded
 # destinations against the retained relocation records after each link.
 LINK += --dont-complain-call-overflow --emit-relocs
+# The raw image starts at the reset vector. Avoid page-aligned ELF
+# segments that include the file header before the first load address.
+LINK += --nmagic
 
 LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
