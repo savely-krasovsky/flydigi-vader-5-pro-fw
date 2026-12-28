@@ -1,3 +1,4 @@
+#include "bluetooth/search.h"
 #include "bluetooth/random_page.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/capabilities.h"

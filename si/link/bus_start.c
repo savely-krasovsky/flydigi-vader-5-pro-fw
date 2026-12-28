@@ -2,6 +2,7 @@
 #include "driver/gpio.h"
 #include "driver/spi.h"
 #include "link/board.h"
+#include "link/board_state.h"
 #include "link/bus_port.h"
 #include "link/bus_state.h"
 #include "link/command.h"

@@ -1,8 +1,32 @@
-#include "driver/power.h"
 #include "driver/p33.h"
+#include "driver/power_state.h"
 #include "driver/sleep_source.h"
 #include "driver/sleep_timer.h"
 #include "driver/standby.h"
+
+void power_set_board(void (*enter)(unsigned stage), void (*exit)(uint32_t usec),
+                     void (*power_off)(void))
+{
+    power.enter = enter;
+    power.exit = exit;
+    power.power_off = power_off;
+    power.off_mode = 0;
+}
+
+uint8_t power_source(void)
+{
+    return power.source;
+}
+
+void power_set_source(uint8_t source)
+{
+    power.source = source;
+}
+
+uint8_t power_sleep_clock(void)
+{
+    return power.sleep_clock;
+}
 
 void power_start(void)
 {

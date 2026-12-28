@@ -1,6 +1,6 @@
-#include "driver/power.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
+#include "driver/power_state.h"
 #include "driver/regulator.h"
 #include "driver/sleep_clock.h"
 #include "driver/sleep_timer.h"
@@ -109,7 +109,7 @@ static void system_sleep(void)
 void power_sleep(void)
 {
     critical_enter();
-    if (!tick_paused) {
+    if (!tick_is_paused()) {
         power.duration = 0;
         if ((power.flags & 4) && power.system.next != &power.system) {
             critical_enter();

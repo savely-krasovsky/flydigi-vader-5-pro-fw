@@ -60,13 +60,17 @@ def compare_flashplay(original, rebuilt, pointers):
             require(trace == rebuilt.next_frame(), "Flashplay HCI and LEDs")
         else:
             overlapping += 1
-            sample, levels = poll
-            trace, reply, _ = original.timed_transaction(sample, becomes(original, MOTORS, levels))
-            require((trace, reply) ==
-                    rebuilt.timed_transaction(sample, becomes(rebuilt, MOTORS, levels))[:2],
-                    "Flashplay HCI, LEDs and overlapping SPI reply")
-            require(reply == packet(0x24, reply[4:31]) and reply[12:14] == levels,
+            sample, first, both = poll
+            trace, reply, _ = original.timed_transaction(sample, becomes(original, MOTORS, first))
+            require(reply == packet(0x24, reply[4:31]) and reply[12:14] == first,
                     "Main sampled a single changed motor")
+            # Ours changes the pair with interrupts off, so Main gets both.
+            whole = packet(0x24, reply[4:12] + both + reply[14:31])
+            require((trace, whole) ==
+                    rebuilt.timed_transaction(sample, becomes(rebuilt, MOTORS, first))[:2],
+                    "Flashplay HCI, LEDs and overlapping SPI reply")
+            # The frame that was sent stays in the buffer.
+            original.store(at("main_tx"), whole)
         compare_state(*pair, pointers)
         return [(kind, data) for kind, data in trace if kind != "led"]
 
@@ -138,9 +142,9 @@ def compare_flashplay(original, rebuilt, pointers):
         require(not step(), "Consume the pending command without moving contacts")
         require(pending(original) == pending(rebuilt) == 0, "Flashplay command applied")
 
-    # Hold both motors on button zero. This binding publishes its two
-    # levels in interruptible stores. Sample one old and one new output
-    # on both press and release, right after the first of the two stores.
+    # Hold both motors on button zero. The factory code publishes the two
+    # levels in interruptible stores. Ask for them on both press and release,
+    # right after the first of the two stores.
     bind(bank=0, motor=0)
     require(not step(), "Feedback profile write command")
     polls = {1: bytes((73, 0)), 2: bytes((0, 73))}
@@ -156,7 +160,7 @@ def compare_flashplay(original, rebuilt, pointers):
             levels = bytes((73, 0))
         check_feedback(sample, previous)
         previous = levels if pressed else bytes(2)
-        poll = (sample, polls[frame]) if frame in polls else None
+        poll = (sample, polls[frame], previous) if frame in polls else None
         require(events == step(poll), f"HCI completions in frame {frame}")
         if frame == 4:
             consume(20)

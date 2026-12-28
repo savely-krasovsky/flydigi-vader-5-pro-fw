@@ -205,7 +205,6 @@ _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                    offsetof(MotionTrack, binding) == 34,
                "motion track");
 
-extern Mapping mapping;
 void mapping_controls(void);
 void mapping_motion(void);
 void mapping_tick(void);

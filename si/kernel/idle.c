@@ -3,6 +3,7 @@
 #include "driver/power.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/tick.h"
+#include "kernel/tick_state.h"
 
 enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2, WATCHDOG_CLEAR = 1u << 6 };
 

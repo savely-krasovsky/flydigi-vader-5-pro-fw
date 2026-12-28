@@ -18,15 +18,15 @@ static int read_from(const void *backend, RecordKey key, void *data, uint16_t si
 
 static bool boot_address(void *data)
 {
+    const BootAddress *address = &boot_state()->address;
     uint8_t zeros = 0;
-    for (uint8_t i = 0; i < sizeof boot_info.address.bytes; i++)
-        if (!boot_info.address.bytes[i])
+    for (uint8_t i = 0; i < sizeof address->bytes; i++)
+        if (!address->bytes[i])
             zeros++;
-    if (zeros == sizeof boot_info.address.bytes ||
-        crc16(boot_info.address.bytes, sizeof boot_info.address.bytes) !=
-            __builtin_bswap16(boot_info.address.crc))
+    if (zeros == sizeof address->bytes ||
+        crc16(address->bytes, sizeof address->bytes) != __builtin_bswap16(address->crc))
         return false;
-    memcpy(data, boot_info.address.bytes, sizeof boot_info.address.bytes);
+    memcpy(data, address->bytes, sizeof address->bytes);
     return true;
 }
 
@@ -49,10 +49,10 @@ int records_read(RecordKey key, void *data, uint16_t size)
 {
     int result = 0;
     if (key == RECORD_ADDRESS) {
-        if (size < sizeof boot_info.address.bytes)
+        if (size < BOOT_ADDRESS_BYTES)
             return 0;
         if (boot_address(data))
-            return sizeof boot_info.address.bytes;
+            return BOOT_ADDRESS_BYTES;
     }
     const RecordBackend *store;
     if (user_key(key) || vm_only(key))

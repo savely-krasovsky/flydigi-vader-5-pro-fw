@@ -3,7 +3,7 @@
 #include "bluetooth/hid_input.h"
 #include "bluetooth/host_init.h"
 #include "bluetooth/product.h"
-#include "bluetooth/random_page.h"
+#include "bluetooth/search.h"
 #include "control/board_power.h"
 #include "control/task_state.h"
 #include "driver/br23.h"
@@ -318,7 +318,7 @@ static void schedule_classic(void)
 static uint8_t select_peer(void)
 {
     uint8_t mode = mode_state()->mode;
-    board.pairing = PAIRING_INITIAL;
+    board_set_pairing(PAIRING_INITIAL);
     if (mode == MODE_BLUETOOTH) {
         peers_select(&peers_state()->classic[PEER_BLUETOOTH]);
     } else if (mode == MODE_SWITCH) {
@@ -413,7 +413,7 @@ static void pair_link(void)
 {
     clear_peer();
     uint8_t mode = mode_state()->mode;
-    board.pairing = PAIRING_REQUESTED;
+    board_set_pairing(PAIRING_REQUESTED);
     if (mode == MODE_FLASHPLAY) {
         restart_flashplay();
         return;

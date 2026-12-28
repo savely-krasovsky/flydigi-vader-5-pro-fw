@@ -1,5 +1,4 @@
 #include "link/frame.h"
-#include "link/bus.h"
 #include "link/bus_state.h"
 #include <string.h>
 

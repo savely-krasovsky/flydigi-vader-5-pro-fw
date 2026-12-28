@@ -2,6 +2,7 @@
 #include "base/state.h"
 #include "lighting/animation.h"
 #include "lighting/led.h"
+#include "lighting/pattern_state.h"
 #include "lighting/patterns.h"
 #include "lighting/player.h"
 #include <string.h>

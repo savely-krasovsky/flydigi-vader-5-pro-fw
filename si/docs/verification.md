@@ -76,7 +76,7 @@ about interrupt timing on hardware or the code behind a modelled call.
 | --- | --- | --- | --- |
 | Bytes after a legacy PIN of four digits | Twelve bytes of a neighbouring table | Zeros | The declared length is four. The factory reads past its constant |
 | The octet after an ATT fragment | Copied to the buffer, not sent | Not copied | It is outside the source |
-| Motor levels from Main's command | Written in one instruction group, which no interrupt can divide | Written under an interrupt lock | The compiler does not promise the group, and the SPI interrupt must see both levels or neither |
+| Motor levels for Main | Main's command writes both in one instruction group, which no interrupt can divide. The outputs of an Xbox host and of Flashplay write them one after the other, so that Main can get one new level and one old | Always written under an interrupt lock | The SPI interrupt must see both levels or neither, and the compiler does not promise the group |
 | Unsupported wake pad, if the requested reset does not happen | Routes the low byte of the caller's R4 | Routes line 0 | The register has no defined value |
 | Vendor search timeout | Six bytes of the P33 routine in an event | Six bytes of the code at the same address | The event is built from a pointer that has just been cleared |
 | IDs of event listeners | Checksum of their addresses | The same, with other addresses | Only compared with each other |

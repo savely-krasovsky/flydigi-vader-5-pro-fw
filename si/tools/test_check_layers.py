@@ -32,17 +32,17 @@ CLEAN = {
 }
 
 
-def findings(changes, shared_state=()):
+def findings(changes):
     with tempfile.TemporaryDirectory() as root:
         for name, text in {**CLEAN, **changes}.items():
             path = Path(root, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        return check_layers.check(root, shared_state=list(shared_state))
+        return check_layers.check(root)
 
 
-def expect(changes, *expected, **lists):
-    found = findings(changes, **lists)
+def expect(changes, *expected):
+    found = findings(changes)
     assert len(found) == len(expected), found
     for line, (start, rule) in zip(found, expected):
         assert line.startswith(start) and rule in line, (line, start, rule)
@@ -75,7 +75,8 @@ def check_state():
     reach = {"input/reports.c": '#include "usb/usb_state.h"\n'}
     rule = "usb/usb_state.h shows variables of usb"
     expect(reach, ("input/reports.c:1: includes usb/usb_state.h:", rule))
-    expect(reach, shared_state=["usb/usb_state.h"])
+    expect({**reach, "usb/usb_state.h": "extern const uint8_t *usb_descriptor;\n"},
+           ("input/reports.c:1: includes usb/usb_state.h:", rule))
     # A header that passes the variables on shows them as well.
     expect({**reach, "usb/usb_state.h": '#include "usb/inner.h"\n',
             "usb/inner.h": "extern volatile unsigned usb_idle;\n"},
@@ -87,9 +88,6 @@ def check_state():
                                         "extern Usb *const usb_ports[2];\n"
                                         "extern uint8_t usb_heap_begin[];\n"
                                         "/* extern int usb_old; */\n"})
-    expect({}, ("SHARED_STATE:", '"usb/usb_state.h" is not shared any more; strike it out'),
-           shared_state=["usb/usb_state.h"])
-    expect(reach, ("SHARED_STATE:", "sorted"), shared_state=["usb/usb_state.h"] * 2)
     print("Variables of other directories passed")
 
 
@@ -110,12 +108,11 @@ def check_command_line():
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             status = check_layers.main([root])
-        # None of the real tree's files exist here, so every entry is stale.
         assert status == 1
         lines = output.getvalue().splitlines()
-        assert len(lines) == len(check_layers.SHARED_STATE) + 2
+        assert len(lines) == 2
         assert lines[0].startswith("base/list.h:1: includes usb/device.h: ")
-        assert lines[-1] == f"check-layers: {len(lines) - 1} finding(s)"
+        assert lines[-1] == "check-layers: 1 finding(s)"
     print("Exit status and output of the command passed")
 
 

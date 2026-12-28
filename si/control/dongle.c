@@ -1,10 +1,8 @@
 #include "bluetooth/channels.h"
 #include "bluetooth/controller_task.h"
 #include "bluetooth/host.h"
-#include "bluetooth/le_config.h"
 #include "bluetooth/le_packet.h"
 #include "bluetooth/product.h"
-#include "bluetooth/radio_config.h"
 #include "bluetooth/serial.h"
 #include "bluetooth/user_config.h"
 #include "control/board_io.h"
@@ -41,9 +39,9 @@
 
 static void dongle_identify(void)
 {
-    peers_set_local_address(bluetooth_settings.address);
+    peers_set_local_address(bluetooth_address());
     serial_identify();
-    le_identify(bluetooth_settings.address);
+    le_identify(bluetooth_address());
     USB_PAD_SET(USB_DP, USB_PAD_PULLUP, false);
     USB_PAD_SET(USB_DP, USB_PAD_PULLDOWN, false);
     USB_PAD_GPIO_MODE();

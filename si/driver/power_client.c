@@ -1,12 +1,9 @@
-#ifndef SI_POWER_CLIENT_H
-#define SI_POWER_CLIENT_H
-
-#include "driver/power.h"
+#include "driver/power_state.h"
 #include "kernel/heap.h"
 
 /* Publish each client after installing the callbacks and their context.
  * The reset request may return after an allocation failure. */
-static inline ListHead *power_client_add(ListHead *head, void *context, const PowerOps *ops)
+static ListHead *add(ListHead *head, void *context, const PowerOps *ops)
 {
     PowerClient *client = malloc(sizeof *client);
     if (!client) {
@@ -18,4 +15,12 @@ static inline ListHead *power_client_add(ListHead *head, void *context, const Po
     return list_add_tail(&client->link, head);
 }
 
-#endif
+ListHead *power_add_client(void *context, const PowerOps *ops)
+{
+    return add(&power.clients, context, ops);
+}
+
+ListHead *power_add_system_client(void *context, const PowerOps *ops)
+{
+    return add(&power.system, context, ops);
+}

@@ -1,6 +1,7 @@
 #ifndef SI_LINK_BUS_STATE_H
 #define SI_LINK_BUS_STATE_H
 
+#include "base/wire.h"
 #include "link/bus.h"
 #include "link/frame.h"
 
@@ -16,5 +17,6 @@ typedef struct {
 } BusState;
 
 extern BusState bus_state;
+extern Frame main_tx;
 
 #endif

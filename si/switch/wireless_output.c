@@ -16,9 +16,10 @@ static void xbox_output(const uint8_t *packet, ClassicRequest request)
         return;
     rumble_set_motor(MOTOR_LEFT, request.argument[1] * 255 / 100);
     rumble_set_motor(MOTOR_RIGHT, packet[14] * 255 / 100);
-    board.left = rumble_motor(MOTOR_LEFT);
-    board.right = rumble_motor(MOTOR_RIGHT);
-    rumble_update(board.left, board.right);
+    uint8_t left = rumble_motor(MOTOR_LEFT);
+    uint8_t right = rumble_motor(MOTOR_RIGHT);
+    board_set_motors(left, right);
+    rumble_update(left, right);
     if (packet[13])
         rumble_set_timeout(MOTOR_LEFT, 30);
     if (packet[14])

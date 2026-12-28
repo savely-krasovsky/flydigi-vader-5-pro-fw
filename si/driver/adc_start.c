@@ -6,7 +6,8 @@
 #include "driver/clock_lookup.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
-#include "driver/power.h"
+#include "driver/power_state.h"
+#include "kernel/arithmetic.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"
 #include <string.h>

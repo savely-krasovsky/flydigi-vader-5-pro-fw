@@ -37,8 +37,6 @@ typedef struct {
 
 _Static_assert(offsetof(UsbBulkBuffers, rx) == 136 && sizeof(UsbBulkBuffers) == 272,
                "EP1 bulk DMA banks");
-extern uint8_t control_dma[USB_DMA_STRIDE];
-extern UsbBulkBuffers usb_bulk;
 
 void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer);
 uint8_t *usb_take_rx(unsigned endpoint);

@@ -23,7 +23,6 @@ extern uint16_t system_divider;
 extern uint8_t pll_source, pll_divider, clock_profile;
 extern bool scale_voltage;
 
-void clock_enable_scaling(void);
 void clock_select_profile(unsigned hz);
 unsigned clock_target(unsigned hz);
 void clock_find_pll(unsigned hz);
@@ -31,19 +30,6 @@ uint8_t system_min_divider(unsigned hz);
 void clock_plan(unsigned source, unsigned hz);
 
 enum { CLOCK_MAIN_SELECT = 7u << 6, CLOCK_MAIN_RC = 4u << 6 };
-
-typedef struct {
-    void (*stop)(void);
-    void (*restart)(void);
-} ClockClient;
-
-_Static_assert(sizeof(ClockClient) == 8, "clock change callbacks");
-
-#define CLOCK_CRITICAL_HANDLE_REG(name, enter, exit)                                               \
-    const ClockClient clock_##name                                                                 \
-        __attribute__((section(".clock_critical_txt"), used)) = {enter, exit}
-
-extern const ClockClient clock_clients[], clock_clients_end[];
 
 static inline bool clock_prepare(unsigned hz)
 {

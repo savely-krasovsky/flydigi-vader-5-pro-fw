@@ -15,6 +15,8 @@ CHANNEL_HIGH = field("Controller.channel_argument") + 1
 
 def test_classic_acl(elf, app):
     pair = ClassicPair(elf, app)
+    for cpu in pair.both:
+        cpu.cpu.set_reg("icfg", 0x300)  # Tasks run with interrupts enabled.
     pair.windows += ((at("board", "pairing"), size("Board") - field("Board.pairing")),
                      (at("wireless_level"), 1), (at("usb_level"), 1))
 

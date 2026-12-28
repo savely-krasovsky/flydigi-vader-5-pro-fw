@@ -115,13 +115,9 @@ static void short_command(const uint8_t *data)
             return;
         send_version();
     }
-    /* Motor updates have no response. The exchange with Main reads both levels
-     * in an interrupt, which must not see only one of them changed. */
+    /* Motor updates have no response. */
     if (data[0] == SET_MOTORS) {
-        interrupt_lock();
-        board.left = data[1];
-        board.right = data[2];
-        interrupt_unlock();
+        board_set_motors(data[1], data[2]);
     }
 }
 
@@ -162,7 +158,7 @@ static void send_profile(const ProfileBlock *block, unsigned offset)
     uint8_t *data = reply + offsetof(ProfileBlock, data);
     for (unsigned i = 0; i < BLOCK_SIZE; i++, offset++)
         data[i] = offset < sizeof mapping ? ((const uint8_t *)&mapping)[offset]
-                                          : ((const uint8_t *)patterns)[offset - sizeof mapping];
+                                          : patterns_byte(offset - sizeof mapping);
     /* Profile reads accumulate directly in the checksum field. */
     uint8_t *sum = reply + offsetof(ProfileBlock, checksum);
     *sum = 0;

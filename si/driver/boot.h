@@ -18,8 +18,10 @@ typedef struct {
     uintptr_t mapped;
 } FlashMap;
 
+enum { BOOT_ADDRESS_BYTES = 6 };
+
 typedef struct {
-    uint8_t bytes[6];
+    uint8_t bytes[BOOT_ADDRESS_BYTES];
     uint16_t crc;
 } BootAddress;
 
@@ -59,7 +61,11 @@ static inline _Noreturn void board_boot_service(void)
     }
 }
 
-extern BootInfo boot_info;
+/* What the loader handed over, and the partition of the records. */
+const BootInfo *boot_state(void);
+void boot_set_handoff(const BootParameters *parameters, uint32_t size, uint8_t alignment);
+void boot_set_records(uint32_t start, uint32_t size);
+
 uint16_t battery_trim(void);
 void boot_accept(const BootParameters *parameters);
 void board_early_init(void);

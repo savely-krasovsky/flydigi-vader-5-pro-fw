@@ -34,7 +34,7 @@ static int write_chunk(void)
         return -1;
     int error = 0;
     if (!session->written) {
-        uint16_t chip = boot_info.chip_id;
+        uint16_t chip = boot_state()->chip_id;
         SdEntry first;
         memcpy(&first, session->buffer, sizeof first);
         update_transform(chip, &first, 0);
@@ -116,7 +116,7 @@ static int commit_image(void)
     update_transform(UINT16_MAX, target, 0);
     flash_write(target, updater.session->base - sizeof *target, sizeof *target);
 
-    uint16_t chip = boot_info.chip_id;
+    uint16_t chip = boot_state()->chip_id;
     SdEntry *entry = (SdEntry *)updater.session->buffer;
     update_read(entry, updater.session->base + sizeof *entry, UPDATE_BUFFER);
     for (unsigned offset = sizeof *entry;; offset += sizeof *entry) {

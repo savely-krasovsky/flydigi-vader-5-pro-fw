@@ -9,6 +9,17 @@ enum { NO_APP = -22 };
 
 ListHead active_apps = {&active_apps, &active_apps};
 
+static Application *application_from_link(ListHead *link)
+{
+    return (Application *)((char *)link - offsetof(Application, link));
+}
+
+Application *current_app(void)
+{
+    ListHead *first = active_apps.next;
+    return first == &active_apps ? NULL : application_from_link(first);
+}
+
 static Application *lookup(const Intent *intent, unsigned action)
 {
     for (Application *app = applications; app < applications_end; app++) {

@@ -55,7 +55,7 @@ static void choose_clock(const SniffWindow *settings, uint8_t source)
                 selected = LOW_POWER_CLOCK;
         }
     }
-    power.source = selected;
+    power_set_source(selected);
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *link = (RadioLink *)item;
         if (link->frame)
@@ -69,7 +69,7 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
 {
     link->mode_flags &= ~AWAKE;
     const SniffWindow *settings = baseband.window;
-    uint8_t source = power.sleep_clock;
+    uint8_t source = power_sleep_clock();
     choose_clock(settings, source);
     if (!(link->link_flags & LINK_SLAVE))
         return 4;
@@ -92,7 +92,7 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
     } else {
         width = increment = link->extra_window;
     }
-    if (power.source == LOW_POWER_CLOCK)
+    if (power_source() == LOW_POWER_CLOCK)
         ++link->window_count;
     unsigned total = BT_RX_WINDOW + width + 20;
     int offset = frame->bit_offset & 0x3ff;
@@ -130,8 +130,8 @@ unsigned radio_sniff_window(RadioLink *link, SniffAction action)
         case SNIFF_ADJUST:
             return adjust_window(link, frame);
         case SNIFF_INIT:
-            link->previous_clock = link->current_clock = power.sleep_clock;
-            if (power.sleep_clock == LOW_POWER_CLOCK)
+            link->previous_clock = link->current_clock = power_sleep_clock();
+            if (power_sleep_clock() == LOW_POWER_CLOCK)
                 link->extra_window = baseband.window->low_power.initial;
             else
                 link->extra_window = baseband.window->normal.initial;

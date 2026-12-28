@@ -97,8 +97,8 @@ functions.
   each one reads and writes the memory again, as state shared with interrupts
   needs. A pair of values that an interrupt must not divide still needs a lock.
 
-Some headers show variables to other directories today. check-layers.py lists
-them, and the list only gets shorter.
+check-layers.py fails when a directory includes a header that shows variables of
+another one.
 
 [MODULE_STATE](base/state.h) keeps a static struct in one piece, so that the
 tests find its fields.

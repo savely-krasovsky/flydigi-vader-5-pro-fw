@@ -11,7 +11,3 @@ unsigned heap_available = 0;
 
 Block free_list __attribute__((section(".mem_bss")));
 Stacks stacks __attribute__((section(".mem_bss")));
-PageTag *page_table;
-uintptr_t page_limit;
-PagePool page_pool;
-Mutex crc_lock;

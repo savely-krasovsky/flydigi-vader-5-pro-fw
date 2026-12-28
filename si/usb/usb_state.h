@@ -16,5 +16,9 @@ typedef struct {
 } UsbState;
 
 extern UsbState usb_state;
+extern uint8_t control_dma[USB_DMA_STRIDE];
+extern UsbBulkBuffers usb_bulk;
+extern uint8_t hid_rx[USB_DMA_STRIDE];
+extern uint8_t usb_aux_tx[USB_PACKET_SIZE + 2];
 
 #endif

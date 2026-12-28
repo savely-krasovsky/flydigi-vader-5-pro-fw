@@ -33,44 +33,12 @@ LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
-# The headers that show variables of their directory and are included from
-# others today. Sorted. The list only gets shorter: a header that is not here
-# fails the check, and so does an entry that no other directory includes, until
-# it is struck out.
-SHARED_STATE = [
-    "bluetooth/le_config.h",
-    "bluetooth/radio_config.h",
-    "bluetooth/random_page.h",
-    "bluetooth/user_config.h",
-    "driver/adc_voltage.h",
-    "driver/boot.h",
-    "driver/charger.h",
-    "driver/clock_lookup.h",
-    "driver/clock_plan.h",
-    "driver/flash.h",
-    "driver/mmu.h",
-    "driver/power.h",
-    "driver/power_client.h",
-    "driver/wakeup.h",
-    "kernel/kernel_state.h",
-    "kernel/tick.h",
-    "lighting/animation.h",
-    "lighting/patterns.h",
-    "link/board.h",
-    "link/bus.h",
-    "profile/mapping.h",
-    "profile/report.h",
-    "system/apps.h",
-    "usb/bus.h",
-    "usb/endpoint.h",
-    "usb/hid.h",
-]
-
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 # A variable that others may write: neither a function nor a constant, nor an
-# address that the linker script defines, which is an array without a size.
-VARIABLE = re.compile(r"^extern (?!const\b)(?![^;]*\*const )[^;()]*(?<!\[\]);", re.MULTILINE)
+# address that the linker script defines, which is an array without a size. A
+# pointer to a constant is a variable.
+VARIABLE = re.compile(r"^extern (?!const\b[^;*]*;)(?![^;]*\*const )[^;()]*(?<!\[\]);", re.MULTILINE)
 
 
 def layer_of(directory, layers):
@@ -113,20 +81,15 @@ def state_headers(files):
         found |= more
 
 
-def check(root, layers=None, mutual=None, shared_state=None):
+def check(root, layers=None, mutual=None):
     """Return the findings for the tree at root, one line each."""
     layers = LAYERS if layers is None else layers
     mutual = MUTUAL if mutual is None else mutual
-    shared_state = SHARED_STATE if shared_state is None else shared_state
 
     findings = []
-    if list(shared_state) != sorted(set(shared_state)):
-        findings.append("SHARED_STATE: keep the entries sorted and without repeats")
-
     order = list(layers)
     files = sources(Path(root), layers)
     state = state_headers(files)
-    seen = set()
     for name, text in files.items():
         directory = name.split("/")[0]
         layer = layer_of(directory, layers)
@@ -145,14 +108,7 @@ def check(root, layers=None, mutual=None, shared_state=None):
                 findings.append(f"{where} "
                                 f"{SIBLING_RULE.format(directory=directory, target=target)}")
             elif included in state:
-                if included in shared_state:
-                    seen.add(included)
-                else:
-                    findings.append(f"{where} "
-                                    f"{STATE_RULE.format(included=included, target=target)}")
-
-    for name in sorted(set(shared_state) - seen):
-        findings.append(f"SHARED_STATE: \"{name}\" is not shared any more; strike it out")
+                findings.append(f"{where} {STATE_RULE.format(included=included, target=target)}")
     return findings
 
 

@@ -184,7 +184,7 @@ The [page helper](../kernel/heap_internal.h) recognizes zero and
 in `take_block` pass addresses inside the arena. With a valid free list
 these addresses are positive and page-aligned. The lowest possible
 address is `0xf000` (480 stack pages of 128 bytes each) or `0x20f000`
-with the [MMU](../driver/mmu.h) enabled. The virtual limit is `0x230000`.
+with the [MMU](../kernel/mmu.h) enabled. The virtual limit is `0x230000`.
 Thus the signed tests at `0x1e2e452` and `0x1e2e498` cannot select the
 sentinel paths. They account for 4 and 60 bytes at file offsets
 `0x2e3ae` and `0x2e3e2`.
@@ -218,7 +218,7 @@ counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
   sector count and sets `MASS_READY` before the test. No other writer clears
   it during that interval. The two six-byte fallbacks are at `0x1e01332`
   and `0x1e01412`.
-* [MMU initialization](../driver/mmu.c) sets `mmu_enabled` and disabling the
+* [MMU initialization](../kernel/mmu.c) sets `mmu_enabled` and disabling the
   hardware leaves the software flag set. Before initialization the
   [empty-range tests](../tests/diff/test_diff_memory.py) reach four physical base
   calculations in `mmu_unmap`, `mmu_extend`, `mmu_trim` and `mmu_move`.

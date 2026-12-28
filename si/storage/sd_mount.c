@@ -13,7 +13,7 @@ MODULE_VERSION_EXPORT(sdfile, 0x020000);
 int sd_start(void)
 {
     memset(&sd_image, 0, sizeof sd_image);
-    const FlashMap map = boot_info.map;
+    const FlashMap map = boot_state()->map;
     sd_image.map = map;
     const SdEntry *app = (const SdEntry *)map.mapped;
     sd_image.app = app;
@@ -30,10 +30,9 @@ int sd_start(void)
             break;
     }
 
-    boot_info.vm.start = volume->start;
-    boot_info.vm.size = volume->size;
+    boot_set_records(volume->start, volume->size);
     flash_open(NULL);
-    flash_control(FLASH_CONFIGURE, (uintptr_t)&boot_info);
+    flash_control(FLASH_CONFIGURE, (uintptr_t)boot_state());
     unsigned capacity = 0;
     flash_control(FLASH_CAPACITY, (uintptr_t)&capacity);
     file_mount(NULL, sd_root, sdfile_name, 0, NULL);

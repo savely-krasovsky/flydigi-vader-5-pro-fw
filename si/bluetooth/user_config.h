@@ -29,7 +29,8 @@ _Static_assert(sizeof(UserSettings) == 32 && offsetof(UserSettings, rf_power) ==
                    offsetof(UserSettings, usb_mic_gain) == 30,
                "BR23 application settings");
 
-extern BluetoothSettings bluetooth_settings;
+/* The address of this controller, six bytes. */
+const uint8_t *bluetooth_address(void);
 void user_config_load(void);
 
 #endif

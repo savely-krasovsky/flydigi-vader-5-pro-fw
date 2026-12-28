@@ -61,7 +61,7 @@ static int sd_write(StorageFile *file, const void *data, unsigned length)
     if (length > left)
         length = left;
     uint32_t offset = file_flash_offset((void *)(state->entry.start + state->position));
-    unsigned unit = boot_info.vm.alignment == 1 ? FLASH_PAGE_BYTES : FLASH_SECTOR_BYTES;
+    unsigned unit = boot_state()->vm.alignment == 1 ? FLASH_PAGE_BYTES : FLASH_SECTOR_BYTES;
     /* Validate the entire write before programming any page. Setting
      * a flash bit back to one would require an erase. */
     unsigned remaining = length;

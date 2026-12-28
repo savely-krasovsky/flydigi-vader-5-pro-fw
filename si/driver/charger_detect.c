@@ -2,6 +2,7 @@
 #include "driver/charger_state.h"
 #include "driver/p33.h"
 #include "driver/regulator.h"
+#include "driver/wake_source.h"
 #include "driver/wakeup.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"

@@ -1,5 +1,6 @@
 #include "lighting/patterns.h"
 #include "lighting/animation.h"
+#include "lighting/pattern_state.h"
 #include "lighting/player.h"
 #include <string.h>
 
@@ -191,6 +192,11 @@ Pattern
             [ELYSIA_CHARGED] = {TIMING(8, 2, 30, 1),
                                 .frames = {SWEEP(CORAL), SOLID(CORAL), SOLID(CORAL), SOLID(CORAL)}},
 };
+
+uint8_t patterns_byte(unsigned offset)
+{
+    return ((const uint8_t *)patterns)[offset];
+}
 
 void patterns_upload(const uint8_t *data, uint16_t size)
 {

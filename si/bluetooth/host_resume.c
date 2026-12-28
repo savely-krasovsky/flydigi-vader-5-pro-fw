@@ -11,7 +11,7 @@ void host_resume_advertising(const HciDisconnection *event)
     enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
     uint8_t peer[6];
 
-    if ((connection_state()->incoming == 1 || board.pairing == PAIRING_INITIAL) &&
+    if ((connection_state()->incoming == 1 || board_pairing() == PAIRING_INITIAL) &&
         event->reason == CONNECTION_TIMEOUT)
         connection_set_wired_requested(0);
     uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;

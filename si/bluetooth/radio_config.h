@@ -56,7 +56,6 @@ _Static_assert(sizeof(OscillatorRecord) == 6 && offsetof(OscillatorRecord, offse
                "Radio oscillator record");
 
 extern RadioConfig radio_config;
-void radio_set_clock(unsigned frequency);
 void radio_set_fixed_power(void);
 void radio_set_max_power(void);
 

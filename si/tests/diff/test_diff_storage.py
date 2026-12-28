@@ -76,7 +76,7 @@ def test_addresses(elf, app):
     class AddressFiles(Files):
         def file_open(self, *args):
             # The nested VFS search runs on the caller's task stack.
-            self.events.append(("open depth", self.call_stack - self.cpu.get_reg("sp")))
+            require(self.call_stack - self.cpu.get_reg("sp") <= 68, "Address reader stack frame")
             return super().file_open(*args)
 
         def file_write(self, handle, data, size, reserved):

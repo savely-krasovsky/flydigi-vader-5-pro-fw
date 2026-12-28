@@ -1,30 +1,8 @@
 #ifndef SI_ADC_VOLTAGE_H
 #define SI_ADC_VOLTAGE_H
 
-#include "driver/adc.h"
-#include "driver/adc_conversion.h"
-#include "driver/boot.h"
-#include "kernel/arithmetic.h"
-
-static inline unsigned adc_bandgap_mv(void)
-{
-    unsigned trim = boot_info.trim >> 4;
-    double correction = (trim & 31) * 3.2;
-    return 1168.0 + (trim & 32 ? -correction : correction);
-}
-
-/* The reference channel can read zero before the first scan. Either
- * measurement path then reports zero. */
-static inline unsigned adc_measure_mv(unsigned measured, unsigned reference)
-{
-    return divide(adc_bandgap_mv() * measured, reference);
-}
-
-static inline unsigned adc_battery_mv(void)
-{
-    unsigned reference = adc_sum(ADC_BANDGAP);
-    unsigned battery = adc_sum(ADC_BATTERY);
-    return adc_measure_mv(battery, reference) * 4;
-}
+/* The reference voltage of this chip, from its trim word. */
+unsigned adc_bandgap_mv(void);
+unsigned adc_battery_mv(void);
 
 #endif

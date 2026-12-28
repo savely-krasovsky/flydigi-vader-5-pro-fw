@@ -58,7 +58,7 @@ ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 .bss.task_lists (NOLOAD) : { *(.os_bss) }
 .bss.kernel (NOLOAD) : {
     *(.mem_bss) *(.bss.mmu_enabled)
-    */kernel/kernel_state.o(.bss.page_*)
+    *(.bss.page_table) *(.bss.page_limit) *(.bss.page_pool)
     *(.bss.lock_depth) *(.bss.os_ticks) *(.bss.tick_client)
     *(.bss.sleep_cycles) *(.bss.paused_count) *(.bss.tick_paused)
 }

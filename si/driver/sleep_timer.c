@@ -2,7 +2,7 @@
 #include "driver/p33_bus.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "driver/power.h"
+#include "driver/power_state.h"
 
 enum { SECOND_US = 1000000 };
 

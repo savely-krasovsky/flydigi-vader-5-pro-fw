@@ -176,5 +176,5 @@ void update_transform(uint16_t seed, void *header, uint32_t offset)
 
 uint32_t update_base(void)
 {
-    return boot_info.map.physical;
+    return boot_state()->map.physical;
 }

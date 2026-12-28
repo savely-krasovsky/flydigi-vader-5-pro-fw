@@ -1,6 +1,8 @@
 #include "link/board.h"
+#include "kernel/interrupt.h"
 #include "lighting/led.h"
 #include "lighting/patterns.h"
+#include "link/board_state.h"
 #include "system/flags.h"
 
 /* The reassembly limits exceed the lengths accepted by the final handlers.
@@ -19,6 +21,30 @@ Board board = {
     /* Out-of-range sentinels make the first valid display request a change. */
     .display = {.link = 4, .enabled = 2, .mode = 6},
 };
+
+uint8_t board_pairing(void)
+{
+    return board.pairing;
+}
+
+void board_set_pairing(uint8_t pairing)
+{
+    board.pairing = pairing;
+}
+
+void board_set_display(bool enabled)
+{
+    board.display_enabled = enabled;
+}
+
+void board_set_motors(uint8_t left, uint8_t right)
+{
+    interrupt_lock();
+    board.left = left;
+    board.right = right;
+    interrupt_unlock();
+}
+
 void board_update_pairing(void)
 {
     enum { PAIR_SEARCHING = 0, PAIR_LINKED = 1 };

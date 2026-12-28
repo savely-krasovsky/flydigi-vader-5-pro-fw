@@ -35,9 +35,9 @@ void board_io_start(void)
     buttons_init();
     buttons_power_init();
     if (!(GPIO_A->input & WAKE_PIN)) {
-        board.display_enabled = 0;
+        board_set_display(false);
         board_pulse();
     } else
-        board.display_enabled = 1;
+        board_set_display(true);
     board_release_pulse();
 }

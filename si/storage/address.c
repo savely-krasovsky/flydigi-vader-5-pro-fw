@@ -107,7 +107,7 @@ int address_start(void)
         if (status == ERASED || !status)
             continue;
         uint32_t offset = file_flash_offset(addresses.base);
-        unsigned command = boot_info.vm.alignment == 1 ? ERASE_PAGE : ERASE_SECTOR;
+        unsigned command = boot_state()->vm.alignment == 1 ? ERASE_PAGE : ERASE_SECTOR;
         flash_control(command, offset);
         if (command == ERASE_PAGE)
             flash_control(command, offset + FLASH_PAGE_BYTES);

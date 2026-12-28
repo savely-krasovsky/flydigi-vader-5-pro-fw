@@ -1,6 +1,9 @@
 #include "driver/crc.h"
 #include "driver/br23.h"
-#include "kernel/kernel_state.h"
+#include "kernel/mutex.h"
+
+/* The CRC unit holds one calculation at a time. */
+static Mutex crc_lock;
 
 void crc_start(void)
 {

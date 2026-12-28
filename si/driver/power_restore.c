@@ -1,6 +1,6 @@
 #include "driver/power_io.h"
 #include "driver/br23.h"
-#include "driver/power.h"
+#include "driver/power_state.h"
 
 enum { CLEAR_PENDING = 1u << 6 };
 static void port_restore(Gpio *port, const PortSettings *settings)

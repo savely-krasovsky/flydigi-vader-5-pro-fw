@@ -2,7 +2,7 @@
 #include "driver/br23.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
-#include "driver/power.h"
+#include "driver/power_state.h"
 
 void power_reset(void)
 {

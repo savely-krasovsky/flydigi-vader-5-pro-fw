@@ -30,6 +30,8 @@ class FramePair(TrackPair):
     def __init__(self, elf, app, start, end, name, model=Profile):
         super().__init__(elf, app, model)
         self.start, self.name = start, name
+        for cpu in self.both:
+            cpu.cpu.set_reg("icfg", 0x300)  # Tasks run with interrupts enabled.
         self.factory.hook(end, lambda *_: self.factory.cpu.set_reg("rets", RETURN))
 
     def tick(self, *args):

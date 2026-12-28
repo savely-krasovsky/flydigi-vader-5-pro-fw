@@ -1,5 +1,5 @@
 #include "driver/delay.h"
-#include "driver/power.h"
+#include "driver/power_state.h"
 
 /* The radio uses this loop before the scheduler owns the hardware timers. */
 void delay(unsigned count)

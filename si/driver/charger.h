@@ -5,14 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct {
-    uint8_t enabled, power_on, full_voltage, full_current, current, pulldown;
-    uint16_t off_filter;
-} ChargerConfig;
-
-_Static_assert(sizeof(ChargerConfig) == 8 && offsetof(ChargerConfig, off_filter) == 6,
-               "charger settings");
-
 typedef enum {
     CHARGE_START,
     CHARGE_CLOSE,
@@ -37,9 +29,7 @@ typedef enum {
 _Static_assert(sizeof(ChargeStatus) == sizeof(uint32_t), "Charger status word");
 
 struct DeviceNode;
-extern ChargerConfig charger_config;
 int charger_start(const struct DeviceNode *node, const void *config);
-extern uint8_t charger_control;
 
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
 /* Provided by control/, which posts the event to the application. */

@@ -3,6 +3,7 @@
 #include "driver/charger.h"
 #include "feedback/rumble.h"
 #include "link/board.h"
+#include "link/board_state.h"
 #include "link/bus_state.h"
 #include "system/cable.h"
 #include "system/flags.h"

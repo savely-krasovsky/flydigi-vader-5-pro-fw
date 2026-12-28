@@ -4,6 +4,14 @@
 #include "driver/charger.h"
 
 typedef struct {
+    uint8_t enabled, power_on, full_voltage, full_current, current, pulldown;
+    uint16_t off_filter;
+} ChargerConfig;
+
+_Static_assert(sizeof(ChargerConfig) == 8 && offsetof(ChargerConfig, off_filter) == 6,
+               "charger settings");
+
+typedef struct {
     const ChargerConfig *config;
     volatile uint8_t online;
     volatile uint8_t ready;
@@ -23,5 +31,7 @@ typedef struct {
 } ChargerState;
 
 extern ChargerState charger_state;
+extern ChargerConfig charger_config;
+extern uint8_t charger_control;
 
 #endif

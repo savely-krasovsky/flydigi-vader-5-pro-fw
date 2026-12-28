@@ -4,7 +4,7 @@
 #include "bluetooth/host_advertising.h"
 #include "bluetooth/host_state.h"
 #include "bluetooth/inquiry_data.h"
-#include "bluetooth/random_page.h"
+#include "bluetooth/search.h"
 #include "bluetooth/transport.h"
 #include "kernel/task.h"
 #include "system/connection.h"

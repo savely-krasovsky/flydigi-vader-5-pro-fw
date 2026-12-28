@@ -1,11 +1,37 @@
-#include "driver/mmu.h"
 #include "driver/br23.h"
 #include "kernel/context.h"
 #include "kernel/fault.h"
 #include "kernel/kernel_state.h"
+#include "kernel/mmu.h"
+#include "base/state.h"
 #include <string.h>
 
 enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };
+
+/* Each set bit represents a free page. The second level has a bit for
+ * each nonempty word so the allocator can take the highest page first. */
+typedef struct {
+    uint32_t available[PAGE_COUNT / PAGES_PER_WORD];
+    uint32_t groups[2];
+    uintptr_t begin, end;
+    unsigned bytes;
+    uint16_t first, limit, used, capacity;
+} PagePool;
+
+_Static_assert(sizeof(PagePool) == 220 && offsetof(PagePool, groups) == 192 &&
+                   offsetof(PagePool, used) == 216,
+               "physical RAM");
+
+/* Generic mappings publish the low byte before updating the valid bit
+ * in the high byte. Use byte accesses for these packed hardware tags.
+ * The context switch replaces aligned entries as complete halfwords. */
+typedef struct __attribute__((packed)) {
+    uint16_t page : 13;
+    uint16_t valid : 1;
+    uint16_t reserved : 2;
+} PageTag;
+
+_Static_assert(sizeof(PageTag) == sizeof(uint16_t) && _Alignof(PageTag) == 1, "BR23 page tag");
 
 /* The interrupt vectors and translation table split free physical RAM
  * into a low extent after the application and a high extent after the table. */
@@ -13,6 +39,10 @@ extern uint8_t __heap_start[], __heap_end[], __heap_high_start[], __heap_high_en
 static PageTag mmu_table[PAGE_COUNT] __attribute__((section(".mmu_tlb_segment")));
 
 bool mmu_enabled;
+
+MODULE_STATE PagePool page_pool;
+MODULE_STATE PageTag *page_table;
+uintptr_t page_limit;
 
 /* Startup installs one virtual window. Until then page numbers are physical. */
 #define PAGE_INDEX(address) (((address) - (mmu_enabled ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)

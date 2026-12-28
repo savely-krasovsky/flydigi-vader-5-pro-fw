@@ -30,6 +30,5 @@ void radio_stop_random_page(void);
 uint8_t radio_search_channel(uint8_t frequency);
 void random_page_received(RadioFrame *frame, unsigned status);
 void random_page_timeout(void);
-void radio_random_page(const uint8_t *address, uint32_t timeout_ms);
 
 #endif

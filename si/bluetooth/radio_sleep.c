@@ -5,7 +5,7 @@
 uint32_t radio_elapsed(uint32_t usec)
 {
     int correction = 0;
-    if (!power.source && rc_clock()->enabled) {
+    if (!power_source() && rc_clock()->enabled) {
         /* Convert the calibrated RC period error to microseconds. The
          * controller truncates the 12.5 ms count before applying the
          * 2.5 microsecond bias and converting back to a signed word. */

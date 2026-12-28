@@ -76,8 +76,7 @@ static void feedback(void)
             }
         }
     }
-    board.left = feedback_left;
-    board.right = feedback_right;
+    board_set_motors(feedback_left, feedback_right);
     flashplay_state.feedback_buttons = buttons;
 }
 

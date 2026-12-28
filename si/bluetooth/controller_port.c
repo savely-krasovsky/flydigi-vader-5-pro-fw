@@ -4,7 +4,7 @@
 #include "bluetooth/packet_pool.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
-#include "driver/power_client.h"
+#include "driver/power.h"
 #include "driver/sleep_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/task_timer.h"
@@ -84,5 +84,5 @@ void bt_format_address(const uint8_t *address)
 ListHead *radio_power_register(void *context, const PowerOps *ops)
 {
     radio_rearm_sleep();
-    return power_client_add(&power.clients, context, ops);
+    return power_add_client(context, ops);
 }

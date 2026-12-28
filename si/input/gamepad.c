@@ -77,7 +77,7 @@ void gamepad_sample(void)
         link_flags_set(1);
     }
     if (board_wake_held()) {
-        board.display_enabled = 1;
+        board_set_display(true);
         connection_set_wake_delay(80);
         mode_state_set_pending(WAKE_MODE);
         task_post(bt_main_name, BT_POWER_OFF, 0, NULL);

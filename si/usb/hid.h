@@ -4,9 +4,6 @@
 #include "usb/device.h"
 #include "usb/endpoint.h"
 
-extern uint8_t hid_rx[USB_DMA_STRIDE];
-extern uint8_t usb_aux_tx[USB_PACKET_SIZE + 2];
-
 enum { HANDSHAKE_ADDRESS = 1, HANDSHAKE_CONFIRM = 2, HANDSHAKE_BAUD = 3, HANDSHAKE_TIMEOUT = 5 };
 
 enum { HID_FIRST_READY = 1, HID_SECOND_READY = 2 };

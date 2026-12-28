@@ -1,4 +1,5 @@
 #include "bluetooth/radio_config.h"
+#include "bluetooth/controller_task.h"
 #include "bluetooth/le_scheduler.h"
 #include "driver/br23.h"
 

@@ -10,10 +10,7 @@
 
 void board_power_setup(void)
 {
-    power.enter = board_sleep_enter;
-    power.exit = board_sleep_exit;
-    power.power_off = board_power_off;
-    power.off_mode = 0;
+    power_set_board(board_sleep_enter, board_sleep_exit, board_power_off);
     records_load_settings();
     if (settings_state()->wake_variant == WAKE_ALTERNATE)
         wake_configure(&wake_profiles[0]);

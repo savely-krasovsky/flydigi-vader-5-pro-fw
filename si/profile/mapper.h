@@ -15,6 +15,8 @@ typedef struct {
     int (*random_bytes)(uint8_t *, uint8_t);
 } Mapper;
 
+/* The mapping in use, as Main uploads it. */
+extern Mapping mapping;
 extern Mapper mapper;
 
 #endif

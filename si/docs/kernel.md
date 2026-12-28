@@ -70,7 +70,7 @@ the scheduler resumes.
 
 ## Virtual memory and interrupts
 
-The [MMU driver](../driver/mmu.c) manages 941 physical pages in two RAM
+The [page allocator](../kernel/mmu.c) manages 941 physical pages in two RAM
 extents. [Startup](../kernel/kernel.c) rounds the extents inward to leave
 the interrupt vectors and translation table untouched. Following the
 [BR23 RAM layout](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L434-L445),

@@ -11,7 +11,7 @@ MODULE_STATE struct {
     UserSettings settings;
 } user_config;
 
-BluetoothSettings bluetooth_settings = {
+static BluetoothSettings bluetooth_settings = {
     .name = "JL-BR22",
     .address = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
     .rf_power = 10,
@@ -110,4 +110,9 @@ void user_config_load(void)
     if (records_read(RECORD_LRC, &window, 9) > 0)
         radio_sniff_configure(&window);
     radio_sniff_init();
+}
+
+const uint8_t *bluetooth_address(void)
+{
+    return bluetooth_settings.address;
 }

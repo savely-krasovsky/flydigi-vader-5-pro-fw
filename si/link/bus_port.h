@@ -2,6 +2,7 @@
 #define SI_BUS_PORT_H
 
 #include "kernel/interrupt.h"
+#include "base/wire.h"
 #include "link/bus.h"
 
 enum {

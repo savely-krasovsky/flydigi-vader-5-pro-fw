@@ -3,6 +3,7 @@
 #include "kernel/semaphore.h"
 #include "kernel/task.h"
 #include "lighting/led.h"
+#include "lighting/pattern_state.h"
 #include "lighting/player.h"
 #include <string.h>
 

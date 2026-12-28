@@ -17,8 +17,6 @@ _Static_assert(sizeof(WakePin) == 4 && offsetof(WakePin, attributes) == 2, "wake
 _Static_assert(sizeof(WakeConfig) == 48 && offsetof(WakeConfig, charge) == 32, "wake sources");
 
 extern const WakeConfig wake_profiles[2];
-extern const WakeConfig *active_wake;
-extern uint8_t wake_mask;
 
 void wake_clear(unsigned index);
 void wake_enable_pin(unsigned index);

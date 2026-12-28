@@ -1,7 +1,7 @@
 #include "control/user.h"
 #include "base/state.h"
 #include "bluetooth/hci.h"
-#include "bluetooth/random_page.h"
+#include "bluetooth/search.h"
 #include "control/gamepad.h"
 #include "control/reconnect.h"
 #include "control/task_state.h"

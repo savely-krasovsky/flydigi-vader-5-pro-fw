@@ -1,5 +1,5 @@
 #include "kernel/sleep.h"
-#include "driver/power_client.h"
+#include "driver/power.h"
 #include "kernel/idle.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
@@ -49,7 +49,7 @@ static ListHead *tick_client;
 
 void sleep_register(void)
 {
-    tick_client = power_client_add(&power.system, NULL, &tick_ops);
+    tick_client = power_add_system_client(NULL, &tick_ops);
 }
 
 REGISTER_LP_TARGET(otg_idle_target) = {otg_name, otg_idle};

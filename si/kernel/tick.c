@@ -1,15 +1,16 @@
 #include "kernel/tick.h"
+#include "base/state.h"
 #include "driver/br23.h"
+#include "driver/clock_client.h"
 #include "driver/clock_lookup.h"
-#include "driver/clock_plan.h"
 #include "driver/power.h"
 #include "kernel/idle.h"
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
+#include "kernel/tick_state.h"
 
 volatile uint32_t jiffies = 10;
 
-/* The scheduler counts from zero. Public clocks in runtime start at ten. */
 volatile uint32_t os_ticks;
 
 INTERRUPT void tick_irq(void)
@@ -35,9 +36,9 @@ void tick_restart(void)
 
 CLOCK_CRITICAL_HANDLE_REG(tick, tick_stop, tick_restart);
 
-volatile uint32_t sleep_cycles = 0;
-static uint32_t paused_count = 0;
-volatile uint8_t tick_paused = 0;
+MODULE_STATE volatile uint32_t sleep_cycles = 0;
+MODULE_STATE uint32_t paused_count = 0;
+MODULE_STATE volatile uint8_t tick_paused = 0;
 
 void tick_pause(void *context, uint32_t usec)
 {
@@ -74,6 +75,11 @@ void tick_resume(void *context, uint32_t usec)
     TICK_TIMER->period = period;
     TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;
     tick_paused = 0;
+}
+
+bool tick_is_paused(void)
+{
+    return tick_paused;
 }
 
 uint32_t uptime_ticks(void)
