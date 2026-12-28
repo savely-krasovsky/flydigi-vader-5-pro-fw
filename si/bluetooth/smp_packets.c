@@ -1,11 +1,5 @@
 #include "bluetooth/smp_packets.h"
 
-const FeatureResponse pairing_features = {
-    .header = {LE_PACKET(SMP_CID, sizeof(PairingPacket))},
-    .response = {
-        PAIRING_RESPONSE,
-        {.io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3}}};
-
 /* Each variable-length template uses a prefix of the same sample value.
  * The sender replaces every octet of that field before passing it to HCI. */
 #define SAMPLE_ADDRESS    0x1b, 0xf7, 0x9b, 0xed, 0x36, 0xe8, 0x7c

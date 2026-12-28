@@ -27,21 +27,21 @@ void le_parameter_update(uint16_t handle, uint8_t identifier, uint8_t *reply)
 
 /* Both serial writes and Flashplay commands publish the payload in
  * wire order. The shared receive flag goes up after the final byte. */
-static inline void receive_value(const uint8_t *value, int length)
+static inline void receive_value(const uint8_t *packet, int length)
 {
     /* The host tests the low half of its word index against a signed
      * length. Both callers derive it from a single L2CAP length byte. */
     for (unsigned i = 0; (uint16_t)i < length; ++i)
-        controller.le_write.bytes[i] = value[i];
+        controller.le_write.bytes[i] = packet[(uint16_t)i + 11];
     controller.le_received = 1;
 }
 
-void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2cap_length)
+void att_write_request(uint16_t handle, const uint8_t *packet)
 {
     if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         /* The HID profile never reads the length. The serial path
          * samples it only after selecting the active profile. */
-        receive_value(value, l2cap_length[0] - (int)sizeof(AttWriteHeader));
+        receive_value(packet, packet[4] - (int)sizeof(AttWriteHeader));
         att_write_complete();
         controller.le_subscribed = 1;
         controller.peer_state = 1;
@@ -72,9 +72,9 @@ void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2c
     att_update_parameters();
 }
 
-void att_write_command(const uint8_t *value, int length, AclPrimary *reply)
+void att_write_command(const uint8_t *packet, int length, AclPrimary *reply)
 {
-    receive_value(value, length);
+    receive_value(packet, length);
     controller.le_subscribed = 1;
     controller.peer_state = 1;
     flashplay_command(controller.le_write.bytes, length, *reply->main + SHORT_REPLY);

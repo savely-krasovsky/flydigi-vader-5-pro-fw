@@ -244,6 +244,61 @@ def compare(elf, app):
     require(pair.command(7, b"start")[4] == 0, "Completion while assembling verification reply")
     require(all(cpu.change is None and cpu.input_paused == 1 for cpu in pair.both),
             "Late completion keeps input paused")
+
+    # Seed the last fragment of a partial or full block. Both the saved
+    # error bit and the current checksum must permit submission. The high
+    # bits of the saved byte do not participate in the decision.
+    data = bytes(range(32))
+    flags = (False, True)
+    for index, final, valid, saved in product((1, 15), flags, flags, (0, 1, 128, 129)):
+        prefix = bytes([0xA5])*(index*32)
+        seq = index | (128 if final else 0)
+        for cpu in pair.both:
+            cpu.result = cpu.status = 0
+            cpu.store(STAGING, prefix)
+            cpu.write(CONTROLLER+206, "H", len(prefix))
+            cpu.write(CONTROLLER+480, "IB", 1024, saved)
+        reply = pair.command(5, data, seq, valid)
+        discard = not valid or bool(saved & 1)
+        submit = not discard and (final or index == 15)
+        block = prefix + data
+        for cpu in pair.both:
+            calls = [e for e in cpu.events if e[0] in ("submit", "wait")]
+            require(calls == ([("submit", 2, block), ("wait",)] if submit else []),
+                    "Fragment submission and payload")
+            require(cpu.read(CONTROLLER+206, "H") == (0 if submit or discard else len(block),),
+                    "Pending bytes after fragment")
+            credited = 1024 + (len(block) if submit else 0)
+            require(cpu.read(CONTROLLER+480, "IB") == (credited, 0 if discard else saved),
+                    "Fragment accounting and retained status")
+        if submit:
+            require(reply is not None and reply[1:5] == bytes([seq, 6, 5, 0]),
+                    "Acknowledged fragment sequence")
+        else:
+            require(reply is None, "No acknowledgment before submission")
+
+    # The wait accepts completion during its 101st delay. A worker that
+    # needs one more interval cannot publish a result before the response.
+    for completion in (1, 100, 101, 102):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+4, "B", 0)
+            cpu.write(CONTROLLER+96, "B", 1)
+            cpu.polls = 0
+
+            def delay(ticks, *_, cpu=cpu, deadline=completion):
+                cpu.events.append(("delay", ticks))
+                if ticks == 2:
+                    cpu.polls += 1
+                    if cpu.polls == deadline:
+                        cpu.write(CONTROLLER+4, "B", 1)
+
+            cpu.hook(cpu.symbols.get("task_delay", 0x1908), delay)
+        reply = pair.command(7, b"start")
+        require(reply is not None and reply[4] == int(completion > 101),
+                "Verification polling deadline")
+        for cpu in pair.both:
+            require(cpu.polls == min(completion, 101) and cpu.input_paused == int(completion <= 101),
+                    "Verification poll count and input pause")
     return pair.results()
 
 

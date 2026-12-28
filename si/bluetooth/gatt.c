@@ -117,11 +117,11 @@ static inline __attribute__((always_inline)) void single_descriptor(unsigned sta
 static void find_information(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
-        single_descriptor(query->start);
+        single_descriptor((query->start[0] | query->start[1] << 8));
         return;
     }
     if (!descriptor_list(query, reply))
-        single_descriptor(query->start);
+        single_descriptor((query->start[0] | query->start[1] << 8));
 }
 
 static void find_by_type(const AttQuery *query, AclPrimary *reply)
@@ -151,7 +151,7 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
 static void read_type(const AttQuery *query, AclReplies *replies)
 {
     AclPrimary *reply = replies->primary;
-    unsigned start = query->start;
+    unsigned start = (query->start[0] | query->start[1] << 8);
     const LeRequest *range = &controller.le_request;
     switch (query->type) {
         default:
@@ -194,7 +194,7 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             }
             break;
         case PNP_ID:
-            if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 1)) {
+            if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
                 att_error(start, ATT_READ_BY_TYPE, NOT_FOUND);
                 return;
             }
@@ -218,13 +218,13 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
 {
     if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         if (query->type == PRIMARY) {
-            if (query->start == 12) {
+            if ((query->start[0] | query->start[1] << 8) == 12) {
                 ATT_LOAD_REPLY((*reply->main), catalog.serial_group, query->bearer);
                 enum { UUID_OFFSET = sizeof catalog.serial_group - sizeof catalog.serial_service };
                 for (unsigned i = 0; i < sizeof catalog.serial_service; i++)
                     (*reply->main)[UUID_OFFSET + i] = catalog.serial_service[i];
                 hci_send_acl((*reply->main) + 1, sizeof catalog.serial_group - 1);
-            } else if (query->start == 1)
+            } else if ((query->start[0] | query->start[1] << 8) == 1)
                 ATT_SEND_REPLY((*reply->main), catalog.serial_groups, query->bearer);
         }
         return;
@@ -278,27 +278,25 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
     } else {
         return;
     }
-    att_error(query->start, ATT_READ_GROUP, NOT_FOUND);
+    att_error((query->start[0] | query->start[1] << 8), ATT_READ_GROUP, NOT_FOUND);
 }
 
 void att_receive(const AttQuery *query, AclReplies *replies)
 {
-    uint8_t opcode = query->pdu[0];
+    uint8_t opcode = query->opcode;
     switch (opcode) {
         case ATT_WRITE:
-            att_write_request(query->start, query->pdu + sizeof(AttWriteHeader),
-                              query->l2cap_length);
+            att_write_request((query->start[0] | query->start[1] << 8), query->packet);
             break;
         case ATT_WRITE_COMMAND:
-            att_write_command(query->pdu + sizeof(AttWriteHeader),
-                              query->l2cap_length[0] - (int)sizeof(AttWriteHeader),
+            att_write_command(query->packet, query->packet[4] - (int)sizeof(AttWriteHeader),
                               replies->primary);
             break;
         case ATT_READ:
-            att_read(query->start, &query->bearer, replies->primary);
+            att_read((query->start[0] | query->start[1] << 8), &query->bearer, replies->primary);
             break;
         case ATT_READ_BLOB:
-            att_read_blob(query->start);
+            att_read_blob((query->start[0] | query->start[1] << 8));
             break;
         case ATT_EXCHANGE_MTU:
             att_mtu(controller.flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);

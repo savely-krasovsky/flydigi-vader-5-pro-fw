@@ -254,7 +254,8 @@ and unwind information. Variable location lists refer to the old registers
 and are omitted. Both paths work without the original firmware.
 
 The [LTO link](../tools/lto_link.py) schedules the inlined
-[gamepad loop](../tools/gamepad_schedule.py) alongside the
+[gamepad loop](../tools/gamepad_schedule.py),
+[ACL dispatcher](#acl-dispatch),
 [Classic RX interrupt](../tools/irq_schedule.py) and
 [receive loop](../tools/radio_schedule.py). Their C functions
 share register allocation with callers and helpers in other translation
@@ -284,6 +285,21 @@ Instruction locations follow the C source. Variable locations in the
 scheduled functions are suppressed because registers can change. For a separate
 build with the original LTO debug information and register allocation,
 run `make -C si SDK=1 OUT=out/native LTO_SCHEDULE=0 image`.
+
+### ACL dispatch
+
+The ACL entry point takes its packet fields from
+[`host_acl.c`](../bluetooth/host_acl.c). The compiler inlines signaling,
+pairing, ATT and report handlers into one function. The
+[register assignment](../tools/acl_registers.py) uses live intervals in
+Clang's block order. Assignments within one operation are simultaneous so
+that two registers can exchange roles. The [scheduler](../tools/acl_schedule.py)
+then orders the cases and splits shared paths. For example, the final
+fragment combines the saved error bit with the full-buffer predicate
+before entering the common response handler. The 18-byte catalog copy
+loop moves beside the other response loops. The seven jump tables still
+refer to local labels. Clang's assembler resolves those labels and the
+linker resolves the calls.
 
 The [drag step](../profile/step.c) uses signed hardware division because
 the duration can be zero. Clang emits a branch around the inline divisions.

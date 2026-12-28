@@ -109,6 +109,7 @@ ifeq ($(LTO_SCHEDULE),1)
 SCHEDULED_LINKS := $(addprefix $(OUT)/,layout.elf application.elf development.elf)
 $(SCHEDULED_LINKS): private CODEGEN := $(PYTHON) -m tools.lto_link
 SCHEDULE_INPUTS := tools/lto_link.py tools/lto_assembly.py tools/predicate.py \
+                   tools/acl_schedule.py tools/acl_registers.py \
                    tools/gamepad_schedule.py tools/irq_schedule.py tools/radio_schedule.py
 endif
 

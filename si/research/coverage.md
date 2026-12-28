@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,648 bytes
-(98.51% of that map). The table groups the remaining 2,804 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,778 bytes
+(98.58% of that map). The table groups the remaining 2,674 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,570 | 10 |
+| C | 2,450 | 0 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -92,21 +92,16 @@ allocation both leave the free list intact. The emulator treats
 `trigger` as a no-op and continues to the unlock. A debugger on hardware
 may halt at that instruction.
 
-### C code outside exact ranges
+### Matched C code with unvisited paths
 
-The following accounts for all 10 bytes. These observations explain why a
-test can miss a path. None grant additional execution or matching credit.
+These four functions reproduce the original bytes. Their tests leave
+30 instruction bytes unvisited in the independently linked application.
 
 * For a [channel configuration request](../bluetooth/signaling.c),
   `host_acl` sets the channel selector to 8 for HID control, 9 for HID
   interrupt and 0 otherwise. At `0x1e11368` a selector of 1 would load
   the RFCOMM channel at `0x1e11cf4` (10 bytes). None of those assignments
   can select it. RFCOMM is a valid choice in the separate outgoing path.
-
-### Matched C code with unvisited paths
-
-Three more functions match completely while still containing the
-following 20 unvisited bytes.
 
 * [Flashplay direction handling](../docs/flashplay.md) has two four-byte
   defaults at `0x1e09340` and `0x1e094c8`. All 65,536 input pairs give

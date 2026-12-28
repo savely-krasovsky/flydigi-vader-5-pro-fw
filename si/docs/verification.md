@@ -40,22 +40,19 @@ They do not measure functional completeness or hardware safety.
 
 `match` checks each placed function and data section against the application.
 The address, length and every byte must agree. Function lengths come from
-the linked symbol table, excluding any space between bodies. The target fails if an
-`exact` entry regresses. `open` marks a known boundary still under study.
-`si/out/matches.json` reports code and data separately.
+the linked symbol table, excluding any space between bodies. Every entry
+in the [comparison map](../reconstruction/layout.map) is marked `exact`.
+The build reports code and data separately in `si/out/matches.json`.
 
-With `SDK=1`, `match` also flattens the layout ELF by load address and
-compares all 217,948 positions, including gaps and zero-filled storage.
-The `flat_image` record in `si/out/sdk/matches.json` reports the number
-of equal and different positions. It includes matching bytes inside
-otherwise different functions. The check fails if **any** of the 24,980
-bytes copied into RAM at reset differ, beginning at file offset `0x2f1c8`.
-These checks use the factory layout. The independent application has its
-own section order.
+With `SDK=1`, `match` also flattens the layout ELF by load address. It
+checks all 217,948 positions, including gaps and zero-filled storage.
+The `flat_image` record in `si/out/sdk/matches.json` reports matching and
+differing positions and counts the 24,980 bytes loaded into RAM at reset,
+beginning at file offset `0x2f1c8`. A difference anywhere fails this test.
+The independent application has its own section order.
 
-To require complete file identity, including flash, run the following
-after fetching the reference. `cmp` exits with status 1 while differences
-remain.
+To verify the file produced by the image target directly, run the following
+after fetching the reference. Both commands should exit with status 0.
 
 ```sh
 make -C si SDK=1 image match
@@ -197,13 +194,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 179,030 |
-| Inline switch tables | 2,398 | 2,182 |
+| Instructions within function ranges | 188,444 | 188,444 |
+| Inline switch tables | 2,398 | 2,398 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 203,521 |
+| Total | 217,948 | 213,151 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -217,26 +214,23 @@ Without the SDK, 6,922 more instruction bytes and 1,761 more data bytes
 fall outside comparison ranges. The file size and instruction denominator
 stay the same across both profiles.
 
-## Remaining byte differences
+## Factory image identity
 
-The SDK layout has **1,696 exact ranges out of 1,697**. At fixed file
-offsets, 210,746 bytes agree (96.70%). All 7,202 differences are inside
-the host ACL dispatcher. Every compiled range now has its original
-length. The last column counts the differing byte positions in the
-remaining span in `layout.bin`. A single differing byte keeps the range open.
+All 1,697 SDK layout ranges match. The entire `layout.bin` matches the
+[reference SHA-256](../README.md#tools-and-reference), including the 4,797
+bytes outside those ranges. The `differences_by_section` object and
+`differences_outside_sections` list in `flat_image` are both empty.
+The variable-name clock query and eight out-of-line SDK adapters run in
+the [component link](building.md), preserving the original fill between
+functions.
 
-| Factory function | Original size | Built size | Different positions |
-| --- | ---: | ---: | ---: |
-| `host_acl` | 9,630 | 9,630 | 7,202 |
-
-Run `make -C si SDK=1 match` to reproduce the last column. In
-`si/out/sdk/matches.json`, `flat_image.differences_by_section` lists
-nonzero counts by original section. `differences_outside_sections`
-is empty. The SDK check rejects any difference in these gaps or in the
-RAM copy. The variable-name clock query and eight out-of-line SDK
-adapters now run in the [component link](building.md). This also
-preserves the original fill between functions. All 24,980 bytes copied
-to RAM match, including the bytes excluded from the range count.
+The [ACL dispatcher](../bluetooth/host_acl.c) matches in all 9,630 bytes.
+Its seven inline switch tables occupy 216 bytes. The
+[serial tests](../tests/diff_serial.py) cover full and partial blocks,
+saved errors, checksums and the completion deadline at the 101st delay.
+The [GATT tests](../tests/diff_gatt.py) exercise descriptor lookup and
+the characteristic responses. See the [LTO scheduling notes](building.md#acl-dispatch)
+for how the compiler output is arranged.
 
 The [Classic receive loop](../bluetooth/radio_rx.c) matches in all
 1,454 bytes. It has 30 direct calls. The [RX tests](../tests/diff_radio_rx.py)

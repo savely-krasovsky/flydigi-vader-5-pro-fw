@@ -224,17 +224,17 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
 
 static void information(ClassicRequest request, SignalPacket *reply)
 {
-    unsigned size;
     if (__builtin_expect(request.argument[0] == FIXED_CHANNELS, 0)) {
-        size = sizeof catalog.fixed_response;
+        unsigned size = sizeof catalog.fixed_response;
         prepare_signal(reply, catalog.fixed_response, size);
+        signal_header(reply, request.handle, request.identifier);
+        send_signal(reply, size);
     } else if (request.argument[0] == EXTENDED_FEATURES) {
-        size = sizeof catalog.feature_response;
+        unsigned size = sizeof catalog.feature_response;
         prepare_signal(reply, catalog.feature_response, size);
-    } else
-        return;
-    signal_header(reply, request.handle, request.identifier);
-    send_signal(reply, size);
+        signal_header(reply, request.handle, request.identifier);
+        send_signal(reply, size);
+    }
 }
 
 void channels_signal(uint8_t *packet, ClassicRequest request, SignalPacket *reply)
