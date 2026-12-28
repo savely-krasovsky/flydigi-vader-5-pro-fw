@@ -1,6 +1,6 @@
 #include "bluetooth/tws.h"
 #include "bluetooth/classic_clock.h"
-#include "system/timer.h"
+#include "kernel/timer.h"
 
 enum { CALL_HISTORY = 8, MAX_DELAY = 0x41eb000, SLOT_US = 625 };
 

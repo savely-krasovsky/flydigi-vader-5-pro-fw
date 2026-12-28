@@ -5,8 +5,8 @@
 #include "link/bluetooth.h"
 #include "reconstruction/ram.h"
 #include "switch/request.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 #include "usb/hid.h"
 #include <string.h>
 

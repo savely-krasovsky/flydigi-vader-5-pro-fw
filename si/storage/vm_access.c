@@ -4,7 +4,7 @@
 #include "reconstruction/ram.h"
 #include "storage/header.h"
 #include "storage/vm_write.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 int vm_accept(RecordKey key)
 {

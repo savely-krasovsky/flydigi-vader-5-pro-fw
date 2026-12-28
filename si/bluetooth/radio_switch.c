@@ -6,7 +6,7 @@
 #include "bluetooth/classic_port.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/exchange.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum { SLOT_US = 625, HALF_SLOT_US = 312, SWITCH_WINDOW = 80, FULL_POWER = 15 };

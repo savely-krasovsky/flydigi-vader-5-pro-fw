@@ -5,7 +5,7 @@
 #include "driver/nor_spi.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum { SPI_ACCESS = 1 };
 

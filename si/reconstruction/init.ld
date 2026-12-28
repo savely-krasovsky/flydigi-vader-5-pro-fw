@@ -12,7 +12,7 @@
 }
 .rodata.system_services : {
     system_services = .;
-    KEEP(*/system/init.o(.early.initcall))
+    KEEP(*/bluetooth/radio_defaults.o(.early.initcall))
     KEEP(*/system/event_registry.o(.early.initcall))
     KEEP(*(.early.initcall))
     system_services_end = .;

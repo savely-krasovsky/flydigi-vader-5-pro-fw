@@ -3,7 +3,7 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "input/motion.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 typedef struct {
     HidInputHeader header;

@@ -4,7 +4,7 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/slot_mask.h"
 #include "driver/br23.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 enum { SLOT_DISABLED = 1 << 12 };
 

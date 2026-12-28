@@ -1,7 +1,7 @@
 #include "driver/ccm.h"
 #include "driver/br23.h"
-#include "system/fault.h"
-#include "system/interrupt.h"
+#include "kernel/fault.h"
+#include "kernel/interrupt.h"
 
 enum {
     LOAD_KEY = 1 << 4,

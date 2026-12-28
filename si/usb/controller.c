@@ -1,7 +1,7 @@
 #include "usb/controller.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include "usb/endpoint.h"
 
 enum { READ = 1u << 14, ACK = 1u << 15, RETRIES = 20000 };

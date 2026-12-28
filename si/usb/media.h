@@ -1,7 +1,7 @@
 #ifndef SI_USB_MEDIA_H
 #define SI_USB_MEDIA_H
 
-#include "system/device.h"
+#include "driver/device.h"
 
 enum { MEDIA_SELECT = 39, MEDIA_RELEASE = 40, MEDIA_SECTORS = 103, MEDIA_ONLINE = 108 };
 enum { SECTOR_SIZE = 512, BLOCKS_PER_BANK = 4, BANK_SIZE = SECTOR_SIZE * BLOCKS_PER_BANK };

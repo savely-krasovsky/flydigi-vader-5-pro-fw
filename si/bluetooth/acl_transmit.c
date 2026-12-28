@@ -1,5 +1,5 @@
 #include "bluetooth/radio_test.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
 {

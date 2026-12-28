@@ -9,7 +9,7 @@ scan parameters, event masks, class of device and response data.
 The [scan policy](../bluetooth/lmp_scan.c) cancels the retry timer before
 asking the radio to [release its scan](../bluetooth/scan_stop.c). Internal
 radio transitions use the same release code without cancelling the retry.
-Both timer cancellation entries [wait for a pending post](../system/timer_cancel.c)
+Both timer cancellation entries [wait for a pending post](../kernel/timer_cancel.c)
 and remove the callback from the current task's queue. The timer task
 reclaims the record on its next pass.
 [Reset](../tests/diff/test_diff_discovery.py) cancels a pending page, both scans and

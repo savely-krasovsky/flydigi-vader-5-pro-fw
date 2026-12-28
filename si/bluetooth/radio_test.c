@@ -1,5 +1,5 @@
 #include "bluetooth/radio_test_mode.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 /* DUT transmit patterns indexed by test scenario. Scenario 4 uses
  * the hardware generator and scenarios 5 through 8 echo RX data. */

@@ -1,8 +1,8 @@
 #ifndef SI_FLASH_H
 #define SI_FLASH_H
 
-#include "system/boot.h"
-#include "system/device.h"
+#include "driver/boot.h"
+#include "driver/device.h"
 #include <stdbool.h>
 
 enum { FLASH_PAGE_BYTES = 256, FLASH_SECTOR_BYTES = 4096, FLASH_BLOCK_BYTES = 65536 };

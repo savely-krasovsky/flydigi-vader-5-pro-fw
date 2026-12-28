@@ -13,7 +13,7 @@
 #include "bluetooth/link_policy.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/vendor.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum {

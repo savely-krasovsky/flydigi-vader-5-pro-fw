@@ -4,7 +4,7 @@
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/radio_test.h"
 #include "bluetooth/slot_timer.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 void radio_test_enqueue(ListHead *entry, ListHead *queue)
 {

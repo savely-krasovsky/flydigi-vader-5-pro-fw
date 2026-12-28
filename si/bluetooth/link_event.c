@@ -1,6 +1,6 @@
 #include "bluetooth/controller_mail.h"
-#include "system/interrupt.h"
-#include "system/task_config.h"
+#include "kernel/interrupt.h"
+#include "kernel/task_config.h"
 #include <stdarg.h>
 #include <string.h>
 

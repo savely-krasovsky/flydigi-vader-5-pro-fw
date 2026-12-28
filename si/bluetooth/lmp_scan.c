@@ -2,7 +2,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/scan_retry.h"
-#include "system/task_timer.h"
+#include "kernel/task_timer.h"
 
 enum { INQUIRY_SCAN = 1, PAGE_SCAN = 2 };
 

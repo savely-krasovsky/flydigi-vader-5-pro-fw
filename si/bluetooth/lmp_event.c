@@ -12,9 +12,9 @@
 #include "bluetooth/radio_link.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
-#include "system/task.h"
-#include "system/task_timer.h"
+#include "kernel/fault.h"
+#include "kernel/task.h"
+#include "kernel/task_timer.h"
 #include <string.h>
 
 enum {

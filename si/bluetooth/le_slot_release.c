@@ -2,7 +2,7 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_queue.h"
 #include "bluetooth/radio_sleep.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 void le_cancel_power(LeSlot *slot)
 {

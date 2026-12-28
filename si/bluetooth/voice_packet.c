@@ -5,7 +5,7 @@
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/voice_dma.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum { VOICE_DATA = 4, CVSD = 2, BAD_FRAME = 0x20 };

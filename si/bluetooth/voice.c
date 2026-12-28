@@ -3,7 +3,7 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/voice_dma.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 static const uint8_t sco_types[] = {5, 6, 7};

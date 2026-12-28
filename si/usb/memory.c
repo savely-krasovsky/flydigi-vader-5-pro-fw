@@ -1,6 +1,6 @@
 #include "usb/bus.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 #include "usb/mass.h"
 
 enum { SECTOR_BUFFER = 2 * BANK_SIZE };

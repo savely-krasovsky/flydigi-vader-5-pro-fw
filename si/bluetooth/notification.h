@@ -5,7 +5,7 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 enum { ATT_NOTIFY = 0x1b, ATT_TOUCH_VALUE = 0x17, ATT_INPUT_VALUE = 0x27, ATT_BUFFER_SIZE = 512 };
 

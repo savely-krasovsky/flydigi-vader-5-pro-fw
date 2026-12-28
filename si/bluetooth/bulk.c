@@ -1,8 +1,8 @@
 #include "bluetooth/bulk_pool.h"
-#include "system/buffer_geometry.h"
-#include "system/fault.h"
-#include "system/interrupt.h"
-#include "system/trace.h"
+#include "kernel/buffer_geometry.h"
+#include "kernel/fault.h"
+#include "kernel/interrupt.h"
+#include "kernel/trace.h"
 #include <string.h>
 
 TransmitPacket *transmit_front(ListHead *queue)

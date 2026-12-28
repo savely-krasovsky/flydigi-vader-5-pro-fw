@@ -4,7 +4,7 @@
 #include "driver/flash_program.h"
 #include "reconstruction/ram.h"
 #include "storage/header.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 #include <string.h>
 
 static void prepare_write(VmState *vm)

@@ -7,7 +7,7 @@
 #include "bluetooth/le_timing.h"
 #include "driver/br23.h"
 #include "driver/ccm.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 struct LeReceive *le_rx_alloc(unsigned size)

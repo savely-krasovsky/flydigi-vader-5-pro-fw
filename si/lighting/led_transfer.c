@@ -1,7 +1,7 @@
 #include "lighting/led.h"
 #include "driver/spi.h"
 #include "reconstruction/ram.h"
-#include "system/semaphore.h"
+#include "kernel/semaphore.h"
 #include <string.h>
 
 enum {

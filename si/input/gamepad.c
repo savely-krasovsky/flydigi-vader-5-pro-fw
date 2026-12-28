@@ -5,8 +5,8 @@
 #include "link/bluetooth.h"
 #include "reconstruction/ram.h"
 #include "link/board.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 
 uint32_t sample_buttons(void)
 {

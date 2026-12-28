@@ -2,7 +2,7 @@
 #include "bluetooth/radio_config.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
-#include "system/log.h"
+#include "kernel/log.h"
 
 extern const uint8_t log_tag_const_d_Analog;
 #define ANALOG_DEBUG(...) BR23_DEBUG(log_tag_const_d_Analog, __VA_ARGS__)

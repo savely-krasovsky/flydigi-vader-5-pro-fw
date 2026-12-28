@@ -5,8 +5,8 @@
 #include "bluetooth/sniff_window.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
-#include "system/heap.h"
+#include "kernel/fault.h"
+#include "kernel/heap.h"
 #include <string.h>
 
 enum {

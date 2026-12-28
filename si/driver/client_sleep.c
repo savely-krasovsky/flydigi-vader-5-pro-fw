@@ -3,7 +3,7 @@
 #include "driver/sleep_clock.h"
 #include "driver/sleep_source.h"
 #include "driver/sleep_timer.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 void power_request_sleep(void)
 {

@@ -1,8 +1,8 @@
 #include "lighting/animation.h"
 #include "lighting/led.h"
 #include "driver/spi_regs.h"
-#include "system/semaphore.h"
-#include "system/task.h"
+#include "kernel/semaphore.h"
+#include "kernel/task.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 

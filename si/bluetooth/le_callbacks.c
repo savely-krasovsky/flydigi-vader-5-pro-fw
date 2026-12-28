@@ -3,8 +3,8 @@
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_window.h"
-#include "system/fault.h"
-#include "system/task_timer.h"
+#include "kernel/fault.h"
+#include "kernel/task_timer.h"
 
 void le_narrow_window(LeLink *link)
 {

@@ -7,10 +7,10 @@
 #include "bluetooth/radio_start.h"
 #include "bluetooth/transport.h"
 #include "link/mode.h"
-#include "system/assert.h"
-#include "system/heap.h"
-#include "system/semaphore.h"
-#include "system/task_config.h"
+#include "kernel/assert.h"
+#include "kernel/heap.h"
+#include "kernel/semaphore.h"
+#include "kernel/task_config.h"
 
 void controller_launch(void)
 {

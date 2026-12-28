@@ -1,9 +1,9 @@
 #include "bluetooth/le_queue.h"
 #include "bluetooth/packet_pool.h"
 #include "reconstruction/ram.h"
-#include "system/assert.h"
-#include "system/fault.h"
-#include "system/interrupt.h"
+#include "kernel/assert.h"
+#include "kernel/fault.h"
+#include "kernel/interrupt.h"
 #include <stddef.h>
 #include <stdint.h>
 

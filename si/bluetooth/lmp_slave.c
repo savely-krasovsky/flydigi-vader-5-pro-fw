@@ -14,7 +14,7 @@
 #include "bluetooth/lmp_voice.h"
 #include "bluetooth/transport.h"
 #include "sdk/classic.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum {

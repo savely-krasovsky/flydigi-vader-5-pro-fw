@@ -2,8 +2,8 @@
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_service.h"
-#include "system/fault.h"
-#include "system/task_timer.h"
+#include "kernel/fault.h"
+#include "kernel/task_timer.h"
 
 void le_defer_window(LeLink *link)
 {

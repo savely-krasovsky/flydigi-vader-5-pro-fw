@@ -1,6 +1,6 @@
 #include "driver/spi.h"
 #include "driver/spi_regs.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 Spi *const spi_ports[SPI_COUNT] = {SPI0, SPI1, SPI2};
 

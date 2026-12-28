@@ -1,5 +1,5 @@
 #include "bluetooth/bulk_pool.h"
-#include "system/trace.h"
+#include "kernel/trace.h"
 #include <string.h>
 
 /* SI reserves 3 KiB for outgoing ACL packets and 12 KiB for incoming packets. */

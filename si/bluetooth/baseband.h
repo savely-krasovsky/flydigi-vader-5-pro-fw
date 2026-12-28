@@ -3,7 +3,7 @@
 
 #include "bluetooth/activity.h"
 #include "bluetooth/bulk.h"
-#include "system/semaphore.h"
+#include "kernel/semaphore.h"
 #include <stdbool.h>
 
 typedef struct {

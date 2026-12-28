@@ -2,7 +2,7 @@
 #define SI_BLUETOOTH_CONTROLLER_MAIL_H
 
 #include "bluetooth/baseband.h"
-#include "system/message.h"
+#include "kernel/message.h"
 
 enum { CONTROLLER_MESSAGE_WORDS = 16, CONTROLLER_RETRY_TICKS = 2 };
 

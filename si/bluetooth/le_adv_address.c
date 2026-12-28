@@ -1,7 +1,7 @@
 #include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/le_control.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 void le_directed_peer(Advertiser *sender)

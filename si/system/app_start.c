@@ -2,8 +2,8 @@
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "system/apps.h"
-#include "system/heap.h"
-#include "system/task_config.h"
+#include "kernel/heap.h"
+#include "kernel/task_config.h"
 #include <string.h>
 
 enum { APP_REQUEST = 32, APP_TIMEOUT = 200, APP_MESSAGE = 0x400000 };

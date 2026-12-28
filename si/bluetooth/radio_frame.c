@@ -1,8 +1,8 @@
 #include "bluetooth/classic_port.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/radio_link.h"
-#include "system/assert.h"
-#include "system/interrupt.h"
+#include "kernel/assert.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 /* Both radio modes select a pair of register words by power level. */

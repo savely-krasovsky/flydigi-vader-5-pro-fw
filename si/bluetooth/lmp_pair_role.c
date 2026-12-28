@@ -12,7 +12,7 @@
 #include "bluetooth/lmp_slave.h"
 #include "bluetooth/transport.h"
 #include "sdk/ssp.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum {

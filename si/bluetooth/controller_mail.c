@@ -1,9 +1,9 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include "system/event.h"
-#include "system/interrupt.h"
-#include "system/task_config.h"
+#include "kernel/interrupt.h"
+#include "kernel/task_config.h"
 #include <stdarg.h>
 
 void controller_post(uint32_t type, int count, ...)

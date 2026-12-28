@@ -1,7 +1,7 @@
 #include "usb/control.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include "usb/controller.h"
 #include <string.h>
 

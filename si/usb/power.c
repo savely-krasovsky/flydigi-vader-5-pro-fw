@@ -1,5 +1,5 @@
 #include "usb/device.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include "usb/controller.h"
 
 void usb_write_power(unsigned value)

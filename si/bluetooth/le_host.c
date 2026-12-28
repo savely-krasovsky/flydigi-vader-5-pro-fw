@@ -5,8 +5,8 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_tx.h"
 #include "bluetooth/le_worker.h"
-#include "system/assert.h"
-#include "system/interrupt.h"
+#include "kernel/assert.h"
+#include "kernel/interrupt.h"
 
 void le_send_acl(unsigned handle, const uint8_t *packet, int length)
 {

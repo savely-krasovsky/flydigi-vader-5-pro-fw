@@ -1,0 +1,77 @@
+#include "kernel/idle.h"
+#include "driver/p33.h"
+#include "driver/power.h"
+#include "kernel/scheduler_port.h"
+#include "kernel/tick.h"
+
+enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2, WATCHDOG_CLEAR = 1u << 6 };
+
+static char idle_name[] = "IDLE";
+
+KERNEL_RAM(idle) uint32_t idle_ticks(void)
+{
+    unsigned ready = ready_mask;
+    critical_enter();
+    Task *current = running_tasks[0];
+    interrupt_unlock();
+    /* Bit zero represents the idle priority. Any other bit means either
+     * a higher priority is ready or more than one idle-priority task is. */
+    if (current->priority | ((ready | ready_lists[0].count) & ~1u))
+        return 0;
+    return next_deadline - scheduler_ticks;
+}
+
+/* A task cannot free the stack on which it is still running. Keep the
+ * scheduler suspended across reclamation. The nested critical section
+ * protects the list only. */
+static KERNEL_RAM(idle) void reclaim_tasks(void)
+{
+    while (deleted_count) {
+        scheduler_suspend();
+        if (terminated_tasks.count) {
+            critical_enter();
+            TaskNode *node = (TaskNode *)terminated_tasks.end.next;
+            Task *task = node->task;
+            list_remove(&task->state);
+            task_count--;
+            deleted_count--;
+            interrupt_unlock();
+            task_release(task);
+        }
+        scheduler_resume();
+    }
+}
+
+static KERNEL_RAM(idle) void idle_run(void)
+{
+    for (;;) {
+        reclaim_tasks();
+        if (ready_lists[0].count > 1)
+            PORT_YIELD();
+
+        /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
+        __asm__ volatile("idle" ::: "memory");
+        p33_or(P3_WDT_CON, WATCHDOG_CLEAR);
+        /* A tick or wakeup can shorten the idle period before the
+         * scheduler is suspended. Only the second check commits to sleep. */
+        if (idle_ticks() >= MIN_SLEEP_TICKS) {
+            scheduler_suspend();
+            kernel_assert(next_deadline >= scheduler_ticks);
+            if (idle_ticks() >= MIN_SLEEP_TICKS)
+                power_sleep();
+            scheduler_resume();
+        }
+    }
+}
+
+void scheduler_start(void)
+{
+    if (task_create(idle_run, idle_name, IDLE_STACK_WORDS, 0, &idle_task) != 1)
+        return;
+    next_deadline = UINT32_MAX;
+    scheduler_running = 1;
+    scheduler_ticks = 0;
+    suspend_depth = 0;
+    os_ticks = 0;
+    context_start();
+}

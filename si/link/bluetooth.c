@@ -1,6 +1,6 @@
 #include "link/bluetooth.h"
 #include "link/dongle.h"
-#include "system/task_config.h"
+#include "kernel/task_config.h"
 #include "reconstruction/initial.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hid_input.h"
@@ -19,8 +19,8 @@
 #include "storage/profiles.h"
 #include "storage/records.h"
 #include "switch/report.h"
-#include "system/heap.h"
-#include "system/message.h"
+#include "kernel/heap.h"
+#include "kernel/message.h"
 #include <stdbool.h>
 
 const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};

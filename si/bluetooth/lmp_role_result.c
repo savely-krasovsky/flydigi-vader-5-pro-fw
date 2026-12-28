@@ -1,7 +1,7 @@
 #include "bluetooth/lmp_role_result.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_release.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum {
     ROLE_SWITCH_PENDING = 1 << 5,

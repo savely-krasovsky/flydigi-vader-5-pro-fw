@@ -1,8 +1,8 @@
 #include "driver/sleep_timer.h"
 #include "driver/p33_bus.h"
 #include "driver/br23.h"
-#include "system/interrupt.h"
-#include "system/sleep.h"
+#include "kernel/interrupt.h"
+#include "kernel/sleep.h"
 #include "driver/p33.h"
 #include "driver/power.h"
 

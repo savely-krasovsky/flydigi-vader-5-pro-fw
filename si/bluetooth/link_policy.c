@@ -9,7 +9,7 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/transport.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 enum { COMMAND_DISALLOWED = 12, ROLE_CHANGE = 18 };
 enum {

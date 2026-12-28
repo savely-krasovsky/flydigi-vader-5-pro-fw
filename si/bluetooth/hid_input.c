@@ -1,5 +1,5 @@
 #include "bluetooth/hid_packet.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 void hid_input_header(unsigned payload, HidInputHeader *header)
 {

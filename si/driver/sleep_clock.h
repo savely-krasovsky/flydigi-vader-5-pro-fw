@@ -1,7 +1,7 @@
 #ifndef SI_SLEEP_CLOCK_H
 #define SI_SLEEP_CLOCK_H
 
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <stdbool.h>
 #include <stdint.h>
 

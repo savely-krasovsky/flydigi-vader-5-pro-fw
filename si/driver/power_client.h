@@ -2,7 +2,7 @@
 #define SI_POWER_CLIENT_H
 
 #include "driver/power.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 /* Publish each client after installing the callbacks and their context.
  * The reset request may return after an allocation failure. */

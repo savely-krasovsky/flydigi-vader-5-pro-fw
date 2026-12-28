@@ -1,9 +1,9 @@
 #ifndef SI_USB_MASS_H
 #define SI_USB_MASS_H
 
-#include "system/device.h"
-#include "system/message.h"
-#include "system/semaphore.h"
+#include "driver/device.h"
+#include "kernel/message.h"
+#include "kernel/semaphore.h"
 #include "usb/interface.h"
 #include <stdbool.h>
 

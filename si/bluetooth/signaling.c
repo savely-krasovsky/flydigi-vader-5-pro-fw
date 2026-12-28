@@ -6,8 +6,8 @@
 #include "bluetooth/hci.h"
 #include "link/bluetooth.h"
 #include "reconstruction/ram.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 #include "usb/device.h"
 
 enum { EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };

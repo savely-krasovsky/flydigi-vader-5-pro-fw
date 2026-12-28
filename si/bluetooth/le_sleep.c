@@ -1,7 +1,7 @@
 #include "bluetooth/le_sleep.h"
 #include "bluetooth/le_deadline.h"
 #include "bluetooth/radio_sleep.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum {
     SLEEP_REQUEST = 1,

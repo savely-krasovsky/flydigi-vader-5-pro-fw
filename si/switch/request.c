@@ -1,7 +1,7 @@
 #include "switch/request.h"
 #include "reconstruction/ram.h"
 #include "switch/subcommand.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */
 typedef struct {

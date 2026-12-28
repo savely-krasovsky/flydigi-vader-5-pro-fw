@@ -3,7 +3,7 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 /* After eight stalled polls the controller drains audio directly to the
  * host. It waits for a full queue before resuming regular synchronization. */

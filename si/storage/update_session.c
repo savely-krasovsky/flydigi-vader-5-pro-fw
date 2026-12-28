@@ -1,9 +1,9 @@
 #include "storage/update.h"
 #include "reconstruction/ram.h"
 #include "storage/update_flash.h"
-#include "system/heap.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/heap.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 #include <string.h>
 
 /* The BR23 HID configuration disables the UPDATE information channel. */

@@ -6,7 +6,7 @@
 #include "driver/sleep_clock.h"
 #include "driver/sleep_timer.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 static void rc_start(void)
 {

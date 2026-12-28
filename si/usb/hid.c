@@ -3,7 +3,7 @@
 #include "reconstruction/ram.h"
 #include "switch/color_record.h"
 #include "switch/subcommand.h"
-#include "system/message.h"
+#include "kernel/message.h"
 #include <string.h>
 
 enum {

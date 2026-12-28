@@ -1,6 +1,6 @@
 #include "bluetooth/tws.h"
-#include "system/interrupt.h"
-#include "system/message.h"
+#include "kernel/interrupt.h"
+#include "kernel/message.h"
 #include <string.h>
 
 enum { MEDIA_SENT = 51, MEDIA_LAST, MEDIA_ACK, MEDIA_REQUEST = 2, WINDOW = 3 };

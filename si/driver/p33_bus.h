@@ -2,7 +2,7 @@
 #define SI_P33_BUS_H
 
 #include "driver/br23.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <stdint.h>
 
 enum {

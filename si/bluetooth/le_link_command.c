@@ -6,7 +6,7 @@
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_pdu.h"
 #include "bluetooth/le_service.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 #define FINISH(event)  (((event) << 8) | LL_END)

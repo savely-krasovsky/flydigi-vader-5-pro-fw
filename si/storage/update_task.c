@@ -3,7 +3,7 @@
 #include "driver/power.h"
 #include "reconstruction/ram.h"
 #include "storage/update_flash.h"
-#include "system/message.h"
+#include "kernel/message.h"
 #include <string.h>
 
 const uint32_t directory_offsets[] = {0, UPDATE_BLOCK};

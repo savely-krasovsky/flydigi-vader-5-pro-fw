@@ -1,5 +1,5 @@
 #include "system/event_queue.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <stdbool.h>
 #include <string.h>
 

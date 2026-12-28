@@ -4,9 +4,9 @@
 #include "driver/flash.h"
 #include "storage/file.h"
 #include "storage/header.h"
-#include "system/boot.h"
-#include "system/heap.h"
-#include "system/mutex.h"
+#include "driver/boot.h"
+#include "kernel/heap.h"
+#include "kernel/mutex.h"
 #include <stdbool.h>
 #include <string.h>
 

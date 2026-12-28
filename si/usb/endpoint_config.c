@@ -1,7 +1,7 @@
 #include "usb/endpoint.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include "usb/controller.h"
 
 uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));

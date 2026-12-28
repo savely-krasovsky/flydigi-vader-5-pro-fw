@@ -1,7 +1,7 @@
 #include "bluetooth/lmp_name.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_machine.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 void lmp_request_name(LmpConnection *connection)
 {

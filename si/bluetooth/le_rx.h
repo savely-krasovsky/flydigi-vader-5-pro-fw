@@ -2,7 +2,7 @@
 #define SI_LE_RX_H
 
 #include "bluetooth/le_radio.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 struct LeLink;
 typedef void (*LeDelivery)(struct LeLink *link, struct LeReceive *packet);

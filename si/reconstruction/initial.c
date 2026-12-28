@@ -1,7 +1,7 @@
 #include "reconstruction/initial.h"
 #include "link/identity.h"
 #include "reconstruction/ram.h"
-#include "system/boot.h"
+#include "driver/boot.h"
 
 /* Reset leaves the system stack and the loader handoff above it intact. */
 static uint32_t irq_stack[512] __attribute__((used, section(".stack")));

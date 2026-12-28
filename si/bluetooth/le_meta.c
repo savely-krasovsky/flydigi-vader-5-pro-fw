@@ -2,7 +2,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/format.h"
 #include "bluetooth/le_config.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 enum { LE_META = 62, CONNECTION_UPDATE = 3 };
 

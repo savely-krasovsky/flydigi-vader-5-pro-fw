@@ -63,7 +63,7 @@ are listed with their reasons.
 
 | Area | Entry points and notes |
 | --- | --- |
-| Startup | [Reset](system/reset.S), [board and application](docs/startup.md), [RAM layout](reconstruction/ram.h) |
+| Startup | [Reset](kernel/reset.S), [board and application](docs/startup.md), [RAM layout](reconstruction/ram.h) |
 | RTOS | [Tasks, interrupts and memory](docs/kernel.md), [clocks and power](docs/power.md) |
 | Storage | [Serial flash, VM and records](docs/storage.md) |
 | Main link | [SPI interrupts](link/bus.c), [exchange](link/exchange.c), [protocol](../docs/protocol.md#main-and-si) |

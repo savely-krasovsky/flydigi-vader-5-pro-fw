@@ -1,6 +1,6 @@
 #include "driver/sleep_clock.h"
 #include "driver/p33_bus.h"
-#include "system/arithmetic.h"
+#include "kernel/arithmetic.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/power.h"

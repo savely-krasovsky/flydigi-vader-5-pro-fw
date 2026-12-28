@@ -56,7 +56,7 @@ The full startup routine remains open in the byte comparison.
 
 ## Packet memory
 
-The [packet allocator](../system/buffer.c) stores a pool header and the
+The [packet allocator](../kernel/buffer.c) stores a pool header and the
 free list in the supplied memory. It scans forward from the last allocation
 and keeps the best fit on wrap. Reading a queued packet clears its channel
 bit. Only the last release unlinks it and coalesces the adjacent free blocks.

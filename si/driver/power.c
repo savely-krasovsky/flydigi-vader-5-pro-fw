@@ -7,8 +7,8 @@
 #include "driver/standby.h"
 #include "driver/wakeup.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
-#include "system/tick.h"
+#include "kernel/interrupt.h"
+#include "kernel/tick.h"
 
 PowerState power;
 

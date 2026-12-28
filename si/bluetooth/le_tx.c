@@ -1,8 +1,8 @@
 #include "bluetooth/le_submit.h"
 #include "bluetooth/le_queue.h"
 #include "driver/ccm.h"
-#include "system/fault.h"
-#include "system/interrupt.h"
+#include "kernel/fault.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 enum { BUFFER_FREE = 1 };

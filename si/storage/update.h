@@ -1,7 +1,7 @@
 #ifndef SI_UPDATE_H
 #define SI_UPDATE_H
 
-#include "system/semaphore.h"
+#include "kernel/semaphore.h"
 #include <stdbool.h>
 
 enum { UPDATE_BUFFER = 512 };

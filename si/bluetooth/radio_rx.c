@@ -10,7 +10,7 @@
 #include "bluetooth/rx_banks.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/sniff_schedule.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum {

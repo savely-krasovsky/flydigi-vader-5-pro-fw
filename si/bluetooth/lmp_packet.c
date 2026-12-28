@@ -1,8 +1,8 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/bulk_pool.h"
 #include "bluetooth/format.h"
-#include "system/interrupt.h"
-#include "system/trace.h"
+#include "kernel/interrupt.h"
+#include "kernel/trace.h"
 
 enum {
     LMP_POWER = 1 << 0,

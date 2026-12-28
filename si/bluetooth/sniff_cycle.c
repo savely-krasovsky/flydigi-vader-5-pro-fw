@@ -3,7 +3,7 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/sniff_window.h"
 #include "bluetooth/commands.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <stdlib.h>
 
 enum {

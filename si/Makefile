@@ -20,9 +20,9 @@ endif
 OUT ?= out
 include sdk/Makefile.inc
 
-DIRS := base bluetooth driver feedback input lighting link profile reconstruction storage switch system usb
+DIRS := base bluetooth driver feedback input kernel lighting link profile reconstruction storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
-OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/system/switch.o $(OUT)/system/reset.o
+OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 CFLAGS := $(TARGET_FLAGS) -Oz -g -fdebug-prefix-map=$(abspath ..)=. -std=c11 -ffreestanding -fno-common \
@@ -38,7 +38,7 @@ endif
 $(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o radio_test_rx.o radio_test_tx.o): \
     CFLAGS += -fallow-pointer-null
 # context_irq has saved every register, so stack_switch must save none.
-$(OUT)/system/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
+$(OUT)/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
 
 COMPILE_RULES := Makefile sdk/Makefile.inc
 $(OUT)/%.o: %.c $(COMPILE_RULES)

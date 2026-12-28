@@ -2,7 +2,7 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_timing.h"
 #include "bluetooth/radio_config.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum { ANCHOR_COUNT = 17, ANCHOR_ENABLE = 1 << 15 };

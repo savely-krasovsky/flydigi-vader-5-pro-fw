@@ -68,7 +68,7 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
        delayed_tasks == 0x117a0, "Scheduler list ABI")
 .bss.kernel (NOLOAD) : {
     *(.mem_bss) *(.bss.mmu_enabled)
-    */system/kernel_state.o(.bss.page_*)
+    */kernel/kernel_state.o(.bss.page_*)
     *(.bss.lock_depth) *(.bss.os_ticks) *(.bss.tick_client)
     *(.bss.sleep_cycles) *(.bss.paused_count) *(.bss.tick_paused)
 }

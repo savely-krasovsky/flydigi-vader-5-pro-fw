@@ -4,12 +4,12 @@
 
 ## Lists and queues
 
-[System](../system/) includes the intrusive task lists and static queue layout.
+The [kernel](../kernel/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after
 masking interrupts. Tests check cursor movement, duplicate priorities,
 the end marker, links in both directions and the fifth queue argument on
 the target stack. The scheduler has eight ready lists, two delay lists
-for tick rollover and a separate pending list. The [BR23 task slots](../system/scheduler_state.c)
+for tick rollover and a separate pending list. The [BR23 task slots](../kernel/scheduler_state.c)
 keep the running task distinct from the one selected for the next switch.
 The [boot copy](../reconstruction/data.ld) checks both task slots and the
 scheduler state size. The [RAM script](../reconstruction/ram.ld) checks the
@@ -22,11 +22,11 @@ to a task. They cover time slicing, a blocking wait with both timeout and
 post, and priority inheritance. The LED startup delay is still modelled
 separately.
 
-The [kernel](../system/context.h) keeps its list, queue, mutex and task
+The [kernel](../kernel/context.h) keeps its list, queue, mutex and task
 services in one contiguous RAM section. In the factory layout this covers
 `0x1254` through `0x2647`. The application core and mass storage worker call
 `application_wait`. The Bluetooth, update and input workers call `task_wait`.
-Both are short branches to the same [mailbox reader](../system/message.c).
+Both are short branches to the same [mailbox reader](../kernel/message.c).
 The interrupt reader wakes blocked senders as soon as space becomes
 available. A queue lock defers the wakeup itself, while a scheduler
 suspension moves the awakened task to the pending list until resume.
@@ -72,7 +72,7 @@ the scheduler resumes.
 ## Virtual memory and interrupts
 
 The [MMU driver](../driver/mmu.c) manages 941 physical pages in two RAM
-extents. [Startup](../system/kernel.c) rounds the extents inward to leave
+extents. [Startup](../kernel/kernel.c) rounds the extents inward to leave
 the interrupt vectors and translation table untouched. Following the
 [BR23 RAM layout](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L434-L445),
 the driver places its 1,536 page tags in `.mmu_tlb_segment`. The [linker](../reconstruction/ram.ld)
@@ -96,7 +96,7 @@ the write gate, unaligned addresses, IRQ mask and sizes around 32 pages.
 A stepped emulator test requests a timer interrupt between the two
 stores and checks that both tags have moved before the handler runs.
 
-The [interrupt port](../system/interrupt.c) decrements its nesting counter
+The [interrupt port](../kernel/interrupt.c) decrements its nesting counter
 in C. The outer unlock couples an unsigned branch with the PI32v2 STI.
 When an interrupt is already pending, the timer saves the address of the
 following return instruction at `0x0d82`. The empty boot trace finds its
@@ -107,15 +107,15 @@ stack. The report counts the whole unlock routine as assembly.
 
 ## Task stacks and switching
 
-[Task stacks](../system/stack.c) reserve virtual space in a 480-page arena.
+[Task stacks](../kernel/stack.c) reserve virtual space in a 480-page arena.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests
 compare the initial 19-word frame and switches between unequal stacks.
-[Interrupt-driven task switches](../system/switch.S) need assembly to change
+[Interrupt-driven task switches](../kernel/switch.S) need assembly to change
 the active stack, save and restore all registers and issue RTI. C handles
 page management, task selection and interrupt acknowledgement.
 
-[Scheduler startup](../system/scheduler_boot.c) programs the tick timer
+[Scheduler startup](../kernel/scheduler_boot.c) programs the tick timer
 again before installing the switch interrupt. The boot stack remains
 active until the MMU maps the first task. The port restores its 19-word
 frame and uses RTI to enter the task without a C return. Tests verify
@@ -123,7 +123,7 @@ the initial register file, both return addresses and status. A successful
 RTI never reaches the diagnostic reads of R4–R7, SP, USP, SSP and RETI.
 The context test enters this halt path explicitly.
 
-The [stack switch](../system/stack.c) checks the outgoing stack pointer,
+The [stack switch](../kernel/stack.c) checks the outgoing stack pointer,
 the incoming pointer and then the outgoing guard. A differential test
 lets the reset hook return after repairing each pointer and verifies that
 the switch uses the repaired values to transfer spare pages. The incoming
@@ -188,14 +188,14 @@ workloads above and do not establish a worst-case bound.
 The allocator's initialization flag and three heap words occupy 16 bytes
 immediately after the application registry. The reset copy covers them
 before the BSS clear starts at `0x6a00`. The BR23 SDK places these objects
-in `.mem_data`. The [kernel state](../system/kernel_state.c) keeps them in
+in `.mem_data`. The [kernel state](../kernel/kernel_state.c) keeps them in
 one initialized section so a load from flash resets them even on a warm
 start. The [layout tests](../tests/test_layout.py) require actual load bytes
 and verify the word boundary after the byte flag.
 
-The [heap](../system/heap.c) uses a page-based variant of `sbrk`. Its two
+The [heap](../kernel/heap.c) uses a page-based variant of `sbrk`. Its two
 sentinels map the first and last pages of the virtual arena. A negative
-increment returns pages to the pool after [coalescing](../system/heap_release.c).
+increment returns pages to the pool after [coalescing](../kernel/heap_release.c).
 The allocation marker is `0x5a5a0000`. A request with any of its bits set
 fails before mapping payload pages, even when the virtual arena has room.
 The first such size is 128 KiB. A zero-byte request
@@ -206,7 +206,7 @@ six release orders for three neighbouring blocks, with the first split
 leaving eight, four or zero bytes before a page boundary. A second trace
 checks which pages remain mapped as four blocks merge in stages.
 
-The [reset hooks](../system/fault.c) distinguish failures in the MMU, heap,
+The [reset hooks](../kernel/fault.c) distinguish failures in the MMU, heap,
 stack, buffer pool and wake pin controller. The [fault tests](../tests/diff/test_diff_memory.py) check which handler ran
 and compare all P33 writes through the first reset request. They enter the
 layout and stack guard hooks directly. Other cases exercise page exhaustion,
@@ -217,23 +217,23 @@ wake codes.
 
 ## Task table and timers
 
-The [task table](../system/task_config.c) gives stack sizes in words and
+The [task table](../kernel/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
-in a fresh [heap](../system/heap.c), compare their stack and mailbox allocations
+in a fresh [heap](../kernel/heap.c), compare their stack and mailbox allocations
 and remove them again. They use test entry points to isolate scheduling
 from the nine task bodies. Missing task metadata and a failed spawn both
 request a P33 reset. The [fault tests](../tests/diff/test_diff_memory.py) stop at the
 first reset write and check which arguments reached the scheduler.
 No SI caller consumes a status from the task launch wrapper. Its private
 interface returns void. The emulator also checks the zero left in R0 on
-each successful start. The [termination wrapper](../system/task_stop.c)
+each successful start. The [termination wrapper](../kernel/task_stop.c)
 returns the SDK status, which its SI callers discard.
 Mailbox tests exercise callback arguments,
 results, semaphore notifications and cancellation. The ARM test follows
 the Switch connect request through both SPI controllers to the real
 `btmainstack` queue and checks the event consumed by the SI reader.
 
-The [high resolution timer](../system/timer.c) runs callbacks every two
+The [high resolution timer](../kernel/timer.c) runs callbacks every two
 milliseconds or a multiple of that interval. Before walking the dynamic
 queues, it checks the SDK [static timer registry](../reconstruction/data.ld).
 The stock board has no static entries. The [BR23 macro](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/timer.h#L9-L35)
@@ -244,11 +244,11 @@ timer runs on the first interrupt and every third active tick after that.
 The [development test](../tests/image/test_development.py) checks both the interrupt
 pending during a NOR write and the period after a restart.
 
-The [user timer](../system/user_timer.c)
+The [user timer](../kernel/user_timer.c)
 uses the same clock but leaves the sleep vote unchanged. A cancelled
 high-priority timer still prevents sleep until the next dispatch.
 
-The [timer task](../system/task_timer.c) posts callbacks to their owning
+The [timer task](../kernel/task_timer.c) posts callbacks to their owning
 task on the 100 Hz time base. Both schedulers share two preallocated
 records before falling back to the heap. The
 tests follow messages through real queues. With a missing owner queue,
@@ -257,15 +257,15 @@ successful posts deliver a one-shot callback twice in this scenario.
 The tests switch the current task to drain the queue and make no claim
 about the scheduling of this case on hardware.
 
-The task and high-priority handlers use the same [release operation](../system/timer_release.h).
+The task and high-priority handlers use the same [release operation](../kernel/timer_release.h).
 The two schedulers share the BR23 system timer section, each with its own
 release path. Both unlink under the interrupt
 lock, return a static slot in the critical section and free a heap record
 only after unlocking. The calls to the shared list and slot helpers
 are short in the high-priority group and long in the more distant task
 group. Tests check both paths, including removal of a queued callback
-and reuse of a released slot. The [dispatch loop](../system/timer_dispatch.c)
-and [public wrappers](../system/timer_api.c) keep the original branch widths.
+and reuse of a released slot. The [dispatch loop](../kernel/timer_dispatch.c)
+and [public wrappers](../kernel/timer_api.c) keep the original branch widths.
 Together the timer services occupy 1,754 contiguous bytes from
 `0x1e2a538` through `0x1e2ac11`. This includes the Timer 1 setup code.
-The [interrupt handler](../system/timer_clock.c) is separate.
+The [interrupt handler](../kernel/timer_clock.c) is separate.

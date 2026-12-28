@@ -1,5 +1,5 @@
 #include "driver/spi_pins.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 uint8_t spi_index(int device)
 {

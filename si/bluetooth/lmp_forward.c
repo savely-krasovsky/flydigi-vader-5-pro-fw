@@ -1,7 +1,7 @@
 #include "bluetooth/link_control.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 static inline void forward_request(LmpConnection *connection, const LmpRequest *request)
 {

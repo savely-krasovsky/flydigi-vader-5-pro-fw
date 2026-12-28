@@ -2,7 +2,7 @@
 #include "bluetooth/hci.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
-#include "system/task.h"
+#include "kernel/task.h"
 #include "usb/control.h"
 #include "usb/controller.h"
 #include "usb/hid.h"

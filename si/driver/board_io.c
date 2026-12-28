@@ -5,7 +5,7 @@
 #include "link/board.h"
 #include "storage/records.h"
 #include "reconstruction/ram.h"
-#include "system/timer_clock.h"
+#include "kernel/timer_clock.h"
 
 void buttons_power_init(void)
 {

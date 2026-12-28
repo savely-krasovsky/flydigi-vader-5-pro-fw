@@ -5,10 +5,10 @@
 #include "driver/nor.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
-#include "system/fault.h"
-#include "system/interrupt.h"
-#include "system/log.h"
-#include "system/task.h"
+#include "kernel/fault.h"
+#include "kernel/interrupt.h"
+#include "kernel/log.h"
+#include "kernel/task.h"
 
 extern const uint8_t log_tag_const_i_UPDATE;
 #define UPDATE_INFO(...) BR23_INFO(log_tag_const_i_UPDATE, __VA_ARGS__)

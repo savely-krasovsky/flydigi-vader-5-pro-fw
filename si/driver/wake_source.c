@@ -2,8 +2,8 @@
 #include "driver/charger.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
-#include "system/timer.h"
-#include "system/trace.h"
+#include "kernel/timer.h"
+#include "kernel/trace.h"
 
 void charger_input_wake(void)
 {

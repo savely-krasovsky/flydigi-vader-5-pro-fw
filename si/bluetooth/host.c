@@ -15,13 +15,13 @@
 #include "bluetooth/transport.h"
 #include "link/bluetooth.h"
 #include "bluetooth/smp_packets.h"
-#include "system/task_config.h"
+#include "kernel/task_config.h"
 #include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
-#include "system/fault.h"
-#include "system/heap.h"
-#include "system/message.h"
-#include "system/task.h"
+#include "kernel/fault.h"
+#include "kernel/heap.h"
+#include "kernel/message.h"
+#include "kernel/task.h"
 #include <stdbool.h>
 #include <string.h>
 

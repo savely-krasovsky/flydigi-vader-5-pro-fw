@@ -3,8 +3,8 @@
 
 #include "base/list.h"
 #include "storage/file.h"
-#include "system/device.h"
-#include "system/mutex.h"
+#include "driver/device.h"
+#include "kernel/mutex.h"
 #include <stdbool.h>
 
 typedef struct Mount Mount;

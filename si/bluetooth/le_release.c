@@ -1,5 +1,5 @@
 #include "bluetooth/le_service.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 
 /* Radio slots and the accept list release storage directly. The link
  * layer uses the same allocator through its service entry point. */

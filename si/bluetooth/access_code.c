@@ -1,7 +1,7 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_device.h"
 #include "driver/br23.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum { SYNC_PARITY_BITS = 34 };
 

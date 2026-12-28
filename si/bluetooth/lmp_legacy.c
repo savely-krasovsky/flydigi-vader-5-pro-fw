@@ -5,7 +5,7 @@
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_release.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum { MUTUAL_AUTHENTICATION = 1 << 5, AUTHENTICATION_FAILURE = 5 };
 

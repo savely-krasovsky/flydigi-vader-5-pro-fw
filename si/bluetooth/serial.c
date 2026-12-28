@@ -4,7 +4,7 @@
 #include "bluetooth/notification.h"
 #include "reconstruction/ram.h"
 #include "storage/update.h"
-#include "system/task.h"
+#include "kernel/task.h"
 #include <string.h>
 
 enum {

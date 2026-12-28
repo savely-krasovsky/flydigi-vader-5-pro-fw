@@ -7,8 +7,8 @@
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
-#include "system/timer.h"
+#include "kernel/interrupt.h"
+#include "kernel/timer.h"
 #include <string.h>
 
 static unsigned weak_supply_mv(void)

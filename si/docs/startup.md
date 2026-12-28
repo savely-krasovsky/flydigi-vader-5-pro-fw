@@ -4,7 +4,7 @@
 
 ## Reset and ROM handoff
 
-The [reset entry](../system/reset.S) switches from the loader stack to the
+The [reset entry](../kernel/reset.S) switches from the loader stack to the
 interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
 image. The [reset test](../tests/diff/test_diff_reset.py) starts each CPU with dirty RAM,
 checks both ends of the cleared area and stops on entry to the kernel.
@@ -49,7 +49,7 @@ interrupted register set. The board does not return from this handler.
 The BR23 [startup tables](../reconstruction/init.ld) run in a different
 order from their placement in flash. After the version check, the
 [board](../system/startup.c) runs three system services and the storage
-initializer. [Device startup](../system/device.c) visits one charger. The
+initializer. [Device startup](../driver/device.c) visits one charger. The
 application samples its online flag and selects LDO15 for either state.
 It then visits the general, module and late initializers, in that order.
 All three ranges are empty on this board. The loop order follows

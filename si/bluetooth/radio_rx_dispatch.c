@@ -6,7 +6,7 @@
 #include "bluetooth/radio_switch.h"
 #include "bluetooth/radio_test.h"
 #include "bluetooth/rx_banks.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum { RX_BUSY = 2 };
 volatile uint8_t classic_rx_resumed;

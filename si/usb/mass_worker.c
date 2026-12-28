@@ -1,8 +1,8 @@
 #include "usb/mass.h"
 #include "reconstruction/ram.h"
-#include "system/mutex.h"
-#include "system/semaphore.h"
-#include "system/task.h"
+#include "kernel/mutex.h"
+#include "kernel/semaphore.h"
+#include "kernel/task.h"
 
 /* The mass-storage task receives up to sixteen words. The stop
  * message carries a semaphore for acknowledging task shutdown. */

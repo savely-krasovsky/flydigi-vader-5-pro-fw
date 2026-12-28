@@ -1,7 +1,7 @@
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_service.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 enum { DISALLOWED = 12 };

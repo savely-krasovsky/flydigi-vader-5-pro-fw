@@ -6,8 +6,8 @@
 #include "driver/br23.h"
 #include "driver/power_client.h"
 #include "driver/sleep_timer.h"
-#include "system/interrupt.h"
-#include "system/task_timer.h"
+#include "kernel/interrupt.h"
+#include "kernel/task_timer.h"
 #include <stddef.h>
 
 void radio_rearm_sleep(void)

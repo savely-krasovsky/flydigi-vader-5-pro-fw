@@ -3,13 +3,13 @@
 #include "base/list.h"
 #include "system/event_hooks.h"
 #include "system/event_queue.h"
-#include "system/heap.h"
-#include "system/interrupt.h"
-#include "system/trace.h"
-#include "system/message.h"
-#include "system/semaphore.h"
-#include "system/tick.h"
-#include "system/timer.h"
+#include "kernel/heap.h"
+#include "kernel/interrupt.h"
+#include "kernel/trace.h"
+#include "kernel/message.h"
+#include "kernel/semaphore.h"
+#include "kernel/tick.h"
+#include "kernel/timer.h"
 
 enum { KEY_LONG = 1, KEY_UP = 3, NO_KEY = 255 };
 

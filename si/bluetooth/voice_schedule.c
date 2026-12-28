@@ -7,7 +7,7 @@
 #include "bluetooth/slot_mask.h"
 #include "bluetooth/slot_timer.h"
 #include "driver/br23.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 int radio_voice_yield(RadioLink *link)
 {

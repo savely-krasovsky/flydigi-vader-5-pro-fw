@@ -1,6 +1,6 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/transport.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <stdarg.h>
 #include <string.h>
 

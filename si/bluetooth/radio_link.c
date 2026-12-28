@@ -14,7 +14,7 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/voice.h"
 #include "driver/br23.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 #include <stdlib.h>
 #include <string.h>
 

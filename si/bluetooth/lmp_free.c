@@ -2,8 +2,8 @@
 #include "bluetooth/lmp_receive.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/transport.h"
-#include "system/interrupt.h"
-#include "system/trace.h"
+#include "kernel/interrupt.h"
+#include "kernel/trace.h"
 
 enum { DISCONNECTION_COMPLETE = 5, AUTHENTICATION_COMPLETE = 6 };
 

@@ -4,7 +4,7 @@
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum {
     PLL_ENABLE = 1u,

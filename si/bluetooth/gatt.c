@@ -2,7 +2,7 @@
 #include "bluetooth/acl_reply.h"
 #include "reconstruction/ram.h"
 #include "bluetooth/gatt_database.h"
-#include "system/task.h"
+#include "kernel/task.h"
 
 static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
 {

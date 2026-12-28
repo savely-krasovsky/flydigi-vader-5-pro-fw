@@ -1,7 +1,7 @@
 #ifndef SI_LED_H
 #define SI_LED_H
 
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <stdint.h>
 
 void led_start(void);

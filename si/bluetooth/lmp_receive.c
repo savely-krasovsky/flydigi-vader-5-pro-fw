@@ -22,8 +22,8 @@
 #include "bluetooth/sniff.h"
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
-#include "system/task.h"
+#include "kernel/fault.h"
+#include "kernel/task.h"
 #include <string.h>
 
 enum {

@@ -1,4 +1,4 @@
-#include "system/task_config.h"
+#include "kernel/task_config.h"
 #include "usb/mass.h"
 
 void mass_wake(UsbDevice *device)

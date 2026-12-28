@@ -1,7 +1,7 @@
 #include "bluetooth/le_radio.h"
 #include "bluetooth/le_slot.h"
 #include "driver/br23.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 LeController le_controller;

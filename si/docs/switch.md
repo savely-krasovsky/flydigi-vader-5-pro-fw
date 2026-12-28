@@ -47,7 +47,7 @@ moves the remaining bytes to a different input offset. The receiver
 tail-calls the [motor decoder](../switch/rumble_packet.c) across the other
 Switch reports. They share one 1,794-byte code section so the linker can
 resolve that short branch. The link also includes the traced [allocation
-entry point](../system/malloc.c) used for the outgoing wireless packets.
+entry point](../kernel/malloc.c) used for the outgoing wireless packets.
 
 ## Subcommands
 

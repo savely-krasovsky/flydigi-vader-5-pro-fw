@@ -6,7 +6,7 @@
 #include "driver/sfc.h"
 #include "driver/spi_regs.h"
 #include "reconstruction/ram.h"
-#include "system/task.h"
+#include "kernel/task.h"
 #include <string.h>
 
 void shutdown_signal(void)

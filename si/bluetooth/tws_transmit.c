@@ -1,6 +1,6 @@
 #include "bluetooth/tws_transfer.h"
-#include "system/assert.h"
-#include "system/buffer.h"
+#include "kernel/assert.h"
+#include "kernel/buffer.h"
 #include <string.h>
 
 typedef struct {

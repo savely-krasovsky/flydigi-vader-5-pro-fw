@@ -4,7 +4,7 @@
 #include "driver/power.h"
 #include "driver/regulator.h"
 #include "driver/wake_source.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 uint8_t wake_sources(void)
 {

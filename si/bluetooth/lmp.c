@@ -3,7 +3,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/lmp_opcode.h"
-#include "system/task.h"
+#include "kernel/task.h"
 #include <string.h>
 
 enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };

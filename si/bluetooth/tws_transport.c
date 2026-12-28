@@ -1,6 +1,6 @@
 #include "bluetooth/tws.h"
 #include "reconstruction/ram.h"
-#include "system/buffer.h"
+#include "kernel/buffer.h"
 
 unsigned tws_tx_space(void)
 {

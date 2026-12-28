@@ -1,6 +1,6 @@
 #include "driver/crc.h"
 #include "driver/br23.h"
-#include "system/kernel_state.h"
+#include "kernel/kernel_state.h"
 
 void crc_start(void)
 {

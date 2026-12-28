@@ -1,5 +1,5 @@
 #include "bluetooth/lmp_voice.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include "bluetooth/bulk_pool.h"
 #include <string.h>
 

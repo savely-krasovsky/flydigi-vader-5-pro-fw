@@ -1,8 +1,8 @@
 #include "storage/sdfile.h"
 #include "storage/sd_mount.h"
-#include "system/init.h"
+#include "kernel/init.h"
 #include "driver/flash.h"
-#include "system/heap.h"
+#include "kernel/heap.h"
 #include <string.h>
 
 enum { INVALID_WRITE = -250 };

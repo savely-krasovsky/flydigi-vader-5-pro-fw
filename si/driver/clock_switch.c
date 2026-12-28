@@ -3,7 +3,7 @@
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 void pll_apply_dividers(void)

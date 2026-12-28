@@ -6,7 +6,7 @@
 #include "bluetooth/radio_link.h"
 #include "bluetooth/random_page.h"
 #include "driver/br23.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 /* Discovery shutdown and the first ACL receive banks share a Classic RF
  * region. Inquiry stop uses a local call to the alarm helper. */

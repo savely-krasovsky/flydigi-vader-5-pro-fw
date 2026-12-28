@@ -3,7 +3,7 @@
 
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_release.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include "sdk/classic.h"
 #include <string.h>
 

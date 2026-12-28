@@ -1,6 +1,6 @@
 #include "usb/media.h"
 #include "reconstruction/ram.h"
-#include "system/mutex.h"
+#include "kernel/mutex.h"
 
 const DiskInquiry disk_inquiry = {0, 0x80, 2, 2, 32, {0}, "BR23    ", "UDISK           ", "1.00"};
 

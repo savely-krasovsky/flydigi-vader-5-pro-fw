@@ -1,5 +1,5 @@
-#include "system/context.h"
-#include "system/mailbox.h"
+#include "kernel/context.h"
+#include "kernel/mailbox.h"
 
 KERNEL_RAM(core) MessageResult application_wait(void *message)
 {

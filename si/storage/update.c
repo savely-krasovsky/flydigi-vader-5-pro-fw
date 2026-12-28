@@ -1,9 +1,9 @@
 #include "storage/update.h"
-#include "system/task_config.h"
+#include "kernel/task_config.h"
 #include "reconstruction/ram.h"
 #include "storage/update_flash.h"
-#include "system/message.h"
-#include "system/task.h"
+#include "kernel/message.h"
+#include "kernel/task.h"
 
 int update_submit(unsigned action, const void *data, unsigned length)
 {

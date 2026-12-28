@@ -6,8 +6,8 @@
 #include "reconstruction/initial.h"
 #include "link/bluetooth.h"
 #include "reconstruction/ram.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 #include <string.h>
 
 _Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < ATT_READ_CAPACITY,

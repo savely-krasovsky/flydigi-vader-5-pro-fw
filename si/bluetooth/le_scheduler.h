@@ -1,7 +1,7 @@
 #ifndef SI_LE_SCHEDULER_H
 #define SI_LE_SCHEDULER_H
 
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 INTERRUPT void le_event_irq(void);
 unsigned le_next_slot(void);

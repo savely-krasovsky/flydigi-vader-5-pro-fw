@@ -11,8 +11,8 @@
 #include "lighting/indicator.h"
 #include "lighting/render.h"
 #include "reconstruction/ram.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 #include <stdbool.h>
 
 enum {

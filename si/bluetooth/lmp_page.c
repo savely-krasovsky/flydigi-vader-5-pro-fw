@@ -5,7 +5,7 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/scan_retry.h"
 #include "bluetooth/transport.h"
-#include "system/task_timer.h"
+#include "kernel/task_timer.h"
 
 enum {
     HCI_PAGE_TIMEOUT = 4,

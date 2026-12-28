@@ -2,7 +2,7 @@
 #define SI_SLOT_TIMER_H
 
 #include "bluetooth/baseband.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum { TIMER_ACK = 8, TIMER_PENDING = 16, RELEASE_ON_FIRE = 1 };
 

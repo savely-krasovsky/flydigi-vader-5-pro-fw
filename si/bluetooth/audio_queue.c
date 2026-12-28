@@ -1,5 +1,5 @@
 #include "bluetooth/acl_receive.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum { L2CAP_HEADER = 4, AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };
 

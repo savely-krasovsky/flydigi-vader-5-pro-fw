@@ -4,8 +4,8 @@
 #include "driver/wakeup.h"
 #include "reconstruction/ram.h"
 #include "system/event.h"
-#include "system/interrupt.h"
-#include "system/timer.h"
+#include "kernel/interrupt.h"
+#include "kernel/timer.h"
 
 enum {
     PRESENT = 1,

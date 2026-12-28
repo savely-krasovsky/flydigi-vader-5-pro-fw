@@ -1,10 +1,10 @@
 #include "storage/update.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
-#include "system/message.h"
-#include "system/task_config.h"
-#include "system/task_timer.h"
+#include "kernel/heap.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
+#include "kernel/task_timer.h"
 
 int update_ack(int error)
 {

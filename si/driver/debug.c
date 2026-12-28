@@ -1,7 +1,7 @@
 #include "driver/debug.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 /* BR23 locks the debug registers on each write of the same key.

@@ -7,7 +7,7 @@
 #include "bluetooth/le_watchdog.h"
 #include "bluetooth/le_window.h"
 #include "bluetooth/transport.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 enum { REMOTE_VERSION = 12, LOCAL_TERMINATION = 0x16, RESPONSE_TIMEOUT = 0x22 };
 const char remote_version_fields[] = "1H122";

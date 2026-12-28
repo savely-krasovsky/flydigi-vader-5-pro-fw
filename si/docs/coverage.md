@@ -127,7 +127,7 @@ may halt at that instruction.
 
 ## Nonblocking sends and empty registration tables
 
-The [queue sender](../system/queue.c) always passes zero ticks to the
+The [queue sender](../kernel/queue.c) always passes zero ticks to the
 inlined wait routine. At RAM PC `0x1d7c` the prologue prepares that zero
 and stores it at `sp+8`. A full queue returns immediately. The two spans
 `[0x1dc0, 0x1e60)` and `[0x1eb0, 0x1eba)` account for 170 bytes of
@@ -140,7 +140,7 @@ the [ordinary, module and late tables](../reconstruction/init.ld).
 Each table has identical start and end addresses in the SI image.
 Their three four-byte call sites at `0x1e2c764`, `0x1e2c77a` and
 `0x1e2c790` stay unvisited. The same applies to 28 bytes of
-[static timer dispatch](../system/timer_dispatch.c) at `0x1e2a796`
+[static timer dispatch](../kernel/timer_dispatch.c) at `0x1e2a796`
 and 52 bytes of [synchronous TWS calls](../bluetooth/tws_call.c).
 The static timer table starts and ends at `0x4f74`, and both TWS call
 bounds are `0x1e2972c`. Dynamically registered timers use a separate list.
@@ -178,9 +178,9 @@ Changing a clock rate leaves the name and the matching branch unchanged.
 
 ## Heap page adjustments
 
-The [page helper](../system/heap_internal.h) recognizes zero and
+The [page helper](../kernel/heap_internal.h) recognizes zero and
 `UINTPTR_MAX` as special requests for the bottom and top pages.
-[Heap initialization](../system/heap.c) uses both. The two inlined calls
+[Heap initialization](../kernel/heap.c) uses both. The two inlined calls
 in `take_block` pass addresses inside the arena. With a valid free list
 these addresses are positive and page-aligned. The lowest possible
 address is `0xf000` (480 stack pages of 128 bytes each) or `0x20f000`
@@ -189,7 +189,7 @@ Thus the signed tests at `0x1e2e452` and `0x1e2e498` cannot select the
 sentinel paths. They account for 4 and 60 bytes at file offsets
 `0x2e3ae` and `0x2e3e2`.
 
-[Heap release](../system/heap_release.c) passes `-spare` only if
+[Heap release](../kernel/heap_release.c) passes `-spare` only if
 `spare > 0`. At `0x1e2e2ee` the increment is always negative and
 selects the unmap call. The three allocation paths at file offsets
 `0x2e232`, `0x2e24a` and `0x2e25c` account for 14, 6 and 36 bytes.
@@ -208,7 +208,7 @@ handler to the locked state. No PC is assigned to make a guard run.
 The first task starts at the address restored by RTI. The 26 bytes at
 `0x1e2ecba` after it are tested [in isolation](../tests/test_context.py).
 The four RAM slots between functions account for eight bytes. In the
-[reset routine](../system/reset.S), two empty regions give zero repeat
+[reset routine](../kernel/reset.S), two empty regions give zero repeat
 counts, skipping four bytes at `0x1e000ea` and two at `0x1e0011e`.
 
 ### Allocation and transfer conditions
@@ -266,10 +266,10 @@ The guards following the calls are accounted for under control flow.
 
 ### Names and USB selectors
 
-The [current task name](../system/mutex.c) is a configured name or the
+The [current task name](../kernel/mutex.c) is a configured name or the
 address of the name in a valid task record. Even a null task yields
 address 8. The event and timer callers cannot get a null name. The
-[device matcher](../system/device.c) has a return at the end of its
+[device matcher](../driver/device.c) has a return at the end of its
 `UINT32_MAX` loop that would require that many nonzero matching characters.
 
 In [USB mode selection](../usb/mode.c) the branch at `0x1e019cc` rules

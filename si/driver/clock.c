@@ -2,8 +2,8 @@
 #include "driver/br23.h"
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
-#include "system/timer_clock.h"
-#include "system/timer_clock_config.h"
+#include "kernel/timer_clock.h"
+#include "kernel/timer_clock_config.h"
 
 /* BR23 keeps each divider in a word-aligned slot even for byte accesses. */
 #pragma bss_seg(".clock_bss")

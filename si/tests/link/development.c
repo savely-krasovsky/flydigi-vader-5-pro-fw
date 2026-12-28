@@ -2,10 +2,10 @@
  * history. Only the check-development image includes this module. */
 #include "driver/devices.h"
 #include "system/apps.h"
-#include "system/heap.h"
-#include "system/init.h"
-#include "system/sleep.h"
-#include "system/timer.h"
+#include "kernel/heap.h"
+#include "kernel/init.h"
+#include "kernel/sleep.h"
+#include "kernel/timer.h"
 #include <stdint.h>
 
 enum { WINDOW = 16, ACTION_SAMPLE = 3 };

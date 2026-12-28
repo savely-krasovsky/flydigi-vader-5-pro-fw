@@ -30,7 +30,7 @@ crystal model.
 
 ## P33 and interrupt locks
 
-The [P33 bus](../driver/p33.c) and the [interrupt masks](../system/interrupt.c)
+The [P33 bus](../driver/p33.c) and the [interrupt masks](../kernel/interrupt.c)
 run from internal RAM. The compiler fences of the masks keep ordinary memory
 accesses in the masked interval and emit no instructions.
 The lock count is an unsigned word. An unmatched unlock wraps it to
@@ -73,7 +73,7 @@ The [sleep clock](../driver/sleep_clock.c) can receive a zero rate while
 changing sources. PI32v2 integer division returns zero on a zero divisor.
 Both `div.u.rrr` and `div.s.rrr` have this behavior in the
 [PI32v2 hardware measurements](https://github.com/jvitkauskas/pi32v2-isa/blob/252f224d3f35598d65120ec32558a6cc2166785e/isa/pi32v2.toml#L4497-L4541).
-The [divider wrappers](../system/arithmetic.h) use those operations because C
+The [divider wrappers](../kernel/arithmetic.h) use those operations because C
 leaves division by zero undefined. The [contact tests](../tests/diff/test_diff_track.py)
 also check that zero-duration drag steps produce no motion on either axis.
 The [clock tests](../tests/diff/test_diff_sleep_clock.py)
@@ -83,7 +83,7 @@ preceding word. The TWS transmit queue pointer occupies that same word.
 
 ## Wake sources and fault reports
 
-The [BR23 diagnostics](../system/trace.h) read the PI32v2 return register
+The [BR23 diagnostics](../kernel/trace.h) read the PI32v2 return register
 even with the log sink disabled. The memory and timer objects in
 `system.a` still contain these volatile reads in their LLVM IR. They
 also appear on the packet release paths and after a failed event enqueue.

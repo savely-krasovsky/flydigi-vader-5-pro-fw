@@ -4,7 +4,7 @@
 #include "bluetooth/format.h"
 #include "bluetooth/le_procedure.h"
 #include "bluetooth/le_tx.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 /* The two variadic entry points have different fixed argument counts.
  * Restart the argument list for encoding only when a format is present.

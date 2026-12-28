@@ -2,7 +2,7 @@
 #define SI_BLUETOOTH_TRANSPORT_H
 
 #include "bluetooth/hci.h"
-#include "system/buffer.h"
+#include "kernel/buffer.h"
 
 typedef struct {
     uint8_t event, length;

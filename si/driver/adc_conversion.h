@@ -1,7 +1,7 @@
 #ifndef SI_ADC_CONVERSION_H
 #define SI_ADC_CONVERSION_H
 
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum {
     ADC_ENABLE = 1u << 4,

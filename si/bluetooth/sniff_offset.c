@@ -2,7 +2,7 @@
 #include "bluetooth/transport.h"
 #include "bluetooth/format.h"
 #include "bluetooth/classic_clock.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <stdlib.h>
 
 enum { COLLISION_WINDOW = 36, TARGET_SEPARATION = 64 };

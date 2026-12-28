@@ -8,9 +8,9 @@
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/sniff.h"
-#include "system/interrupt.h"
-#include "system/message.h"
-#include "system/task_timer.h"
+#include "kernel/interrupt.h"
+#include "kernel/message.h"
+#include "kernel/task_timer.h"
 #include <string.h>
 
 enum {

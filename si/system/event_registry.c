@@ -1,15 +1,15 @@
 #include "system/event.h"
-#include "system/init.h"
+#include "kernel/init.h"
 #include "system/event_dispatch.h"
 #include "reconstruction/initial.h"
 #include "base/list.h"
 #include "driver/crc.h"
 #include "driver/p33.h"
 #include "system/event_queue.h"
-#include "system/heap.h"
-#include "system/interrupt.h"
-#include "system/task_config.h"
-#include "system/tick.h"
+#include "kernel/heap.h"
+#include "kernel/interrupt.h"
+#include "kernel/task_config.h"
+#include "kernel/tick.h"
 #include <string.h>
 
 enum { NO_KEY = 255, NO_MEMORY = -12 };

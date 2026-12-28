@@ -1,5 +1,5 @@
 #include "bluetooth/lmp.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum { LMP_PAYLOAD = 17 };
 

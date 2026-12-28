@@ -2,7 +2,7 @@
 #define SI_CLASSIC_CLOCK_H
 
 #include "bluetooth/baseband.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum { CLASSIC_CLOCK_WRAP = 1 << 27 };
 

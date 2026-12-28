@@ -15,7 +15,7 @@
 #include "bluetooth/le_window.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/transport.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 enum { INSTANT_PASSED = 0x28, MIC_FAILURE = 0x3d, KEY_MISSING = 6, KEY_REQUEST = 5 };

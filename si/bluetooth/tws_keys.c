@@ -1,7 +1,7 @@
 #include "bluetooth/tws.h"
 #include "reconstruction/ram.h"
 #include "system/event_hooks.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 enum { TWS_KEYS_CHANNEL = 8, KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };

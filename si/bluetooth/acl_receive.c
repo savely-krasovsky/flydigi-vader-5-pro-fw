@@ -1,7 +1,7 @@
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/transport.h"
-#include "system/interrupt.h"
-#include "system/task_timer.h"
+#include "kernel/interrupt.h"
+#include "kernel/task_timer.h"
 #include <string.h>
 
 enum { L2CAP_HEADER = 4, ACL_TIMEOUT_MS = 10000 };

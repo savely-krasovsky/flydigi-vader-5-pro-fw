@@ -3,7 +3,7 @@
 
 #include "base/list.h"
 #include "system/event_queue.h"
-#include "system/semaphore.h"
+#include "kernel/semaphore.h"
 #include <stdbool.h>
 
 typedef struct {

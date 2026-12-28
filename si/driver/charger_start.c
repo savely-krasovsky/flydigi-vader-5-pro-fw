@@ -1,12 +1,12 @@
 #include "driver/charger.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
-#include "system/boot.h"
-#include "system/fault.h"
+#include "driver/boot.h"
+#include "kernel/fault.h"
 #include "driver/p33.h"
 #include "driver/wakeup.h"
 #include "reconstruction/ram.h"
-#include "system/timer.h"
+#include "kernel/timer.h"
 
 enum { DETECT = 1u << 5, LDO_INPUT = 63, CHARGER_WAKE = 7 };
 

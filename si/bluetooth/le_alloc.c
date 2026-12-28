@@ -1,7 +1,7 @@
 #include "bluetooth/le_service.h"
-#include "system/fault.h"
-#include "system/heap.h"
-#include "system/trace.h"
+#include "kernel/fault.h"
+#include "kernel/heap.h"
+#include "kernel/trace.h"
 #include <string.h>
 
 /* The low-level allocator zeroes every object. The link layer also

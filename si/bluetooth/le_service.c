@@ -1,6 +1,6 @@
 #include "bluetooth/le_service.h"
-#include "system/interrupt.h"
-#include "system/task_timer.h"
+#include "kernel/interrupt.h"
+#include "kernel/task_timer.h"
 
 void le_add_tail(ListHead *entry, ListHead *head)
 {

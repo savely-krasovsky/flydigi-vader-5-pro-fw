@@ -1,5 +1,5 @@
 #include "bluetooth/le_queue.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <stddef.h>
 
 void le_queue_push(ListHead *queue, ListHead *entry)

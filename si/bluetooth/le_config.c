@@ -10,7 +10,7 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_worker.h"
 #include "reconstruction/ram.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 /* BR23 gates the Central role's LL control handler on the build's LE

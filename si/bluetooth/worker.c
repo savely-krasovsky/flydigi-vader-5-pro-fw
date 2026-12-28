@@ -1,6 +1,6 @@
 #include "bluetooth/worker.h"
 #include "driver/br23.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 uint32_t worker_name_id(const char *name)
 {

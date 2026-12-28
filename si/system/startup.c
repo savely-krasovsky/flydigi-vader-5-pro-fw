@@ -1,5 +1,5 @@
 #include "system/startup.h"
-#include "system/init.h"
+#include "kernel/init.h"
 #include "driver/board_power.h"
 #include "driver/gpio.h"
 #include "driver/power.h"

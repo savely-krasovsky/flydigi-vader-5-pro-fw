@@ -1,7 +1,7 @@
 #include "usb/interface.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include "usb/hid.h"
 #include "usb/hid_setup.h"
 #include "usb/controller.h"

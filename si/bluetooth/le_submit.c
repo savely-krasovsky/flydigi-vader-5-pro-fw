@@ -1,6 +1,6 @@
 #include "bluetooth/le_submit.h"
 #include "bluetooth/le_queue.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 LePacket *le_tx_alloc(unsigned size)

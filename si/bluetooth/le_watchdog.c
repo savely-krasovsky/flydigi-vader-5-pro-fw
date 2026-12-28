@@ -2,7 +2,7 @@
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_service.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 void le_cancel_supervision(LeLink *link)
 {

@@ -8,9 +8,9 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/transport.h"
-#include "system/assert.h"
-#include "system/message.h"
-#include "system/task_config.h"
+#include "kernel/assert.h"
+#include "kernel/message.h"
+#include "kernel/task_config.h"
 
 #include <string.h>
 

@@ -6,7 +6,7 @@
 #include "bluetooth/random_page.h"
 #include "link/peer.h"
 #include "reconstruction/ram.h"
-#include "system/task.h"
+#include "kernel/task.h"
 
 enum { COMPLETE_NAME = 9, INQUIRY_AND_PAGE_SCAN = 3 };
 

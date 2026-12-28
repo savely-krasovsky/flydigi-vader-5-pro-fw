@@ -4,7 +4,7 @@
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/slot_timer.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum {
     SLOT_INTERRUPT = 2,

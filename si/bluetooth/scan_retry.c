@@ -1,7 +1,7 @@
 #include "bluetooth/scan_retry.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/lmp.h"
-#include "system/task_timer.h"
+#include "kernel/task_timer.h"
 
 ScanRequest pending_page_scan, pending_inquiry_scan;
 

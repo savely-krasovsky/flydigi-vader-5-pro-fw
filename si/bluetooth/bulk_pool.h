@@ -2,8 +2,8 @@
 #define SI_BLUETOOTH_BULK_POOL_H
 
 #include "bluetooth/bulk.h"
-#include "system/buffer.h"
-#include "system/semaphore.h"
+#include "kernel/buffer.h"
+#include "kernel/semaphore.h"
 
 typedef struct {
     uint8_t percent;

@@ -9,7 +9,7 @@
 #include "bluetooth/dispatch.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_scan.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 LmpConnection *lmp_by_handle(unsigned handle)

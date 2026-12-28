@@ -1,6 +1,6 @@
 #include "driver/crypto.h"
 #include "driver/br23.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum { START = 1, BUSY = 1 << 2, LOAD_KEY = 1 << 4, KEY_BUSY = 1 << 5 };
 

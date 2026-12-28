@@ -4,7 +4,7 @@
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"
 #include "sdk/ssp.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum {

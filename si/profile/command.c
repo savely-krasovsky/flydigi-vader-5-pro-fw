@@ -3,7 +3,7 @@
 #include "profile/mapping.h"
 #include "link/identity.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 enum {

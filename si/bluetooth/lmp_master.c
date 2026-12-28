@@ -11,7 +11,7 @@
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 enum {

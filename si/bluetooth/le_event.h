@@ -2,7 +2,7 @@
 #define SI_LE_EVENT_H
 
 #include "bluetooth/le_link.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 
 typedef enum {
     LE_SUCCESS,

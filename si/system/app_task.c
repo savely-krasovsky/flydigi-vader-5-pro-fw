@@ -1,11 +1,11 @@
-#include "system/kernel.h"
+#include "kernel/kernel.h"
 #include "reconstruction/ram.h"
-#include "system/init.h"
+#include "kernel/init.h"
 #include "driver/adc.h"
 #include "driver/regulator.h"
 #include "storage/user_config.h"
 #include "system/application.h"
-#include "system/device.h"
+#include "driver/device.h"
 #include "system/startup.h"
 
 void app_core(void)

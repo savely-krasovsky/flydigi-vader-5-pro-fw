@@ -1,5 +1,5 @@
 #include "bluetooth/baseband.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <stdlib.h>
 #include <string.h>
 

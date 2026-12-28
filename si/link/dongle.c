@@ -24,7 +24,7 @@
 #include "storage/user_config.h"
 #include "switch/calibration.h"
 #include "system/apps.h"
-#include "system/task_config.h"
+#include "kernel/task_config.h"
 #include "usb/bus.h"
 #include <string.h>
 

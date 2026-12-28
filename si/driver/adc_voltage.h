@@ -3,8 +3,8 @@
 
 #include "driver/adc.h"
 #include "driver/adc_conversion.h"
-#include "system/arithmetic.h"
-#include "system/boot.h"
+#include "kernel/arithmetic.h"
+#include "driver/boot.h"
 
 static inline unsigned adc_bandgap_mv(void)
 {

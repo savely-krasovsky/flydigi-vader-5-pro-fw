@@ -3,7 +3,7 @@
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
 #include "driver/sfc_bus.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 
 enum {
     PLL_OUTPUT_107 = 1u << 28,

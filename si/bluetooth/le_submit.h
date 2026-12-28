@@ -2,7 +2,7 @@
 #define SI_LE_SUBMIT_H
 
 #include "bluetooth/le_tx.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 
 enum { TX_HOLD = 3 };
 

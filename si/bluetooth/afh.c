@@ -4,7 +4,7 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/sniff.h"
 #include "driver/br23.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 enum {

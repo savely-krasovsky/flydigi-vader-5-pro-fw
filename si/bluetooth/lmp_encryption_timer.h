@@ -2,7 +2,7 @@
 #define SI_LMP_ENCRYPTION_TIMER_H
 
 #include "bluetooth/lmp.h"
-#include "system/task_timer.h"
+#include "kernel/task_timer.h"
 
 void lmp_request_encryption(LmpConnection *connection);
 void lmp_encryption_timeout(void *context);

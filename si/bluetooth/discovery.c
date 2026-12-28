@@ -10,7 +10,7 @@
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
-#include "system/fault.h"
+#include "kernel/fault.h"
 #include <string.h>
 
 void radio_release_address(uint8_t address)

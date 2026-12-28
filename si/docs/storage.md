@@ -77,7 +77,7 @@ the operation and delay sequence for both NOR status values 0 and 9.
 The BR23 HID configuration in `apps/hid/config/lib_update_config.c`
 disables the UPDATE information channel. Its four erase diagnostics
 follow the calls in `update.a` member `flash_fs_api.c.o`. They use the same
-[conditional logger](../system/log.h) as HCI. Both channels are disabled
+[conditional logger](../kernel/log.h) as HCI. Both channels are disabled
 at link time, so their messages are absent from the image.
 
 The [download task](../storage/update_task.c) receives start, write, verify and

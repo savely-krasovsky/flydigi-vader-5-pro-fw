@@ -6,7 +6,7 @@
 #include "bluetooth/le_meta.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_watchdog.h"
-#include "system/assert.h"
+#include "kernel/assert.h"
 #include <string.h>
 
 enum { UNKNOWN_CONNECTION = 2 };

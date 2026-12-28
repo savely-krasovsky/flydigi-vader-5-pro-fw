@@ -1,7 +1,7 @@
 #include "usb/endpoint.h"
 #include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
+#include "kernel/interrupt.h"
 #include "usb/controller.h"
 #include "usb/hid.h"
 #include <string.h>

@@ -1,8 +1,8 @@
 #include "driver/mmu.h"
-#include "system/context.h"
+#include "kernel/context.h"
 #include "driver/br23.h"
-#include "system/fault.h"
-#include "system/kernel_state.h"
+#include "kernel/fault.h"
+#include "kernel/kernel_state.h"
 #include <string.h>
 
 enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };

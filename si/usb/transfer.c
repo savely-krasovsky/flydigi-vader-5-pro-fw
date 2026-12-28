@@ -1,7 +1,7 @@
 #include "usb/media.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
-#include "system/task_config.h"
+#include "kernel/task_config.h"
 #include "usb/endpoint.h"
 
 #define BANK_COUNT(n) ((n) > BLOCKS_PER_BANK ? BLOCKS_PER_BANK : (n))

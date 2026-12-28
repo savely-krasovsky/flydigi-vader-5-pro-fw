@@ -7,8 +7,8 @@
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/transport.h"
-#include "system/assert.h"
-#include "system/heap.h"
+#include "kernel/assert.h"
+#include "kernel/heap.h"
 #include <string.h>
 
 /* The BR23 controller retains the earlier family name in its defaults. */
