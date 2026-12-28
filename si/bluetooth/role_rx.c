@@ -59,11 +59,17 @@ static void role_headers(RadioFrame *frame, unsigned bank)
     frame->tx_header[bank ^ 1] = FHS;
 }
 
+/* Page entry and remote synchronization share the mode-byte base for
+ * the status updates. Leave r0 free for the halfword loads and stores. */
+static inline RadioFrame *role_control_base(RadioFrame *frame)
+{
+    volatile uint8_t *control = &frame->mode;
+    __asm__("" : "+r"(control) : : "r0");
+    return (RadioFrame *)((uintptr_t)control - offsetof(RadioFrame, mode));
+}
+
 static void reset_role_sync(RadioFrame *frame, bool local_clock)
 {
-    /* The remote clock path uses one frame base for both status words. */
-    if (!local_clock)
-        __asm__("" : "+r"(frame));
     frame->rx_status_low |= 0x90;
     frame->rx_status_high |= 0x90;
     if (local_clock)
@@ -78,14 +84,8 @@ static inline void use_local_clock(RadioFrame *frame, struct Page *request, bool
     radio_set_address(frame, request->address);
     radio_set_parity(frame, request->parity);
     frame->bit_offset = 0;
-    /* On page entry the base for both status words and the window is
-     * the mode byte. Leave r0 free for the status updates. Rollback
-     * keeps the original frame base. */
-    if (entering) {
-        volatile uint8_t *control = &frame->mode;
-        __asm__("" : "+r"(control) : : "r0");
-        frame = (RadioFrame *)((uintptr_t)control - offsetof(RadioFrame, mode));
-    }
+    if (entering)
+        frame = role_control_base(frame);
     frame->rx_toggle = 0;
     reset_role_sync(frame, true);
     request->remote.peer.clock_offset = 0;
@@ -170,7 +170,7 @@ static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *sc
     radio_set_offset(frame, peer->clock_offset);
     radio_set_address(frame, peer->address);
     radio_set_parity(frame, peer->parity);
-    reset_role_sync(frame, false);
+    reset_role_sync(role_control_base(frame), false);
     link->role_switch->timeout = 2;
     scan->last_clock = radio_rx_clock(frame);
     radio_enable_rx(frame, bank);

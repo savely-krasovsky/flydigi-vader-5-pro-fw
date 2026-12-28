@@ -121,12 +121,12 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
         radio_gain(frame, true, 0);
     if (status & 15)
         return;
-    /* Keep the transmit bank live across the page alarm. */
+    /* Sample the page owner with the bank retained across the alarm. */
     register unsigned selected __asm__("r12") = bank;
-    __asm__ volatile("" : : "r"(selected));
+    register struct Page *request __asm__("r1") = page;
+    __asm__ volatile("" : : "r"(selected), "r"(request));
     unsigned type = 1;
     register unsigned format __asm__("r8") = 2;
-    struct Page *request = page;
     if (!request->substate) {
         discovery_alarm(16);
         format = 6;
