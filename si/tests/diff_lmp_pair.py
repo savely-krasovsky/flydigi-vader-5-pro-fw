@@ -222,6 +222,18 @@ def compare_passkey_reply(elf, app):
     pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 126, 0, DATA, REQUEST, budget=100000)
     require(event(pair) is None and pair.factory.read(FIRST+41, "B") == (71,), "Resume pairing")
     require(pop(pair, link) == bytes([126])+pair.factory.load(PAIR+68, 16), "Later commitment")
+
+    # Finish this round with a matching commitment from the peer.
+    for cpu in pair.both:
+        cpu.store(DATA+33, bytes(range(16)))
+        cpu.write(DATA, "B", 0x80 | ((987654 >> 7) & 1))
+    pair.call("f1_function", 0x1E2DED4, PAIR+112, PAIR+4, DATA+33, DATA, PAIR+176,
+              budget=50000)
+    pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 128, 0, DATA, REQUEST, budget=100000)
+    require(pop(pair, link) == bytes([6, 64]), "Accept matching peer number")
+    require(pop(pair, link) == bytes([128])+pair.factory.load(PAIR+52, 16), "Send local number")
+    require(event(pair) is None and pair.factory.read(PAIR+197, "B") == (8,), "Round accepted")
+    require(pair.factory.read(FIRST+41, "B") == (73,), "Wait for the next commitment")
     return pair.results()
 
 

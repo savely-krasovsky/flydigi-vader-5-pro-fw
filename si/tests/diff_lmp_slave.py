@@ -134,7 +134,22 @@ def compare_local_challenge(elf, app):
     require(event(pair) == bytes.fromhex("06 03 05 3000"), "Report failed authentication")
     require(pair.factory.read(FIRST+128, "I") == (0,), "Release workspace on rejection")
     require(pop(pair, link) is None, "Do not negotiate encryption after rejection")
-    return pair.results()
+    counts, covered = pair.results()
+
+    # After simple pairing the peers challenge each other. A failed
+    # response at this stage also requires a detach from the responder.
+    pair, link = incoming(elf, app)
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "BB", 12, 36)
+        cpu.store(FIRST+58, BLOCK)
+    require(process(pair, b"\x16"+BLOCK) == (12, 35), "Wait for mutual authentication")
+    require(pop(pair, link)[0] == 24, "Respond to the peer challenge")
+    require(pop(pair, link) == b"\x16"+pack("<I", RANDOM_WORD)*4, "Challenge in peer transaction")
+    process(pair, bytes([24, 7, 1, 3, 4]))
+    require(event(pair) == bytes.fromhex("06 03 05 3000"), "Report failed mutual authentication")
+    require(pop(pair, link) == bytes([15, 5]), "Detach with authentication failure")
+    calls, reached = pair.results()
+    return counts + calls, covered | reached
 
 
 def compare_key(elf, app):
