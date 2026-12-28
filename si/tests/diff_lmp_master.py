@@ -221,4 +221,14 @@ def compare_mode(elf, app):
         require(pair.factory.read(FIRST+132, "I") == (0,), "Consumed role change")
         handler = 0x1E1E152 if role else 0x1E1EAE0
         require(pair.factory.read(FIRST+140, "I") == (handler,), "Restored role handler")
+
+    # An acknowledged request on a responder link transfers the negotiation
+    # to the slave handler without sending a key-size request of its own.
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "BBB", 7, 39, 1)
+        cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_master", 0x1E1EAE0))
+    result = pair.call("lmp_master_encrypt", 0x1E281E8, FIRST, 6, 30, DATA, result=True)
+    require(result == 2 and pair.factory.read(FIRST+40, "BB") == (8, 46), "Wait for peer key size")
+    require(pair.factory.read(FIRST+140, "I") == (0x1E1E152,), "Hand off to slave")
+    require(pop(pair, link) is None, "No duplicate request")
     return pair.results()

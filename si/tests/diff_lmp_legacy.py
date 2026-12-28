@@ -100,4 +100,21 @@ def compare_failure(elf, app):
     require(event(pair) == bytes.fromhex("06 03 05 0800"), "Failed authentication")
     require(event(pair) == bytes.fromhex("03 0b 05 0800")+PEER+b"\1\0", "Failed connection")
     require(pop(pair, link) == bytes([14, 5]), "Detach")
-    return pair.results()
+    counts, covered = pair.results()
+
+    for reason in (6, 19):
+        pair, link = setup(elf, app)
+        require(process(pair, command=0x40c) == (3, 65), "Request a PIN")
+        require(event(pair) == bytes([22, 6])+PEER, "PIN needed")
+        if reason == 6:
+            require(process(pair, command=0x40e) == (3, 65), "Host declines PIN entry")
+        else:
+            process(pair, command=0x40d, parameters=pack("<I", 4)+b"1234")
+            require(pop(pair, link)[0] == 16, "Initial random")
+            require(process(pair, bytes([8, 8, 19])) == (3, 31), "Peer rejects initial random")
+        require(pop(pair, link) == bytes([14, reason]), "Distinct PIN rejection reasons")
+        require(event(pair) is None and pop(pair, link) is None, "Stop the exchange at detach")
+        calls, reached = pair.results()
+        counts += calls
+        covered |= reached
+    return counts, covered

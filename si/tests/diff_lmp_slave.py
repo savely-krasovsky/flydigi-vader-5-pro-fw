@@ -128,6 +128,12 @@ def compare_local_challenge(elf, app):
     require(pair.factory.load(FIRST+58, len(BLOCK)) == BLOCK, "Stored key before challenge")
     require(pop(pair, link) == b"\x17"+pack("<I", RANDOM_WORD)*4, "Local request on slave link")
     require(event(pair) is None, "Local request takes precedence over key notification")
+    require(process(pair) == (2, 35), "Still waiting for a reply")
+    require(pair.factory.read(FIRST+128, "I")[0], "Keep response workspace while waiting")
+    process(pair, bytes([24, 7, 1, 3, 4]))
+    require(event(pair) == bytes.fromhex("06 03 05 3000"), "Report failed authentication")
+    require(pair.factory.read(FIRST+128, "I") == (0,), "Release workspace on rejection")
+    require(pop(pair, link) is None, "Do not negotiate encryption after rejection")
     return pair.results()
 
 
