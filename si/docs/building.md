@@ -28,14 +28,14 @@ zeros. The first 64 bytes of the RAM copy come from the [debug guard](../driver/
 in `.data_magic`. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
 for offline tests. It has no update container or hardware validation.
 
-The [RAM copy](../reconstruction/data.ld) interleaves initialized data with
-128 bytes of zero-initialized scheduler and radio state. The linker keeps
-these objects in `SHT_NOBITS` sections separate from alignment padding.
-[Reset tests](../tests/diff_reset.py)
+The [RAM copy](../reconstruction/data.ld) includes 128 bytes of
+zero-initialized scheduler and radio state. The scheduler provides 56 bytes
+in `.os_data`. The radio objects occupy 72 bytes in `SHT_NOBITS` sections
+that the image builder fills with zeros. [Reset tests](../tests/diff_reset.py)
 start with dirty RAM and verify each object against the original at the
 kernel handoff. The boot test checks the corresponding bytes in each flat
-image. These objects have no load bytes of their own and remain outside
-the exact range total.
+image. The 128 bytes exclude alignment padding and remain outside the
+exact range total.
 
 The [boot test](../tests/image_boot.py) executes only the flat file. It uses ELF
 symbols for breakpoints and checks. It boots eight times with simulated ROM,

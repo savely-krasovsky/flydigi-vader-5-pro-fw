@@ -1,17 +1,10 @@
 /* Reset copies this entire prefix from flash, including gaps and zero
  * state. Keep the uninitialized slots separate from alignment padding. */
 .data.idle_name : { *(.data.idle_name) }
-.bss.scheduler (NOLOAD) : {
-    *(.bss.task_count) *(.bss.running_tasks) *(.bss.scheduler_running)
-    *(.bss.task_sequence) *(.bss.ready_mask) *(.bss.deleted_count)
-    *(.bss.suspend_depth) *(.bss.next_deadline) *(.bss.scheduler_ticks)
-    *(.bss.yield_pending) *(.bss.deferred_ticks) *(.bss.tick_wraps)
-    *(.bss.selected_tasks)
-}
-ASSERT(SIZEOF(.bss.scheduler) == 52 && running_tasks == 0x28e8 &&
+.os_data : { *(.os_data) }
+ASSERT(SIZEOF(.os_data) == 56 && running_tasks == 0x28e8 &&
        ready_mask == 0x28f4 && scheduler_ticks == 0x2904 &&
        selected_tasks == 0x2914, "Scheduler ABI")
-.bss.idle_task (NOLOAD) : { *(.bss.idle_task) }
 ASSERT(idle_task == 0x2918, "Idle task slot")
 __ram_code_end = ABSOLUTE(.);
 

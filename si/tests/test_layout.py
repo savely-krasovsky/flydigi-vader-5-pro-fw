@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 
 from elftools.elf.elffile import ELFFile
 from diff_kernel import KernelPair
+from diff_reset import copied_zeros
 from machine import DATA_SIZE, ELF, Machine, load_elf
 
 from tools.image import assemble
@@ -115,10 +116,14 @@ class PlacementTests(unittest.TestCase):
         # scheduler and radio objects belong to the zero-state subtotal.
         with Path(ELF).open("rb") as stream:
             image = ELFFile(stream)
-            sections = {i: section for i, section in enumerate(image.iter_sections())
-                        if section["sh_type"] == "SHT_NOBITS" and section["sh_addr"] < DATA_SIZE}
-            copied = {byte for section in sections.values()
-                      for byte in range(section["sh_addr"], section["sh_addr"] + section["sh_size"])}
+            slots = image.get_section_by_name(".os_data")
+            self.assertEqual(slots["sh_type"], "SHT_PROGBITS")
+            self.assertEqual((slots["sh_addr"], slots.data()), (0x28E4, bytes(56)))
+            sections = {i for i, section in enumerate(image.iter_sections())
+                        if section["sh_addr"] < DATA_SIZE and
+                        (section["sh_type"] == "SHT_NOBITS" or section.name == ".os_data")}
+            copied = {byte for _, start, size in copied_zeros(image)
+                      for byte in range(start, start + size)}
             objects = {byte for symbol in image.get_section_by_name(".symtab").iter_symbols()
                        if symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_shndx"] in sections
                        for byte in range(symbol["st_value"], symbol["st_value"] + symbol["st_size"])}
@@ -201,6 +206,7 @@ class PlacementTests(unittest.TestCase):
         with Path(ELF).open("rb") as stream:
             image = ELFFile(stream)
             guard = image.get_section_by_name(".data_magic")
+            self.assertEqual(guard["sh_type"], "SHT_PROGBITS")
             self.assertEqual((guard["sh_addr"], guard.data()), (0, bytes(64)))
             self.assertEqual(image.get_section_by_name(".ram_code")["sh_addr"], 64)
 

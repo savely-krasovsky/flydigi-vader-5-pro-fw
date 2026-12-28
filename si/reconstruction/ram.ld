@@ -72,11 +72,7 @@ ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 
 /* The first task initializes the delay lists. */
 .bss.power ALIGN(16) (NOLOAD) : { *(.bss.power) *(.bss.mailboxes) }
-.bss.task_lists (NOLOAD) : {
-    *(.bss.ready_lists) *(.bss.delay_bank_a) *(.bss.delay_bank_b) *(.bss.pending_ready)
-    *(.bss.terminated_tasks) *(.bss.suspended_tasks)
-    *(.bss.delayed_tasks) *(.bss.overflow_tasks)
-}
+.bss.task_lists (NOLOAD) : { *(.os_bss) }
 ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
        delay_bank_a == 0x1173c && delay_bank_b == 0x11750 &&
        delayed_tasks == 0x117a0, "Scheduler list ABI")
