@@ -180,9 +180,10 @@ It executes a cold start and
 a restart from the same [simulated NOR](storage.md#spi0-and-instruction-fetch)
 with the defaults following the linked program. The sample registers a
 callback through `platform_initcall`. The test checks that the startup
-loop calls it exactly once per boot. Calls after startup exercise
-a 2 KiB lookup table, initialized state, a zero-initialized history and
-the resulting ATT packets. The test checks both file size limits and one
+loop calls it exactly once per boot and that the device manager passes
+the sample driver its 2 KiB lookup table. With a 30 ms idle window, the
+sample's low-power callback permits sleep until the history contains
+data. The test checks the resulting ATT packets, both file size limits and one
 word beyond each. Neither test module enters the regular images.
 
 ## Build and test the recovered code
