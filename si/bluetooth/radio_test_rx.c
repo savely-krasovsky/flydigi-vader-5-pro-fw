@@ -47,7 +47,7 @@ static bool receive_data(RadioLink *link, unsigned bank, RadioRxHeader packet_he
     unsigned length = packet_header.length;
     if (!length)
         return false;
-    if (llid == ACL_CONTROL) {
+    if (__builtin_expect(llid == ACL_CONTROL, 1)) {
         if (type != DM1 || !valid)
             return false;
         ReceivePacket *packet = copy_rx(link, bank, length, llid);
