@@ -14,9 +14,14 @@ static int16_t stick_delta(int16_t position, int8_t gain)
     return position * gain / STICK_SCALE;
 }
 
-static int gyro_delta(int16_t rate, int8_t gain)
+static int scaled_gyro(int16_t rate, int8_t gain)
 {
     return rate * gain / GYRO_SCALE;
+}
+
+static int16_t gyro_delta(int16_t rate, int8_t gain)
+{
+    return scaled_gyro(rate, gain);
 }
 
 static inline void curved_stick(int16_t *dx, int16_t *dy, unsigned axis, int8_t activity)
@@ -129,8 +134,8 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate
         if (toggle && startup.mapping.motion[index].type == MAP_TOGGLE) {
             const MotionBinding *binding = &startup.mapping.motion[index];
             profile_stick(dx, dy, binding);
-            /* The latch finishes the horizontal gain on its own path. */
-            int gain = gyro_delta(rate, binding->scale_x);
+            /* The latch adds the full horizontal gain before narrowing the sum. */
+            int gain = scaled_gyro(rate, binding->scale_x);
             __asm__("" : "+r"(gain));
             *dx += gain;
             return binding;
@@ -151,10 +156,14 @@ static bool stick_suppressed(bool active)
         if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
             return true;
     }
-    return (controller.mapping.anchor.locked | active) != 0;
+    /* The ownership decision tests the low byte of the combined flags. */
+    register unsigned held __asm__("r4") = active;
+    unsigned suppressed = controller.mapping.anchor.locked | held;
+    __asm__("" : "+r"(suppressed) : "r"(held));
+    return (uint8_t)suppressed != 0;
 }
 
-static void open_motion(unsigned x, unsigned y)
+static unsigned open_motion(unsigned x, unsigned y)
 {
     MappingState *state = &controller.mapping;
     /* Carry the reload value and horizontal origin through the free-track scan. */
@@ -181,7 +190,7 @@ static void open_motion(unsigned x, unsigned y)
             state->motion_cooldown = 3;
         }
     }
-    state->motion_ticks = ticks;
+    return ticks;
 }
 
 static void finish_held(uint8_t cooldown, int16_t dx, int16_t dy)
@@ -243,16 +252,14 @@ consume_held:
     const MotionBinding *binding = select_motion(&dx, &dy, gyro.x);
     bool active = binding != NULL;
     if (binding) {
-        /* Both paths retain the vertical curve result until the final gain. */
-        unsigned curve_y = (uint16_t)dy;
-        __asm__("" : : "r"(curve_y));
         dy += gyro_delta(gyro.y, binding->scale_y);
-        movement = (Movement){dx, dy};
+        movement.x = dx;
         /* Read the contact origin in Y, X order after the curve. */
         const volatile MotionBinding *origin = binding;
-        __asm__("" : : "r"(&origin->y));
+        __asm__("" : : "r"(&origin->x));
         y = origin->y;
         x = origin->x;
+        movement.y = dy;
     }
     /* Recheck right-stick ownership after the selected binding runs. */
     if (__builtin_expect(!stick_suppressed(active), false)) {
@@ -277,8 +284,14 @@ consume_held:
     /* The delta is visible before contact allocation and timer updates. */
     state->motion_dx = movement.x;
     state->motion_dy = movement.y;
+    unsigned count;
     if (active)
-        open_motion(x, y);
-    else if (state->motion_ticks)
-        state->motion_ticks--;
+        count = open_motion(x, y);
+    else {
+        unsigned ticks = state->motion_ticks;
+        if (!ticks)
+            return;
+        count = ticks - 1;
+    }
+    state->motion_ticks = count;
 }
