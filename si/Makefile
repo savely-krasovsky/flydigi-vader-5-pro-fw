@@ -100,7 +100,8 @@ LINK += --dont-complain-call-overflow --emit-relocs
 
 LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
-                           stores.ld data.ld devices.ld init.ld tws_channels.ld) $(OUT)/catalog.ld
+                           stores.ld data.ld devices.ld init.ld tws_channels.ld catalog.ld) \
+               $(OUT)/catalog-fields.ld
 
 # The component link keeps standalone test entry points instead of
 # inlining them into these functions.
@@ -126,9 +127,14 @@ $(CODEGEN) $(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@
 endef
 
-$(OUT)/catalog.ld: reconstruction/catalog.ld.in
+# The C records define the catalog order. Native object names also
+# determine the order in which ld visits their remaining sections.
+-include $(OUT)/catalog-fields.d
+$(OUT)/catalog-fields.ld: reconstruction/catalog.h tools/catalog.py $(filter-out $(LTO),$(OBJECTS))
 	@mkdir -p $(@D)
-	sed 's|@OUT@|$(OUT)|g' $< > $@
+	$(PI32_CLANG) $(CFLAGS) -MMD -MP -MT $@ -MF $(@:.ld=.d) \
+	    -Xclang -fdump-record-layouts -fsyntax-only -x c $< > $@.types
+	$(PYTHON) tools/catalog.py $@.types $(filter %.o,$^) > $@
 
 ELF := $(OUT)/component.elf
 .PHONY: all
