@@ -83,8 +83,7 @@ $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-
 # bias makes both invalid chord keys join at the common loop advance.
 $(OUT)/switch/subcommand.o $(OUT)/profile/controls.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
 # Check the initial bank before advancing the pending RX snapshot.
-# Keep the slot and RX sync checks together across the TX callback.
-$(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0 -mllvm -jump-threading-threshold=0
+$(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Keep the verification wait ahead of the descriptor and fragment callbacks.
