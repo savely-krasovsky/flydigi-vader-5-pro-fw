@@ -55,7 +55,11 @@ SECTIONS
     .gpio : AT(ADDR(.gpio)) { *(.gpio_ram) }
     /* The storage task and its helpers share the space between the USB
      * controller and the event listener. Keep the listener group intact. */
-    .usb_storage : AT(ADDR(.usb_storage)) { *(.text.mass_*) }
+    .usb_storage : AT(ADDR(.usb_storage)) {
+        *(.text.mass_*)
+        /* Poll the USB and OTG idle targets beside the storage worker. */
+        *(.text.sleep_timeout)
+    }
     ASSERT(. <= 0x1e01c16, "USB storage overlaps the application")
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
@@ -138,6 +142,12 @@ SECTIONS
         *.lto.o(.text.file_* .text.sd_*)
         board_end = .;
     }
+    /* The fixed-length link has room for the allocator after the
+     * tables. The expandable image reserves that area for larger groups. */
+    .stack_allocator stack_allocator_start : AT(ADDR(.stack_allocator)) {
+        */system/stack.o(.text.stack_allocate)
+        stack_allocator_end = .;
+    }
     /* The VM reader and its callers leave return addresses in a peer
      * record. Move the update client and timer services together if a
      * larger board module reaches that fixed boundary. */
@@ -149,7 +159,7 @@ SECTIONS
         */system/stack.o(.text .text.*)
         board_services_end = ALIGN(4);
     }
-    ASSERT(board_end <= ADDR(.vm) &&
+    ASSERT(board_limit <= ADDR(.vm) &&
            (board_services_start == flash_tail || board_services_end <= ADDR(.vm) ||
             (board_services_start == channels_end && board_services_end <= ADDR(.catalog))),
            "Device and input code overlaps record access")
@@ -248,17 +258,20 @@ SECTIONS
 INCLUDE reconstruction/reset.ld
 PROVIDE(__relocate_cfg = 0);
 ASSERT(__relocate_cfg == 0 || __relocate_cfg == 1, "Invalid cfg_tool.bin relocation mode")
-move_board_services = __relocate_cfg && board_end + SIZEOF(.board_services) > ADDR(.vm);
+stack_allocator_start = __relocate_cfg ? board_end : flash_tail;
+board_limit = __relocate_cfg ? stack_allocator_end : board_end;
+move_board_services = __relocate_cfg && board_limit + SIZEOF(.board_services) > ADDR(.vm);
 move_ecc = __relocate_cfg && radio_end + SIZEOF(.micro_ecc) + SIZEOF(.controller_library)
            + SIZEOF(.apps) > ADDR(.services);
 /* Only one group fits at the end of flash. If both grow, use the space
  * vacated by the read-only tables for the board services. */
-board_services_start = move_board_services ? (move_ecc ? channels_end : flash_tail) : board_end;
+board_services_start = move_board_services ? (move_ecc ? channels_end : flash_tail) : board_limit;
 move_constants = __relocate_cfg && channels_end + SIZEOF(.constants) > ADDR(.catalog);
 constants_start = move_constants || (move_board_services && move_ecc) ? private_end : channels_end;
 ecc_start = move_ecc ? flash_tail : radio_end;
 controller_library_start = move_ecc ? radio_end : ecc_end;
-__ram_load = MAX(__ram_load, ALIGN(MAX(flash_tail, MAX(board_services_end, ecc_end)), 4));
+code_end = __relocate_cfg ? flash_tail : stack_allocator_end;
+__ram_load = MAX(__ram_load, ALIGN(MAX(code_end, MAX(board_services_end, ecc_end)), 4));
 __flash_end = __ram_load;
 __external_load = __ram_load + __ram_size;
 constants_load = constants_start < __ram_size ? __ram_load + constants_start : constants_start;

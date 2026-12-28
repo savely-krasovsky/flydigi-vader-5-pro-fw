@@ -118,6 +118,12 @@ both below 0x39000. The program can grow by at most 2164 bytes. Use
 `check-image` for an expanded image. The stock comparison expects the
 original length.
 
+The fixed-length application puts the stack allocator after the last
+read-only table. The idle poll fits beside the USB storage worker. This
+leaves room for the full gamepad loop before the VM reader while keeping
+the initialized data at its original RAM offsets.
+
+In the development link the stack allocator follows the board code.
 The linker can move either the board services or the micro-ecc library
 to the end of the code area. If both need space, the library goes last,
 the board services replace the constant tables in flash and the tables
