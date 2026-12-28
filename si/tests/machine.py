@@ -11,6 +11,7 @@ from elftools.elf.elffile import ELFFile
 from pi32v2_emu import BREAK, IDLE, OK, Core
 
 from addresses import UNUSED, UNUSED_SIZE, Address, image, reference_image, resolve
+from state_arguments import STATE_ARGUMENTS
 
 RAM_SIZE = 0x30000
 # The core maps 16 regions. Watched windows leave one more than their number
@@ -184,6 +185,13 @@ class Machine:
         return counts
 
     def hook(self, address, callback):
+        """Replace a function. One that takes state in this image gives the
+        callback the arguments that both images pass."""
+        if not self.factory and address in STATE_ARGUMENTS:
+            function, shared = address, callback
+
+            def callback(*registers):
+                return shared(*self.arguments(function, len(registers)))
         address = self.at(address)
         require(address not in self.call_observers, f"Conflicting hook at {address:#x}")
         self.hooks[address] = callback
@@ -333,6 +341,8 @@ class Machine:
         c = self.cpu
         start = self.at(function)
         args = [resolve(value, self.image) for value in args]
+        if not self.factory:
+            args[:0] = (self.symbols[name] for name in STATE_ARGUMENTS.get(function, ()))
         c.pc = start
         c.set_reg("sp", self.call_stack)
         c.set_reg("rets", RETURN)
@@ -344,6 +354,14 @@ class Machine:
         self.events.clear()
         self.terminated = self.abandoned = False
         return self.resume(start, budget)
+
+    def arguments(self, function, count):
+        """The first arguments of a call that is about to start, without the
+        state that only this image passes."""
+        skip = 0 if self.factory else len(STATE_ARGUMENTS.get(function, ()))
+        stack = self.cpu.get_reg("sp")
+        return tuple(self.cpu.r[i] if i < 4 else self.read(stack + 4*(i-4), "I")[0]
+                     for i in range(skip, skip + count))
 
     def abandon(self):
         """Leave a function that never returns from the hook that is running."""

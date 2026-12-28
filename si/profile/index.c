@@ -1,6 +1,5 @@
 #include "profile/index.h"
 #include "driver/buttons.h"
-#include "profile/mapper.h"
 #include "profile/mapping.h"
 #include <stdbool.h>
 #include <string.h>
@@ -26,10 +25,10 @@ static void index_auxiliary(MappingState *state, const Mapping *profile)
     }
 }
 
-static void index_chords(const Mapping *profile)
+static void index_chords(Mapper *mapper, const Mapping *profile)
 {
-    memset(mapper.chords, UNBOUND, sizeof mapper.chords);
-    memset(mapper.hold_ticks, 0, sizeof mapper.hold_ticks);
+    memset(mapper->chords, UNBOUND, sizeof mapper->chords);
+    memset(mapper->hold_ticks, 0, sizeof mapper->hold_ticks);
     for (uint8_t i = 0; i < BUTTON_BINDINGS; i++) {
         const ButtonBinding *button = &profile->buttons[i];
         if (button->type != MAP_CHORD)
@@ -40,7 +39,7 @@ static void index_chords(const Mapping *profile)
         if ((button->first & ~KEEP_BUTTON) >= BUTTON_SOURCES ||
             (button->second & ~KEEP_BUTTON) >= BUTTON_SOURCES)
             continue;
-        Chord *chord = &mapper.chords[slot];
+        Chord *chord = &mapper->chords[slot];
         chord->first = button->first;
         chord->second = button->second;
         chord->active = 0;
@@ -124,12 +123,12 @@ static void index_motions(MappingState *state, const Mapping *profile)
     }
 }
 
-void mapping_index(void)
+void mapping_index(Mapper *mapper, Mapping *mapping)
 {
-    MappingState *state = &mapper.state;
-    Mapping *profile = &mapping;
+    MappingState *state = &mapper->state;
+    Mapping *profile = mapping;
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
-        memset(&mapper.tracks[i], 0, sizeof mapper.tracks[i]);
+        memset(&mapper->tracks[i], 0, sizeof mapper->tracks[i]);
     state->toggle = 0;
     state->anchor = (MotionAnchor){.locked = 0, .pressed = 0, .x = 0, .y = 0};
     if (profile->axis_mode >= ORIENTATIONS)
@@ -143,7 +142,7 @@ void mapping_index(void)
     }
     index_motions(state, profile);
     index_auxiliary(state, profile);
-    index_chords(profile);
+    index_chords(mapper, profile);
     index_replacement(state, profile);
     index_modifier(state, profile);
 }

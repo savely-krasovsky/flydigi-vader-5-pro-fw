@@ -1,6 +1,8 @@
 #ifndef SI_CONTROLS_H
 #define SI_CONTROLS_H
 
-void mapping_controls(void);
+#include "profile/report.h"
+
+void mapping_controls(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay);
 
 #endif

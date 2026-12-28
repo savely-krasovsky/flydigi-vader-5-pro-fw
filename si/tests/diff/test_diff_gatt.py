@@ -349,7 +349,7 @@ class WriteServer(DiscoveryServer):
         if not self.status_expected:
             return super().run(count)
         if self.cpu.pc == self.symbols["flashplay_status"]:
-            address, level, major, minor = self.cpu.r[:4]
+            address, level, major, minor = self.arguments("flashplay_status", 4)
             require(self.load(address, 4) == b"\x11\x22\x33\x44", "Flashplay status ID")
             require((level, major, minor) == (9, 54, 5), "Flashplay status arguments")
             self.status_expected = False

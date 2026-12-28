@@ -1,17 +1,39 @@
 #include "profile/frame.h"
+#include "bluetooth/flashplay.h"
+#include "profile/command.h"
 #include "base/wire.h"
 #include "input/sample.h"
 #include "link/board.h"
 #include "link/exchange.h"
 #include "profile/controls.h"
-#include "profile/flashplay_state.h"
-#include "profile/motion.h"
 #include "profile/report.h"
+#include "profile/motion.h"
 #include "profile/tick.h"
 #include "system/connection.h"
 #include <string.h>
 
-FlashplayState flashplay_state;
+/* The state of Flashplay. Only the calls from outside, at the end of this
+ * file, name it; everything else gets it from them. */
+static FlashplayState flashplay_state;
+
+static Mapper mapper;
+
+static Mapping mapping = {
+    .signature = MAPPING_SIGNATURE,
+    .version = MAPPING_CURRENT,
+    .header = {0x56, 0x78},
+    .axes = {{10, 40, 190, 34, 62, 0, 0, 0, 0},
+             {UNBOUND, 142, 87, 30, 22, 0, 0, 0, 0},
+             {UNBOUND, 40, 238, 30, 22, 0, 0, 0, 0}},
+    .motion = {[0 ... MOTION_BINDINGS - 1] = {.source = UNBOUND, .type = UNBOUND}},
+    .buttons = {{4, MAP_DIRECT, .first = 173, .second = 87},
+                {5, MAP_DIRECT, .first = 113, .second = 228},
+                {3, MAP_DIRECT, .first = 241, .second = 228},
+                {1, MAP_DIRECT, .first = 177, .second = 143},
+                {2, MAP_DIRECT, .first = 175, .second = 115},
+                {0, MAP_DIRECT, .first = 215, .second = 234},
+                [6 ... BUTTON_BINDINGS - 1] = {.source = UNBOUND, .type = UNBOUND}},
+    .steps = {[0 ... STEP_COUNT - 1] = {.type = UNBOUND, .x = UNBOUND}}};
 
 uint8_t feedback_ticks, feedback_left, feedback_right;
 
@@ -69,13 +91,13 @@ static void held_feedback(const FeedbackBinding *binding, uint32_t buttons, uint
         clear_feedback();
 }
 
-static void feedback(void)
+static void feedback(FlashplayState *flashplay)
 {
-    const FeedbackProfile *profile = &flashplay_state.feedback;
+    const FeedbackProfile *profile = &flashplay->feedback;
     if (!profile->enabled || profile->enabled == UNBOUND)
         return;
-    uint32_t previous = flashplay_state.feedback_buttons;
-    uint32_t buttons = flashplay_state.input.buttons;
+    uint32_t previous = flashplay->feedback_buttons;
+    uint32_t buttons = flashplay->input.buttons;
     for (unsigned i = 0; i < FEEDBACK_BINDINGS; i++) {
         const FeedbackBinding *binding = &profile->bindings[i];
         if (binding->source == UNBOUND)
@@ -92,7 +114,7 @@ static void feedback(void)
         }
     }
     board_set_motors(feedback_left, feedback_right);
-    flashplay_state.feedback_buttons = buttons;
+    flashplay->feedback_buttons = buttons;
 }
 
 void flashplay_frame(FlashplayInput *input)
@@ -118,20 +140,30 @@ void flashplay_frame(FlashplayInput *input)
         flashplay_state.length = 0;
         return;
     }
-    feedback();
+    feedback(&flashplay_state);
     if (flashplay_state.mapping_mode) {
-        flashplay_send_direct();
+        flashplay_send_direct(&mapper, &flashplay_state);
         return;
     }
-    mapping_controls();
-    mapping_motion();
-    mapping_tick();
+    mapping_controls(&mapper, &mapping, &flashplay_state);
+    mapping_motion(&mapper, &mapping, &flashplay_state);
+    mapping_tick(&mapper, &mapping);
     TouchReport report;
-    flashplay_output(&report);
+    flashplay_output(&mapper, &mapping, &flashplay_state, &report);
 }
 
 void flashplay_reset(void)
 {
     flashplay_state.mapping_mode = 0;
     memset(&flashplay_state.feedback, UNBOUND, sizeof flashplay_state.feedback);
+}
+
+void flashplay_command(const uint8_t *value, unsigned length, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
+{
+    flashplay_receive(&mapper, &mapping, &flashplay_state, value, length, serial);
+}
+
+void mapping_start(int (*random_bytes)(uint8_t *output, uint8_t length))
+{
+    mapping_reset(&mapper, &mapping, random_bytes);
 }

@@ -5,7 +5,7 @@ from random import Random
 
 from board import INPUT, controller
 from machine import require
-from test_diff_track import TrackPair
+from profile_pair import TrackPair
 
 
 def test_axis(elf, app):

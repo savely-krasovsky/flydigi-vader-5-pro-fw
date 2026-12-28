@@ -2,8 +2,7 @@
 #include "base/wire.h"
 #include "bluetooth/flashplay.h"
 #include "bluetooth/notification.h"
-#include "profile/flashplay_state.h"
-#include "profile/mapper.h"
+#include "profile/mapping.h"
 #include "profile/touch.h"
 #include "system/connection.h"
 #include "system/pacing.h"
@@ -39,19 +38,19 @@ static inline Coordinate pack_gyro(int16_t x, int16_t y)
     return (Coordinate){x, (((uint16_t)x >> 8) & 15) | ((uint32_t)y << 4), y >> 4};
 }
 
-void flashplay_send(const uint8_t *data, unsigned length)
+void flashplay_send(FlashplayState *flashplay, const uint8_t *data, unsigned length)
 {
     if (!connection_state()->interrupt_state ||
         pacing_state()->le_outstanding >= FLASHPLAY_PENDING_LIMIT)
         return;
-    flashplay_state.idle = 0;
+    flashplay->idle = 0;
     pacing_set_le_outstanding(pacing_state()->le_outstanding + 1);
     att_notify_input(data, length);
 }
 
-void flashplay_send_direct(void)
+void flashplay_send_direct(Mapper *mapper, FlashplayState *flashplay)
 {
-    const FlashplayInput *input = &flashplay_state.input;
+    const FlashplayInput *input = &flashplay->input;
     /* Buttons belong to the sample preceding the two ROM copies.
      * The gyro and anchor can change during those transfers. */
     uint32_t buttons = input->buttons;
@@ -65,7 +64,7 @@ void flashplay_send_direct(void)
     report.reserved = 0;
     report.gyro = pack_gyro(input->gyro_x, input->gyro_y);
 
-    const MotionAnchor *anchor = &mapper.state.anchor;
+    const MotionAnchor *anchor = &mapper->state.anchor;
     Coordinate position = {0, 0, 0};
     uint8_t flags = 0;
     if (anchor->locked == 1) {
@@ -76,18 +75,18 @@ void flashplay_send_direct(void)
     report.flags = flags;
     report.marker = DIRECT_MARKER;
     report.end = 0;
-    flashplay_send((const uint8_t *)&report, sizeof report);
+    flashplay_send(flashplay, (const uint8_t *)&report, sizeof report);
 }
 
 /* With direct input selected, flush previously visible contacts just once.
  * The normal touch path transmits a changed record three times. */
-static uint8_t release_contacts(TouchReport *report)
+static uint8_t release_contacts(Mapper *mapper, TouchReport *report)
 {
-    MappingState *state = &mapper.state;
+    MappingState *state = &mapper->state;
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
-        mapper.tracks[i].released = 0;
-        if (mapper.previous_active[i] == 1) {
-            mapper.previous_active[i] = 0;
+        mapper->tracks[i].released = 0;
+        if (mapper->previous_active[i] == 1) {
+            mapper->previous_active[i] = 0;
             state->contacts[i].id = contact_id(i);
             state->repeats[i] = TRANSMISSIONS;
         }
@@ -105,41 +104,43 @@ static uint8_t release_contacts(TouchReport *report)
     return count;
 }
 
-void flashplay_output(TouchReport *report)
+void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay,
+                      TouchReport *report)
 {
-    MappingState *state = &mapper.state;
+    MappingState *state = &mapper->state;
     switch (state->output) {
         case OUTPUT_PAUSED:
             return;
         case OUTPUT_DIRECT:
-            flashplay_send_direct();
-            if (state->anchor.locked == 1 ? flashplay_contacts(report, ANCHOR_CONTACT)
-                                          : release_contacts(report))
-                flashplay_send_touch((const uint8_t *)report);
+            flashplay_send_direct(mapper, flashplay);
+            if (state->anchor.locked == 1
+                    ? flashplay_contacts(mapper, mapping, report, ANCHOR_CONTACT)
+                    : release_contacts(mapper, report))
+                flashplay_send_touch(flashplay, (const uint8_t *)report);
             return;
         case OUTPUT_ALTERNATING:
-            if (!(mapper.touch_alternate & 1))
-                flashplay_send_direct();
+            if (!(mapper->touch_alternate & 1))
+                flashplay_send_direct(mapper, flashplay);
             break;
         default:
             if (state->direct_ticks) {
                 state->direct_ticks--;
-                flashplay_send_direct();
+                flashplay_send_direct(mapper, flashplay);
             } else if (state->anchor.locked == 1) {
                 /* A locked anchor renews an expired countdown. */
                 state->direct_ticks = UINT8_MAX;
-                flashplay_send_direct();
+                flashplay_send_direct(mapper, flashplay);
             }
             break;
     }
 
-    if (flashplay_contacts(report, ALL_CONTACTS)) {
+    if (flashplay_contacts(mapper, mapping, report, ALL_CONTACTS)) {
         /* A profile update during contact assembly takes effect immediately. */
-        if (state->output != OUTPUT_ALTERNATING || (mapper.touch_alternate & 1))
-            flashplay_send_touch((const uint8_t *)report);
-    } else if (flashplay_state.idle++ >= IDLE_REPORTS) {
+        if (state->output != OUTPUT_ALTERNATING || (mapper->touch_alternate & 1))
+            flashplay_send_touch(flashplay, (const uint8_t *)report);
+    } else if (flashplay->idle++ >= IDLE_REPORTS) {
         /* Nothing was sent for so long that the packets in flight must be lost. */
-        flashplay_state.idle = 0;
+        flashplay->idle = 0;
         if (pacing_state()->le_outstanding)
             pacing_set_le_outstanding(0);
     }
@@ -150,7 +151,8 @@ _Static_assert(FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
 
 const uint8_t profile_serial_reply[16] = {FLASHPLAY_READ_IDENTITY, IDENTITY_SERIAL};
 
-void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor)
+void flashplay_status(Mapper *mapper, FlashplayState *flashplay, const uint8_t *id, uint8_t level,
+                      uint8_t major, uint8_t minor)
 {
     uint8_t reply[] = {FLASHPLAY_SET_MODE,
                        FLASHPLAY_STATUS,
@@ -162,9 +164,9 @@ void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t m
                        0xff,
                        level,
                        0,
-                       !!flashplay_state.mapping_mode,
+                       !!flashplay->mapping_mode,
                        1,
-                       mapper.state.output,
+                       mapper->state.output,
                        0x82,
                        0x69,
                        0,
@@ -172,5 +174,5 @@ void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t m
                        minor,
                        0xfd,
                        0x10};
-    flashplay_send(reply, sizeof reply);
+    flashplay_send(flashplay, reply, sizeof reply);
 }

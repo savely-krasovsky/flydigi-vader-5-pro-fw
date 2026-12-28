@@ -1,6 +1,8 @@
 #ifndef SI_SEQUENCE_H
 #define SI_SEQUENCE_H
 
-void track_sequence(unsigned index, unsigned type);
+#include "profile/mapping.h"
+
+void track_sequence(Mapper *mapper, Mapping *mapping, unsigned index, unsigned type);
 
 #endif

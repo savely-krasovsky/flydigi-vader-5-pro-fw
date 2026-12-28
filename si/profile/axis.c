@@ -1,5 +1,4 @@
 #include "profile/axis.h"
-#include "profile/mapper.h"
 #include "profile/mapping.h"
 
 /* GAIN stretches what is left of the travel after the dead zone back to SCALE. */
@@ -33,9 +32,9 @@ int8_t axis_clamp(int16_t value)
     return (int8_t)value;
 }
 
-int8_t axis_normalize(unsigned index)
+int8_t axis_normalize(Mapper *mapper, unsigned index)
 {
-    MappingState *state = &mapper.state;
+    MappingState *state = &mapper->state;
     int16_t x = (int16_t)state->x[index], y = (int16_t)state->y[index];
     int magnitude = axis_magnitude(x, y);
     int scaled_x = x * SCALE, scaled_y = y * SCALE;

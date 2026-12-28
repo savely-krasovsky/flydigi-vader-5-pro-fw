@@ -1,13 +1,12 @@
+#include "profile/command.h"
 #include "bluetooth/flashplay.h"
 #include "input/sample.h"
 #include "lighting/patterns.h"
 #include "link/board.h"
 #include "link/identity.h"
-#include "profile/flashplay_state.h"
-#include "profile/index.h"
-#include "profile/mapper.h"
-#include "profile/mapping.h"
 #include "profile/report.h"
+#include "profile/index.h"
+#include "profile/mapping.h"
 #include <string.h>
 
 enum {
@@ -65,28 +64,28 @@ static uint8_t checksum(const uint8_t *data, unsigned length)
     return sum;
 }
 
-static inline void report_status(void)
+static inline void report_status(Mapper *mapper, FlashplayState *flashplay)
 {
     uint8_t level = sample_battery();
     uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
-    flashplay_status(id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
+    flashplay_status(mapper, flashplay, id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
 }
 
-static void send_serial(uint8_t serial[FLASHPLAY_SERIAL_SIZE])
+static void send_serial(FlashplayState *flashplay, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
     __builtin_memcpy(serial, profile_serial_reply, FLASHPLAY_SERIAL_SIZE);
     memcpy(serial + 2, main_serial(), SERIAL_SIZE);
     serial[FLASHPLAY_SERIAL_SIZE - 1] = checksum(serial, FLASHPLAY_SERIAL_SIZE - 1);
-    flashplay_send(serial, FLASHPLAY_SERIAL_SIZE);
+    flashplay_send(flashplay, serial, FLASHPLAY_SERIAL_SIZE);
 }
 
-static inline void send_reply(FlashplayReply reply)
+static inline void send_reply(FlashplayState *flashplay, FlashplayReply reply)
 {
     reply[offsetof(ProfileBlock, checksum)] = checksum(reply, offsetof(ProfileBlock, checksum));
-    flashplay_send(reply, sizeof(FlashplayReply));
+    flashplay_send(flashplay, reply, sizeof(FlashplayReply));
 }
 
-static void send_version(void)
+static void send_version(FlashplayState *flashplay)
 {
     FlashplayReply reply;
     memset(reply, 0, sizeof reply);
@@ -97,25 +96,25 @@ static void send_version(void)
     reserved[0] = reserved[1] = reserved[2] = reserved[3] = 0;
     reply[offsetof(FlashplayVersion, major)] = SI_VERSION >> 8;
     reply[offsetof(FlashplayVersion, minor)] = SI_VERSION & 0xff;
-    send_reply(reply);
+    send_reply(flashplay, reply);
 }
 
-static void short_command(const uint8_t *data)
+static void short_command(Mapper *mapper, FlashplayState *flashplay, const uint8_t *data)
 {
     if (data[0] == FLASHPLAY_SET_MODE) {
-        flashplay_state.mapping_mode = data[1] & 1;
-        report_status();
+        flashplay->mapping_mode = data[1] & 1;
+        report_status(mapper, flashplay);
     }
     /* Each status request has its own ID slot in the host frame. */
     if (data[0] == READ_STATUS) {
         if (data[1] != FLASHPLAY_STATUS)
             return;
-        report_status();
+        report_status(mapper, flashplay);
     }
     if (data[0] == FLASHPLAY_READ_IDENTITY) {
         if (data[1] != IDENTITY_VERSION)
             return;
-        send_version();
+        send_version(flashplay);
     }
     /* Motor updates have no response. */
     if (data[0] == SET_MOTORS) {
@@ -125,7 +124,7 @@ static void short_command(const uint8_t *data)
 
 /* Uploads carry two axes, ten motions, forty buttons and sixty steps
  * followed by the extra slots. The in-memory profile groups slots by type. */
-static void upload(unsigned offset, const uint8_t *data)
+static void upload(Mapping *mapping, unsigned offset, const uint8_t *data)
 {
     enum {
         FIRST_AXES = 2,
@@ -134,7 +133,7 @@ static void upload(unsigned offset, const uint8_t *data)
         MOTIONS = offsetof(Mapping, axes[FIRST_AXES]),
         BUTTONS = MOTIONS + FIRST_MOTIONS * sizeof(MotionBinding),
         STEPS = BUTTONS + FIRST_BUTTONS * sizeof(ButtonBinding),
-        MORE_MOTIONS = STEPS + sizeof mapping.steps,
+        MORE_MOTIONS = STEPS + sizeof mapping->steps,
         MORE_BUTTONS = MORE_MOTIONS + (MOTION_BINDINGS - FIRST_MOTIONS) * sizeof(MotionBinding),
         MORE_AXES = MORE_BUTTONS + (BUTTON_BINDINGS - FIRST_BUTTONS) * sizeof(ButtonBinding),
         UPLOAD_END = MORE_AXES + sizeof(AxisBinding)
@@ -158,11 +157,12 @@ static void upload(unsigned offset, const uint8_t *data)
             index = offsetof(Mapping, axes[FIRST_AXES]) + offset - MORE_AXES;
         else
             continue;
-        ((uint8_t *)&mapping)[index] = data[i];
+        ((uint8_t *)mapping)[index] = data[i];
     }
 }
 
-static void send_profile(const ProfileBlock *block, unsigned offset)
+static void send_profile(Mapping *mapping, FlashplayState *flashplay, const ProfileBlock *block,
+                         unsigned offset)
 {
     FlashplayReply reply;
     reply[offsetof(ProfileBlock, command)] = PROFILE_DATA;
@@ -172,14 +172,14 @@ static void send_profile(const ProfileBlock *block, unsigned offset)
      * pattern after the mapping. */
     uint8_t *data = reply + offsetof(ProfileBlock, data);
     for (unsigned i = 0; i < BLOCK_SIZE; i++, offset++)
-        data[i] = offset < sizeof mapping ? ((const uint8_t *)&mapping)[offset]
-                                          : patterns_byte(offset - sizeof mapping);
+        data[i] = offset < sizeof *mapping ? ((const uint8_t *)mapping)[offset]
+                                           : patterns_byte(offset - sizeof *mapping);
     /* Profile reads accumulate directly in the checksum field. */
     uint8_t *sum = reply + offsetof(ProfileBlock, checksum);
     *sum = 0;
     for (unsigned i = 0; i < offsetof(ProfileBlock, checksum); ++i)
         *sum += reply[i];
-    flashplay_send(reply, sizeof reply);
+    flashplay_send(flashplay, reply, sizeof reply);
 }
 
 /* The place of a block in the profile. */
@@ -188,45 +188,47 @@ static unsigned block_offset(const ProfileBlock *block)
     return block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE;
 }
 
-static void configure(const ProfileBlock *block)
+static void configure(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay,
+                      const ProfileBlock *block)
 {
     switch (block->command) {
         case READ_PROFILE:
             if ((block->page | block->block) < BLOCKS_PER_PAGE)
-                send_profile(block, block_offset(block));
+                send_profile(mapping, flashplay, block, block_offset(block));
             return;
         case SET_AXIS_MODE:
-            mapping.axis_mode = block->page < ORIENTATIONS ? block->page : ORIENTATION_CLOCKWISE;
+            mapping->axis_mode = block->page < ORIENTATIONS ? block->page : ORIENTATION_CLOCKWISE;
             break;
         case SET_OUTPUT:
-            mapper.state.output = block->page;
+            mapper->state.output = block->page;
             break;
         case WRITE_PROFILE:
-            upload(block_offset(block), block->data);
+            upload(mapping, block_offset(block), block->data);
             break;
         case CLEAR_PROFILE:
-            mapping_clear();
+            mapping_clear(mapper, mapping);
             break;
         case APPLY_PROFILE:
-            mapping_index();
+            mapping_index(mapper, mapping);
             break;
         case SET_FEEDBACK:
-            memcpy(&flashplay_state.feedback, block->data, sizeof flashplay_state.feedback);
+            memcpy(&flashplay->feedback, block->data, sizeof flashplay->feedback);
             break;
         default:
             break;
     }
     uint8_t ack[] = {ACKNOWLEDGE, ACKNOWLEDGE_OK, block->data[BLOCK_SIZE - 1], block->checksum};
-    flashplay_send(ack, sizeof ack);
+    flashplay_send(flashplay, ack, sizeof ack);
 }
 
-void flashplay_command(const uint8_t *value, unsigned length, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
+void flashplay_receive(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay,
+                       const uint8_t *value, unsigned length, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
     /* The mailbox publishes the low byte. Check the full unsigned
      * count so lengths shorter than the ATT header are rejected.
      * The rest of the local command slot stays untouched. */
-    flashplay_state.length = length;
-    memcpy(flashplay_state.mailbox, value, flashplay_state.length);
+    flashplay->length = length;
+    memcpy(flashplay->mailbox, value, flashplay->length);
 
     FlashplaySelector query;
     ProfileBlock block;
@@ -241,11 +243,11 @@ void flashplay_command(const uint8_t *value, unsigned length, uint8_t serial[FLA
         if (length == sizeof query) {
             query = FLASHPLAY_READ_IDENTITY | (IDENTITY_SERIAL << 8);
             if (!memcmp(&block, &query, sizeof query))
-                send_serial(serial);
+                send_serial(flashplay, serial);
         }
-        short_command((const uint8_t *)&block);
+        short_command(mapper, flashplay, (const uint8_t *)&block);
     }
     if (length == sizeof block &&
         checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
-        configure(&block);
+        configure(mapper, mapping, flashplay, &block);
 }

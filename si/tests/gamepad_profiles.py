@@ -6,7 +6,7 @@ from addresses import at, size
 from board import controller
 from machine import require
 from rumble import LEVELS
-from test_diff_track import BUTTONS, MAPPING, MOTION, STATE, STEPS
+from profile_pair import BUTTONS, MAPPING, MOTION, STATE, STEPS
 
 DIRECT, TAP, DELAYED, REPLACE, CANCEL_MOTION, RELEASE, CHORD = 1, 2, 3, 4, 5, 7, 8
 FOLLOW, AIM, EASE, DIRECTION, TOGGLE = 10, 11, 13, 14, 15
@@ -253,7 +253,7 @@ def play_profiles(pair, prepare, service):
     def replace_follow(device):
         if device.cpu.pc != device.symbols["track_start_axis"]:
             return False
-        require(device.cpu.r[0] == 0xf0, "Starting the left stick")
+        require(device.arguments("track_start_axis", 1) == (0xf0,), "Starting the left stick")
         device.write(at("mapping", "axes[0].type"), "B", EASE)
         return True
 

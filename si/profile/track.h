@@ -36,9 +36,9 @@ static inline void track_advance(MotionTrack *track)
         track->ticks++;
 }
 
-unsigned track_available(void);
-void track_release(uint8_t index);
-uint8_t track_clamp(unsigned index);
-void track_load_step(uint8_t index, int8_t step);
+unsigned track_available(Mapper *mapper);
+void track_release(Mapper *mapper, uint8_t index);
+uint8_t track_clamp(Mapper *mapper, unsigned index);
+void track_load_step(Mapper *mapper, Mapping *mapping, uint8_t index, int8_t step);
 
 #endif

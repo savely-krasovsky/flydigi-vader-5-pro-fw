@@ -1,6 +1,5 @@
 #include "profile/follow.h"
 #include "profile/axis.h"
-#include "profile/mapper.h"
 #include "profile/mapping.h"
 #include "profile/track.h"
 
@@ -35,13 +34,13 @@ static int ease_limit(unsigned ticks)
     return ticks < 3 ? 4 : INT8_MAX;
 }
 
-static int follow_divisor(const MappingState *state)
+static int follow_divisor(Mapper *mapper, const MappingState *state)
 {
     int8_t modifier = (int8_t)state->modifier;
     if (modifier < 0)
         return GAIN_DIVISOR;
-    uint8_t pressed =
-        state->use_bank == 1 ? mapping_bank((uint8_t)modifier) : mapping_active(modifier);
+    uint8_t pressed = state->use_bank == 1 ? mapping_bank(mapper, (uint8_t)modifier)
+                                           : mapping_active(mapper, modifier);
     return pressed == 1 ? SLOW_DIVISOR : GAIN_DIVISOR;
 }
 
@@ -51,13 +50,13 @@ static uint16_t midpoint(int16_t a, int16_t b)
     return (a + b) / 2;
 }
 
-void track_follow(uint8_t index, unsigned axis)
+void track_follow(Mapper *mapper, Mapping *mapping, uint8_t index, unsigned axis)
 {
-    const AxisBinding *binding = &mapping.axes[axis];
-    MappingState *state = &mapper.state;
-    MotionTrack *track = &mapper.tracks[index];
+    const AxisBinding *binding = &mapping->axes[axis];
+    MappingState *state = &mapper->state;
+    MotionTrack *track = &mapper->tracks[index];
     if (!state->active_ticks[axis]) {
-        track_release(index);
+        track_release(mapper, index);
         return;
     }
 
@@ -94,7 +93,7 @@ void track_follow(uint8_t index, unsigned axis)
     if (level >= binding->threshold || !track->followed) {
         if (level >= binding->threshold)
             track->followed = 1;
-        int divisor = follow_divisor(state);
+        int divisor = follow_divisor(mapper, state);
         int16_t target_x = (int16_t)(track->target_x + x * track->scale_x / divisor);
         int16_t target_y = (int16_t)(track->target_y + y * track->scale_y / divisor);
         track->x = midpoint((int16_t)track->x, target_x);
@@ -108,12 +107,12 @@ void track_follow(uint8_t index, unsigned axis)
     track_advance(track);
 }
 
-void track_ease(uint8_t index, unsigned axis)
+void track_ease(Mapper *mapper, uint8_t index, unsigned axis)
 {
-    const MappingState *state = &mapper.state;
-    MotionTrack *track = &mapper.tracks[index];
+    const MappingState *state = &mapper->state;
+    MotionTrack *track = &mapper->tracks[index];
     if (!state->active_ticks[axis]) {
-        track_release(index);
+        track_release(mapper, index);
         return;
     }
     if (!track->active) {

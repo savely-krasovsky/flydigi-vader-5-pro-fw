@@ -1,14 +1,14 @@
 /* The arithmetic of the profile's axes: the integer root over its whole
  * range, the limits of a normalized stick and the speed of a new contact. */
 #include "profile/axis.h"
-#include "profile/mapper.h"
+#include "profile/mapping.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 enum { AXIS_MAX = 127, DEAD_ZONE_X = 20 };
 
-Mapper mapper;
+static Mapper mapper;
 
 static void check_magnitude(void)
 {
@@ -46,7 +46,7 @@ static void check_normalize(void)
         for (int y = -128; y <= 127; ++y) {
             state->x[1] = axis_clamp(x);
             state->y[1] = axis_clamp(y);
-            int activity = axis_normalize(1);
+            int activity = axis_normalize(&mapper, 1);
             assert(activity == state->activity[1] && activity >= 0);
             assert(state->magnitude[1] >= 0);
             /* A stick keeps its side, whatever the scale. */
@@ -58,13 +58,13 @@ static void check_normalize(void)
     /* Near the centre the stick has a position but no activity. */
     state->x[0] = DEAD_ZONE_X;
     state->y[0] = 0;
-    assert(axis_normalize(0) == 0);
+    assert(axis_normalize(&mapper, 0) == 0);
     assert(state->x[0] > 0 && state->filtered_x[0] == 0);
 
     /* The end of the travel gives the end of the range. */
     state->x[0] = AXIS_MAX;
     state->y[0] = 0;
-    axis_normalize(0);
+    axis_normalize(&mapper, 0);
     assert(state->x[0] == AXIS_MAX && state->magnitude[0] == AXIS_MAX);
 }
 

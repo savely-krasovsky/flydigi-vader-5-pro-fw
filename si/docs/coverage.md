@@ -4,12 +4,12 @@
 
 `make diff TARGET=si` writes `out/si/execution.json` with the instruction bytes
 of the factory image that the comparisons of functions reach. The factory map
-counts 188,452 bytes of code. The comparisons reach 184,768 of them (98.05%).
-This page explains the other 3,684.
+counts 188,452 bytes of code. The comparisons reach 184,760 of them (98.04%).
+This page explains the other 3,692.
 
 | Not reached | Bytes |
 | --- | ---: |
-| Paths that this board cannot take | 1,814 |
+| Paths that this board cannot take | 1,822 |
 | Code that this image leaves out, or takes from the mask ROM | 1,636 |
 | Open | 234 |
 
@@ -151,7 +151,7 @@ show that both images do the same, not that the state occurs.
 
 | Test | State |
 | --- | --- |
-| [TWS data](../tests/diff/test_diff_tws_data.py) | A transfer queue in RAM code. It adds 4 bytes, which the report counts apart in `isolated_tws_queue`. Without it the comparisons reach 184,764 bytes |
+| [TWS data](../tests/diff/test_diff_tws_data.py) | A transfer queue in RAM code. It adds 4 bytes, which the report counts apart in `isolated_tws_queue`. Without it the comparisons reach 184,756 bytes |
 | [TWS clock](../tests/diff/test_diff_tws.py) | A clock offset from a second device |
 | [Discovery](../tests/diff/test_diff_discovery.py) | A full transmit pool, an exchange base that is too high |
 | [Role change](../tests/diff/test_diff_radio_switch.py) | A scan window that another writer changes |
@@ -161,4 +161,3 @@ show that both images do the same, not that the state occurs.
 | [Power off](../tests/diff/test_diff_power_cycle.py) | A supply that stays on |
 | [SPI](../tests/diff/test_diff_bus.py) | A pin group for SPI0, which the board does not have |
 | [Sleep clock](../tests/diff/test_diff_sleep_clock.py) | The low-speed crystal and the RC oscillator as the source |
-| [Directions](../tests/diff/test_diff_controls.py) | Results that the stick classifier never gives |

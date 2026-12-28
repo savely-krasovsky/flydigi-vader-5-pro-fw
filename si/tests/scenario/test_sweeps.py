@@ -6,7 +6,7 @@ from random import Random
 from board import controller
 from machine import require
 from test_diff_rumble import test_bands as compare_bands
-from test_diff_track import TrackPair
+from profile_pair import TrackPair
 
 
 def test_stick_positions(elf, app):

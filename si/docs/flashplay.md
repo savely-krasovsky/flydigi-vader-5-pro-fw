@@ -10,6 +10,8 @@ Each input frame runs through [frame.c](../profile/frame.c): feedback,
 [buttons and sticks](../profile/controls.c), [motion](../profile/motion.c),
 [contacts](../profile/tick.c), [report](../profile/report.c). A frame that
 finds a command from the phone handles the command and sends no input.
+frame.c has the mapping and all that the mapper remembers. The other files get
+pointers to what they use.
 
 ## Commands
 

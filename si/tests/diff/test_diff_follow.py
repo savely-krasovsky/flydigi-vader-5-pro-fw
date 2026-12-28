@@ -6,7 +6,7 @@ from random import Random
 from addresses import at, field, size
 from board import controller
 from machine import require
-from test_diff_track import MAPPING, STATE, TRACKS, TrackPair
+from profile_pair import MAPPING, STATE, TRACKS, TrackPair
 
 
 def test_follow(elf, app):
@@ -187,10 +187,8 @@ def test_follow(elf, app):
         return status
 
     for cpu in pair.both:
-        cpu.hook(cpu.symbols["mapping_bank"],
-                 lambda source, *_, cpu=cpu: select(cpu, "bank", source))
-        cpu.hook(cpu.symbols["mapping_active"],
-                 lambda source, *_, cpu=cpu: select(cpu, "control", source))
+        cpu.hook("mapping_bank", lambda source, *_, cpu=cpu: select(cpu, "bank", source))
+        cpu.hook("mapping_active", lambda source, *_, cpu=cpu: select(cpu, "control", source))
 
     # Following a modifier uses the selected bank directly. The movement
     # paths test the result byte for the pressed value, exactly one.

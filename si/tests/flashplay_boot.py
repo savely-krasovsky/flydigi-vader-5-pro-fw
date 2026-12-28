@@ -25,7 +25,7 @@ def clear_unused_contacts(cpu):
         used = 5 * cpu.load(report + 15, 1)[0]
         cpu.store(report + used, bytes(15 - used))
 
-    cpu.observe_call("flashplay_send_touch", clear)
+    cpu.observe_call("att_notify_touch", clear)
 
 
 def check_contacts(data, frame, pressed):

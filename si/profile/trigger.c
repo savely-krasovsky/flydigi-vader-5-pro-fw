@@ -1,6 +1,5 @@
 #include "profile/trigger.h"
 #include "profile/axis.h"
-#include "profile/mapper.h"
 #include "profile/mapping.h"
 #include "profile/track.h"
 
@@ -16,9 +15,9 @@ enum {
 /* A threshold crossing is visible before the age check. A held
  * trigger can then assert the gate again even if another sample
  * cleared it in between. */
-static inline uint8_t trigger_state(MotionTrack *track, uint8_t axis)
+static inline uint8_t trigger_state(Mapper *mapper, MotionTrack *track, uint8_t axis)
 {
-    const MappingState *state = &mapper.state;
+    const MappingState *state = &mapper->state;
     volatile uint8_t *gate = &track->engaged;
     uint8_t triggered = *gate;
     if (triggered)
@@ -45,13 +44,14 @@ static inline uint8_t trigger_state(MotionTrack *track, uint8_t axis)
 }
 
 /* Take the stick's position for a contact whose button is held. */
-static void hold_position(MotionTrack *track, unsigned invert, uint8_t axis)
+static void hold_position(Mapper *mapper, Mapping *mapping, MotionTrack *track, unsigned invert,
+                          uint8_t axis)
 {
-    const MappingState *state = &mapper.state;
-    uint8_t triggered = trigger_state(track, axis);
+    const MappingState *state = &mapper->state;
+    uint8_t triggered = trigger_state(mapper, track, axis);
     int8_t x = 0, y = 0, level = 0;
     if (triggered == 1 &&
-        (mapping.axes[axis].type != MAP_DIRECTION || mapping.axes[axis].threshold)) {
+        (mapping->axes[axis].type != MAP_DIRECTION || mapping->axes[axis].threshold)) {
         x = state->x[axis];
         y = state->y[axis];
         level = state->magnitude[axis];
@@ -77,26 +77,26 @@ static void smooth(MotionTrack *track, int8_t *x, int8_t *y, int8_t level)
     track->dy = (int16_t)*y;
 }
 
-void track_trigger(uint8_t index, unsigned invert, uint8_t axis)
+void track_trigger(Mapper *mapper, Mapping *mapping, uint8_t index, unsigned invert, uint8_t axis)
 {
-    const MappingState *state = &mapper.state;
-    MotionTrack *track = &mapper.tracks[index];
+    const MappingState *state = &mapper->state;
+    MotionTrack *track = &mapper->tracks[index];
     if (track->delay) {
         track->delay--;
         return;
     }
-    bool pressed = mapping_active((int8_t)track->source) == 1;
+    bool pressed = mapping_active(mapper, (int8_t)track->source) == 1;
     if (pressed)
-        hold_position(track, invert, axis);
+        hold_position(mapper, mapping, track, invert, axis);
     /* A released contact goes on from the last position. */
     int8_t x = track->held_x, y = track->held_y, level = track->held_magnitude;
     if (!pressed && level < RELEASE_LEVEL) {
-        track_release(index);
+        track_release(mapper, index);
         return;
     }
     if (!axis_limit(track->ticks, level, &x, &y)) {
         if (!pressed) {
-            track_release(index);
+            track_release(mapper, index);
             return;
         }
         smooth(track, &x, &y, level);
@@ -104,7 +104,7 @@ void track_trigger(uint8_t index, unsigned invert, uint8_t axis)
     int sx = track->scale_x, sy = track->scale_y;
     for (int8_t i = 0; i < AUXILIARY_BINDINGS; i++) {
         const AuxiliaryBinding *aux = &state->auxiliary[i];
-        if (mapping_active((int8_t)aux->source) == 1) {
+        if (mapping_active(mapper, (int8_t)aux->source) == 1) {
             sx = sx * aux->scale / AUXILIARY_SCALE;
             sy = sy * aux->scale / AUXILIARY_SCALE;
             break;

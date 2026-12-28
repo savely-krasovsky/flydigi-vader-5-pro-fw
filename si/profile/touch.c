@@ -1,9 +1,7 @@
 #include "profile/touch.h"
 #include "bluetooth/notification.h"
-#include "profile/flashplay_state.h"
-#include "profile/mapper.h"
-#include "profile/mapping.h"
 #include "profile/report.h"
+#include "profile/mapping.h"
 #include "system/pacing.h"
 
 enum {
@@ -60,12 +58,12 @@ static Position position(const MotionTrack *track, uint8_t orientation)
         }                                                                                          \
     } while (0)
 
-uint8_t flashplay_contacts(TouchReport *report, unsigned filter)
+uint8_t flashplay_contacts(Mapper *mapper, Mapping *mapping, TouchReport *report, unsigned filter)
 {
-    MappingState *state = &mapper.state;
+    MappingState *state = &mapper->state;
     report->reserved = 0;
-    uint8_t orientation = mapping.axis_mode;
-    MotionTrack *track = mapper.tracks;
+    uint8_t orientation = mapping->axis_mode;
+    MotionTrack *track = mapper->tracks;
     for (unsigned i = 0; i != TRACK_COUNT; i++, track++) {
         Contact *cached = &state->contacts[i];
         unsigned id = contact_id(i);
@@ -78,7 +76,7 @@ uint8_t flashplay_contacts(TouchReport *report, unsigned filter)
             continue;
         }
         uint8_t active = track->active;
-        mapper.previous_active[i] = active;
+        mapper->previous_active[i] = active;
         if (active == 1) {
             Position point = position(track, orientation);
             if (track->type == MAP_REPEAT)
@@ -111,7 +109,7 @@ uint8_t flashplay_contacts(TouchReport *report, unsigned filter)
 
 #undef UPDATE_CONTACT
 
-void flashplay_send_touch(const uint8_t *report)
+void flashplay_send_touch(FlashplayState *flashplay, const uint8_t *report)
 {
     if (touch_delay) {
         touch_delay--;
@@ -119,7 +117,7 @@ void flashplay_send_touch(const uint8_t *report)
     }
     if (pacing_state()->le_outstanding >= FLASHPLAY_PENDING_LIMIT)
         return;
-    flashplay_state.idle = 0;
+    flashplay->idle = 0;
     pacing_set_le_outstanding(pacing_state()->le_outstanding + 1);
     att_notify_touch(report, TOUCH_REPORT_SIZE);
 }

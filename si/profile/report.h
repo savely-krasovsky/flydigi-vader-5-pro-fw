@@ -53,10 +53,23 @@ enum {
     FLASHPLAY_STATUS = 0xc0
 };
 
-void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor);
-void flashplay_output(TouchReport *report);
-void flashplay_send(const uint8_t *data, unsigned length);
-void flashplay_send_direct(void);
+/* What Flashplay remembers besides the mapper. */
+typedef struct {
+    uint8_t mapping_mode;
+    uint16_t idle;
+    FlashplayInput input;
+    FeedbackProfile feedback;
+    uint8_t length;
+    uint8_t mailbox[100];
+    volatile uint32_t feedback_buttons;
+} FlashplayState;
+
+void flashplay_status(Mapper *mapper, FlashplayState *flashplay, const uint8_t *id, uint8_t level,
+                      uint8_t major, uint8_t minor);
+void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay,
+                      TouchReport *report);
+void flashplay_send(FlashplayState *flashplay, const uint8_t *data, unsigned length);
+void flashplay_send_direct(Mapper *mapper, FlashplayState *flashplay);
 
 extern const uint8_t profile_serial_reply[16];
 

@@ -12,7 +12,7 @@ from test_diff_endpoint import BUFFER, STATE
 from test_diff_flashplay import DELAY
 from test_diff_hid import DMA, Hid
 from test_diff_kernel import KernelPair
-from test_diff_track import MAPPING, RANDOM, TRACKS
+from profile_pair import MAPPING, RANDOM, TRACKS
 from test_diff_usb import UsbPair
 from usb import WORK
 

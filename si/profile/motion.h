@@ -1,6 +1,8 @@
 #ifndef SI_PROFILE_MOTION_H
 #define SI_PROFILE_MOTION_H
 
-void mapping_motion(void);
+#include "profile/report.h"
+
+void mapping_motion(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay);
 
 #endif

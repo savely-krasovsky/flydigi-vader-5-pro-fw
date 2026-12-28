@@ -25,8 +25,8 @@ static inline void contact_copy(Contact *out, const Contact *source)
 /* What flashplay_contacts reports: all contacts, or only that of the locked anchor. */
 enum { ALL_CONTACTS, ANCHOR_CONTACT };
 
-uint8_t flashplay_contacts(TouchReport *report, unsigned filter);
+uint8_t flashplay_contacts(Mapper *mapper, Mapping *mapping, TouchReport *report, unsigned filter);
 
-void flashplay_send_touch(const uint8_t *report);
+void flashplay_send_touch(FlashplayState *flashplay, const uint8_t *report);
 
 #endif

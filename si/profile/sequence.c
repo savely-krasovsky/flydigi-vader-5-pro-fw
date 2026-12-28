@@ -1,11 +1,11 @@
 #include "profile/sequence.h"
 #include "profile/axis.h"
-#include "profile/mapper.h"
+#include "profile/mapping.h"
 #include "profile/track.h"
 
-static void follow_stick(MotionTrack *track, unsigned axis, bool reverse)
+static void follow_stick(Mapper *mapper, MotionTrack *track, unsigned axis, bool reverse)
 {
-    const MappingState *state = &mapper.state;
+    const MappingState *state = &mapper->state;
     int8_t x = state->x[axis], y = state->y[axis];
     if (reverse) {
         x = (int8_t)-x;
@@ -27,19 +27,19 @@ static void follow_stick(MotionTrack *track, unsigned axis, bool reverse)
     track->y = track->target_y + y * track->scale_y / GAIN_DIVISOR;
 }
 
-void track_sequence(unsigned index, unsigned type)
+void track_sequence(Mapper *mapper, Mapping *mapping, unsigned index, unsigned type)
 {
-    MotionTrack *track = &mapper.tracks[index];
-    if (mapping_active((int8_t)track->cancel) == 1) {
-        track_release(index);
+    MotionTrack *track = &mapper->tracks[index];
+    if (mapping_active(mapper, (int8_t)track->cancel) == 1) {
+        track_release(mapper, index);
         return;
     }
-    if (type == MAP_SEQUENCE_RELEASE && mapping_active((int8_t)track->source) == 1) {
+    if (type == MAP_SEQUENCE_RELEASE && mapping_active(mapper, (int8_t)track->source) == 1) {
         track->ticks = 0;
         return;
     }
-    if (type == MAP_SEQUENCE_HELD && !mapping_active((int8_t)track->source)) {
-        track_release(index);
+    if (type == MAP_SEQUENCE_HELD && !mapping_active(mapper, (int8_t)track->source)) {
+        track_release(mapper, index);
         return;
     }
     if (!track->active) {
@@ -50,7 +50,7 @@ void track_sequence(unsigned index, unsigned type)
         track->active = 1;
     }
     if (!track->remaining) {
-        track_load_step(index, (int8_t)track->next);
+        track_load_step(mapper, mapping, index, (int8_t)track->next);
         return;
     }
 
@@ -66,20 +66,20 @@ void track_sequence(unsigned index, unsigned type)
             break;
         case STEP_LEFT:
         case STEP_LEFT_EXCLUSIVE:
-            follow_stick(track, STICK_LEFT, false);
+            follow_stick(mapper, track, STICK_LEFT, false);
             break;
         case STEP_RIGHT:
-            follow_stick(track, STICK_RIGHT, false);
+            follow_stick(mapper, track, STICK_RIGHT, false);
             break;
         case STEP_LEFT_REVERSE:
         case STEP_LEFT_REVERSE_EXCLUSIVE:
-            follow_stick(track, STICK_LEFT, true);
+            follow_stick(mapper, track, STICK_LEFT, true);
             break;
         case STEP_RIGHT_REVERSE:
-            follow_stick(track, STICK_RIGHT, true);
+            follow_stick(mapper, track, STICK_RIGHT, true);
             break;
         default:
-            track_release(index);
+            track_release(mapper, index);
             break;
     }
     track_advance(track);

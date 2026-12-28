@@ -219,12 +219,28 @@ _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                    offsetof(MotionTrack, binding) == 34,
                "motion track");
 
-void mapping_clear(void);
-void mapping_validate(const Mapping *profile);
-/* The contact handlers compare this byte with the pressed code, 1. */
-uint8_t mapping_bank(uint8_t source);
-uint8_t mapping_active(int8_t source);
+/* What the mapper remembers between frames. */
+typedef struct {
+    MappingState state;
+    MotionTrack tracks[TRACK_COUNT];
+    Chord chords[CHORD_SOURCES];
+    uint8_t hold_ticks[BUTTON_SOURCES];
+    uint8_t axis_directions[2];
+    uint8_t previous_active[TRACK_COUNT];
+    uint8_t touch_alternate;
+    int (*random_bytes)(uint8_t *, uint8_t);
+} Mapper;
 
+void mapping_clear(Mapper *mapper, Mapping *mapping);
+void mapping_validate(Mapper *mapper, Mapping *mapping);
+/* The contact handlers compare this byte with the pressed code, 1. */
+uint8_t mapping_bank(Mapper *mapper, uint8_t source);
+uint8_t mapping_active(Mapper *mapper, int8_t source);
+
+void mapping_reset(Mapper *mapper, Mapping *mapping,
+                   int (*random_bytes)(uint8_t *output, uint8_t length));
+
+/* Start the mapper anew with the mapping it has. */
 void mapping_start(int (*random_bytes)(uint8_t *output, uint8_t length));
 
 #endif

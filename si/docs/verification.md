@@ -30,6 +30,15 @@ struct, `controller_memory`. [factory_state.py](../tests/factory_state.py) maps
 its fields to the variables of this image, so a new or moved variable belongs
 there.
 
+The functions of [the profile](flashplay.md) take their state as arguments,
+which the factory functions do not. [state_arguments.py](../tests/state_arguments.py)
+names this state for each of them. A test passes the arguments that both
+images take, and the emulator puts the state in front of them for this image.
+This code no longer has the instructions of the factory image.
+[One scenario](../tests/scenario/test_flashplay_profiles.py) plays profiles of
+every kind of binding against both images and compares the reports and the
+state of the mapper after each frame.
+
 What only follows from the compiler is not compared:
 
 * **Pointers** to code or constants are equal when both images point to the
@@ -101,9 +110,9 @@ connection read or write memory out of bounds:
 
 ## Coverage
 
-`make diff` runs 393 comparisons of functions and 33 of whole scenarios. The
-functions reach 184,768 of the 188,452 instruction bytes of the factory image
-(98.05%). [Most of the rest](coverage.md) cannot run on this board, or nothing
+`make diff` runs 387 comparisons of functions and 33 of whole scenarios. The
+functions reach 184,760 of the 188,452 instruction bytes of the factory image
+(98.04%). [Most of the rest](coverage.md) cannot run on this board, or nothing
 calls it. The figures are in `out/si/execution.json`, divided by subsystem.
 The unit tests, the exchange with Main and the scenarios do not count.
 

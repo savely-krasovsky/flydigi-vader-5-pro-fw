@@ -1,34 +1,33 @@
 #include "profile/track.h"
-#include "profile/mapper.h"
 #include "profile/mapping.h"
 #include <stdbool.h>
 
-unsigned track_available(void)
+unsigned track_available(Mapper *mapper)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &mapper.tracks[i];
+        const MotionTrack *track = &mapper->tracks[i];
         if ((int8_t)track->type < 0 && !track->released)
             return i;
     }
     return TRACK_COUNT;
 }
 
-void track_release(uint8_t index)
+void track_release(Mapper *mapper, uint8_t index)
 {
     if (index >= TRACK_COUNT)
         return;
     /* Publish the pending release last. An inactive contact first loses
      * its type and then its input source before it enters that state. */
-    volatile MotionTrack *track = &mapper.tracks[index];
+    volatile MotionTrack *track = &mapper->tracks[index];
     track->active = 0;
     track->type = UNBOUND;
     track->source = UNBOUND;
     track->released = 1;
 }
 
-uint8_t track_clamp(unsigned index)
+uint8_t track_clamp(Mapper *mapper, unsigned index)
 {
-    MotionTrack *track = &mapper.tracks[index];
+    MotionTrack *track = &mapper->tracks[index];
     bool clipped = false;
     if ((int16_t)track->x <= 0) {
         track->x = 0;
@@ -47,14 +46,14 @@ uint8_t track_clamp(unsigned index)
     return clipped;
 }
 
-void track_load_step(uint8_t index, int8_t step)
+void track_load_step(Mapper *mapper, Mapping *mapping, uint8_t index, int8_t step)
 {
     if ((uint8_t)step >= STEP_COUNT) {
-        track_release(index);
+        track_release(mapper, index);
         return;
     }
-    const MotionStep *entry = &mapping.steps[step];
-    MotionTrack *track = &mapper.tracks[index];
+    const MotionStep *entry = &mapping->steps[step];
+    MotionTrack *track = &mapper->tracks[index];
     track->step = entry->type;
     track->x = entry->x * TRACK_SCALE;
     track->y = entry->y * TRACK_SCALE;
