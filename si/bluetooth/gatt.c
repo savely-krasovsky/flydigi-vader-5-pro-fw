@@ -119,10 +119,13 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
         hci_send_acl(reply->standard + 1, sizeof catalog.service_missing - 1);
         return;
     }
-    uint8_t low = query->pdu[7], high = query->pdu[8];
-    if (low == (uint8_t)GAP && high == GAP >> 8)
+    /* Read the two service octets in wire order before comparing the UUID. */
+    const volatile uint8_t *value = query->pdu + 7;
+    uint8_t low = value[0], high = value[1];
+    unsigned service = low | high << 8;
+    if (service == GAP)
         ATT_SEND_REPLY(reply->standard, catalog.found_gap, query->bearer);
-    else if (low == (uint8_t)GATT && high == GATT >> 8)
+    else if (service == GATT)
         ATT_SEND_REPLY(reply->standard, catalog.found_gatt, query->bearer);
     else
         ATT_SEND_REPLY(reply->standard, catalog.service_missing, query->bearer);
@@ -224,27 +227,29 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
             att_update_parameters();
             return;
         }
-        if (end == LAST_HANDLE) {
-            switch (start) {
-                case 17:
-                    ATT_SEND_REPLY(reply->standard, catalog.hid_group, query->bearer);
-                    return;
-                case 22:
-                    ATT_SEND_REPLY(reply->standard, catalog.touch_group, query->bearer);
-                    return;
-                case 34:
-                    ATT_SEND_REPLY(reply->standard, catalog.uart_group, query->bearer);
-                    return;
-                case 41:
-                    ATT_SEND_REPLY(reply->standard, catalog.image_group, query->bearer);
-                    return;
-                case 42:
-                    ATT_SEND_REPLY(reply->standard, catalog.profile_group, query->bearer);
-                    return;
-                case 47:
-                    ATT_SEND_REPLY(reply->standard, catalog.battery_group, query->bearer);
-                    return;
-            }
+        if (start == 34 && end == LAST_HANDLE) {
+            ATT_SEND_REPLY(reply->standard, catalog.uart_group, query->bearer);
+            return;
+        }
+        if (start == 42 && end == LAST_HANDLE) {
+            ATT_SEND_REPLY(reply->standard, catalog.profile_group, query->bearer);
+            return;
+        }
+        if (start == 47 && end == LAST_HANDLE) {
+            ATT_SEND_REPLY(reply->standard, catalog.battery_group, query->bearer);
+            return;
+        }
+        if (start == 17 && end == LAST_HANDLE) {
+            ATT_SEND_REPLY(reply->standard, catalog.hid_group, query->bearer);
+            return;
+        }
+        if (start == 22 && end == LAST_HANDLE) {
+            ATT_SEND_REPLY(reply->standard, catalog.touch_group, query->bearer);
+            return;
+        }
+        if (start == 41 && end == LAST_HANDLE) {
+            ATT_SEND_REPLY(reply->standard, catalog.image_group, query->bearer);
+            return;
         }
     } else {
         return;
