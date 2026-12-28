@@ -430,6 +430,23 @@ def compare_faults(elf, app):
                             "Page count at release fault")
                     require(cpu.read(TABLE, "H") == (VALID | 0x5E0,), "Premature page removal")
 
+    # Damage only the usage count on a real mapping. A delayed reset
+    # lets the release finish. The 16-bit count wraps and heap unmapping
+    # retains the page number, whereas stack trimming clears the whole tag.
+    for name, address in (("mmu_unmap", 0xE86), ("mmu_trim", 0xF8A)):
+        pair = start()
+        pair.call("mmu_map", 0xD86, BASE, PAGE, result=True)
+        tag, = pair.factory.read(TABLE, "H")
+        require(tag & VALID and pair.factory.read(POOL + 216, "H") == (1,), "Mapped page")
+        for cpu in pair.both:
+            cpu.write(POOL + 216, "H", 0)
+        delayed(pair, name, address, (BASE, PAGE), "page_release_fault", 0x1E299CA)
+        expected = tag & ~VALID if name == "mmu_unmap" else 0
+        for cpu in pair.both:
+            require(cpu.read(POOL + 216, "H") == (0xFFFF,), "Page release count after reset")
+            require(cpu.read(TABLE, "H") == (expected,) and cpu.regs[MMU] == 1,
+                    "Page release tag and write protection after reset")
+
     # If reset is delayed, exhaustion returns MAP_FAILED without installing
     # any part of the requested range. The pool has 941 physical pages.
     for name, entry in (("mmu_map", 0xD86), ("mmu_extend", 0x107C)):
