@@ -7,7 +7,7 @@ from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
-from tools.layout import (Range, compare_body, compare_image, constant_pool, local_section, module_address,
+from tools.layout import (FLASH, Range, compare_body, compare_image, constant_pool, local_section, module_address,
                           provider, source_ranges)
 
 
@@ -29,6 +29,26 @@ class ImageTests(unittest.TestCase):
                          dict(equal_bytes=5, different_bytes=3, ram_bytes=4, ram_different_bytes=2))
         with self.assertRaises(ValueError):
             compare_image(original[:-1], original, 4)
+
+    def test_factory_spans_include_short_tails_and_isolate_gaps(self):
+        spans = [Range(FLASH+7, FLASH+9, ".text.last", "exact"),
+                 Range(FLASH+1, FLASH+4, ".text.short", "open")]
+        original = b"abcdefghij"
+        actual = b"AbcDEFghiJ"
+        self.assertEqual(compare_body(True, actual[1:3], original[1:4]), ("size", None))
+        result = compare_image(actual, original, 7, spans)
+        self.assertEqual(result["different_bytes"], 5)
+        self.assertEqual(result["ram_different_bytes"], 1)
+        self.assertEqual(result["differences_by_section"], {".text.short": 1})
+        self.assertEqual(result["differences_outside_sections"], [(0, 1), (4, 6), (9, 10)])
+        with self.assertRaises(ValueError):
+            compare_image(actual, original, 7, spans + spans)
+
+    def test_disjoint_spans_with_the_same_name(self):
+        spans = [Range(FLASH+i, FLASH+i+2, ".text.f", "open") for i in (0, 3)]
+        result = compare_image(b"ABcDEf", b"abcdef", 5, spans)
+        self.assertEqual(result["differences_by_section"], {".text.f": 4})
+        self.assertEqual(result["differences_outside_sections"], [])
 
     def test_ram_load_address(self):
         segments = [(0x1012, 2, b"xy"), (0x1000, 0x1000, b"ok")]
