@@ -1198,6 +1198,41 @@ def compare_test(elf, app):
         counts += pair.counts
         reached.update(pair.factory.coverage())
 
+    # At the first supervision clock read the other DMA bank changes
+    # ownership and publishes a new header. Selection uses the initial
+    # ready bits, but a selected packet uses the newly published length.
+    for first, pending in product((0, 1), (0, 1)):
+        pair, link, frame, _ = setup_test(elf, app, 0)
+        other = first ^ 1
+        previous, current = (4 << 3) | 3, (11 << 3) | 3
+        header = frame+44+2*other
+        for cpu in pair.both:
+            cpu.write(frame+14, "BB", first, other)
+            cpu.write(frame+40, "4H", GOOD | 3, GOOD | 3, previous, previous)
+            cpu.write(frame+52, "I", 30)
+            cpu.write(frame+92+first, "B", 0x81)
+            cpu.write(frame+92+other, "B", 0xFE | pending)
+
+            def publish(address, width, write, value, cpu=cpu):
+                if address == CLOCK and not write and cpu.read(header, "H") == (previous,):
+                    cpu.write(frame+92+other, "B", 0xFF ^ pending)
+                    cpu.write(header, "H", current)
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(publish)
+        fire(pair, RX, 30)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(frame+92+first, "B") == (0x80,) and
+                    cpu.read(frame+92+other, "B") == (0xFF ^ pending,), "Preserve DMA bank flags")
+            head, tail = cpu.read(link+232, "II")
+            lengths = tuple(cpu.read(item+8, "H")[0] for item in (head, tail))
+            require((head != tail) == bool(pending) and lengths == (4, 11 if pending else 4),
+                    "DUT selects pending banks and samples each packet header in turn")
+        calls, covered = pair.results()
+        counts += calls
+        reached.update(covered)
+
     # The rearm decision persists for the rest of this interrupt. A
     # control packet on bank zero reopens itself but suppresses automatic
     # rearming of bank one if that data packet is processed second.
