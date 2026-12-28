@@ -112,26 +112,37 @@ def compare(elf, app):
     release()
     counts, coverage = pair.results()
 
-    # A role change needs a fresh request from the shared transmit
-    # pool. Reserve the remaining space through the normal allocator.
+    # Page and page scan first allocate a request, then a 12-byte
+    # owner. Leave room for neither, or for the request alone. Both
+    # failures reach the same assertion before the frame is published.
     from diff_classic_faults import halt
     from diff_lmp_release import DecoderPort
 
-    for name, entry in (("radio_role_scan", 0x1E23312), ("radio_role_page", 0x1E2340C)):
-        pair, link = connected(elf, app, DecoderPort)
-        pool = 0xA95C
-        free = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
-        require(free and pair.call("bt_malloc", 0x1E1C952, free, result=True),
-                "Reserve the transmit pool")
-        require(not pair.call("buffer_largest", 0x1E2AF84, pool, result=True), "TX pool empty")
-        frame, = pair.factory.read(link+228, "I")
-        before = pair.factory.load(frame, 180)
-        halt(pair, name, entry, link, 0)
-        require(pair.factory.read(link+272, "I") == (0,) and pair.factory.load(frame, 180) == before,
-                "Failed role change modified the frame")
-        extra, visited = pair.results()
-        counts.update(extra)
-        coverage.update(visited)
+    pool = 0xA95C
+    for name, entry, size in (("radio_role_scan", 0x1E23312, 124),
+                              ("radio_role_page", 0x1E2340C, 116)):
+        for remaining in (0, size):
+            pair, link = connected(elf, app, DecoderPort)
+            free = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
+            # A split leaves a second 28-byte buffer header.
+            reserve = free - (remaining + 28 if remaining else 0)
+            require(reserve > 0 and pair.call("bt_malloc", 0x1E1C952, reserve, result=True),
+                    "Reserve the transmit pool")
+            require(pair.call("buffer_largest", 0x1E2AF84, pool, result=True) == remaining,
+                    "Free transmit capacity")
+            frame, = pair.factory.read(link+228, "I")
+            before = pair.factory.load(frame, 180)
+            for cpu in pair.both:
+                cpu.observe_call(cpu.symbols.get("bt_malloc", 0x1E1C952),
+                                 lambda n, *_, m=cpu: m.events.append(n))
+            halt(pair, name, entry, link, 0)
+            for cpu in pair.both:
+                require(cpu.events == ([size, 12] if remaining else [size]), "Role allocations")
+                require(cpu.read(link+272, "I") == (0,) and cpu.load(frame, 180) == before,
+                        "Failed role change modified the frame")
+            extra, visited = pair.results()
+            counts.update(extra)
+            coverage.update(visited)
 
     # The reset procedure requires all ordinary ACL links to have been
     # released first. A role command likewise requires a matching peer.
