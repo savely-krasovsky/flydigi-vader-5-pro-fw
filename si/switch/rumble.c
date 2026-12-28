@@ -3,16 +3,30 @@
 /* Both motors on this transport share the low-band history. */
 static uint8_t wireless_level;
 
-/* These silent presets compare the original wire bytes, including
- * the frequency extension in the low bit of the amplitude. */
-static inline bool wireless_high(uint8_t frequency, uint8_t amplitude)
+/* Empty constraints keep the sampled bytes live without emitting instructions.
+ * These silent presets compare the original wire bytes, including
+ * the frequency extension in the low bit of the amplitude. Keep
+ * the 128 decision distinct from the 124 and 120 checks. */
+static inline uint8_t wireless_high(uint8_t frequency, uint8_t amplitude)
 {
-    if (frequency == 128 || frequency == 124) {
-        if (amplitude == 56)
-            return false;
-        return frequency == 128 ? amplitude != 140 : amplitude != 24;
+    uint8_t active = 1;
+    if (frequency == 128) {
+        active = amplitude != 140;
+        __asm__ volatile("" : : "r"(active));
+        if (amplitude != 56)
+            return active;
+        active = 0;
+    } else {
+        __asm__ volatile("" : : "r"(amplitude));
+        if (frequency == 124) {
+            if (amplitude != 24 && amplitude != 56)
+                return active;
+            active = 0;
+        }
     }
-    return frequency != 120 || amplitude != 24;
+    if (frequency == 120 && amplitude == 24)
+        active = 0;
+    return active;
 }
 
 uint8_t switch_rumble_wireless(RumbleBand *band)
@@ -32,8 +46,13 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
     if (amplitude > 2 && !(frequency & 3)) {
         if (amplitude <= 200)
             active = wireless_high(raw_frequency, raw_amplitude);
-    } else if (special_band(band, &wireless_level, raw_frequency, raw_amplitude))
-        return 1;
+    } else {
+        /* The wireless path tests the history expansion before the
+         * rewrite. Initialize the inactive result before either test. */
+        __asm__ volatile("" : : "r"(active));
+        if (special_band(band, &wireless_level, raw_frequency, raw_amplitude, false))
+            return 1;
+    }
 
     /* A new report can replace the low band between the two byte reads.
      * Preset selection uses the frequency sampled before publication. */
@@ -45,28 +64,23 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
      * here. USB requires a nonzero decoded frequency. */
     if ((int8_t)low < 0)
         low -= 128;
-    if (low > 127) {
-        wireless_level = 0;
-        return active;
+    uint8_t final_level = 0;
+    if (low <= 127) {
+        /* SI checks the frequency before the sampled level. */
+        __asm__ volatile("" : : "r"(level));
+        if (level >= 65 && level <= 114) {
+            /* A preset still updates history when the high band is active. */
+            if (low_preset(low_frequency, level, &wireless_level, false) || active)
+                return 1;
+            /* Wireless publishes the unbiased amplitude before doubling it. */
+            if (level != 96) {
+                level -= 64;
+                wireless_level = level;
+                active = 1;
+                final_level = level << 1;
+            }
+        }
     }
-    if (level < 65 || level > 114) {
-        wireless_level = 0;
-        return active;
-    }
-    /* A preset still updates history when the high band is active. */
-    if (low_preset(low_frequency, level, &wireless_level, false))
-        return 1;
-    if (active)
-        return 1;
-
-    /* Wireless publishes the unbiased amplitude before doubling it. */
-    if (level == 96) {
-        level = 0;
-    } else {
-        level -= 64;
-        wireless_level = level;
-        active = 1;
-    }
-    wireless_level = level << 1;
+    wireless_level = final_level;
     return active;
 }

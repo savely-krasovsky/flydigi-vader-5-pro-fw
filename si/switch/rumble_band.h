@@ -11,8 +11,19 @@ static inline uint8_t expand_level(uint8_t value)
 /* Outside the usual high-band range, one pair modifies the packet
  * and another expands the previous low level. */
 static inline bool special_band(RumbleBand *band, uint8_t *history, uint8_t frequency,
-                                uint8_t amplitude)
+                                uint8_t amplitude, bool usb)
 {
+    if (!usb) {
+        if (__builtin_expect(frequency == 3, false)) {
+            if (__builtin_expect(amplitude != 24, true))
+                return false;
+            *history = expand_level(*history);
+            return true;
+        }
+        __asm__ volatile("" : : "r"(amplitude));
+        if (frequency == 26)
+            return amplitude == 24;
+    }
     if (frequency == 194) {
         if (amplitude == 3)
             return true;
@@ -21,6 +32,8 @@ static inline bool special_band(RumbleBand *band, uint8_t *history, uint8_t freq
             return true;
         }
     }
+    if (!usb)
+        return false;
     if (frequency == 26 && amplitude == 24)
         return true;
     if (frequency == 3 && amplitude == 24) {

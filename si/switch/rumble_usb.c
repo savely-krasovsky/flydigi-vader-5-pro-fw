@@ -122,7 +122,7 @@ bool switch_rumble_usb(RumbleBand *band)
     if (!(frequency & 3) && amplitude >= 2) {
         if (usb_high(band, frequency, amplitude))
             return true;
-    } else if (special_band(band, &usb_level, raw_frequency, raw_amplitude))
+    } else if (special_band(band, &usb_level, raw_frequency, raw_amplitude, true))
         return true;
     return usb_low(band);
 }
