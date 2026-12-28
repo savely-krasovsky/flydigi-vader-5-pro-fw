@@ -68,6 +68,8 @@ $(addprefix $(OUT)/bluetooth/,radio_test_rx.o radio_test_tx.o): CFLAGS += -fallo
 $(OUT)/system/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
 # Keep the loopback copy before the bank selector in the Classic IRQ.
 $(OUT)/bluetooth/radio_test_rx.o: CFLAGS += -mllvm -likely-branch-weight=2
+# Keep the LT_ADDR search test at the head of the page retry loop.
+$(OUT)/bluetooth/discovery_irq.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Preserve the small receive bank loops around the role transition.
 $(OUT)/bluetooth/role_rx.o: CFLAGS += -mllvm -rotation-max-header-size=2
 # Give the clocked search path a small branch weight advantage.

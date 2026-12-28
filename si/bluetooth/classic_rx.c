@@ -30,6 +30,9 @@ static void receive_frames(void)
         clock |= frame->rx_clock_low;
         if (clock == classic_exchange.last_clock[index])
             continue;
+        /* Keep the indexed base live across the saved clock update. */
+        const uint8_t *slot = (const uint8_t *)&classic_exchange + index * sizeof(RadioFrame);
+        __asm__ volatile("" : : "r"(slot));
         classic_exchange.last_clock[index] = clock;
         if (!discovery_receive(frame))
             radio_receive_frame(frame);
