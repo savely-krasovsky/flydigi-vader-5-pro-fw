@@ -40,7 +40,8 @@ FIXED_PATHS = {
     "channel_selector": ((0x1E11CF4, 10),),
     "inquiry_action": ((0x1E24F86, 10),),
     "sector_ready": ((0x1E01332, 6), (0x1E01412, 6)),
-    "mmu_base": ((0xDBC, 2), (0xE96, 2), (0xFAC, 2), (0x1052, 2), (0x108E, 2)),
+    "mmu_base": ((0xDBC, 2),),
+    "acl_audio_flag": ((0x1E1F4FE, 2),),
     "pool_alignment": ((0x1E0EDDE, 4), (0x1E18CC2, 4), (0x1E1BFD4, 4), (0x1E18120, 4)),
     # Only the redundant call is counted here. The following guard is
     # accounted for separately alongside all other assertion guards.
@@ -53,6 +54,16 @@ FIXED_PATHS = {
     "device_name": ((0x1E29A4A, 2),),
     "usb_mode": ((0x1E019D8, 2),),
     "rumble_frequency": ((0x1E0552C, 2),),
+}
+
+
+# Only the call itself is attributed to a data invariant. Its two-byte
+# guard is already counted after the nonreturning assertion handler.
+PACKET_ASSERTIONS = {
+    "hci_packet_size": 0x1E17E24,
+    "le_response_size": 0x1E1B4E8,
+    "afh_ownership": 0x1E22942,
+    "tws_header_type": 0x1E29020,
 }
 
 
@@ -130,6 +141,10 @@ def reviewed_ranges(cpu):
     for pc in (0x1E03508, 0x1E2C4CA, 0x1E2EBF4, 0x1E2E8A2, 0x1E2EA92,
                0x1E2EB24, 0x73A, 0x1E0C7E0, 0x1E2A8DC, 0x1E0CA26, 0x1E02880):
         require(pc in returns[0x1127B8], f"Clock name comparison at {pc:#x}")
+    for name, pc in PACKET_ASSERTIONS.items():
+        require(ops[pc] == "call.l" and pc + 4 in returns[0x1E003AC],
+                f"Assertion for {name} at {pc:#x}")
+        yield name, file_offset(pc), 4
     for name, spans in FIXED_PATHS.items():
         for pc, size in spans:
             require(pc in ops and pc + size in ops, f"Instruction boundaries for {name} at {pc:#x}")
