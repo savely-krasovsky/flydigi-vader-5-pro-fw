@@ -18,4 +18,5 @@
     *(.text.rom_restart)
     *(.text.fault_entry)
     *(.ram_code.os.lock)
+    KEEP(*(.ram_code.os.lock.guard))
 }

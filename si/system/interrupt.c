@@ -14,8 +14,10 @@ KERNEL_RAM(lock) void interrupt_lock(void)
 {
     __builtin_pi32v2_cli();
     unsigned depth = lock_depth;
-    COMPILER_BARRIER();
-    lock_depth = depth + 1;
+    /* The three-operand add and its memory clobber keep the increment
+     * between the two volatile accesses after CLI. */
+    __asm__ volatile("%0 = %0 + 1" : "+r"(depth) : : "memory");
+    lock_depth = depth;
 }
 
 KERNEL_RAM(unlock) void interrupt_unlock(void)

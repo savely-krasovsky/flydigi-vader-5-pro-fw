@@ -11,6 +11,11 @@ from pathlib import Path
 from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
+if __package__:
+    from .image import build as build_image
+else:
+    from image import build as build_image
+
 FLASH = 0x1E000C0
 DATA = 0x1E2F288
 END = 0x1E3541C
@@ -202,7 +207,10 @@ def plan(objects, output, sdk=False):
         address = item.start
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section in RAM_GROUPS:
-            selector = f"*(.ram_code.{RAM_GROUPS[item.section]})"
+            group = RAM_GROUPS[item.section]
+            selector = f"*(.ram_code.{group})"
+            if group in ("os.lock", "os.unlock"):
+                selector += f" KEEP(*(.ram_code.{group}.guard))"
         elif item.section == ".rodata.devices":
             selector = "INCLUDE reconstruction/devices.ld"
         elif item.section == ".rodata.early_services":
@@ -430,7 +438,8 @@ def provider(item, functions, linked_section):
         return "sdk"
     if item.section in (".text.si_reset", ".text.rom_restart", ".text.fault_entry",
                         ".text.context_irq", ".text.context_start", ".text.mmu_move",
-                        ".text.interrupt_unlock"):
+                        ".text.stack_switch", ".text.interrupt_lock", ".text.interrupt_unlock",
+                        ".text.clock_target"):
         return "assembly"
     return "c"
 
@@ -444,6 +453,17 @@ def compare_body(placed, actual, original):
     if actual != original:
         return "bytes", sum(a != b for a, b in zip(actual, original))
     return "exact", 0
+
+
+def compare_image(actual, original, ram_offset):
+    """Count fixed file positions, including gaps outside the symbol map."""
+    if len(actual) != len(original) or not 0 < ram_offset < len(original):
+        raise ValueError("Unexpected application geometry")
+    differences = sum(a != b for a, b in zip(actual, original))
+    ram = actual[ram_offset:]
+    ram_differences = sum(a != b for a, b in zip(ram, original[ram_offset:]))
+    return dict(equal_bytes=len(original) - differences, different_bytes=differences,
+                ram_bytes=len(ram), ram_different_bytes=ram_differences)
 
 
 def check(linked, reference, report, verbose, sdk=False):
@@ -520,6 +540,11 @@ def check(linked, reference, report, verbose, sdk=False):
     size = len(app)
     exact = totals["code"] + totals["data"]
     summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
+    if sdk:
+        flat = compare_image(build_image(linked), app, DATA - FLASH)
+        summary["flat_image"] = flat
+        if flat["ram_different_bytes"]:
+            failed.append("RAM load image")
     report.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"SI layout link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
     print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
@@ -527,6 +552,9 @@ def check(linked, reference, report, verbose, sdk=False):
     print(f"Toolchain runtime subset: {totals['runtime_code']} code bytes")
     if sdk:
         print(f"SDK subset: {totals['sdk_code']} code and {totals['sdk_data']} data bytes")
+        print(f"Flat image: {flat['equal_bytes']}/{size} equal byte positions "
+              f"({flat['equal_bytes'] / size:.2%}), {flat['different_bytes']} different "
+              f"({flat['ram_different_bytes']} in {flat['ram_bytes']} RAM load bytes)")
     print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
           f"{totals['unplaced']} unplaced. See {report}")
     if failed:

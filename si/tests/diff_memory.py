@@ -342,7 +342,7 @@ def compare_heap(elf, app):
 
 
 def compare_faults(elf, app):
-    """Stop each CPU on the first reset write, before it could fall through."""
+    """Stop at the first P33 reset write unless explicitly testing a delayed reset."""
     from collections import Counter
     from memory import STACKS, Stacks
     from p33 import WRITE
@@ -351,9 +351,14 @@ def compare_faults(elf, app):
         pass
 
     class Faults(Stacks):
+        reset_at = 1
+        resets = 0
+
         def p33_access(self, op, address, value):
             if op == WRITE and address == 0xA0 and value & 16:
-                raise Reset
+                self.resets += 1
+                if self.resets == self.reset_at:
+                    raise Reset
 
     counts = Counter()
     reached = set()
@@ -375,12 +380,12 @@ def compare_faults(elf, app):
             cpu.start_stacks()
         return pair
 
-    def check(pair, name, address, args, fault, entry):
+    def check(pair, name, address, args, fault, entry, *, budget=23000):
         for cpu in pair.both:
             cpu.tracing = True
             cpu.visited.clear()
             try:
-                cpu.call(cpu.symbols.get(name, address), *args, budget=23000)
+                cpu.call(cpu.symbols.get(name, address), *args, budget=budget)
             except Reset:
                 require(cpu.symbols.get(fault, entry) in cpu.visited, f"Wrong reset path for {name}")
             else:
@@ -397,6 +402,37 @@ def compare_faults(elf, app):
             for cpu in pair.both:
                 cpu.write(TABLE, "H", VALID | 0x5E0)
         check(pair, name, address, args, fault, entry)
+
+    # If reset is delayed, exhaustion returns MAP_FAILED without installing
+    # any part of the requested range. The pool has 941 physical pages.
+    for name, entry in (("mmu_map", 0xD86), ("mmu_extend", 0x107C)):
+        pair = start()
+        for cpu in pair.both:
+            cpu.reset_at = 2
+            cpu.visited.clear()
+        result = pair.call(name, entry, BASE, 942 * PAGE, result=True)
+        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "MMU reset sequence")
+        for cpu in pair.both:
+            require(result == 0xFFFFFFFF and cpu.resets == 1, "Exhausted MMU request")
+            require(cpu.load(TABLE, 3072) == bytes(3072), "No partial map after exhaustion")
+        counts.update(pair.counts)
+        reached.update(pair.factory.coverage())
+
+    # The heap reserves a header at each end. A 960-page request fails
+    # while mapping the payload. A 940-page block uses all 939 remaining
+    # pages, leaving none for the next free header. Stop at the allocator's
+    # own reset request, before it can touch an unmapped page.
+    for size, mapped in ((960 * PAGE, 2), (940 * PAGE - 8, 941)):
+        pair = start((0x4FB8, 12), (0x117A8, 8))
+        for cpu in pair.both:
+            cpu.reset_at = 2
+        check(pair, "heap_allocate", 0x1E2E342, (size,), "allocation_fault", 0x1E299CE,
+              budget=200000)
+        for cpu in pair.both:
+            require(cpu.symbols.get("page_map_fault", 0x1E299C6) in cpu.visited,
+                    "MMU requested reset before allocator")
+            require(sum(bool(tag & VALID) for tag in cpu.read(TABLE, "1536H")) == mapped,
+                    "Mapped pages at allocation failure")
 
     # A missing configuration must bypass the scheduler. A configured
     # worker can also fail in task_spawn. Both paths request a warm reset.

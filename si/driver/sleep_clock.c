@@ -14,9 +14,12 @@ enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, CLEAR_PENDING = 1u << 6, RC_S
 /* Each P33 delay is a four-bit exponent in low-power clock cycles. */
 static uint8_t delay_exponent(uint32_t cycles)
 {
-    for (uint16_t exponent = 15; exponent > 1; --exponent)
+    for (uint16_t exponent = 15; exponent > 1; --exponent) {
+        /* Keep the full count on the left of the unsigned comparison. */
+        __asm__("" : "+r"(cycles));
         if (cycles > (uint16_t)(1u << (exponent - 1)))
             return exponent;
+    }
     return cycles > 1;
 }
 

@@ -128,9 +128,12 @@ has already saved the task registers on the user stack. During the page
 transfers the switch holds the return address in a register, then hands
 the new task back to the IRQ in `r0`. The [context test](../tests/diff_context.py)
 checks the interrupt stack pointer when the switch clears the request.
-The placed build matches all 164 bytes through `rts`. The compiler emits
-an unreachable two-byte loop in the padding at `0x11ee`, so the symbol
-remains open.
+The [compiler flags](../reconstruction/compiler.mk) apply the naked
+calling convention to this function after C lowering. The compiler
+emits the final `rts` without a second prologue or a trap at `0x11ee`.
+The placed function matches all 164 bytes. The layout check also covers
+the two self-branches after the interrupt mask routines and the return
+after `context_irq`'s RTI. These words sit outside the function symbols.
 
 The BR23 RTOS also uses internal RAM for the IRQ queue send path,
 the tick and list operations, and timeout accounting. Each group stays
