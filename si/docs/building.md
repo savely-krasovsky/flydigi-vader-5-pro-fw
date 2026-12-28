@@ -254,8 +254,11 @@ operations such as copying the USB control state in
 
 For the [HCI formats](../bluetooth/commands.c), [H4 callbacks](../bluetooth/transport.c)
 and [ATT templates](../bluetooth/att.c), the compiler normally defers
-private declarations until their first use. The three modules use
+private declarations until their first use. These modules use
 `-femit-all-decls` to keep declaration order within each BR23 section.
+The same option keeps the private [command buffer](../bluetooth/controller.c)
+after the HCI state and the [saved tick count](../system/tick.c) between
+the two public sleep controls.
 Without this flag Clang emits `hci_set_sender` before the private H4
 callbacks. The SDK archives and [Bluetooth linker script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btstack/btstack_lib_text.ld#L30-L37)
 give us section names. The flag itself is a reconstruction choice.
@@ -545,6 +548,13 @@ guard, keeping it intact when reset clears the BSS. The [initialized data](../re
 follows the scheduler code. The end of the clock table determines how
 many bytes reset copies into RAM. The factory image reserves this much
 space immediately before `cfg_tool.bin`.
+
+The main BSS includes the allocator's free list and stack records in
+[`.mem_bss`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_bss.ld#L3-L8).
+The [controller script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btctrler/btctler_lib_bss.ld#L34-L44)
+groups HCI state in `.hci_controller_bss` and LE link state in `.ble_ll_bss`.
+The [layout tests](../tests/test_layout.py) verify the sizes and positions
+of the SI objects inside those groups, including the private event buffer.
 
 In the older BR23 SDK, the compiler splits the clock state in
 `cpu.a:clock.o` into word-aligned variables in

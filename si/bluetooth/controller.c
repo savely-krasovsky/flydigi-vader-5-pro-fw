@@ -17,7 +17,9 @@
 /* BR23's HCI link manager information channel is disabled on this board. */
 const uint8_t log_tag_const_i_HCI_LMP = 0;
 
-volatile uint8_t controller_pending;
+volatile uint8_t controller_pending = 0;
+
+#pragma bss_seg(".hci_controller_bss")
 HciController hci_controller;
 /* BR23 hci_controller.o reserves 2560 bytes for pHci_buffer_static.
  * Only its first 512 bytes are passed to the command queue. */

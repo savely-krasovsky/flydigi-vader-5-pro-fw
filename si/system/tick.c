@@ -34,9 +34,9 @@ void tick_restart(void)
 
 CLOCK_CRITICAL_HANDLE_REG(tick, tick_stop, tick_restart);
 
-volatile uint8_t tick_paused;
-volatile uint32_t sleep_cycles;
-static uint32_t paused_count;
+volatile uint32_t sleep_cycles = 0;
+static uint32_t paused_count = 0;
+volatile uint8_t tick_paused = 0;
 
 void tick_pause(void *context, uint32_t usec)
 {
