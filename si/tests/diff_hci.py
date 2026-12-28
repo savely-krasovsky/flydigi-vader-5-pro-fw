@@ -308,7 +308,42 @@ def compare_controller(elf, app):
             require(pair.factory.read(item, "H") == (length,), "HCI command length")
             require(pair.factory.load(item+2, length) == packet, "HCI command FIFO")
             pair.call("packet_release", 0x1E0E4FE, item)
-    return pair.results()
+
+    # The first disallowed command length must not consume any of the
+    # pool or wake the worker. The preceding case accepted 254 bytes.
+    from diff_classic_faults import halt
+    from kernel import RUNNING
+
+    snapshot = pair.factory.load(pool, 512)
+    for cpu in pair.both:
+        cpu.store(DATA, bytes((1, 0xFC, 252)) + bytes(252))
+        cpu.write(0xE574, "B", 0)
+        cpu.write(0xE594+21, "BB", 0, 3)
+    halt(pair, "controller_receive", 0x1E181D8, 1, DATA, 255)
+    require(pair.factory.load(pool, 512) == snapshot and
+            pair.factory.read(0xE574, "B") == (0,) and
+            pair.factory.read(0xE594+21, "BB") == (0, 3), "Rejected HCI command")
+    counts, coverage = pair.results()
+
+    # A readiness request needs an 80-byte semaphore. Fail its allocation
+    # with a running controller and check that the mailbox stays empty.
+    pair = start_controller(elf, app)
+    queue = pair.call("mailbox_find", 0x1552, pair.factory.read(RUNNING, "I")[0], result=True)
+    require(queue and pair.factory.read(queue+56, "I") == (0,), "Controller mailbox")
+    for cpu in pair.both:
+        def deny(size, *_, machine=cpu):
+            machine.events.append(size)
+            return 0
+
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+    halt(pair, "controller_wait_ready", 0x1E17E48)
+    for cpu in pair.both:
+        require(cpu.events == [80] and cpu.read(queue+56, "I") == (0,),
+                "Readiness message without a semaphore")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
+    return counts, coverage
 
 
 def compare_controller_mail(elf, app):

@@ -92,6 +92,21 @@ def compare(elf, app):
         for cpu in pair.both:
             actual = tuple(e[1] for e in cpu.events if e[0] in ("erase", "delay"))
             require(actual == schedule, f"Erase schedule {start:#x} + {size:#x}, status {status}")
+    # No page or sector alignment has been negotiated. A request must
+    # halt before touching the flash or reporting a rounded length.
+    from kernel import LOCK_DEPTH
+
+    for cpu in pair.both:
+        def asserting(*_, machine=cpu):
+            machine.terminated = True
+
+        cpu.write(CONTROLLER+85, "B", 0)
+        cpu.cpu.set_reg("icfg", 0x300)
+        cpu.observe_call(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserting)
+    pair.call("update_round", 0x1E0F2B8, 257)
+    for cpu in pair.both:
+        require(cpu.terminated and not cpu.events and cpu.read(LOCK_DEPTH, "I") == (1,) and
+                cpu.cpu.get_reg("icfg") == 0x100, "Unconfigured update alignment")
     return pair.results()
 
 
