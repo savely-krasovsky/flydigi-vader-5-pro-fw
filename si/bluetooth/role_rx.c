@@ -16,6 +16,18 @@ enum { ROLE_WINDOW = 80, FHS = 2, BIT_MASK = 1023 };
 
 enum RoleSide { ROLE_PAGE, ROLE_SCAN };
 
+/* Both successful and cancelled switches prepare the two RX banks. */
+static inline void prepare_role_banks(RadioLink *link)
+{
+    unsigned bank = 0;
+    for (;;) {
+        __asm__ volatile("" : : "r"(bank));
+        if (bank == RADIO_RX_BANKS)
+            break;
+        radio_prepare_rx(link, bank++);
+    }
+}
+
 static inline void role_complete(RadioLink *link, enum RoleSide side, bool failed)
 {
     RadioRoleSwitch *change = link->role_switch;
@@ -32,8 +44,7 @@ static inline void role_complete(RadioLink *link, enum RoleSide side, bool faile
             link->link_flags |= LINK_SLAVE;
         else
             link->link_flags &= ~LINK_SLAVE;
-        for (unsigned bank = 0; bank < RADIO_RX_BANKS; ++bank)
-            radio_prepare_rx(link, bank);
+        prepare_role_banks(link);
     }
     lmp_role_result(link, failed);
     controller_post_link(link, 2, LINK_ROLE_CHANGE, failed);
@@ -49,6 +60,9 @@ static void role_headers(RadioFrame *frame, unsigned bank)
 
 static void reset_role_sync(RadioFrame *frame, bool local_clock)
 {
+    /* The remote clock path uses one frame base for both status words. */
+    if (!local_clock)
+        __asm__("" : "+r"(frame));
     frame->rx_status_low |= 0x90;
     frame->rx_status_high |= 0x90;
     if (local_clock)
@@ -103,6 +117,14 @@ static void received_page(RadioFrame *frame, RadioLink *link, struct Page *reque
     }
 }
 
+static inline void select_role_phase(RadioFrame *frame, uint8_t phase)
+{
+    if (phase)
+        radio_frame_phase(frame, 1);
+    else
+        radio_frame_phase(frame, 0);
+}
+
 static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *scan, unsigned bank)
 {
     FhsInfo *remote = &scan->remote;
@@ -130,7 +152,7 @@ static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *sc
         frame->bit_offset = delta & BIT_MASK;
     }
     link->last_bit_offset = delta;
-    radio_frame_phase(frame, clock_offset & 1);
+    select_role_phase(frame, clock_offset & 1);
     radio_set_offset(frame, peer->clock_offset);
     radio_set_address(frame, peer->address);
     radio_set_parity(frame, peer->parity);
@@ -155,7 +177,7 @@ static void receive_poll(RadioFrame *frame, RadioLink *link, struct PageScan *sc
     link->last_bit_offset = delta;
     /* The completed poll samples only the low octet after programming
      * both halves of the clock offset. */
-    radio_frame_phase(frame, peer->clock_offset_low & 1);
+    select_role_phase(frame, peer->clock_offset_low & 1);
     link->role_switch->timeout = 0;
     discovery_cancel_alarm();
 }
@@ -182,7 +204,7 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
                 bank = 1;
         }
         unsigned status = *radio_bank_word(frame->rx_status, bank);
-        uint8_t flags = status >> 8;
+        unsigned flags = status >> 8;
         if (flags == RX_GOOD) {
             switch (scan->substate) {
                 case 0:
@@ -212,7 +234,7 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
         }
     discard:
         radio_enable_rx(frame, bank);
-        if (bank) {
+        if (__builtin_expect(bank != 0, 1)) {
             high = 0;
             if (!low)
                 return;
@@ -239,14 +261,7 @@ void radio_role_received(RadioFrame *frame, RadioLink *link)
  * restores the scan window and enables the low buffer-control bits. */
 static inline void restore_receive(RadioLink *link, RadioFrame *frame, enum RoleSide side)
 {
-    /* Test the bank index at the top of both rollback loops. */
-    unsigned i = 0;
-    for (;;) {
-        __asm__ volatile("" : : "r"(i));
-        if (i == RADIO_RX_BANKS)
-            break;
-        radio_prepare_rx(link, i++);
-    }
+    prepare_role_banks(link);
     frame->bit_offset = 0;
     if (side == ROLE_SCAN)
         frame->window = ROLE_WINDOW;

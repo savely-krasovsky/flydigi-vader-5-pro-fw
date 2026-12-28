@@ -64,11 +64,12 @@ static bool receive_data(RadioLink *link, unsigned bank, RadioRxHeader packet_he
             case TEST_ACL_LOOPBACK:
             case TEST_SCO_LOOPBACK:
             case TEST_ACL_LOOPBACK_NO_WHITENING:
-            case TEST_SCO_LOOPBACK_NO_WHITENING:
-                if (length > test->packet_length)
-                    length = test->packet_length;
-                queue_test_payload(link, length, packet->data);
+            case TEST_SCO_LOOPBACK_NO_WHITENING: {
+                unsigned limit = test->packet_length;
+                unsigned count = limit < length ? limit : length;
+                queue_test_payload(link, count, packet->data);
                 break;
+            }
         }
     }
     receive_release(packet);
