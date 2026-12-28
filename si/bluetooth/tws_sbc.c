@@ -55,7 +55,13 @@ static void tws_sbc_event(LmpConnection *link, int event, void *context)
         sbc_state = 0;
 }
 
-const TwsChannel tws_sbc_channel = {TWS_SBC_CHANNEL,  1,
-                                    tws_sbc_build,    tws_sbc_sent,
-                                    tws_sbc_exchange, tws_sbc_sent,
-                                    tws_sbc_receive,  tws_sbc_event};
+REGISTER_TWS_CHANNEL(tws_sbc_channel, 7) = {
+    .id = TWS_SBC_CHANNEL,
+    .group = 1,
+    .build = tws_sbc_build,
+    .sent = tws_sbc_sent,
+    .exchange = tws_sbc_exchange,
+    .acknowledged = tws_sbc_sent,
+    .receive = tws_sbc_receive,
+    .event = tws_sbc_event,
+};

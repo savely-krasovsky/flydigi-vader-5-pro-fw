@@ -113,3 +113,20 @@ void tws_afh_receive(LmpConnection *link, uint8_t *data, int length)
     (void)data;
     (void)length;
 }
+
+REGISTER_TWS_CHANNEL(tws_lmp_channel, 2) = {
+    .id = 2,
+    .group = 2,
+    .build = tws_lmp_build,
+    .sent = tws_lmp_sent,
+    .exchange = tws_lmp_exchange,
+};
+
+REGISTER_TWS_CHANNEL(tws_afh_channel, 3) = {
+    .id = 3,
+    .group = 2,
+    .build = tws_afh_build,
+    .sent = tws_afh_sent,
+    .exchange = tws_afh_exchange,
+    .receive = tws_afh_receive,
+};

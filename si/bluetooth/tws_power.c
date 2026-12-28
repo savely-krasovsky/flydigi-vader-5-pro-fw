@@ -40,3 +40,11 @@ void tws_power_receive(LmpConnection *link, uint8_t *data, int length)
         controller.tws_power_balance = 1;
     }
 }
+
+REGISTER_TWS_CHANNEL(tws_power_channel, 10) = {
+    .id = 10,
+    .group = 3,
+    .build = tws_power_build,
+    .exchange = tws_power_exchange,
+    .receive = tws_power_receive,
+};

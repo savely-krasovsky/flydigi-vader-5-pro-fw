@@ -382,7 +382,10 @@ def compare_media(elf, app):
     require(pair.factory.read(nodes[-1]+38, "B") == (1,), "Send final packet")
     for event in (50, 51, 52, 53):
         pair.call("tws_media_event", 0x1E0ED62, 0, event, OUTPUT+4)
-    require(pair.call("task_post", 0x259E, 0x1E1645A, 53, 0, 0, result=True) == 14,
+    name = pair.address(0x1E1645A, "tws_name")
+    require(pair.factory.load(name.original, 4) == pair.rebuilt.load(name.linked, 4) == b"tws\0",
+            "TWS task name")
+    require(pair.call("task_post", 0x259E, name, 53, 0, 0, result=True) == 14,
             "Missing TWS task")
     n = pair.call("tws_media_exchange", 0x1E0EC78, 0, DATA, 1, OUTPUT, result=True)
     require(n == 2 and pair.factory.load(OUTPUT, 4) == b"\0\0ZZ", "Media reply")

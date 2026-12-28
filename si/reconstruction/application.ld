@@ -51,7 +51,8 @@ SECTIONS
         */system/diagnostic.o(.rodata.str1.1)
         */bluetooth/lmp*.o(.rodata.*_fields)
     }
-    /* The linker shares the file mode "r" with the suffix of "edr". */
+    /* The file mode "r" shares the suffix of "edr". On restart with an
+     * empty peer list its pointer appears at byte 22 of record 119. */
     .names 0x1e16456 : {
         */bluetooth/classic_sleep.o(.rodata.str1.1)
         */storage/address.o(.rodata.str1.1)
@@ -154,10 +155,9 @@ SECTIONS
         */bluetooth/transport.o(.text .text.*)
         */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
-        *.lto.o(.text.sdp.reply)
+        *.lto.o(.text.sdp.reply .text.tws_list_*)
         INCLUDE reconstruction/devices.ld
-        *(.rodata.event_hooks)
-        event_hooks_end = .;
+        INCLUDE reconstruction/event_hooks.ld
         targets = .;
         KEEP(*(.lp_target))
         idle_targets_end = .;

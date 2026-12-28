@@ -19,6 +19,10 @@ _Static_assert(sizeof(TwsChannel) == 28 && offsetof(TwsChannel, build) == 4 &&
                    offsetof(TwsChannel, exchange) == 12 && offsetof(TwsChannel, event) == 24,
                "TWS channel registry");
 
+/* BR23 collects records by numbered section. The slot can differ from the wire ID. */
+#define REGISTER_TWS_CHANNEL(name, slot)                                                           \
+    static const TwsChannel name __attribute__((section(".tws_sync_channel." #slot), used))
+
 void tws_list_join(ListHead *next, ListHead *previous);
 void tws_list_append(ListHead *entry, ListHead *head);
 TransmitPacket *tws_tx_alloc(unsigned size);

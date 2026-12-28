@@ -574,11 +574,10 @@ SECTIONS
         *(.text.classic_tws_code.transfer)
         */bluetooth/tws_sbc.o(.text .text.*)
         */bluetooth/tws_power.o(.text .text.*)
-        */bluetooth/tws_call.o(.text .text.*)
+        *(.text.classic_tws_code.call)
         */bluetooth/tws_transport.o(.text .text.*)
         *(.text.sniff_request)
         *(.text.classic_tws_code.keys)
-        *(.text.key_event)
     }
     .tws_calls : { tws_calls_begin = .; KEEP(*(.tws_sync_call)) tws_calls_end = .; }
     .rodata.tws_channels : { INCLUDE reconstruction/tws_channels.ld }
@@ -622,7 +621,7 @@ SECTIONS
     }
     .rodata.file_systems ALIGN(4) : { INCLUDE reconstruction/file_systems.ld }
     INCLUDE reconstruction/init.ld
-    .rodata.event_hooks : { *(.rodata.event_hooks) event_hooks_end = .; }
+    .rodata.event_hooks : { INCLUDE reconstruction/event_hooks.ld }
     .rodata.stores : { INCLUDE reconstruction/stores.ld }
     .rodata.targets : {
         targets = .;

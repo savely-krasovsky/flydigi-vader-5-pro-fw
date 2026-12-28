@@ -86,8 +86,8 @@ LTO += bluetooth/radio_test.o bluetooth/radio_fcc.o bluetooth/activity.o bluetoo
        bluetooth/radio_dc.o bluetooth/agc.o bluetooth/radio_rx_dispatch.o bluetooth/radio_rx.o \
        bluetooth/radio_tracking.o bluetooth/radio_tx.o bluetooth/handoff.o \
        bluetooth/radio_link.o bluetooth/classic_clock.o bluetooth/radio_switch.o \
-       bluetooth/inquiry.o bluetooth/tws_link.o bluetooth/tws_media.o bluetooth/tws_keys.o \
-       bluetooth/tws_data.o bluetooth/tws_transmit.o bluetooth/tws_transfer.o \
+       bluetooth/inquiry.o bluetooth/tws_link.o bluetooth/tws_call.o bluetooth/tws_media.o \
+       bluetooth/tws_keys.o bluetooth/tws_data.o bluetooth/tws_transmit.o bluetooth/tws_transfer.o \
        bluetooth/tws_complete.o bluetooth/discovery.o bluetooth/discovery_rx.o \
        bluetooth/search_activity.o bluetooth/classic_rx.o bluetooth/discovery_irq.o \
        bluetooth/random_page.o bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o \

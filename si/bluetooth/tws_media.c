@@ -127,7 +127,14 @@ static void tws_media_event(LmpConnection *link, int event, void *context)
 
 #pragma code_seg()
 
-const TwsChannel tws_media_channel = {TWS_MEDIA_CHANNEL,  1,
-                                      tws_media_build,    tws_media_sent,
-                                      tws_media_exchange, tws_media_sent,
-                                      tws_media_receive,  tws_media_event};
+/* Local media shares the sync-call slot but uses its own wire ID. */
+REGISTER_TWS_CHANNEL(tws_media_channel, 9) = {
+    .id = TWS_MEDIA_CHANNEL,
+    .group = 1,
+    .build = tws_media_build,
+    .sent = tws_media_sent,
+    .exchange = tws_media_exchange,
+    .acknowledged = tws_media_sent,
+    .receive = tws_media_receive,
+    .event = tws_media_event,
+};

@@ -25,8 +25,7 @@ SECTIONS
     .rodata : {
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
-        *(.rodata.event_hooks)
-        event_hooks_end = .;
+        INCLUDE reconstruction/event_hooks.ld
         targets = .;
         KEEP(*(.lp_target))
         idle_targets_end = .;

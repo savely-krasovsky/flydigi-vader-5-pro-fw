@@ -301,8 +301,13 @@ client name `"edr"`. The match report counts the four bytes only once.
 
 The [BR23 channel numbers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/classic/tws_event.h)
 identify a [ten-entry registry](../reconstruction/tws_channels.ld) after
-the Classic link manager. The [protocol handlers](../bluetooth/tws_channels.c)
-share it with private SBC, key and local media callbacks. Tests resolve the
+the Classic link manager. Each module registers its own callbacks.
+The [BR23 linker](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/btctler_lib_text.ld)
+collects numbered slots in ascending order. In that revision's
+`cpu/br23/liba/btctrler.a`, `tws_sync_call.c.o` and `local_media_sync.c.o`
+register IDs 9 and 12 in the same `.tws_sync_channel.9` section.
+This explains why local media precedes ID 10 in SI. The key handler
+in `tws_event.c.o` registers for event type 1 in `.sys_event.4.handler`. Tests resolve the
 original pointers to symbols and check all six callback slots per channel.
 The layout link reproduces the entire 280-byte table, including null
 entries and shared callbacks. The [audio tests](../tests/diff_tws.py) also

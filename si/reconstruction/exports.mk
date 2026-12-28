@@ -44,7 +44,7 @@ PUBLIC_API := ccm_transfer aes_encrypt_block radio_voice_disable radio_voice_slo
           le_accepted le_filter_request le_initial_tx_octets le_initial_tx_time le_cancel_power \
           le_radio_free key_request_fields synchronous_fields lmp_query_name lmp_event \
           timer_add le_slot_alloc le_radio_alloc le_attach le_standby radio_tx_power \
-          radio_tx_settings tws_esco_countdown tws_media_channel tws_keys_channel kernel_start \
+          radio_tx_settings tws_esco_countdown timer_high_once kernel_start \
           mailbox_init scheduler_start timeout_start list_remove list_append queue_send \
           application_wait mass_send mass_task usb_read_packet usb_take_rx append_listener \
           events task_spawn clock_set mass_start mass_stop gpio_input gpio_digital \

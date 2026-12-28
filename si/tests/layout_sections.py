@@ -11,7 +11,6 @@ from tools.lto_link import native_link
 CASES = {
     "COMMON": "int unclaimed;",
     ".text.unclaimed": "void unclaimed(void) {}",
-    ".custom": 'const int unclaimed __attribute__((section(".custom"))) = 1;',
 }
 
 
@@ -37,6 +36,10 @@ def check(lto_object, command):
             print(f"{'Rejected' if error else 'Accepted'} {name}")
 
         for section, source in CASES.items():
+            probe(f"unclaimed {section}", source, "Unplaced application section")
+
+        for section in (".custom", ".tws_sync_channel.14", ".sys_event.5.handler"):
+            source = f'const int unclaimed __attribute__((section("{section}"))) = 1;'
             probe(f"unclaimed {section}", source, "Unplaced application section")
 
         # A local array extends the same input section as the last object.
