@@ -65,6 +65,8 @@ REGISTER_APPLICATION(sample_app) = {
 
 int sample_select(int enable)
 {
+    if (!enable && current_app() != &sample_app)
+        return 0;
     Intent intent = {.name = "sample", .action = enable ? ACTION_SAMPLE : ACTION_BACK};
     return application_switch(&intent);
 }
