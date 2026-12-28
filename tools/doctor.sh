@@ -55,6 +55,26 @@ for part in gcc12/bin/arm-none-eabi-gcc EasyFlash/easyflash STM32F10x/Libraries;
     fi
 done
 
+# JieLi ships this compiler for Linux only, so Windows leaves the image out.
+if [ "${OS:-}" != Windows_NT ]; then
+    echo "To build the SI companion's firmware:"
+    clang=$F5_TOOLS/jieli-linux-toolchains-$F5_JIELI_VERSION/pi32v2/bin/clang
+    if [ ! -f "$clang" ]; then
+        optional "JieLi compiler $F5_JIELI_VERSION in $F5_TOOLS" "$setup"
+    elif [ "$(sha256 "$clang")" != "$F5_JIELI_CLANG_SHA256" ]; then
+        missing "JieLi compiler $F5_JIELI_VERSION in $F5_TOOLS" "Its clang does not match. Remove the directory, then: $setup"
+    else
+        ok "JieLi compiler $F5_JIELI_VERSION in $F5_TOOLS"
+    fi
+    for part in br23/crypto_toolbox_Osize.a br23/btctrler.a micro-ecc/uECC.c; do
+        if [ -e "$F5_TOOLS/$part" ]; then
+            ok "$part in $F5_TOOLS"
+        else
+            optional "$part in $F5_TOOLS" "$setup"
+        fi
+    done
+fi
+
 echo "To run the tests and the linter:"
 if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
     optional "Python 3.11 or later: $PYTHON" "Install it, or pass PYTHON=. make verify and the check targets need it."
@@ -64,6 +84,13 @@ else
         ok "capstone, pytest and unicorn"
     else
         optional "capstone, pytest and unicorn" "Run make venv. The check targets need them."
+    fi
+    if [ "${OS:-}" != Windows_NT ]; then
+        if "$PYTHON" -c 'import elftools, pi32v2_emu' 2>/dev/null; then
+            ok "pyelftools and pi32v2-emu"
+        else
+            optional "pyelftools and pi32v2-emu" "Run make venv. si/ needs them to build and to test."
+        fi
     fi
 fi
 if "$CLANG_TIDY" --version >/dev/null 2>&1; then

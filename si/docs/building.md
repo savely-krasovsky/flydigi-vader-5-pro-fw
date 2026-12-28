@@ -81,7 +81,7 @@ limitations below.
 including coincident zeros. The count depends on section placement.
 To [verify the factory image](verification.md#factory-image-identity),
 use `make -C si SDK=1 match` for both the individual ranges and the complete
-load image. Compare `si/out/sdk/layout.bin` directly with `work/si/app.bin`
+load image. Compare `si/out/sdk/layout.bin` directly with `work/si-reconstruction-v1.bin`
 using `cmp` after `make -C si image`.
 
 ## Link checks
@@ -411,7 +411,7 @@ verifies the short tail jump against the final address of `track_release`.
 Neither the pass nor the compiler reads the reference image.
 
 Install the repository's formatting tools with
-`make venv` at the root for `make -C si format-check`.
+`make venv` for `make format-check`, both at the root.
 
 ## Runtime and component tests
 
@@ -461,7 +461,6 @@ direct probes even when application calls use a mask ROM entry instead.
 ## Include the BR23 Bluetooth libraries
 
 ```sh
-make -C si sdk
 make -C si SDK=1 all check check-main diff match
 ```
 
@@ -471,13 +470,14 @@ comparing and clearing memory agree with the application.
 
 The SDK profile writes to `si/out/sdk`. It uses the AC63 0.4.0 release and
 the single-curve [micro-ecc](https://github.com/kmackay/micro-ecc/tree/2bc81fd84556f01768f37fa60e85f2187ac00c8a)
-interface. The [build rules](../sdk/Makefile.inc) verify each download by SHA-256
-and use JieLi's LTO linker for the R3 core. For an offline build supply
-these files under `work/si/lib` before running Make.
+interface. [tools/setup.sh](../../tools/setup.sh) downloads them at the versions in
+[toolchain.env](../../tools/toolchain.env) and verifies each by SHA-256. The
+[build rules](../sdk/Makefile.inc) use JieLi's LTO linker for the R3 core. For an offline build supply
+these files under `work/toolchain` before running Make.
 
-| Source | Files relative to `work/si/lib` |
+| Source | Files relative to `work/toolchain` |
 | --- | --- |
-| AC63 BR23 | `crypto_toolbox_Osize.a`, `btctrler.a` |
+| AC63 BR23 | `br23/crypto_toolbox_Osize.a`, `br23/btctrler.a` |
 | micro-ecc | `micro-ecc/uECC.c`, `micro-ecc/uECC.h`, `micro-ecc/LICENSE.txt` |
 
 Keep the upstream license with any redistribution that includes the library.

@@ -1,34 +1,50 @@
 #!/bin/sh
-# Extract only the application to the ignored test directory.
+# Build the factory image of the SI companion, which the differential tests
+# compare with, from the tag si-reconstruction-v1:
+#
+#   si/tools/reference.sh work/si-reconstruction-v1.bin
+#
+# The ELF goes next to it, with the symbols of the same image. Needs Linux
+# x86-64 and what tools/setup.sh and make venv install. "make diff" runs it when
+# the image is missing. A relative path counts from the root of the checkout.
 set -eu
-if [ "$#" -gt 1 ]; then
-    echo "Usage: sh $0 [si_chip_V3605.ufw]" >&2
-    exit 2
-fi
-input=${1-}
-case "$input" in
-    /*|'') ;;
-    *) input="$PWD/$input" ;;
-esac
+output=$1
 cd "$(dirname "$0")/../.."
-out=work/si
-mkdir -p "$out"
-tmp=$(mktemp -d "$out/reference.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
-if [ -z "$input" ]; then
-    repo=https://github.com/AltMugen/flydigi-vader-5-pro-stock-firmware
-    input=$tmp/image.ufw
-    curl -fsSL --retry 3 "$repo/releases/download/stock-7.2.2.8/SI-3.6.0.5.ufw" -o "$input"
-fi
-echo "4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53  $input" | sha256sum -c -
+. tools/toolchain.env
+tag=si-reconstruction-v1
+# SI 3.6.0.5 as Flydigi ships it.
+factory=a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c
 
-rev=0a5b12db0ef38f3042acffbe2452730a37fd2405
-curl -fsSL --retry 3 "https://codeload.github.com/kagaimiq/jl-misctools/tar.gz/$rev" -o "$tmp/jl.tar.gz"
-echo "ef7cc2eaea6058c91f6956f2b55aa920aefb5b916e92461a4e569e500a7b217e  $tmp/jl.tar.gz" | sha256sum -c -
-tar -xzf "$tmp/jl.tar.gz" -C "$tmp" --strip-components=1
-# Keep the unpacker's output and other members private and temporary.
-"${PYTHON:-work/si/venv/bin/python}" "$tmp/firmware/fwunpack_newfw.py" --dirname "$tmp/fw" "$input" >/dev/null
-app=$tmp/fw/files/app.bin
-echo "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c  $app" | sha256sum -c -
-mv "$app" "$out/app.bin"
-echo "SI 3.6.0.5 reference: $out/app.bin"
+if ! git rev-parse -q --verify "$tag^{commit}" >/dev/null; then
+    echo "No tag $tag here. Fetch it: git fetch origin tag $tag" >&2
+    exit 1
+fi
+tools=$(cd "${F5_TOOLS:-work/toolchain}" && pwd)
+clang=$tools/jieli-linux-toolchains-$F5_JIELI_VERSION/pi32v2/bin/clang
+for part in "$clang" "$tools/br23/btctrler.a" "$tools/micro-ecc/uECC.c"; do
+    [ -f "$part" ] || { echo "No $part. Run tools/setup.sh" >&2; exit 1; }
+done
+python=${PYTHON:-work/venv/bin/python}
+case $python in
+    */*) python=$(cd "$(dirname "$python")" && pwd)/${python##*/} ;;
+esac
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git archive -o "$tmp/si.tar" "$tag" si
+tar -xf "$tmp/si.tar" -C "$tmp"
+# The tag looks for the libraries in one directory of its own and checks their
+# hashes.
+mkdir -p "$tmp/work/si/lib"
+cp "$tools"/br23/*.a "$tmp/work/si/lib"
+cp -r "$tools/micro-ecc" "$tmp/work/si/lib"
+# The options and variables of the make that runs this script are not meant for
+# the tag's Makefile.
+unset MAKEFLAGS MFLAGS
+make -C "$tmp/si" -s -j"$(nproc)" SDK=1 OUT=out/sdk PI32_CLANG="$clang" PYTHON="$python" \
+    out/sdk/layout.bin
+echo "$factory  $tmp/si/out/sdk/layout.bin" | sha256sum -c --quiet -
+mkdir -p "$(dirname "$output")"
+cp "$tmp/si/out/sdk/layout.elf" "${output%.bin}.elf"
+cp "$tmp/si/out/sdk/layout.bin" "$output"
+echo "Reference: $output"

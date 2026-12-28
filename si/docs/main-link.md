@@ -273,7 +273,7 @@ Run this check on its own from the repository root or as part of `make -C si pra
 
 ```sh
 PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
-  work/si/venv/bin/python si/tests/xinput_sampling.py si/out/sdk/application.elf work/si/app.bin
+  work/venv/bin/python si/tests/xinput_sampling.py si/out/sdk/application.elf work/si-reconstruction-v1.bin
 ```
 
 The [configuration test](../tests/xinput_configuration.py) sends
@@ -296,7 +296,7 @@ Run this test separately or as part of `practical`.
 
 ```sh
 PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
-  work/si/venv/bin/python si/tests/xinput_configuration.py si/out/sdk/application.elf work/si/app.bin
+  work/venv/bin/python si/tests/xinput_configuration.py si/out/sdk/application.elf work/si-reconstruction-v1.bin
 ```
 
 The [XInput output test](../tests/xinput_output.py) raises IRQ 9 with

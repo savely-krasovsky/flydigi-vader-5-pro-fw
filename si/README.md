@@ -14,47 +14,37 @@ procedure. **Do not flash them.**
 
 ## Tools and reference
 
-Run these commands at the repository root on Linux x86-64 with curl,
-tar, patch, GNU Make 4.2 or newer, GCC and Python 3.11 or newer.
+The [quick start](../README.md#build) sets up this image with the others. It
+builds on Linux x86-64 only. From the top of the repository:
 
 ```sh
-sh si/tools/setup.sh
-make -C si venv
-make -C si image check-image
-make -C si IMAGE=application image check-image
+tools/setup.sh
+make venv
+make TARGET=si              # out/si/application.bin
+make -j8 check TARGET=si    # tests, and Main talking to the SI
+make -j8 lint TARGET=si
+make -j8 diff TARGET=si     # against the factory image
 ```
 
-The setup script checks the archive and the compiler for JieLi's Linux
-toolchain 20260730.1. The build fetches and verifies the
-[BR23 libraries and micro-ecc](docs/building.md#include-the-br23-bluetooth-libraries).
+`make diff TARGET=si T=arm_switch` runs one script of the comparison. `make`
+inside `si/` has more targets and builds into `si/out`, or `si/out/sdk` with
+the [BR23 libraries and micro-ecc](docs/building.md#include-the-br23-bluetooth-libraries).
 The exact SDK release used by Flydigi is unknown.
 
-The first image uses the [factory section order](reconstruction/layout.ld)
-and goes to `si/out/sdk/layout.bin`. The [independent link](reconstruction/application.ld)
-produces `si/out/sdk/application.bin`. Both build directly from source
-and library inputs without reference bytes or comparison maps.
-The boot test runs the flat file with simulated ROM and
-peripherals. The ELF supplies symbols for observations. For experiments
-that need more space, see the separate [offline development image](docs/building.md#offline-development-image).
+`make TARGET=si` links the [independent image](reconstruction/application.ld).
+`make -C si image` links the one in the [factory section order](reconstruction/layout.ld)
+into `si/out/sdk/layout.bin`. Both build directly from source and library
+inputs without reference bytes or comparison maps. The boot test runs the flat
+file with simulated ROM and peripherals. The ELF supplies symbols for
+observations. For experiments that need more space, see the separate
+[offline development image](docs/building.md#offline-development-image).
 
-To compare against the original, first [set up Main](../main/README.md).
-The reference goes in `work/si`, outside version control.
-
-```sh
-make -C si reference
-make -C si practical DIFF_JOBS=4
-make -C si SDK=1 regions DIFF_JOBS=4
-```
-
-Only `reference` fetches the
-[factory container](https://github.com/AltMugen/flydigi-vader-5-pro-stock-firmware/releases/tag/stock-7.2.2.8).
-To supply a local copy instead, pass `UFW=/path/to/si_chip_V3605.ufw`.
-The original member is `app/firmware/bin/controller/f5/5.0/si_chip_V3605.ufw`
-in Space Station 4.2.2.3. The script checks the container before running
-[jl-misctools](https://github.com/kagaimiq/jl-misctools) and keeps just
-`work/si/app.bin`. Both files belong to their respective owners. Keep them
-outside version control. To skip extraction, pass `REF=/path/to/app.bin`
-to `audit`, `diff`, `practical`, `match`, `regions` or `verify`.
+`make diff` builds the factory image to compare with from the tag
+`si-reconstruction-v1`, with [reference.sh](tools/reference.sh), checks its
+SHA-256 and keeps it in `work/`. Nothing of Flydigi's is downloaded. The same
+application is in `app/firmware/bin/controller/f5/5.0/si_chip_V3605.ufw` of
+Space Station 4.2.2.3. To compare with a copy extracted from there, pass
+`REF=/path/to/app.bin` to the targets in `si/`.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -74,10 +64,10 @@ All **1,697 of 1,697 ranges** agree in address, size and contents.
 They cover 213,151 bytes. The [whole-file comparison](docs/verification.md#factory-image-identity)
 also checks the other 4,797 bytes, including alignment and zero-initialized
 storage. The resulting `layout.bin` has the application SHA-256 above.
-The final `cmp` checks that file directly against `work/si/app.bin`.
+The final `cmp` checks that file directly against the reference.
 
 For the [full test run](docs/verification.md#verify-both-builds), use
-`make -C si verify DIFF_JOBS=4`. Both suites reach all **1,350 code
+`make -j8 diff TARGET=si`. Both suites reach all **1,350 code
 ranges**, including all 45 SDK code ranges. A range counts when the trace
 reaches at least one of its instructions.
 

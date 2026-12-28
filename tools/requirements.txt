@@ -1,3 +1,6 @@
 capstone==5.0.9
 pytest==9.2.0
 unicorn==2.1.4
+# The build and the tests of si/, which run on Linux only.
+pyelftools==0.33; sys_platform == "linux"
+pi32v2-emu @ https://github.com/pskillen/pi32v2-emu/archive/2b37a8b597b3b59105198cf8f7b0113fed985dfc.tar.gz#sha256=fab2dccad5131de77bd3407ec19a0d01e1f06ff791a6ce902184039bcb690457 ; sys_platform == "linux"

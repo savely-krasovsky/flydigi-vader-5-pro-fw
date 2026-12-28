@@ -8,7 +8,7 @@ After [setting up SI](../README.md#tools-and-reference) and
 [Main](../../main/README.md), run this command from the repository root.
 
 ```sh
-make -C si verify DIFF_JOBS=4
+make -j8 diff TARGET=si
 ```
 
 This selects the SDK build. It runs the unit, Main interoperation and
@@ -44,7 +44,7 @@ After obtaining the reference and [setting up Main](../../main/README.md),
 run the standalone suite from the repository root.
 
 ```sh
-make -C si practical DIFF_JOBS=4
+make -C si -j8 practical
 ```
 
 This builds `application.bin` and runs unit tests and ARM interoperation
@@ -145,9 +145,9 @@ host CPU model only. The installed package and firmware stay unchanged.
 
 ## Parallel workers and RAM observations
 
-The differential suite runs serially by default. Set `DIFF_JOBS=4` on
-`make -C si diff` or `make -C si regions` to run comparisons in four separate
-emulator processes. Both modes report results in the same order and merge
+The differential suite runs comparisons in four separate emulator
+processes. `DIFF_JOBS` sets another number, and 1 runs them serially.
+Both modes report results in the same order and merge
 coverage before counting distinct bytes.
 
 Run `SI_RAM_ORDER=1 make -C si SDK=1 diff` to compare each processor

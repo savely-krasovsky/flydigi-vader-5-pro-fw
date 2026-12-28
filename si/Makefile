@@ -1,15 +1,24 @@
+# SI companion of the Vader 5 Pro, a JieLi BR23. The Makefile at the top of the
+# repository runs this one with the paths of the machine and SDK=1.
 SHELL := sh
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := all
 
+include ../tools/toolchain.env
+
+# tools/setup.sh installs the compiler and the libraries here.
 F5_TOOLS ?= ../work/toolchain
-PI32_CLANG ?= $(abspath $(F5_TOOLS)/jieli-linux-toolchains-20260730.1/pi32v2/bin/clang)
+PI32_CLANG ?= $(abspath $(F5_TOOLS)/jieli-linux-toolchains-$(F5_JIELI_VERSION)/pi32v2/bin/clang)
 export PI32_CLANG
 WORK := ../work/si
-PYTHON ?= $(WORK)/venv/bin/python
+PYTHON ?= $(or $(wildcard ../work/venv/bin/python),python3)
 BIN := $(dir $(PI32_CLANG))
 ifneq ($(filter image check-image compare-image check-development practical verify,$(MAKECMDGOALS)),)
 SDK ?= 1
+endif
+# Say what is missing before make reports a rule it cannot find.
+ifeq ($(wildcard $(PI32_CLANG)),)
+$(error No JieLi compiler $(F5_JIELI_VERSION) in "$(F5_TOOLS)". Run tools/setup.sh; "make doctor" lists what is missing)
 endif
 include sdk/Makefile.inc
 OUT ?= out
@@ -188,20 +197,6 @@ ifneq ($(SDK),1)
 $(OUT)/layout.elf check-layout: private LINK += -T reconstruction/imports.ld
 $(OUT)/layout.elf: reconstruction/imports.ld
 endif
-
-.PHONY: venv
-venv:
-	python3 -m venv $(WORK)/venv
-	$(PYTHON) -m pip install -r tools/requirements.txt
-
-CLANG_FORMAT ?= ../work/venv/bin/clang-format
-
-.PHONY: format format-check
-format:
-	$(CLANG_FORMAT) -i $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
-
-format-check:
-	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
 # Firmware-only checkouts can omit the comparison and emulator tests.
 include $(wildcard tests/Makefile.inc)
