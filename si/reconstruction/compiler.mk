@@ -86,7 +86,8 @@ $(OUT)/switch/subcommand.o $(OUT)/profile/controls.o: CFLAGS += -mllvm -likely-b
 # sync test for both paths past the optional TX refill.
 $(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0 -mllvm -jump-threading-threshold=0
 # Keep the LE channel checks in SMP then signaling order.
-$(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
+$(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=1
+$(OUT)/bluetooth/le_acl.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the verification wait ahead of the descriptor and fragment callbacks.
 $(OUT)/bluetooth/serial.o: CFLAGS += -mllvm -likely-branch-weight=20 -mllvm -unlikely-branch-weight=3
 # Check the profile write family before the sparse configuration commands.

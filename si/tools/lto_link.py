@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
-from . import gamepad_schedule, irq_schedule, radio_schedule
+from . import acl_schedule, gamepad_schedule, irq_schedule, radio_schedule
 from .lto_assembly import Function, encode
 
 
@@ -19,6 +19,7 @@ from .lto_assembly import Function, encode
 SCHEDULES = {
     "classic_rx_irq": (".text.classic_rf_code.receive", irq_schedule),
     "gamepad_service": (".text.gamepad_service", gamepad_schedule),
+    "host_acl": (".text.host_acl", acl_schedule),
     "radio_drain_rx": (".text.radio_drain_rx", radio_schedule),
 }
 

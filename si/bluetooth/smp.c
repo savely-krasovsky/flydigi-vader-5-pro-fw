@@ -23,7 +23,9 @@ static inline __attribute__((always_inline)) void send_security(uint8_t *reply, 
                                                                 unsigned size, const void *value)
 {
     copy_octets(reply, packet, size);
-    copy_octets(reply + H4_HANDLE, &controller.le_handle.value, sizeof controller.le_handle.value);
+    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
+    reply[H4_HANDLE] = handle[0];
+    reply[H4_HANDLE + 1] = handle[1];
     /* Refresh the bearer and channel in the host copy of each H4 template. */
     reply[L2CAP_CHANNEL] = SMP_CID;
     reply[L2CAP_CHANNEL + 1] = 0;
@@ -32,24 +34,42 @@ static inline __attribute__((always_inline)) void send_security(uint8_t *reply, 
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
 }
 
+static inline __attribute__((always_inline)) void copy_features(PairingFeatures *to,
+                                                                const void *from)
+{
+    const uint8_t *bytes = from;
+    to->io = bytes[0];
+    to->oob = bytes[1];
+    to->authentication = bytes[2];
+    to->key_size = bytes[3];
+    to->initiator_keys = bytes[4];
+    to->responder_keys = bytes[5];
+}
+
+const FeatureResponse pairing_features __attribute__((used)) = {
+    .header = {LE_PACKET(SMP_CID, sizeof(PairingPacket))},
+    .response = {
+        PAIRING_RESPONSE,
+        {.io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3}}};
+
 static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
 {
     SmpState *state = &controller.smp;
     /* Publish the received PDU first. The second snapshot below uses
      * the features read back from the wire after this copy. */
     memcpy(&state->request, pdu, sizeof state->request);
-    copy_octets(&state->peer, pdu + 1, sizeof state->peer);
+    copy_features(&state->peer, pdu + 1);
     state->temporary_key_set = 0;
     bt_reverse_copy(controller.peer_address, state->address, sizeof state->address);
     for (unsigned i = 0; i < sizeof state->local_random; ++i)
         state->local_random[i] = 0;
-    state->local = pairing_features.response.features;
+    copy_features(&state->local, &pairing_features.response.features);
     PairingPacket *packet = &reply->scratch->packet;
     packet->command = PAIRING_REQUEST;
-    copy_octets(&packet->features, &state->peer, sizeof packet->features);
+    copy_features(&packet->features, &state->peer);
     memcpy(&state->request, packet, sizeof *packet);
     packet->command = PAIRING_RESPONSE;
-    copy_octets(&packet->features, &state->local, sizeof packet->features);
+    copy_features(&packet->features, &state->local);
     memcpy(&state->response, packet, sizeof *packet);
     if (!state->temporary_key_set)
         memset(state->temporary_key, 0, sizeof state->temporary_key);

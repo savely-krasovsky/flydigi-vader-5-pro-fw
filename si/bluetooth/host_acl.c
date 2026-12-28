@@ -50,25 +50,24 @@ __attribute__((minsize)) void host_acl(uint8_t *packet, uint16_t length)
     start[0] = first;
     start[1] = second;
     bt_copy16(&request->end, packet + 11);
-    uint16_t handle_id = first | second << 8;
-    switch (__builtin_expect(request->channel, SMP_CID)) {
-        case SMP_CID:
-            smp_receive(packet + 8, &replies);
-            break;
-        case LE_SIGNALING:
-            if (packet[8] == UPDATE_REQUEST)
-                le_parameter_update(connection, first, main);
-            break;
-        default: {
-            AttQuery query = {
-                .pdu = packet + 8,
-                .l2cap_length = packet + 4,
-                .bearer = {{connection, connection >> 8}, {low, high}},
-                .start = handle_id,
-                .type = type,
-            };
-            att_receive(&query, &replies);
-            break;
-        }
+    uint16_t channel_id = request->channel;
+    if (__builtin_expect(channel_id == SMP_CID, 1)) {
+        smp_receive(packet + 8, &replies);
+        return;
     }
+    uint8_t opcode = packet[8];
+    if (channel_id == LE_SIGNALING) {
+        if (opcode == UPDATE_REQUEST)
+            le_parameter_update(connection, first, main);
+        return;
+    }
+    AttQuery query = {
+        .pdu = packet + 8,
+        .opcode = opcode,
+        .packet = packet,
+        .bearer = {{connection, connection >> 8}, {low, high}},
+        .start = {first, second},
+        .type = type,
+    };
+    att_receive(&query, &replies);
 }

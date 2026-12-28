@@ -82,7 +82,7 @@
     "@OUT@/profile/status.o"(.rodata.profile_serial_reply)
     "@OUT@/driver/clock_plan.o"(.rodata.pll_outputs)
     "@OUT@/driver/wakeup.o"(.rodata.wake_pa)
-    "@OUT@/bluetooth/smp_packets.o"(.rodata.pairing_features)
+    *(.rodata.pairing_features)
     "@OUT@/bluetooth/gatt_database.o"(.rodata.serial_service)
     "@OUT@/bluetooth/att.o"(.rodata.serial_notify)
     "@OUT@/bluetooth/att.o"(.rodata.serial_write)

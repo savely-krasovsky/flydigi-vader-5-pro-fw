@@ -6,10 +6,11 @@ handles USB, Bluetooth, Flashplay and motor feedback. Start at the
 [ARM client](../main/display/board_client.c) and the
 [SI command handler](link/command.c) for the two ends of this link.
 
-The application builds from source and boots from reset in the PI32v2
-emulator. Reconstruction is still in progress. The output is a raw
-217,948-byte application for offline work. It has no update container,
-hardware validation or verified recovery procedure. **Do not flash it.**
+The factory-layout build reproduces **all 217,948 bytes** of the SI
+3.6.0.5 application. The independently linked build boots from reset in
+the PI32v2 emulator. Both outputs are raw applications for offline work.
+They have no update container, hardware validation or verified recovery
+procedure. **Do not flash them.**
 
 ## Tools and reference
 
@@ -59,20 +60,28 @@ to `audit`, `diff`, `practical` or `match`.
 
 ## What the results mean
 
-With the factory layout and SDK, **1,696 of 1,697 ranges** match in full
-(203,521 bytes, 93.38% of the application). A separate comparison at all
-file offsets finds 210,746 equal bytes (96.70%), including the entire
-24,980-byte RAM load image. All differences fall within [one remaining
-function](docs/verification.md#remaining-byte-differences).
+To reproduce the factory layout after setup, run the following from
+the repository root. Only the comparison needs the reference.
 
-The independently linked application reaches [185,648 of 188,452 mapped
+```sh
+make -C si SDK=1 image
+make -C si SDK=1 match
+cmp si/out/sdk/layout.bin work/si/app.bin
+```
+
+All **1,697 of 1,697 ranges** agree in address, size and contents.
+They cover 213,151 bytes. The [whole-file comparison](docs/verification.md#factory-image-identity)
+also checks the other 4,797 bytes, including alignment and zero-initialized
+storage. The resulting `layout.bin` has the application SHA-256 above.
+
+The independently linked application reaches [185,778 of 188,452 mapped
 instruction bytes](research/coverage.md#standalone-application) in the
-emulator (98.51%). Its functions use different addresses.
+emulator (98.58%). Its functions use different addresses.
 
 | Target | Evidence |
 | --- | --- |
 | `practical` | Tests the independent ELF and flat image, including ARM interoperation, cold boots and differential runs with ordered RAM observations. |
-| `SDK=1 match` | Checks complete ranges at their original addresses in `layout.elf`. Exact ranges must retain their size and every byte. |
+| `SDK=1 match` | Checks all ranges at their original addresses in `layout.elf` and every byte of its load image. |
 | `SDK=1 diff` | Runs the layout build and separately linked components. The latter expose stages that the compiler inlines into the input loop. |
 | `SDK=1 regions` | Maps exact and executed instruction bytes to code areas and reports gaps. |
 | `audit` | Checks [AltMugen's published experiments](docs/verification.md#published-experiments) separately. |
