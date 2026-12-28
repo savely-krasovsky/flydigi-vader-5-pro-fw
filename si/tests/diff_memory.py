@@ -538,6 +538,25 @@ def compare_faults(elf, app):
                 cpu.write((pool if header == "pool" else data) + offset, "I", 0)
             check(pair, name, entry, args, "buffer_fault", 0x1E2AD08)
 
+    # Push rechecks both headers under the interrupt lock and after linking
+    # the packet. Delay the P33 reset until each successive check fires.
+    for reset_at in (2, 3):
+        for offset in (0, 40, -28, -8):
+            pair, pool, data = allocation()
+            for cpu in pair.both:
+                cpu.reset_at = reset_at
+                cpu.write((pool if offset >= 0 else data) + offset, "I", 0)
+            check(pair, "buffer_push", 0x1E2B038, (data,), "buffer_fault", 0x1E2AD08)
+            head = pool + 4
+            link = data - 24
+            for cpu in pair.both:
+                require(cpu.resets == reset_at and cpu.read(data - 11, "B") == (1,),
+                        "Queue guard failed before the channel was published")
+                expected = link if reset_at == 3 else head
+                require(cpu.read(head, "II") == (expected, expected), "Pool queue at reset")
+                expected = head if reset_at == 3 else link
+                require(cpu.read(link, "II") == (expected, expected), "Packet links at reset")
+
     # The shrink guard compares the rounded request with the full block
     # including its header. The first byte above that span must reset.
     pair, pool, data = allocation()

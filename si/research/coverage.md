@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,422 bytes
-(98.39% of that map). The table groups the remaining 3,030 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,438 bytes
+(98.40% of that map). The table groups the remaining 3,014 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,760 | 46 |
+| C | 2,744 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -32,8 +32,11 @@ nothing about whether a routine is reachable from this application.
 Some comparisons supply states that the stock board does not normally
 create. For example, the [queue tests](../tests/diff_tasks.py) transfer a
 heap allocation to a queue before destroying it. The [memory tests](../tests/diff_memory.py)
-delay a reset to check the page count or buffer contents. These probes
-count only the original instructions that the emulator executes.
+delay the P33 reset on a damaged packet or pool header. The second
+reset request follows publication of the channel bit. At the third
+request the packet is already linked into the queue. Both sets of
+links are checked at each stop. These probes count only the original
+instructions that the emulator executes.
 
 The [TWS clock tests](../tests/diff_tws.py) supply a nonzero offset from
 an incoming link state. This board has no second radio. The emulator
