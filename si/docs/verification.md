@@ -12,8 +12,10 @@ make -C si verify DIFF_JOBS=4
 ```
 
 This selects the SDK build. It runs the unit, Main interoperation and
-development tests, compares the factory layout, boots both flat images
-and runs both differential suites with ordered RAM observations. Set
+development tests, compares the factory layout, boots the layout and
+application images and runs both differential suites with ordered RAM
+observations. It also compares the ordinary application and development
+images byte for byte and boots a separate expanded development image. Set
 `DIFF_JOBS` to the number of emulator workers to run in parallel.
 
 Both links also run the [stick sweep](../tests/diff_axis.py) on all

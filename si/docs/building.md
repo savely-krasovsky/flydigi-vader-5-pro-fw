@@ -150,7 +150,8 @@ contracts. The comparison linker keeps its own stock section placement.
 ### Offline development image
 
 In the 3.6.0.5 SDFILE directory, the application area begins at flash offset
-0x3000 and execution starts at 0x1e000c0. The 0x3535c-byte program ends at
+0x3000. The program starts at offset 0x30c0 and executes at 0x1e000c0.
+The 0x3535c-byte program ends at
 physical offset 0x3841c (exclusive), where the 0x370-byte `cfg_tool.bin` begins.
 The normal image cannot grow past this boundary. The first protected range
 ends at 0x39000. Space before VM at 0x7c000 is not assumed to be available.
@@ -162,17 +163,19 @@ both below 0x39000. The program can grow by at most 2164 bytes. Use
 `check-image` for an expanded image. The stock comparison expects the
 original length.
 
-The fixed-length application puts the stack allocator after the last
-read-only table. The idle poll fits beside the USB storage worker. This
-leaves room for the full gamepad loop before the VM reader while keeping
-the initialized data at its original RAM offsets.
+With the stock modules, `development.bin` and `application.bin` are identical
+and each occupies 217,948 bytes. Both keep the stack allocator after the last
+read-only table. The board services fit before the VM reader with six bytes
+to spare. Putting the 236-byte allocator there first would push the services
+to the end of flash and expand the image by 1,432 bytes.
 
-In the development link the stack allocator follows the board code.
-The linker can move either the board services or the micro-ecc library
-to the end of the code area. If both need space, the library goes last,
-and the board services follow the radio tables in the space the library
-leaves behind. The remaining constant tables can share the RAM copy with
-private C state if the profiles grow. Code stays in executable regions.
+If the board code shrinks enough, both groups fit before the VM reader.
+If it grows, the development link can move the board services to the end
+of the code area. The micro-ecc library can use the same space when the
+radio grows. When both need to move, the library goes last and the services
+fit after the radio tables in the space the library leaves behind. The
+constant tables can share the RAM copy with private C state if the profiles
+grow. Code stays in executable regions.
 
 The integer PLL table shares the gap between the task code and the
 storage backends. Small USB and controller tables sit near their users.
@@ -180,28 +183,32 @@ This leaves room for both `gamepad_service` and `host_acl` to reach their
 original lengths in the fixed-size link. See `out/sdk/application.map` for
 the current section boundaries.
 
-For comparison, the following measurements used revision `4398258`,
-extra C objects and the 20260730.1 compiler. Each single change started
-from the same application. The combined column records one build with all
-groups expanded at once. The figures depend on that revision's section
-alignment and compiler output.
+The following measurements used revision [`423fc4f5`](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/commit/423fc4f5344ba57df56b1e729baa866134d792e8)
+and compiler 20260730.1.
+Each probe adds one C function or array to the native link with the same
+LTO object. The numbers are extra input bytes accepted in each group.
+The single changes start from the same application. The combined column
+records one build with all groups expanded at once. In both cases the next
+two bytes of code or one byte of data failed to link. Actual capacity
+depends on alignment, code generation and the other groups.
 
-| Output group | Single change | Combined |
-| --- | ---: | ---: |
-| `.board` | 2018 | 2018 |
-| `.radio` | 2136 | 2136 |
-| `.profiles` | 2040 | 56 |
-| `.system` | 2348 | 232 |
-| `.application` | 26 | 26 |
-| `.tasks` | 88 | 88 |
-| `.usb_storage` | 84 | 84 |
-| `.constants` | 2477 | 2048 |
-| Private writable state | 4480 | 428 |
+| Output group | Probe input | Single change | Combined |
+| --- | --- | ---: | ---: |
+| `.board` | `input/` function | 1436 | 1436 |
+| `.radio` | `bluetooth/` function | 734 | 734 |
+| `.profiles` | `usb/` function | 1568 | 1568 |
+| `.system` | Other function | 2164 | 12 |
+| `.application` | `base/` function | 1430 | 6 |
+| `.tasks` | `system/` function | 2166 | 6 |
+| `.usb_storage` | `mass_*` function | 4 | 4 |
+| `.constants` | Read-only byte array | 2916 | 2048 |
+| Private writable state | Uninitialized byte array | 4480 | 868 |
 
-The combined build reused existing gaps for part of the 4640 extra code
-bytes, 2048 table bytes and 428 bytes of zero-initialized state. Its flat
-image reached 220112 bytes, exactly the limit with the defaults included
-in the protected area.
+The combined build reused existing gaps for part of the 3,766 extra code
+bytes, 2,048 table bytes and 868 bytes of zero-initialized state. Its flat
+image reached 220,112 bytes, exactly the limit with the defaults included
+in the protected area. The `.tasks` probe also uses alignment space before
+the storage backends, so its input can grow more than the final file.
 
 The separate development ELF and flat binary model only the program.
 The build does not move the real file, update the directory or produce a
@@ -211,8 +218,9 @@ nor the availability of flash beyond that range.
 `make -C si check-development` links a separate test program with a
 [sample history](../tests/link/development.c) and a
 [Bluetooth notification encoder](../tests/bluetooth/notification.c).
-It executes a cold start and
-a restart from the same [simulated NOR](storage.md#spi0-and-instruction-fetch)
+This image occupies 220,100 bytes, leaving 12 bytes after the defaults.
+The test checks that the RAM load actually moved. It executes a cold
+start and a restart from the same [simulated NOR](storage.md#spi0-and-instruction-fetch)
 with the defaults following the linked program. The sample registers a
 callback through `platform_initcall`. The test checks that the startup
 loop calls it exactly once per boot and that the device manager passes
@@ -586,9 +594,10 @@ use `.syscfg.2.ops` through `.syscfg.0.ops` in descending priority.
 
 The script uses whole objects and section families where their order
 matches. Individual selectors are still needed where the firmware
-interleaves native objects and the merged LTO module. Within one selector
-ld visits matching sections in input order. To force an order between two
-inputs, use separate selectors. The link rejects any unclaimed allocated
+interleaves native objects and the merged LTO module. Within one selector,
+ld visits matching sections in input order by default. Four families use
+`SORT_BY_NAME` for lexical order. Use separate selectors when two inputs
+must follow a specific sequence. The link rejects any unclaimed allocated
 section or common symbol and checks the boundary with the RAM copy.
 Without the SDK, the script reserves the space normally occupied by the
 libraries and checks both ends of the imported function ranges.
