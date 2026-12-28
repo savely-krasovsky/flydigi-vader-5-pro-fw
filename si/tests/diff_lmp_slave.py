@@ -117,7 +117,7 @@ def compare_host_request(elf, app):
     return pair.results()
 
 
-def compare_local_challenge(elf, app):
+def pending_local_challenge(elf, app):
     pair, link = incoming(elf, app)
     challenge(pair, link)
     require(process(pair, command=0x40d) == (2, 26), "Wait for a link key reply")
@@ -130,6 +130,16 @@ def compare_local_challenge(elf, app):
     require(event(pair) is None, "Local request takes precedence over key notification")
     require(process(pair) == (2, 35), "Still waiting for a reply")
     require(pair.factory.read(FIRST+128, "I")[0], "Keep response workspace while waiting")
+    return pair, link
+
+
+def compare_pending_challenge(elf, app):
+    pair, _ = pending_local_challenge(elf, app)
+    return pair.results()
+
+
+def compare_local_challenge(elf, app):
+    pair, link = pending_local_challenge(elf, app)
     process(pair, bytes([24, 7, 1, 3, 4]))
     require(event(pair) == bytes.fromhex("06 03 05 3000"), "Report failed authentication")
     require(pair.factory.read(FIRST+128, "I") == (0,), "Release workspace on rejection")

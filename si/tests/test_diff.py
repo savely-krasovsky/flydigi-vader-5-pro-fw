@@ -31,6 +31,15 @@ class ExecutionReportTests(unittest.TestCase):
         self.enterContext(patch.object(diff, "reviewed_ranges", return_value=[("guard", 4, 2)]))
         self.enterContext(patch.object(diff, "survey", return_value=({"Test": set(range(6))}, 3, 0)))
 
+    def test_challenge_response_requires_the_sdk(self):
+        pending = diff.diff_lmp_slave.compare_pending_challenge
+        complete = diff.diff_lmp_slave.compare_local_challenge
+        for sdk, standalone in ((False, False), (True, False), (True, True)):
+            with self.subTest(sdk=sdk, standalone=standalone):
+                probes = diff.comparisons_for(sdk=sdk, standalone=standalone)
+                self.assertEqual([test for test in probes if test in (pending, complete)],
+                                 [complete if sdk else pending])
+
     def test_only_public_calls_contribute_to_standalone_coverage(self):
         def count(probes, app, jobs):
             for check, elf in probes:

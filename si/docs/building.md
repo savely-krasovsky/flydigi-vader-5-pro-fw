@@ -246,7 +246,9 @@ Neither test module enters the regular images.
 These commands use the default profile without the SDK. Complete the
 [SI setup](../README.md#tools-and-reference) first. `check-main` also needs
 the [Main toolchain](../../main/README.md#build). The `diff` and `match`
-targets require the reference application.
+targets require the reference application. The default `diff` checks a
+Classic link through the outgoing challenge and the wait for a reply.
+Use `SDK=1` to exercise the reply handler, which calls the BR23 library.
 
 ```sh
 make -C si
