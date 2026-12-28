@@ -6,8 +6,10 @@ from struct import pack
 
 from boot_contract import check_geometry
 from image_boot import load_flat
+from kernel import DEADLINE, SCHEDULER, seed_scheduler
 from machine import DATA, DATA_SIZE, FLASH, require
 from nor_boot import VolumeBoot
+from sleep import USB_IDLE
 
 
 def check_limits(symbols):
@@ -36,6 +38,15 @@ def check(elf, binary):
         cpu.symbols.update(symbols)
         saved = cpu.launch_volume(saved)
         require(cpu.read(symbols["sample_starts"], "I") == (1,), "Sample client started once")
+        require(cpu.read(symbols["sample_levels"], "I") == (symbols["sample_table"],),
+                "Sample device configuration")
+
+    # Give the idle task a 30 ms window. Nonzero history must veto sleep.
+    seed_scheduler(cpu, (0,))
+    cpu.write(SCHEDULER, "I", 2)
+    cpu.write(DEADLINE, "I", 3)
+    cpu.write(USB_IDLE, "B", 1)
+    require(cpu.call("sleep_timeout", 0) == 30000, "Empty sample history allows sleep")
 
     # The serial number starts at one, the history at zero. Cross the
     # ring boundary and exercise both ends of the lookup table.
@@ -52,6 +63,7 @@ def check(elf, binary):
         require(mean == sum(history[-3:]) // 3, "History after report")
         packet = cpu.call("sample_notification", 0x1234, report, mean)
         require(cpu.load(packet, 9) == pack("<BHIH", 0x1B, 0x1234, report, mean), "ATT report")
+    require(cpu.call("sleep_timeout", 0) == 0, "Active sample history prevents sleep")
     print(f"Development: NOR boot and restart, {len(history)} reports, {symbols['__ram_load'] - DATA} extra bytes")
 
 
