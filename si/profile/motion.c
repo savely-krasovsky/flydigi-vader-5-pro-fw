@@ -64,7 +64,8 @@ static void held_motion(int16_t *dx, int16_t *dy, Movement gyro, const MotionTra
 {
     if (read_stick(dx, dy, true)) {
         *dx = stick_delta(*dx, track->curve_x);
-        *dy = stick_delta(*dy, track->curve_y);
+        /* The held curve publishes Y to the scratch pair before the gyro addition. */
+        *(volatile int16_t *)dy = stick_delta(*dy, track->curve_y);
     } else {
         *dx = 0;
         *dy = 0;
@@ -93,7 +94,7 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, Movement gyro,
         *dx = 0;
         *dy = 0;
         const MappingState *state = &controller.mapping;
-        if (startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION &&
+        if (__builtin_expect(startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION, true) &&
             state->activity[STICK_RIGHT] > 0)
             axis_movement(dx, dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
         if (startup.mapping.axes[STICK_VIRTUAL].type == MAP_MOTION &&
@@ -240,11 +241,12 @@ consume_held:
     const MotionBinding *binding = select_motion(&dx, &dy, gyro);
     bool active = binding != NULL;
     if (binding) {
-        /* The selected binding also supplies the contact origin. */
-        __asm__("" : : "r"(&binding->x));
-        x = binding->x;
-        y = binding->y;
         movement = (Movement){dx, dy};
+        /* Read the contact origin in Y, X order after the curve. */
+        const volatile MotionBinding *origin = binding;
+        __asm__("" : : "r"(&origin->y));
+        y = origin->y;
+        x = origin->x;
     }
     /* Recheck right-stick ownership after the selected binding runs. */
     if (__builtin_expect(!stick_suppressed(active), false)) {
