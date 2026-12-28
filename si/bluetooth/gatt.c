@@ -183,12 +183,14 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             }
             break;
         case PNP_ID:
-            if (__builtin_expect(controller.flashplay.pair != LE_SERIAL_PROFILE, 0) &&
-                range->start == 1 && range->end == LAST_HANDLE) {
-                ATT_SEND_REPLY((*reply->main), catalog.product_id, query->bearer);
+            if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 1)) {
+                att_error(start, ATT_READ_BY_TYPE, NOT_FOUND);
                 return;
             }
-            break;
+            if (range->start != 1 || range->end != LAST_HANDLE)
+                break;
+            ATT_SEND_REPLY((*reply->main), catalog.product_id, query->bearer);
+            return;
         case SERVER_FEATURES:
             break;
     }
