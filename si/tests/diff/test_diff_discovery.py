@@ -281,7 +281,7 @@ def switch_scan_buffer(pair):
                 if scan:
                     samples.append(scan)
                     if len(samples) == 3:
-                        previous.append(scan)
+                        previous.append(cpu.origin(scan))
                         cpu.write(PAGE_SCAN, "I", replacement)
             return cpu.mmio(address, width, write, value)
 
@@ -290,7 +290,7 @@ def switch_scan_buffer(pair):
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
     require(len(previous) == 2 and previous[0] == previous[1], "Both initial scan owners agree")
-    frame, = pair.factory.read(replacement + field("PageScan.frame"), "I")
+    frame = pair.read_pointer(replacement + field("PageScan.frame"))
     old = previous[0] + field("PageScan.fhs")-EXCHANGE
     require(pair.factory.read(frame + field("RadioFrame.lmp_rx_pointer"), "HH") == (old, old),
             "LMP offsets share one FHS buffer")
@@ -336,7 +336,7 @@ def test_scan(elf, app):
                       3 if length <= 16 else 10, response)
         pair.call("lmp_scan_enable", mask)
         deliver(pair, 1)
-        scan, = pair.factory.read(INQUIRY_SCAN, "I")
+        scan = pair.read_pointer(INQUIRY_SCAN)
         require(bool(scan) == bool(mask & 1), "Inquiry delay")
         if scan:
             for cpu in pair.both:
@@ -382,8 +382,8 @@ def test_scan_pause(elf, app):
     pair.call("radio_start_inquiry_scan", 25)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-    scan, = pair.factory.read(INQUIRY_SCAN, "I")
-    frame, = pair.factory.read(scan + field("InquiryScan.frame"), "I")
+    scan = pair.read_pointer(INQUIRY_SCAN)
+    frame = pair.read_pointer(scan + field("InquiryScan.frame"))
     require(pair.factory.read(at("classic_device", "response.length"), "BB") == (8, 2),
             "EIR changed during DMA setup")
     require(pair.factory.regs[EIR] ==
@@ -405,7 +405,7 @@ def test_scan_pause(elf, app):
                               result=True) == 0,
                     "Already suspended")
     pair.call("radio_start_page_scan")
-    item, = pair.factory.read(PAGE_SCAN, "I")
+    item = pair.read_pointer(PAGE_SCAN)
     for value in (0, 1, 2, 3):
         for cpu in pair.both:
             cpu.regs[RANDOM] = value
@@ -426,7 +426,7 @@ def test_scan_pause(elf, app):
     for cpu in pair.both:
         cpu.store(DATA+160, bytes(range(16)))
         cpu.write(at("classic_device", "response"), "4BI", 1, 1, 16, 3, DATA+160)
-        cpu.regs[BASE] = 0x10000
+        cpu.regs[BASE] = DATA  # Test scratch space above both exchange windows.
     expect_radio_assert(pair, "radio_start_inquiry_scan", at("radio_start_inquiry_scan"), 25,
                         reason="invalid EIR offset")
     for cpu in pair.both:
@@ -443,7 +443,7 @@ def switch_inquiry(pair, scan, page_scan):
     # the old frame and report suspension to the new owner.
     pair.call("listen_for_inquiry", scan + field("InquiryScan.activity"), result=True)
     replacement = pair.call("bt_malloc", size("InquiryScan"), result=True)
-    other, = pair.factory.read(page_scan + field("PageScan.frame"), "I")
+    other = pair.read_pointer(page_scan + field("PageScan.frame"))
     require(pair.factory.read(FLAGS, "B")[0] & 1, "Inquiry frame active")
     for cpu in pair.both:
         cpu.store(replacement, cpu.load(scan, size("InquiryScan")))
@@ -480,7 +480,7 @@ def test_page(elf, app):
             pair.call("lmp_page", 0, DATA, repetition, offset)
             require(deliver(pair, 1) == 1 and pair.factory.read(PAGE, "I") == (0,), "Early paging")
             require(deliver(pair, 2) == 0, "Page timer still pending")
-            item, = pair.factory.read(PAGE, "I")
+            item = pair.read_pointer(PAGE)
             require(item and pair.factory.read(CURRENT, "I") == (item + field("Page.activity"),),
                     "Outgoing activity")
             require(pair.factory.read(item + field("Page.train_limit"), "B") ==
@@ -498,7 +498,7 @@ def test_page(elf, app):
                 cpu.regs[RANDOM] = offset
                 cpu.write(item + field("Page.random"), "B", 1)
             pair.call("pause_page", item + field("Page.activity"), result=True)
-            frame, = pair.factory.read(item + field("Page.frame"), "I")
+            frame = pair.read_pointer(item + field("Page.frame"))
             for cpu in pair.both:
                 cpu.write(frame + field("RadioFrame.tx_toggle"), "B", offset & 1)
             pair.call("send_page", item + field("Page.activity"), result=True)
@@ -551,7 +551,7 @@ def test_page(elf, app):
     pair.call("radio_start_page", 0, 0)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-    item, = pair.factory.read(PAGE, "I")
+    item = pair.read_pointer(PAGE)
     require(item and pair.factory.read(at("classic_device", "page_timeout"), "H") == (750,),
             "Timeout updated during paging")
     require(pair.factory.read(item + field("Page.timeout"), "I") == (3300,),
@@ -564,7 +564,7 @@ def switch_page(pair, item):
     # The outgoing FHS address is latched before DMA. The train, gain
     # index and active state use the owner current after that transfer.
     replacement = pair.call("bt_malloc", size("Page"), result=True)
-    frame, = pair.factory.read(item + field("Page.frame"), "I")
+    frame = pair.read_pointer(item + field("Page.frame"))
     bank = pair.factory.read(frame + field("RadioFrame.tx_toggle"), "B")[0] & 1
     for cpu in pair.both:
         cpu.write(item + field("Page.train"), "B", 0)

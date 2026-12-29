@@ -52,7 +52,7 @@ def test_lmp_event(elf, app):
             if (machine.read(classic("handle", 1), "H") == (49,) and
                     not machine.read(classic("link", 1), "I")[0]):
                 require(machine.read(classic("pending_acl", 1), "II") ==
-                        (classic("pending_acl", 1), classic("pending_acl", 1)),
+                        (machine.at(classic("pending_acl", 1)),)*2,
                         "Initialize the pending queue before yielding")
                 machine.write(classic("stage", 1), "B", 10)
 
@@ -179,7 +179,7 @@ def test_page(elf, app):
             machine.write(classic("phase", 1), "H", 0xffff)
 
         def start(master, packet, command, _, machine=cpu):
-            require((master, packet) == (SECOND, 0) and command, "Initial master request")
+            require((master, packet) == (machine.at(SECOND), 0) and command, "Initial master request")
             require(machine.read(command, "I") == (0,), "Empty master command")
             require(machine.read(classic("stage", 1), "3B") == (0, 1, 0),
                     "Master starts at feature exchange")
@@ -273,7 +273,7 @@ def test_voice(elf, app):
     notify(pair, link, 9)
     for cpu in pair.both:
         parameters = previous + field("EscoConnection.parameters")
-        require(("voice open", replacement, parameters, 2) in cpu.events,
+        require(("voice open", cpu.at(replacement), cpu.at(parameters), 2) in cpu.events,
                 "Voice setup keeps the original parameters and reloads the current bearer")
     expected = bytes.fromhex("2c 11 00 2300")+PEER[::-1]+pack("<3BHHB", 2, 18, 6, 40, 48, 2)
     require(event(pair) == expected, "Completion reflects the owner after voice activation")
@@ -294,7 +294,7 @@ def test_switch(elf, app):
             (0, 0, 3, 0), (0, 0, 3, 2), (2, 1, 3, 0), (4, 0, 2, 0),
             (5, 1, 2, 0), (9, 0, 2, 0), (9, 1, 2, 0), (10, 0, 2, 0), (10, 1, 2, 0)):
         pair.call("lmp_role_open", FIRST)
-        change, = pair.factory.read(classic("role_switch"), "I")
+        change = pair.read_pointer(classic("role_switch"))
         for cpu in pair.both:
             cpu.write(classic("stage"), "BBB", stage, 61, role)
             cpu.write(classic("encryption"), "BBI", 0, 1, 1 << 14)
@@ -325,7 +325,7 @@ def test_switch(elf, app):
     # handing the link back to the appropriate encryption state machine.
     for role, target, step in ((0, "lmp_start_encryption", 43), (1, "lmp_resume_encryption", 52)):
         pair.call("lmp_role_open", FIRST)
-        change, = pair.factory.read(classic("role_switch"), "I")
+        change = pair.read_pointer(classic("role_switch"))
         for cpu in pair.both:
             cpu.write(classic("stage"), "BBB", 9, 61, role)
             cpu.write(classic("encryption_status"), "H", 0x1144)
@@ -339,7 +339,7 @@ def test_switch(elf, app):
             cpu.hook(cpu.symbols[target], resume)
         notify(pair, link, 4)
         for cpu in pair.both:
-            require(("resume", FIRST, 0x1104) in cpu.events, "Clear resume flag before callback")
+            require(("resume", cpu.at(FIRST), 0x1104) in cpu.events, "Clear resume flag before callback")
             require(cpu.read(classic("phase"), "BB") == (9, step), "Next role-specific step")
             require(cpu.read(classic("role_handler"), "I") == (role_handler(cpu, role),),
                     "New handler")
@@ -357,7 +357,7 @@ def test_switch(elf, app):
         cpu.hook(cpu.symbols["lmp_role_changed"], changed)
     for role, result in ((0, 2), (1, 2), (1, 3)):
         pair.call("lmp_role_open", FIRST)
-        change, = pair.factory.read(classic("role_switch"), "I")
+        change = pair.read_pointer(classic("role_switch"))
         for cpu in pair.both:
             cpu.write(classic("stage"), "BBB", 10, 0, role)
             cpu.write(classic("role_handler"), "I", role_handler(cpu, 1-role))
@@ -366,7 +366,7 @@ def test_switch(elf, app):
         for cpu in pair.both:
             previous = role_handler(cpu, 1-role)
             status = 0 if result == 2 else 53
-            require(("role", role, link, status, previous) in cpu.events,
+            require(("role", role, cpu.at(link), status, previous) in cpu.events,
                     "Notify before selecting the new role handler")
             require(cpu.read(classic("role_handler"), "I") == (previous,),
                     "Reload role after notification")

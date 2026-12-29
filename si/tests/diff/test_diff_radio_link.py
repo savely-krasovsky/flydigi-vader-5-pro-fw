@@ -75,7 +75,7 @@ def test_radio_link(elf, app):
         first = open_link(pair, 0, 0)
         check_count(False)
         second = open_link(pair, 1, 1)
-        frame, = pair.factory.read(second + field("RadioLink.frame"), "I")
+        frame = pair.read_pointer(second + field("RadioLink.frame"))
         for active, tws in ((True, False), (True, True), (False, False), (True, False)):
             for cpu in pair.both:
                 cpu.write(second + field("RadioLink.frame"), "I", frame if active else 0)
@@ -153,7 +153,7 @@ def test_open(elf, app):
             require(list(clocked.values()) == [(0, 0)] * 2, "Fresh link supervision disarmed")
             require(list(published.values()) == [(slots, 511)] * 2,
                     "Supervision active before RX starts")
-            link, = pair.factory.read(at("baseband", "links.previous"), "I")
+            link = pair.read_pointer(at("baseband", "links.previous"))
             links.append(link)
             require(pair.factory.read(link + field("RadioLink.index"), "BBB") == (index, 255, 2),
                     "Link index and state")

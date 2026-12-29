@@ -63,7 +63,7 @@ def test_lmp_release(elf, app):
         cpu.hook(ROLE, receive)
     command(0x80b, 0)
     for cpu in pair.both:
-        require(("request", FIRST, 0, DATA+4) in cpu.events, "Borrow command from the mailbox")
+        require(("request", cpu.at(FIRST), 0, DATA+4) in cpu.events, "Borrow command from the mailbox")
         cpu.write(classic("role_handler"), "I", 0)
     require(pair.factory.read(classic("switch_role"), "B") == (0,), "No role change")
     command(0x80b, 1)
@@ -99,7 +99,7 @@ def test_pending(elf, app):
         cpu.write(classic("encryption_timer"), "H", timeout)
     for _ in range(2):
         pair.call("lmp_role_open", FIRST)
-    change, = pair.factory.read(classic("role_switch"), "I")
+    change = pair.read_pointer(classic("role_switch"))
     timers = [pair.call("slot_timer_allocate", result=True) for _ in range(2)]
     pair.call("sniff_open", FIRST, result=True)
     name, esco, cipher, pairing, workspace = [

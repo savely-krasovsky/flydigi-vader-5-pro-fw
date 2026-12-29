@@ -28,7 +28,7 @@ class ScanPort(DiscoveryPort):
 
 def test_radio_switch(elf, app):
     pair, link = connected(elf, app, ScanPort)
-    frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+    frame = pair.read_pointer(link + field("RadioLink.frame"))
     for index in range(16):
         for cpu in pair.both:
             cpu.write(frame + field("RadioFrame.mode"), "B", 0xf8 | (index & 1))
@@ -37,8 +37,9 @@ def test_radio_switch(elf, app):
                 "LT address bits")
 
     def release():
-        ptr, = pair.factory.read(link + field("RadioLink.role_switch"), "I")
-        page, scan = pair.factory.read(ptr + field("RadioRoleSwitch.page"), "II")
+        ptr = pair.read_pointer(link + field("RadioLink.role_switch"))
+        page = pair.read_pointer(ptr + field("RadioRoleSwitch.page"))
+        scan = pair.read_pointer(ptr + field("RadioRoleSwitch.scan"))
         require(bool(page) != bool(scan), "One role change buffer")
         pair.call("bt_free", page or scan)
         pair.call("bt_free", ptr)
@@ -57,8 +58,8 @@ def test_radio_switch(elf, app):
                 "Window centered on old piconet")
         require(pair.factory.read(frame + field("RadioFrame.bit_offset"), "H") == (590,),
                 "Sub-slot borrow")
-        change, = pair.factory.read(link + field("RadioLink.role_switch"), "I")
-        scan, = pair.factory.read(change + field("RadioRoleSwitch.scan"), "I")
+        change = pair.read_pointer(link + field("RadioLink.role_switch"))
+        scan = pair.read_pointer(change + field("RadioRoleSwitch.scan"))
         offset = scan + 31 - EXCHANGE
         require(pair.factory.read(frame + field("RadioFrame.lmp_rx_pointer"), "HH") ==
                 (offset, offset-4), "LMP scan buffers")
@@ -142,7 +143,7 @@ def test_radio_switch(elf, app):
                     "Reserve the transmit pool")
             require(pair.call("buffer_largest", pool, result=True) == remaining,
                     "Free transmit capacity")
-            frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+            frame = pair.read_pointer(link + field("RadioLink.frame"))
             before = pair.factory.load(frame, size("RadioFrame"))
             for cpu in pair.both:
                 cpu.observe_call(cpu.symbols["bt_malloc"],
@@ -180,7 +181,7 @@ def test_radio_switch(elf, app):
 def test_timing(elf, app):
     pair, link = connected(elf, app)
     pair.call("lmp_role_open", FIRST)
-    change, = pair.factory.read(classic("role_switch"), "I")
+    change = pair.read_pointer(classic("role_switch"))
     pair.windows += ((change, size("RoleSwitch")),)
     require(pair.factory.load(change, size("RoleSwitch")) == bytes(12)+b"\xff\xff"+bytes(6),
             "Role change starts with two unassigned timers")
@@ -214,8 +215,9 @@ def test_timing(elf, app):
                 "Preparation timer released")
         if lead == 120:
             fire(pair, when & 0x7ffffff, 1 << timer)
-            switch, = pair.factory.read(link + field("RadioLink.role_switch"), "I")
-            page, scan = pair.factory.read(switch + field("RadioRoleSwitch.page"), "II")
+            switch = pair.read_pointer(link + field("RadioLink.role_switch"))
+            page = pair.read_pointer(switch + field("RadioRoleSwitch.page"))
+            scan = pair.read_pointer(switch + field("RadioRoleSwitch.scan"))
             require(bool(page) == bool(role) and bool(scan) != bool(role), "New role procedure")
             require(pair.factory.read(change, "I") == (FIRST,), "Switch context saved")
             pair.call("bt_free", page or scan)
@@ -233,7 +235,7 @@ def test_timing(elf, app):
 
         def replace(address, width, write, value, cpu=cpu):
             if address == CLOCK and not write and cpu.read(classic("role_switch"),
-                                                           "I") == (change,):
+                                                           "I") == (cpu.at(change),):
                 cpu.store(DATA, cpu.load(change, size("RoleSwitch")))
                 cpu.write(DATA + field("RoleSwitch.instant"), "I", 180)
                 cpu.write(classic("role_switch"), "I", DATA)

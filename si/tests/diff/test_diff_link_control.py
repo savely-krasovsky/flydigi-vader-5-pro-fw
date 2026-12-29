@@ -155,7 +155,7 @@ def test_requests(elf, app):
         require(pair.call("classic_link_control", opcode, DATA, result=True),
                 "Link manager command")
         for cpu in pair.both:
-            require(cpu.events == [(SECOND, 0, expected)]*2, f"Role request {opcode:#x}")
+            require(cpu.events == [(cpu.at(SECOND), 0, expected)]*2, f"Role request {opcode:#x}")
         reply = status(opcode) if opcode in (0x409, 0x411, 0x413) else complete(opcode, address)
         require(event(pair) == reply, "Command notification")
     pair.call("lmp_process", FIRST, 0, 0)
@@ -169,7 +169,7 @@ def observe_request_lifetime(pair, address):
     words = [[], []]
     for cpu, samples in zip(pair.both, words, strict=True):
         def observe(connection, packet, request, _, cpu=cpu, samples=samples):
-            require(connection == SECOND and not packet, "Host command route")
+            require(connection == cpu.at(SECOND) and not packet, "Host command route")
             opcode, role = cpu.read(request, "II")
             samples.append((opcode, role) if opcode == 0x409 else (opcode,))
             return 0

@@ -146,7 +146,7 @@ def test_commands(elf, app):
         require(status == 0, "Accepted link command")
         require(pair.factory.read(procedure(link, 0), "I") == (at(table) if table else 0,),
                 "Procedure selection")
-        packet, = pair.factory.read(le_radio("control"), "I")
+        packet = pair.read_pointer(le_radio("control"))
         if control is not None:
             require(packet != le_radio("control") and
                     pair.factory.read(packet + field("LePacket.payload"), "B") == (control,),
@@ -197,12 +197,13 @@ def test_commands(elf, app):
 
     # Capture the payload before the radio takes ownership. The fifth
     # argument to the submitter is the total length including the opcode.
-    slot, = pair.factory.read(link, "I")
+    slot = pair.read_pointer(link)
     features = bytes(range(8))
     for cpu in pair.both:
         def submit(owner, sent, llid, data, machine=cpu):
             length, = machine.read(machine.cpu.get_reg("sp"), "I")
-            machine.events.append((owner, sent, llid, data, machine.load(data, length)))
+            machine.events.append((machine.origin(owner), sent, llid, data,
+                                   machine.load(data, length)))
 
         cpu.hook("le_send_control", submit)
         cpu.write(link + field("LeLink.handle"), "H", 0xA50)
@@ -298,7 +299,7 @@ def test_queue(elf, app):
 
     # The callbacks use the original instant even if the command handler
     # changes it. Capture the full argument before the event queue narrows it.
-    slot, = pair.factory.read(link, "I")
+    slot = pair.read_pointer(link)
     for cpu in pair.both:
         def set_instant(owner, action, event, _, machine=cpu):
             machine.events.append(("control", owner, action, event))
@@ -322,7 +323,7 @@ def test_queue(elf, app):
                 cpu.write(link + field("LeLink.instant"), "H", instant)
             pair.call("le_finish_procedure", link, PACKET, 0)
             for side, cpu in enumerate(pair.both):
-                expected = [("control", slot, 4, instant),
+                expected = [("control", cpu.at(slot), 4, instant),
                             ("at", link, callback[side], (instant-1) & 0xFFFFFFFF)]
                 if completion == 2:
                     success = pair.address("le_update_success")

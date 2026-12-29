@@ -29,7 +29,7 @@ def test_roles(elf, app):
         # publish an authentication request before the current step runs.
         for cpu in pair.both:
             def decode(connection, packet, opcode, extended, machine=cpu):
-                require((connection, packet) == (FIRST, DATA), "Role packet decoder")
+                require((connection, packet) == (machine.at(FIRST), DATA), "Role packet decoder")
                 machine.write(REQUEST, "I", 0x411)
 
             cpu.write(classic("stage"), "BBB", 0, step, role)
@@ -188,7 +188,7 @@ def test_pin(elf, app):
     require(process(pair, b"\x16"+BLOCK) == (4, 35), "Mutual authentication")
     require(pop(pair, link)[0] == 24, "Response")
     require(pop(pair, link) == b"\x16"+pack("<I", RANDOM_WORD)*4, "Challenge")
-    cipher, = pair.factory.read(classic("cipher"), "I")
+    cipher = pair.read_pointer(classic("cipher"))
     pair.call("function_E1", link + field("RadioLink.address"), cipher, classic("link_key"),
               DATA+104, budget=50000)
     require(process(pair, b"\x18"+pair.factory.load(DATA+104, 4)) == (8, 44), "Both sides agreed")

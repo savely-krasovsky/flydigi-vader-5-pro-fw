@@ -217,7 +217,7 @@ def test_updates(elf, app):
                 pair.call("le_link_event", link, (instant-1) % 65536, budget=20000)
                 require(pair.factory.read(on_event, "I") == (on_event,), "Instant callback")
                 if not op:
-                    pending, = pair.factory.read(after_event, "I")
+                    pending = pair.read_pointer(after_event)
                     require(pair.factory.read(pending+8, "II") ==
                             (at("peripheral_update_complete"), instant),
                             "Deferred update completion")
@@ -268,7 +268,7 @@ def test_invalid(elf, app):
                                        8) + pair.factory.load(link + field("LeLink.master_iv"), 4)
             require(copied == (bytes(range(10, 22)) if role else bytes(12)),
                     "Peripheral role before and after request copies")
-        pending, = pair.factory.read(le_radio("control"), "I")
+        pending = pair.read_pointer(le_radio("control"))
         require((pending != le_radio("control")) == (op == 15), "Reply before assertion")
         counts += pair.counts
         coverage.update(pair.factory.coverage())

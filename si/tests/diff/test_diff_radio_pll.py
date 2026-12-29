@@ -4,6 +4,7 @@ import random
 from binascii import crc_hqx
 
 from addresses import at, size
+from baseband import radio_value
 from machine import require
 from test_diff_radio import CONFIG, Calibration
 from test_diff_storage import WINDOWS, StoragePair
@@ -84,7 +85,7 @@ class RadioHardware:
             value = self.lock_status() << 1
         else:
             value = self.regs[address]
-        self.accesses.append((address, write, value))
+        self.accesses.append((address, write, radio_value(self, address, value)))
         return value
 
 

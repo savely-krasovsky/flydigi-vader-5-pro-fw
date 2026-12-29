@@ -9,7 +9,9 @@ from machine import require
 from test_diff_kernel import KernelPair
 
 HOST = 0x18200
-INFO = at("hci_info")
+INFO = tuple((at(name), size(name)) for name in (
+    "hci_info", "advertising", "le_suggested_tx_octets", "le_suggested_tx_time",
+    "le_initial_tx_octets", "le_initial_tx_time"))
 STATE = field("HciHost.state")
 COMMAND = field("HciHost.command")
 PEER = field("Controller.peer_address")
@@ -95,7 +97,7 @@ class StartupHost(Host):
 
 
 def test_host_init(elf, app):
-    pair = KernelPair(elf, app, ((HOST, 24), (INFO, 172), (CONTROLLER, 1440)), StartupHost)
+    pair = KernelPair(elf, app, ((HOST, 24), *INFO, (CONTROLLER, 1440)), StartupHost)
     rng = Random(0x1E0F6BE)
 
     def issue(state, step):

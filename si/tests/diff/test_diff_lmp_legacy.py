@@ -36,14 +36,14 @@ def test_key(elf, app):
     pair, link = setup(elf, app)
     require(process(pair, command=0x40b, parameters=bytes(range(16))) == (1, 35), "Use saved key")
     require(pop(pair, link) == b"\x16"+pack("<I", RANDOM_WORD)*4, "Challenge")
-    cipher, = pair.factory.read(classic("cipher"), "I")
+    cipher = pair.read_pointer(classic("cipher"))
     require(cipher, "Pending response workspace")
     pending = pair.factory.load(cipher, size("EncryptionState"))
     for opcode in (0, 6, 8, 22, 32):
         pair.call("lmp_master_key", FIRST, opcode)
         for cpu in pair.both:
             require(cpu.read(classic("step"), "B") == (35,), "Still waiting for the peer response")
-            require(cpu.read(classic("cipher"), "I") == (cipher,) and
+            require(cpu.read(classic("cipher"), "I") == (cpu.at(cipher),) and
                     cpu.load(cipher, size("EncryptionState")) == pending,
                     "Unrelated operation keeps the current workspace")
     reply = pair.factory.load(cipher + field("EncryptionState.response"), 4)
@@ -82,7 +82,7 @@ def test_pin(elf, app):
     require(process(pair, b"\x12"+bytes(range(16))) == (3, 35), "Remote combination key")
     require(pop(pair, link)[0] == 22, "Challenge")
     check_pin_wait(pair, 35)
-    cipher, = pair.factory.read(classic("cipher"), "I")
+    cipher = pair.read_pointer(classic("cipher"))
     reply = pair.factory.load(cipher + field("EncryptionState.response"), 4)
     require(process(pair, b"\x18"+reply) == (3, 36), "Peer response")
     check_pin_wait(pair, 36)

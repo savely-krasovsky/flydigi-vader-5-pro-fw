@@ -15,7 +15,7 @@ def advance(pair, opcode=0, extended=0, reason=0, command=0, *, slave=False):
     # transition does not call the decoder at all.
     for cpu in pair.both:
         def decode(link, packet, op, ext, m=cpu):
-            require((link, packet) == (FIRST, DATA+40), "Decoder arguments")
+            require((link, packet) == (m.at(FIRST), DATA+40), "Decoder arguments")
             dst, = m.read(m.cpu.get_reg("sp"), "I")
             m.write(op, "B", opcode)
             m.write(ext, "B", extended)
@@ -74,7 +74,7 @@ def test_lmp_role(elf, app):
         instant += instant & 1
         require(pop(pair) == b"\x26" + instant.to_bytes(4, "little"), "Even switch instant")
         if change is None:
-            change, = pair.factory.read(classic("role_switch"), "I")
+            change = pair.read_pointer(classic("role_switch"))
             pair.windows += ((change, size("RoleSwitch")),)
         require(pair.factory.read(classic("role_switch"), "I") == (change,), "Reuse pending switch")
         require(pair.factory.read(change + field("RoleSwitch.instant"), "I") == (instant,),
@@ -103,7 +103,7 @@ def test_lmp_role(elf, app):
 def test_timeout(elf, app):
     pair = setup(elf, app)
     pair.call("lmp_role_request", FIRST)
-    change, = pair.factory.read(classic("role_switch"), "I")
+    change = pair.read_pointer(classic("role_switch"))
     pair.windows += ((change, size("RoleSwitch")),)
     pending, done, other = 1 << 5, 1 << 13, 1 << 8
     for cpu in pair.both:

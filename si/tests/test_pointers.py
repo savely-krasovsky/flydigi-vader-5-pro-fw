@@ -1,6 +1,6 @@
 """Translate relocated pointers and compare windows that moved."""
 
-from struct import pack
+from struct import pack, pack_into
 from unittest.mock import Mock
 
 import pytest
@@ -132,3 +132,52 @@ def test_reused_pool_checks_each_remaining_byte():
     for changed in ((0x40008, 0x20008), (0x40008, 0x10009), (0x50008, 0x10008)):
         with pytest.raises(AssertionError, match="packet pool"):
             check(*changed)
+
+
+def test_free_packet_retains_only_the_high_half_of_the_pool_pointer():
+    from addresses import at, size
+    from baseband import moved_pool_headers
+
+    pool = at("le_controller", "exchange.transmit_pool")
+    block = pool - at("le_controller") + size("PacketPool")
+    high = pool >> 16
+    cpu = Mock()
+    cpu.at.side_effect = lambda address: address ^ 0x10000 if address == pool else address
+    live, released = 0x5a5a5a5a, 0xa5a5a5a5
+
+    def check(first, length, tail, last, *, moved=True, start=block):
+        data = bytearray(size("LeExchange"))
+        pack_into("<I8xHHII", data, start, first, length, high, tail, last)
+        expected = data.copy()
+        if moved:
+            pack_into("<H", expected, start + 14, high ^ 1)
+        assert moved_pool_headers(cpu, bytes(data)) == expected
+
+    check(released, 84, 84, released)
+    check(released, 120, 84, released)  # Coalesced.
+    check(live, 84, live, released)     # Split again.
+    check(0, 84, 84, released)          # Payload covered the first guard.
+    check(0, 84, 80, released, moved=False)
+    check(released, 84, 84, 0, moved=False)
+    check(released, 84, 84, released, start=block+1, moved=False)
+    check(released, 84, 84, released, start=block-4, moved=False)
+    check(released, 0xfffc, 84, released, moved=False)
+
+
+def test_only_the_actions_byte_retains_three_bits():
+    from addresses import field, size
+    from baseband import transmit_bits
+
+    block = size("BufferPool")
+    packet = block + size("Buffer")
+    actions = packet + field("TransmitPacket.actions")
+    data = bytearray(packet + size("TransmitPacket"))
+    pack_into("<I", data, block, 0x12345678)
+    pack_into("<H", data, block + field("Buffer.entry.offset"), block)
+    pack_into("<I", data, block + field("Buffer.entry.end_guard"), 0x23456789)
+    for offset in range(len(data)):
+        assert transmit_bits(data, offset) == (0xe0 if offset == actions else 0xff)
+    for name in ("guard", "entry.offset", "entry.end_guard"):
+        changed = data.copy()
+        changed[block + field("Buffer." + name)] ^= 1
+        assert transmit_bits(changed, actions) == 0xff

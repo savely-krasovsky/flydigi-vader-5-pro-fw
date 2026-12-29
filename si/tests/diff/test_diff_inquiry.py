@@ -38,14 +38,14 @@ def test_inquiry(elf, app):
             cpu.write(DATA, "I", lap)
         for _ in range(2):
             pair.call("radio_start_inquiry", DATA, length, count)
-        item, = pair.factory.read(INQUIRY, "I")
+        item = pair.read_pointer(INQUIRY)
         require(item and pair.factory.read(CURRENT, "I") == (item + field("Inquiry.activity"),),
                 "Inquiry owns radio")
         require(pair.factory.read(item + field("Inquiry.timeout"), "I") == (250+length*1000//625,),
                 "Inquiry timeout")
         require(pair.factory.regs[RX_EIR] == 0x80000000 | (item + field("Inquiry.eir")-EXCHANGE),
                 "EIR destination")
-        frame, = pair.factory.read(item + field("Inquiry.frame"), "I")
+        frame = pair.read_pointer(item + field("Inquiry.frame"))
         require(pair.factory.load(frame, 6) == lap.to_bytes(6, "little"), "Zero-extended LAP")
         fhs = item + field("Inquiry.fhs") - EXCHANGE
         for buffer in ("rx_pointer", "lmp_rx_pointer"):
@@ -71,7 +71,7 @@ def replace_inquiry(pair):
     # Cancelling the alarm can overlap an owner change. Only the old
     # activity is queued, while the replacement owns the response buffer.
     pair.call("radio_start_inquiry", DATA, 1280, 1)
-    initial, = pair.factory.read(INQUIRY, "I")
+    initial = pair.read_pointer(INQUIRY)
     replacement = pair.call("bt_malloc", size("Inquiry"), result=True)
     pair.bind_request(INQUIRY, replacement)
     response = pair.call("bt_malloc", 48, result=True)
@@ -85,7 +85,7 @@ def replace_inquiry(pair):
         cpu.reads[CLOCK] = list(range(1000, 1010))
 
         def switch(address, width, write, value, cpu=cpu):
-            if address == CLEAR and not write and cpu.read(INQUIRY, "I") == (initial,):
+            if address == CLEAR and not write and cpu.read(INQUIRY, "I") == (cpu.at(initial),):
                 switched.append(cpu)
                 cpu.write(INQUIRY, "I", replacement)
             return cpu.mmio(address, width, write, value)

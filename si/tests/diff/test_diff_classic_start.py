@@ -1,6 +1,7 @@
 """Trace the controller task from transport setup to the first mailbox wait."""
 
 from addresses import at, field, size
+from baseband import radio_value
 from controller_start import prepare_controller
 from machine import VECTORS, require
 from storage import Storage
@@ -29,10 +30,10 @@ class ControllerPort(SleepPort, Storage):
         if write:
             self.regs[address] = value
         elif address == BASE and self.reads.get(BASE):
-            value = self.reads[BASE].pop(0)
+            value = self.at(self.reads[BASE].pop(0))
         else:
             value = self.regs[address]
-        self.accesses.append((address, write, value))
+        self.accesses.append((address, write, radio_value(self, address, value)))
         return value
 
 
@@ -43,7 +44,7 @@ CONTROLLER_STATE = tuple((at(name), size(name)) for name in (
     "le_suggested_tx_time", "le_initial_tx_octets", "le_initial_tx_time", "le_info",
     "schedule_flags", "page", "page_scan", "inquiry", "inquiry_scan", "random_page",
     "classic_exchange", "baseband", "connections", "acl_rx_quotas", "acl_tx_ready",
-    "acl_tx_pool", "acl_rx_pool", "mailboxes", "ready_lists", "delay_bank_a", "delay_bank_b",
+    "acl_rx_pool", "mailboxes", "ready_lists", "delay_bank_a", "delay_bank_b",
     "pending_ready", "terminated_tasks", "suspended_tasks", "delayed_tasks", "overflow_tasks",
     "free_list", "stacks"))
 
@@ -72,15 +73,15 @@ def check_layers(cpu):
                                             cpu.symbols["classic_clock_irq"]),
             "Classic interrupt vectors")
     require(cpu.read(VECTORS+38*4, "II") == le_vectors, "LE interrupt vectors")
-    require(cpu.regs[BASE] == EXCHANGE and cpu.regs[COMMON] & 1024, "Classic exchange enabled")
+    require(cpu.regs[BASE] == cpu.at(EXCHANGE) and cpu.regs[COMMON] & 1024, "Classic exchange enabled")
     require(cpu.regs[SLOTS] == 0 and
             not any(cpu.load(at("baseband", "timers"), size("Baseband.timers"))),
             "Cleared slot timers")
-    require(cpu.read(STATE, "II") == (STATE, STATE) and
+    require(cpu.read(STATE, "II") == (cpu.at(STATE), cpu.at(STATE)) and
             not any(cpu.load(at("connections"), size("connections"))),
             "No active links")
     client, = cpu.read(POWER, "I")
-    require(cpu.read(client + field("PowerClient.context"), "II") == (CLIENT, power_ops),
+    require(cpu.read(client + field("PowerClient.context"), "II") == (cpu.at(CLIENT), power_ops),
             "EDR power client")
     require(cpu.read(CLIENT, "II") == (client, 0), "Initial constraint")
     require(all(cpu.regs[VOICE+i] == 5004 * 65537 for i in (12, 16, 60, 64)),
@@ -90,6 +91,7 @@ def check_layers(cpu):
 def start(elf, app, model=ControllerPort, *, pair_type=RadioPair):
     pair = radio_pair(elf, app, model, pair_type=pair_type)
     pair.windows += (*CONTROLLER_STATE, (at("command_memory"), 512))
+    pair.tx_pool = at("acl_tx_pool"), size("acl_tx_pool")
     pair.call("mailbox_init")
     pair.call("controller_launch", budget=30000)
     for cpu in pair.both:

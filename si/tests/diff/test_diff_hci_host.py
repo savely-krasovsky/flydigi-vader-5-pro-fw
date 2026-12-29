@@ -17,6 +17,7 @@ from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
 from loop_io import becomes
 from machine import require
+from pointers import moved_pointers
 from stack_trace import StackPair
 from switch_burst import guard_failure, pending_during_switch
 from test_diff_dongle import boot_pointers, compare_state
@@ -141,23 +142,26 @@ def observe_host(cpu, reports):
         require(owner() == b"btctrler", "H4 producer")
         # An event is on the sender's stack.
         begin, end = cpu.read(at("stacks", "begin"), "II")
-        place = "stack" if begin <= packet < end else packet
+        place = "stack" if begin <= packet < end else cpu.origin(packet)
         events.append(("H4", kind, place, cpu.load(packet, size)))
 
     def post(target, kind, count, data):
         if target == cpu.at("stack_name"):
-            events.append(("post", kind, cpu.read(data, f"{count}I") if count else ()))
+            words = cpu.read(data, f"{count}I") if count else ()
+            if kind == HOST_ACL:
+                words = (cpu.origin(words[0]), *words[1:])
+            events.append(("post", kind, words))
 
     def receive(packet, size, *_):
         require(owner() == b"btstack", "Host ACL consumer")
         cpu.acl_step = cpu.cpu.steps
-        events.append(("receive", packet, cpu.load(packet, size)))
+        events.append(("receive", cpu.origin(packet), cpu.load(packet, size)))
 
     def route(packet, size, *_):
         length, = cpu.read(packet+2, "H")
         data = cpu.load(packet, length+4)
         if owner() == b"user_main":
-            reports.append((packet, size, data))
+            reports.append((cpu.origin(packet), size, data))
         else:
             require(owner() == b"btstack", "Direct ACL producer")
             # The host builds these packets on its own stack.
@@ -165,13 +169,19 @@ def observe_host(cpu, reports):
 
     def release(packet, *_):
         require(owner() == b"btstack", "Host DMA release")
-        events.append(("release", packet))
+        events.append(("release", cpu.origin(packet)))
 
     for symbol, callback in (("h4_write", write), ("task_post", post),
                              ("controller_route_acl", route), ("host_acl", receive),
                              ("le_release_acl", release)):
         cpu.observe_call(symbol, callback)
     return events
+
+
+def same_memory(a, b, address, length):
+    expected = a.load(address, length)
+    linked = b.load(b.image.moved(address), length)
+    return moved_pointers(address, expected, linked, b.image.moved) == linked
 
 
 class Mailboxes:
@@ -191,7 +201,7 @@ class Mailboxes:
             words = names.pop(name)
             saved = task + field("Task.stack_words")  # After the stack pointer.
             length = size("Task") - field("Task.stack_words")
-            require(a.load(saved, length) == b.load(saved, length), f"{name} task context")
+            require(same_memory(a, b, saved, length), f"{name} task context")
             queue = mail + field("Mailbox.queue")
             head, end, write, last = a.read(queue, "4I")
             count, capacity, width = a.read(queue + field("Queue.count"), "3I")
@@ -205,7 +215,7 @@ class Mailboxes:
             self.rings[name] = head, end, write
             # Until the first wrap, unused words belong to freed stack pages.
             used = (end if name in self.wrapped else write)-mail
-            require(a.load(mail, used) == b.load(mail, used), f"{name} mailbox")
+            require(same_memory(a, b, mail, used), f"{name} mailbox")
         require(not names, "Missing controller or host queue")
 
     def check_acl(self, cpu, packet, length):
@@ -240,7 +250,7 @@ def test_hci_host(elf, app):
     released = ([], [])
     for cpu, log in zip((a, b), released, strict=True):
         cpu.observe_call("le_dma_release",
-                         lambda packet, *_, log=log: log.append(packet))
+                         lambda packet, *_, log=log, cpu=cpu: log.append(cpu.origin(packet)))
     counts = Counter()
     rings = Mailboxes()
 
@@ -248,16 +258,14 @@ def test_hci_host(elf, app):
         stacks.check()
         compare_state(a, b, pointers)
         rings.check(a, b)
-        require(a.load(host, size("HciHost")) == b.load(host, size("HciHost")) and
-                a.load(arena, 2048) == b.load(arena, 2048), "HCI host and event memory")
-        require(a.load(at("le_info"), size("le_info")) ==
-                b.load(at("le_info"), size("le_info")), "LE controller parameters")
+        require(same_memory(a, b, host, size("HciHost")) and
+                same_memory(a, b, arena, 2048), "HCI host and event memory")
+        require(same_memory(a, b, at("le_info"), size("le_info")), "LE controller parameters")
         link, table = a.read(le_radio("context"), "II")
         if table == CALLBACKS:
-            require(a.load(link, size("LeLink")) == b.load(link, size("LeLink")), "LE link state")
+            require(same_memory(a, b, link, size("LeLink")), "LE link state")
             for transfer in list_entries(a, link+OUTSTANDING):
-                require(a.load(transfer, size("LeTransfer")) ==
-                        b.load(transfer, size("LeTransfer")), "ACL transfer")
+                require(same_memory(a, b, transfer, size("LeTransfer")), "ACL transfer")
         require(original == linked and released[0] == released[1] and reports[0] == reports[1],
                 "H4, mailbox and DMA ownership trace")
 
@@ -345,7 +353,7 @@ def test_hci_host(elf, app):
         check_events(*events)
         queue = le_radio("control")
         queued, = list_entries(a, queue)
-        require(list(list_entries(b, queue)) == [queued] and a.read(TX, "II") == (0, 0),
+        require(list(list_entries(b, queue)) == [b.image.moved(queued)] and a.read(TX, "II") == (0, 0),
                 "Queued link control response")
         require(not interrupt() and not original and a.read(TX, "I") == (queued,) and
                 not list(list_entries(a, queue)), "Link control service")

@@ -32,7 +32,7 @@ def test_random_page(elf, app):
         pair.call("radio_access_parity", DATA+8, DATA)
         command(pair, 0xfc02, PEER + timeout.to_bytes(4, "little"))
         require(event(pair) == bytes.fromhex("0e 04 01 02fc 00"), "Search command")
-        item, = pair.factory.read(SEARCH, "I")
+        item = pair.read_pointer(SEARCH)
         require(item and pair.factory.read(CURRENT, "I") == (item + field("RandomPage.activity"),),
                 "Search owns the radio")
         expected = (now+((timeout*1000) & 0xffffffff)//625) & 0x7ffffff if timeout else 0
@@ -68,7 +68,7 @@ def test_random_page(elf, app):
     require(pair.factory.read(SEARCH, "I") == (0,), "Two links exclude search")
     # A link without a frame no longer occupies a search slot. Deny the
     # request storage once, then retry with the same active connection.
-    frame, = pair.factory.read(second + field("RadioLink.frame"), "I")
+    frame = pair.read_pointer(second + field("RadioLink.frame"))
     for cpu in pair.both:
         cpu.write(second + field("RadioLink.frame"), "I", 0)
     pair.call("radio_frame_release", frame)
@@ -123,9 +123,10 @@ def change_search_owner(pair, register):
         def switch(address, width, write, value, cpu=cpu):
             if address == register and not write:
                 item, = cpu.read(SEARCH, "I")
-                if item and item != replacement:
-                    previous.append(item)
-                    pair.bind_request(SEARCH, item)
+                if item and item != cpu.at(replacement):
+                    previous.append(cpu.origin(item))
+                    if cpu.factory:
+                        pair.bind_request(SEARCH, item)
                     if register == CLOCK:
                         # The new owner already has a pending search activity.
                         cpu.store(replacement, cpu.load(item, size("RandomPage")))
@@ -142,7 +143,7 @@ def change_search_owner(pair, register):
         cpu.reads[CLOCK] = list(range(1000, 1012))
     require(len(previous) == 2 and previous[0] == previous[1], "Initial search owners agree")
     if register == BASE:
-        frame, = pair.factory.read(replacement + field("RandomPage.frame"), "I")
+        frame = pair.read_pointer(replacement + field("RandomPage.frame"))
         old = previous[0] + field("RandomPage.received") - EXCHANGE
         require(pair.factory.read(frame + field("RadioFrame.lmp_rx_pointer"), "HH") == (old, old),
                 "Search LMP buffer")
@@ -157,4 +158,4 @@ def change_search_owner(pair, register):
     require(pair.factory.read(CURRENT, "I") == (replacement + field("RandomPage.activity"),),
             "Replacement now owns radio")
     pair.call("radio_stop_random_page", budget=50000)
-    pair.call("bt_free", previous[0])
+    pair.call("bt_free", pair.named_pointer(previous[0], pair.moved(previous[0])))

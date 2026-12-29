@@ -199,7 +199,8 @@ def test_format(elf, app):
 
 
 def test_bytes(elf, app):
-    pair = KernelPair(elf, app, ((DATA, 1024), (at("current_activity"), 32)))
+    pair = KernelPair(elf, app, ((DATA, 1024), (at("current_activity"), 4),
+                                 (at("bt_address_text"), size("bt_address_text"))))
     data = bytes(range(256))*2
     for machine in pair.both:
         machine.store(DATA, data)

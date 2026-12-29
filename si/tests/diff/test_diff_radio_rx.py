@@ -53,7 +53,7 @@ def notification(pair, code=5):
 
 def deliver(pair, data):
     notification(pair)
-    packet, = pair.factory.read(RECEIVED, "I")
+    packet = pair.read_pointer(RECEIVED)
     require(packet != RECEIVED, "Queued receive packet")
     receive(pair, delivery(packet, data))
     pair.call("classic_release_acl", packet + field("ReceivePacket.hci"))
@@ -78,7 +78,7 @@ def reassign_frame(pair, bank):
     pair.call("radio_prepare_rx", LINKS, bank)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-    buffer, = pair.factory.read(radio_link("rx_buffer[0]")+4*bank, "I")
+    buffer = pair.read_pointer(radio_link("rx_buffer[0]")+4*bank)
     for offset in (field("RadioFrame.rx_pointer"), field("RadioFrame.lmp_rx_pointer")):
         require(pair.factory.read(FRAMES+offset+2*bank, "H") == (buffer-EXCHANGE,),
                 "ACL and LMP pointers stay together")
@@ -99,9 +99,9 @@ def observe_packet(pair, bank, llid, data, expected):
     fill(pair, bank, llid, data)
     pointer = radio_link("rx_buffer") + 4*bank
     traces = []
-    source, = pair.factory.read(pointer, "I")
+    source = pair.read_pointer(pointer)
     for cpu in pair.both:
-        require(cpu.read(pointer, "I") == (source,), "ACL bank address")
+        require(cpu.read(pointer, "I") == (cpu.at(source),), "ACL bank address")
         cpu.write(pointer, "I", mirror)
         trace = []
         traces.append(trace)
@@ -259,7 +259,7 @@ def receive_handoff(pair, data):
             def allocate(link, size, *_, cpu=cpu):
                 require((link, size) == (index, len(data)), "Complete ACL allocation")
                 cpu.write(radio_link("frame"), "I", other)
-                return packet
+                return cpu.at(packet)
 
             if llid == 3:
                 cpu.cpu.set_mmio(switch)
@@ -271,7 +271,7 @@ def receive_handoff(pair, data):
         drain(pair)
         for cpu in pair.both:
             cpu.cpu.set_mmio(cpu.mmio)
-            require(cpu.read(radio_link("frame"), "I") == (other,), "Receive owner changed")
+            require(cpu.read(radio_link("frame"), "I") == (cpu.at(other),), "Receive owner changed")
             require(cpu.read(radio_frame("rx_control[0]"), "B") == (0,) and
                     cpu.read(other + field("RadioFrame.rx_control[0]"), "B") == (1,),
                     "Enable the original bank")
@@ -636,7 +636,7 @@ def test_pending(elf, app):
     fill(pair, 1, 3, b"\x02\0")
     drain(pair)
     notification(pair)
-    packet, = pair.factory.read(RECEIVED, "I")
+    packet = pair.read_pointer(RECEIVED)
     receive(pair, (FIRST, packet, (0,)))
     counts, reached = pair.results()
 

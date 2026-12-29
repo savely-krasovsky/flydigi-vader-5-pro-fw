@@ -31,7 +31,7 @@ def fill(pair, link, frame, toggle=0, ready=3):
 
 def test_radio_tx(elf, app):
     pair, link = connected(elf, app, DiscoveryPort)
-    frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+    frame = pair.read_pointer(link + field("RadioLink.frame"))
     lengths = (1, 17, 18, 27, 28, 54, 55, 83, 84, 121, 122, 183, 184, 224, 225, 339,
                340, 367, 368, 552, 553, 679, 680, 1021, 1022)
     for edr, slots, length in product((0, 8), (1, 3, 5), lengths):
@@ -153,7 +153,7 @@ def test_rejected(elf, app):
                                        (0, 1, 0, "reserved LLID"),
                                        (3, 1, 4, "TWS control packet")):
         pair, link = connected(elf, app, DiscoveryPort)
-        frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+        frame = pair.read_pointer(link + field("RadioLink.frame"))
         packet = enqueue(pair, link, 12, llid)
         for cpu in pair.both:
             cpu.write(frame + field("RadioFrame.tx_toggle"), "B", 0)
@@ -175,7 +175,7 @@ def test_rejected(elf, app):
 
 def test_control(elf, app):
     pair, link = connected(elf, app, DiscoveryPort)
-    frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+    frame = pair.read_pointer(link + field("RadioLink.frame"))
     for cpu in pair.both:
         cpu.write(link + field("RadioLink.max_slots"), "B", 1)
         cpu.write(link + field("RadioLink.power_control.flags"), "B", 7)

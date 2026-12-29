@@ -22,10 +22,10 @@ def prepare(elf, app, port=DiscoveryPort):
         cpu.write(at("hci_transport"), "I", TRANSPORT)
         cpu.write(TRANSPORT + field("HciTransport.write"), "I", WRITE)
         cpu.hook(WRITE, lambda kind, ptr, length, _, m=cpu:
-                 m.events.append((kind, ptr, m.load(ptr, length))))
+                 m.events.append((kind, m.origin(ptr), m.load(ptr, length))))
         cpu.write(classic("role_handler"), "I", ROLE)
         cpu.hook(ROLE, lambda connection, ptr, request, _, m=cpu:
-                 m.events.append((connection, ptr, m.read(request, "I"))) or 0)
+                 m.events.append((m.origin(connection), m.origin(ptr), m.read(request, "I"))) or 0)
     return pair
 
 
@@ -71,7 +71,7 @@ def receive_handoff(pair):
                 return int.from_bytes(cpu.load(FIRST+offset, width), "little")
 
         def dispatch(connection, packet, command, _, cpu=cpu):
-            cpu.events.append((connection, packet, cpu.call_stack-command,
+            cpu.events.append((connection, cpu.origin(packet), cpu.call_stack-command,
                                cpu.read(command, "I")[0]))
             return 0
 

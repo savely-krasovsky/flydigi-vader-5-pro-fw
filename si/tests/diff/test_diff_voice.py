@@ -98,7 +98,7 @@ def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4, lengt
         cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, transmit, receive, 2, 0, tx_length,
                   rx_length)
     pair.call("radio_voice_open", link, DATA, link_type, budget=50000)
-    voice, = pair.factory.read(link + field("RadioLink.esco"), "I")
+    voice = pair.read_pointer(link + field("RadioLink.esco"))
     require(voice and not pair.factory.reads[BASE], "Synchronous link and DMA base sampling")
     require(pair.factory.read(voice + field("EscoLink.type"), "B") == (link_type & 255,),
             "Stored link type")
@@ -223,7 +223,7 @@ def test_packets(elf, app):
             cpu.write(voice + field("EscoLink.parameters.tx_length"), "HH", length, length)
             cpu.write(voice + field("EscoLink.rx_count"), "B", 0)
             cpu.write(at("previous_voice_bank"), "B", last)
-        packet, = pair.factory.read(voice + field("EscoLink.rx[0]")+4*bank, "I")
+        packet = pair.read_pointer(voice + field("EscoLink.rx[0]")+4*bank)
         if n == 0:
             fire(pair, pair.factory.regs[SLOTS+8], 2)
         else:
@@ -290,7 +290,7 @@ def tick_handoff(pair, voice):
     active = pair.call("bt_malloc", size("EscoLink"), result=True)
     timer = pair.call("slot_timer_allocate", result=True)
     require(active and timer < 8, "Concurrent eSCO timer")
-    packet, = pair.factory.read(voice + field("EscoLink.rx[0]"), "I")
+    packet = pair.read_pointer(voice + field("EscoLink.rx[0]"))
     retry, = pair.factory.read(voice + field("EscoLink.retry_timer"), "B")
     for cpu in pair.both:
         cpu.regs[CLOCK] = 100
@@ -324,9 +324,10 @@ def tick_handoff(pair, voice):
     pair.call("radio_voice_tick", LINKS, budget=50000)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-        require(cpu.read(radio_link("esco"), "I") == (active,), "Owner changed during clock read")
-        require(cpu.read(voice + field("EscoLink.rx[0]"), "I") != (packet,) and
-                cpu.read(active + field("EscoLink.rx[0]"), "I") == (packet,),
+        require(cpu.read(radio_link("esco"), "I") == (cpu.at(active),),
+                "Owner changed during clock read")
+        require(cpu.read(voice + field("EscoLink.rx[0]"), "I") != (cpu.at(packet),) and
+                cpu.read(active + field("EscoLink.rx[0]"), "I") == (cpu.at(packet),),
                 "Rotate the original receive bank")
         require(cpu.regs[SLOTS+4+timer*4] == 0, "Leave the new owner's timer alone")
         require(cpu.regs[SLOTS+4+retry*4] == 104, "Use slot count from before timer setup")
@@ -436,7 +437,8 @@ def retry_handoff(pair, voice, second):
         pair.call("radio_voice_retry", LINKS, budget=50000)
         for cpu in pair.both:
             cpu.cpu.set_mmio(cpu.mmio)
-            require(cpu.read(radio_link("esco"), "I") == (active,), "Changed owner during retry")
+            require(cpu.read(radio_link("esco"), "I") == (cpu.at(active),),
+                    "Changed owner during retry")
             require(cpu.read(voice + field("EscoLink.slot_request_age"), "B") == (21,),
                     "No slot request on the previous owner")
             if state:

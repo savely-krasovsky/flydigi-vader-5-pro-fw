@@ -234,6 +234,13 @@ def test_transport(elf, app):
     return pair.results()
 
 
+class ControllerPair(TransportPair):
+    def check(self, name):
+        super().check(name)
+        self.compare_pool(name, COMMAND_MEMORY, COMMAND_BYTES)
+        self.compare_pool(name, at("le_event_memory"), size("le_event_memory"))
+
+
 def start_controller(elf, app):
     class Controller(Storage):
         def __init__(self, **options):
@@ -242,9 +249,8 @@ def start_controller(elf, app):
 
     windows = (*TASK_WINDOWS, (GROUP, size("WorkerGroup")), (at("hci_transport"), 4),
                (at("controller_pending"), 1), (at("send_packet"), 4),
-               (at("hci_controller"), size("hci_controller")), (COMMAND_MEMORY, COMMAND_BYTES),
-               (DESCRIPTOR, 1024))
-    pair = TransportPair(elf, app, windows, Controller)
+               (at("hci_controller"), size("hci_controller")), (DESCRIPTOR, 1024))
+    pair = ControllerPair(elf, app, windows, Controller)
     bind_workers(pair)
     pair.call("mailbox_init")
     launch_hci_task(pair, controller=True)
@@ -471,8 +477,8 @@ def test_mail_retry(elf, app):
             status=None if name == "controller_post" else 0)
         for cpu in pair.both:
             buffer = attempts[cpu][0][0]
-            require(attempts[cpu] == [(buffer, cpu.at("controller_name"), message[0],
-                                       message[1:])]*3,
+            args = tuple(cpu.at(word) for word in message[1:])
+            require(attempts[cpu] == [(buffer, cpu.at("controller_name"), message[0], args)]*3,
                     f"{name} must retry the same stack message twice")
         require(pair.factory.read(queue+PENDING, "I") == (112 + len(message),), "Queued retry")
         run(worker, "task_delay", 1)
@@ -665,7 +671,7 @@ def test_dispatch(elf, app):
         core.pc = cpu.symbols["workers_run"]
         core.set_reg("sp", cpu.call_stack)
         core.set_reg("rets", RETURN)
-        core.set_reg(0, GROUP)
+        core.set_reg(0, cpu.at(GROUP))
         require(cpu.resume(core.pc, 20000, (assertion,)) == assertion, "Unknown HCI group")
         core.del_breakpoint(assertion)
         require(cpu.run(128) == 128 and core.status == OK, "Fatal HCI assertion")

@@ -11,7 +11,7 @@ def test_le_sleep(elf, app):
     pair = slot_pair(elf, app)
     slot = pair.call("le_slot_open", result=True, budget=20000)
     pair.call("le_register_power", slot)
-    client, = pair.factory.read(POWER, "I")
+    client = pair.read_pointer(POWER)
     require(pair.factory.read(client + field("PowerClient.context"), "II") ==
             (SLOTS, at("le_power_ops")), "Registered BLE operations")
 

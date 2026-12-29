@@ -4,19 +4,25 @@ import itertools
 import random
 
 from addresses import at, field, size
-from baseband import CONTROL, EXCHANGE, FRAME, LINK, Radio, TX, USER
+from baseband import CONTROL, EXCHANGE, FRAME, LINK, Radio, TX, USER, transmit_bits
 from kernel import SCHEDULER_WINDOWS
 from machine import require
 from test_diff_kernel import KernelPair
 
-WINDOWS = ((EXCHANGE, size("acl_tx_pool")), (at("acl_rx_pool"), size("acl_rx_pool")),
+WINDOWS = ((at("acl_rx_pool"), size("acl_rx_pool")),
            (at("acl_rx_quotas"), size("acl_rx_quotas")), (at("acl_tx_ready"), size("acl_tx_ready")),
            (LINK, 2048), *SCHEDULER_WINDOWS)
 CONNECTIONS = at("connections"), size("connections")
 
 
+class BasebandPair(KernelPair):
+    def check(self, name):
+        super().check(name)
+        self.compare_pool(name, EXCHANGE, size("acl_tx_pool"), retained=transmit_bits)
+
+
 def test_baseband(elf, app):
-    pair = KernelPair(elf, app, WINDOWS, Radio)
+    pair = BasebandPair(elf, app, WINDOWS, Radio)
     rng = random.Random(0x1E220DE)
     for slot in (0, 1):
         for offset in (0, 1, 24, 72, 3612, 0x7FFE):
@@ -108,7 +114,7 @@ def test_baseband(elf, app):
 def test_lmp(elf, app):
     first, second = at("connections", "[0]"), at("connections", "[1]")
     fmt, data = LINK+1024, LINK+1152
-    pair = KernelPair(elf, app, (*WINDOWS, CONNECTIONS), Radio)
+    pair = BasebandPair(elf, app, (*WINDOWS, CONNECTIONS), Radio)
     for case in itertools.product(range(4), repeat=4):
         handles, sync, flags, detaching = case
         for machine in pair.both:
@@ -175,7 +181,7 @@ def test_lmp(elf, app):
 def test_acl(elf, app):
     first, second = at("connections", "[0]"), at("connections", "[1]")
     packet, esco = LINK+1024, LINK+384
-    pair = KernelPair(elf, app, (*WINDOWS, CONNECTIONS), Radio)
+    pair = BasebandPair(elf, app, (*WINDOWS, CONNECTIONS), Radio)
     pair.call("bulk_start")
     for machine in pair.both:
         machine.write(second + field("LmpConnection.handle"), "H", 0x356)

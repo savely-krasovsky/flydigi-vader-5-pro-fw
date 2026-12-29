@@ -4,13 +4,17 @@ import itertools
 import random
 from collections import Counter
 
-from addresses import at
-from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, controller, packet
+from addresses import at, size
+from board import BUFFER, COMPLETE, CONTROLLER, INPUT, TX, Board, controller, packet
 from machine import require
 
-# Guard both ends of the RAM windows, including the upload destination.
-WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 5016),
-           (INPUT - 8, 48), (BUFFER - 8, 432)]
+# The RX and TX frames and the board settings each have their own storage.
+# Guard both ends of the input and upload buffers.
+WINDOWS = [(at(name), size(name)) for name in (
+    "runtime", "sniff_window", "board", "firmware_revision", "main_rx", "main_tx", "next_mode",
+    "tws_repeats", "tws_esco_countdown")]
+WINDOWS += [(at("pattern_buffer"), 8), (at("crc_lock"), 8), (CONTROLLER, 5008),
+            (INPUT - 8, 48), (BUFFER - 8, 432)]
 
 
 class ReportBoard(Board):

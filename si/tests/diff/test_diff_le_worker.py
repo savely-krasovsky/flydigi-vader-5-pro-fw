@@ -57,7 +57,7 @@ def connect(pair):
         descriptor(cpu, 1, 1, 0x45, 34 << 8)
         connect_request(cpu, packet, 1, PEER, 5)
     interrupt(pair)
-    link, = pair.factory.read(le_radio("context"), "I")
+    link = pair.read_pointer(le_radio("context"))
     require(not run(pair, True), "Connection completion must wait for the next pass")
     require(pair.factory.read(link + field("LeLink.handle"), "H") == (0x50,), "First LE handle")
     events = run(pair)
@@ -151,12 +151,12 @@ def check_worker_pass(pair, link):
     empty = {}
     for cpu in pair.both:
         def deliver(source, receiver, *_, machine=cpu):
-            machine.events.append(("rx", source, receiver))
+            machine.events.append(("rx", machine.origin(source), receiver))
 
         def control(slot, command, result, _, machine=cpu):
             require(command == 19, "Expected LE_RX_EMPTY")
-            machine.events.append(("empty", slot, machine.call_stack-result))
-            machine.write(result, "I", empty[slot])
+            machine.events.append(("empty", machine.origin(slot), machine.call_stack-result))
+            machine.write(result, "I", empty[machine.origin(slot)])
 
         def update(owner, *_, machine=cpu):
             machine.events.append(("advance", owner))
@@ -200,8 +200,8 @@ def check_pool_shutdown(pair):
     for cpu in pair.both:
         def clear(pool, *_, machine=cpu):
             require(machine.regs[-28] == 1, "LE disabled before clearing the DMA pools")
-            machine.events.append(pool)
-            if pool == TX_POOL:
+            machine.events.append(machine.origin(pool))
+            if pool == machine.at(TX_POOL):
                 # The second call must fetch the receiver again.
                 machine.write(pools, "I", PAYLOAD)
 
@@ -221,7 +221,7 @@ def check_pool_shutdown(pair):
     for cpu in pair.both:
         def close(slot, *_, machine=cpu):
             require(machine.regs[-28] == 1, "LE disabled before closing secondary slot")
-            machine.events.append(slot)
+            machine.events.append(machine.origin(slot))
             machine.write(pools, "II", RX_POOL, TX_POOL)
 
         cpu.hook("le_slot_close", close)

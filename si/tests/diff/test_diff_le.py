@@ -3,7 +3,7 @@
 import random
 
 from addresses import at, field, size
-from baseband import FRAME, LINK as CLASSIC, USER
+from baseband import FRAME, LINK as CLASSIC, USER, moved_pool_headers, radio_value, registers, transmit_bits
 from board import controller
 from controller_start import bind_controller_entry, bind_workers, check_transport
 from kernel import LOCK_DEPTH
@@ -94,11 +94,27 @@ class LePort(Stacks):
             if reg == 28 and self.busy:
                 self.busy -= 1
                 value |= 2
-        self.accesses.append((reg, write, value))
+        self.accesses.append((reg, write, radio_value(self, address, value)))
         return value
 
 
-class LePair(KernelPair):
+class DmaPair(KernelPair):
+    def __init__(self, elf, app, windows, *args):
+        self.exchange = (EXCHANGE, size("LeExchange"))
+        self.check_exchange = self.exchange in windows
+        super().__init__(elf, app, tuple(w for w in windows if w != self.exchange), *args)
+
+    def check(self, name):
+        super().check(name)
+        if self.check_exchange:
+            self.compare_pool(name, *self.exchange, translate=moved_pool_headers)
+
+
+class DmaMemoryPair(DmaPair, MemoryPair):
+    pass
+
+
+class LePair(DmaPair):
     def check(self, name):
         super().check(name)
         a, b = self.both
@@ -110,7 +126,7 @@ class LePair(KernelPair):
         require(a.p33.accesses == b.p33.accesses, f"{name} power timer")
         require(a.reads == b.reads, f"{name} scripted reads")
         require(a.anchors == b.anchors, f"{name} anchor registers")
-        require(a.regs == b.regs and a.writes == b.writes, f"{name} controller registers")
+        require(a.regs == registers(b) and a.writes == b.writes, f"{name} controller registers")
         for machine in self.both:
             machine.accesses.clear()
 
@@ -130,7 +146,8 @@ def expect_le_assert(pair, name, *args):
 
 
 def test_radio(elf, app):
-    pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 512)), LePort)
+    payload = at("le_controller", "exchange.transmit_pool")
+    pair = LePair(elf, app, ((EXCHANGE, 1272), (payload, 512)), LePort)
     rng = random.Random(0x1E18530)
     for i in range(2):
         slot = pair.call("le_slot_alloc", result=True)
@@ -140,7 +157,7 @@ def test_radio(elf, app):
         for cpu in pair.both:
             cpu.write(slot, "I", radio)
         pair.call("le_attach", i, radio)
-        pair.call("le_set_callbacks", radio, PAYLOAD, PAYLOAD+128)
+        pair.call("le_set_callbacks", radio, payload, payload+128)
         require(pair.factory.read(at("le_controller", f"exchange.instances[{i}]"), "H") ==
                 (0x8000 | (radio-EXCHANGE),), "Instance")
         for index in range(17):
@@ -187,8 +204,8 @@ def test_radio(elf, app):
                         cpu.store(le_radio("frame.tx0_pointer", i), control)
                         cpu.write(le_slot("sequence", i), "B", sequence)
                         cpu.write(le_slot("override_sequence", i), "B", override)
-                        cpu.write(PAYLOAD + field("LePacket.header"), "HB", header, length)
-                    pair.call("le_prepare_tx", slot, PAYLOAD, index)
+                        cpu.write(payload + field("LePacket.header"), "HB", header, length)
+                    pair.call("le_prepare_tx", slot, payload, index)
                     other = 2 * (1 - bank)
                     for pointers in (0, 4, 8):
                         offset = pointers + other
@@ -197,7 +214,7 @@ def test_radio(elf, app):
                                 "Inactive transmit bank")
                     address = control[2*bank:2*bank+2]
                     if length:
-                        address = (PAYLOAD + field("LePacket.payload")-EXCHANGE).to_bytes(2,
+                        address = (payload + field("LePacket.payload")-EXCHANGE).to_bytes(2,
                                                                                           "little")
                     require(pair.factory.load(le_radio("frame.tx0_pointer", i) + 2*bank, 2) ==
                             address, "Transmit DMA offset")
@@ -263,7 +280,7 @@ def check_dma_selection(pair):
 
 def test_queue(elf, app):
     queue, flag = 0x18000, 0x18010
-    pair = KernelPair(elf, app, (*DMA, (queue, 20)))
+    pair = DmaPair(elf, app, (*DMA, (queue, 20)))
     content = random.Random(0x1E1A710).randbytes(size("LeExchange"))
     for machine in pair.both:
         machine.store(EXCHANGE, content)
@@ -318,7 +335,7 @@ def prepare_tx(pair):
         for head in (le_radio("control"), le_radio("data")):
             cpu.write(head, "II", head, head)
         cpu.hook(PROBE, lambda context, packet, *_,
-                 m=cpu: m.events.append(("probe", context, packet)))
+                 m=cpu: m.events.append(("probe", context, m.origin(packet))))
         cpu.hook(SENT, lambda context, *_, m=cpu: m.events.append(("sent", context)))
         cpu.store(PAYLOAD, bytes(range(256)))
 
@@ -388,7 +405,7 @@ def compare_tx_transitions(elf, app):
     for cpu in pair.both:
         cpu.write(SLOTS, "I", PORT)
         cpu.hook("le_tx_refresh",
-                 lambda slot, bank, empty, _, m=cpu: m.events.append((slot, bank, empty)))
+                 lambda slot, bank, empty, _, m=cpu: m.events.append((m.origin(slot), bank, empty)))
 
     for before in range(8):
         for after in range(8):
@@ -460,17 +477,19 @@ class RadioDma(Accelerator):
         response = super().mmio(address, width, write, value)
         if write and address == CCM_PORT and value & 0x50000 and not value & (1 << 30):
             source, destination, length = (self.regs[k] for k in (36, 40, 44))
-            self.events.append(("dma", source, self.load(source, length)))
+            self.events.append(("dma", self.origin(source), self.load(source, length)))
             self.store(destination, bytes(range(255, 255-length, -1)))
         return response
 
     def check_dma(self, other):
         require(self.events == other.events, "CCM input and callbacks")
-        require(self.io == other.io, "CCM transfer parameters and DMA addresses")
+        accesses = [(reg, write, other.origin(value) if reg in (36, 40) else value)
+                    for reg, write, value in other.io]
+        require(self.io == accesses, "CCM transfer parameters and DMA addresses")
 
 
 def test_tx_dma(elf, app):
-    pair = KernelPair(elf, app, (*DMA, (PAYLOAD, 272)), RadioDma)
+    pair = DmaPair(elf, app, (*DMA, (PAYLOAD, 272)), RadioDma)
     prepare_tx(pair)
     for machine in pair.both:
         machine.write(le_radio("tx_enabled"), "BB", 1, 7)
@@ -512,7 +531,7 @@ def register_link(machine, handle=0x50):
 def test_link(elf, app):
     outstanding = LINK + field("LeLink.outstanding")
     windows = (*DMA, *variables("le_layer"), (LINK, size("LeLink")), (ACL, 512), *HEAP)
-    pair = MemoryPair(elf, app, windows, Stacks)
+    pair = DmaMemoryPair(elf, app, windows, Stacks)
     for machine in pair.both:
         machine.start_stacks()
     prepare_tx(pair)
@@ -615,7 +634,7 @@ def test_routing(elf, app):
     windows = (*DMA, *variables("le_layer"), (LINK, size("LeLink")), (CLASSIC, 1024),
                *variables("acl_tx_pool", "acl_rx_pool", "connections", "pending_page_scan",
                           "pending_inquiry_scan", "acl_rx_quotas", "acl_tx_ready"), *HEAP)
-    pair = MemoryPair(elf, app, windows, Stacks)
+    pair = DmaMemoryPair(elf, app, windows, Stacks)
     for machine in pair.both:
         machine.start_stacks()
     prepare_tx(pair)
@@ -648,8 +667,8 @@ def test_events(elf, app):
     layer, events = at("le_layer"), at("le_event_memory")
     link, packet, fields, message = 0x18200, 0x18400, 0x18500, 0x18580
     host, pool = 0x18600, 0x18700
-    pair.windows += (*variables("hci_info", "le_info", "le_layer", "le_event_memory",
-                                "le_request_rejected", "le_accept_count"), (link, 0x800))
+    pair.windows += (*variables("hci_info", "le_info", "le_layer", "le_request_rejected",
+                                "le_accept_count"), (link, 0x800))
     pair.call("packet_pool_init", events, 512, result=True)
     pair.call("buffer_init", pool, 512, result=True)
     for cpu in pair.both:
@@ -822,7 +841,7 @@ def test_config(elf, app):
         def hold_record(record, *_, machine=cpu):
             link = record + field("AcceptEntry.entry")
             require(machine.read(link, "II") == (link, link), "Released record still linked")
-            machine.events.append((link, *machine.read(head, "II")))
+            machine.events.append((link, *(machine.origin(p) for p in machine.read(head, "II"))))
 
         cpu.hook("le_release", hold_record)
     remove(1, 42, 0)
@@ -1014,6 +1033,7 @@ def list_entries(cpu, head):
 
 class RadioPair(LePair):
     timer_callbacks = {}
+    tx_pool = None
 
     def __init__(self, *args):
         super().__init__(*args)
@@ -1052,7 +1072,8 @@ class RadioPair(LePair):
         # The same object can occur in a connection window and the MMU
         # backing pages. Keep the binding for the bytes left after free.
         physical = self.factory.physical(pointer)
-        require(self.rebuilt.physical(pointer) == physical, "Radio allocation mapping")
+        require(self.rebuilt.physical(self.moved(int(pointer))) == self.moved(physical),
+                "Radio allocation mapping")
         self.bind_pointer(physical, symbol)
         if physical != pointer:
             self.bind_pointer(pointer, symbol)
@@ -1072,6 +1093,8 @@ class RadioPair(LePair):
             elif context in (SLOTS, SECOND_SLOT):
                 self.bind_heap_pointer(client + field("PowerClient.ops"), "le_power_ops")
         super().check(name)
+        if self.tx_pool:
+            self.compare_pool(name, *self.tx_pool, retained=transmit_bits)
 
 
 def radio_pair(elf, app, model=LePort, *, pair_type=RadioPair):

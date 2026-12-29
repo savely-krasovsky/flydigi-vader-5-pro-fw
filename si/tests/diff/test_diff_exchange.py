@@ -3,7 +3,7 @@
 import random
 
 from addresses import at, field, size
-from baseband import LINK
+from baseband import LINK, radio_value
 from machine import require
 from test_diff_classic_clock import CLOCK, SLOTS, STATE, ClassicPort, WINDOWS
 from test_diff_le import RADIOS, LePair
@@ -28,14 +28,18 @@ def radio_frame(path, index=0):
 class ExchangePort(ClassicPort):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update({BASE: EXCHANGE, TRIM: 0})
+        self.regs.update({BASE: self.at(EXCHANGE), TRIM: 0})
 
     def mmio(self, address, width, write, value):
         if address not in (BASE, TRIM, CLOCK):
             return super().mmio(address, width, write, value)
         require(not write and width == 4, "Exchange register width")
-        value = self.reads[address].pop(0) if self.reads.get(address) else self.regs[address]
-        self.accesses.append((address, write, value))
+        if self.reads.get(address):
+            value = self.reads[address].pop(0)
+            self.accesses.append((address, write, value))
+            return self.at(value)
+        value = self.regs[address]
+        self.accesses.append((address, write, radio_value(self, address, value)))
         return value
 
 

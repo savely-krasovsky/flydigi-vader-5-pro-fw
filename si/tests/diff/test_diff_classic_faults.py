@@ -56,7 +56,7 @@ def test_classic_faults(elf, app):
     for name, args in (("radio_tx_pointer", ()), ("radio_tx_prepare", (1, 2, 3))):
         for bank in (0, 1):
             pair, link = connected(elf, app, DiscoveryPort)
-            frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+            frame = pair.read_pointer(link + field("RadioLink.frame"))
             pair.call(name, frame, bank, EXCHANGE+0x7FFE, *args)
             require(pair.factory.read(frame + field(f"RadioFrame.tx_pointer[{bank}]"), "H") ==
                     (0x7FFE,), "Last TX offset")

@@ -133,7 +133,7 @@ def test_parameters(elf, app):
         for cpu in pair.both:
             cpu.store(DATA + field("ReceivePacket.data"), header+parameters)
         pair.call("lmp_decode", FIRST, DATA, DATA+80, DATA+81, DATA+82)
-        return pair.factory.read(classic("esco"), "I")[0]
+        return pair.read_pointer(classic("esco"))
 
     for kind in range(3):
         voice = receive(b"\x56", bytes([7, 2, 4, 6, kind, 2]))
@@ -192,7 +192,7 @@ def test_parameters(elf, app):
     current = pair.call("lmp_esco_open", SECOND, result=True)
     for cpu in pair.both:
         def reject(owner, fields, opcode, extended, m=cpu):
-            require((owner, opcode, extended) == (FIRST, 254, 2), "Extended rejection")
+            require((owner, opcode, extended) == (m.at(FIRST), 254, 2), "Extended rejection")
             m.write(classic("esco"), "I", current)
             m.write(current + field("EscoConnection.owner"), "I", FIRST)
             m.write(classic("esco", 1), "I", previous)
@@ -244,7 +244,7 @@ def test_local(elf, app):
         modes = product((0, 32), (0, 32), (0, 1, 2, 3, 0xff03)) if esco else [(32, 32, 3)]
         for local, peer, setting in modes:
             pdu = request(esco, local, peer, setting)
-            voice, = pair.factory.read(classic("esco"), "I")
+            voice = pair.read_pointer(classic("esco"))
             require(voice and
                     pair.factory.read(voice + field("EscoConnection.state"), "BB") ==
                     (2, 2 if esco else 0),
@@ -302,7 +302,7 @@ def test_incoming(elf, app):
         require(process(pair, pdu) == state, "Host decides")
         require(event(pair) == b"\4\x0a"+PEER+bytes([0, 0, 0, kind]), "Synchronous request")
         other_accept = 0x429 if kind == 0 else 0x409
-        voice, = pair.factory.read(classic("esco"), "I")
+        voice = pair.read_pointer(classic("esco"))
         require(process(pair, command=other_accept) == state,
                 "Ignore acceptance for the other bearer")
         require(pair.factory.read(classic("esco"), "I") == (voice,) and pop(pair, link) is None,
@@ -348,7 +348,7 @@ def test_counteroffer(elf, app):
         adjusted = pack("<8BHHBB", 4, 7, 1, 2, 12, window, 38, 38, 60, 60, 2, 1)
         require(pop(pair, link) == b"\xfe\x0c"+adjusted, "Reserve slots for the other ACL link")
         require(process(pair, bytes((254, 1, 127, 13))) == (14, 80), "Ignore unrelated acceptance")
-        voice, = pair.factory.read(classic("esco"), "I")
+        voice = pair.read_pointer(classic("esco"))
         require(pair.factory.read(voice + field("EscoConnection.state"), "B") == (1,),
                 "Still negotiating")
 

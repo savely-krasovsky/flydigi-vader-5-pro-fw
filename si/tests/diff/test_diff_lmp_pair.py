@@ -266,7 +266,7 @@ def test_fragment_owner(elf, app):
             cpu.hook(cpu.symbols["lmp_response"], submit)
         pair.call(role, FIRST, 6, 124, DATA, REQUEST)
         for cpu in pair.both:
-            require(("fragment", FIRST, 124, pairing("local_key[16]")) in cpu.events,
+            require(("fragment", cpu.at(FIRST), 124, pairing("local_key[16]")) in cpu.events,
                     "Submit from original owner")
             require(cpu.read(pairing("local_key_size"), "B") == (16,),
                     "Leave previous progress intact")

@@ -72,7 +72,7 @@ def test_le_adv(elf, app):
         for expected in (1, 0):
             result = pair.call("le_rx_refill", RADIOS, bank, result=True)
             require(result == expected, "Receive DMA ownership")
-        address, = pair.factory.read(le_radio(f"rx[{bank}]"), "I")
+        address = pair.read_pointer(le_radio(f"rx[{bank}]"))
         require(pair.factory.read(le_radio(f"frame.rx{bank}_pointer"), "H") ==
                 (address + field("LeReceive.payload") - EXCHANGE,), "RX pointer")
     pair.call("le_slot_close", slot, budget=20000)
@@ -255,6 +255,7 @@ def test_commands(elf, app):
     response = b"\x1f"+SCAN
     for cpu in pair.both:
         def control(slot, action, data, address, machine=cpu):
+            slot = machine.origin(slot)
             if action == 2:
                 machine.events.append((slot, action, data, address, machine.load(address, 6)))
                 return
@@ -263,7 +264,8 @@ def test_commands(elf, app):
                 machine.store(context + field("Advertising.response"), response)
 
         def schedule(slot, settings, *_, machine=cpu):
-            machine.events.append((slot, machine.call_stack-settings, machine.load(settings, 8)))
+            machine.events.append((machine.origin(slot), machine.call_stack-settings,
+                                   machine.load(settings, 8)))
             return 0
 
         cpu.hook("le_control", control)

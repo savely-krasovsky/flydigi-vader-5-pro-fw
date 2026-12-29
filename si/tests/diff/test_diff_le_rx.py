@@ -5,8 +5,7 @@ import random
 
 from addresses import at, field, size
 from machine import require
-from test_diff_kernel import KernelPair
-from test_diff_le import (DMA, EXCHANGE, LINK, RADIOS, SLOTS, RadioDma, le_radio, slot_pair,
+from test_diff_le import (DMA, EXCHANGE, LINK, RADIOS, SLOTS, DmaPair, RadioDma, le_radio, slot_pair,
                           start_dma)
 from test_diff_le_adv import LOCAL, PEER, command
 from test_diff_le_link import CALLBACKS, connect_request, link_pair, start_advertising
@@ -29,7 +28,7 @@ def receive_buffer(cpu, bank, radio=RADIOS):
     offset, = cpu.read(radio + field(f"LeRadio.frame.rx{bank}_pointer"), "H")
     require(packet+PAYLOAD == offset+cpu.at(EXCHANGE),
             "DMA descriptor does not point at packet data")
-    return packet
+    return EXCHANGE + (packet - cpu.at(EXCHANGE))
 
 
 def pop(pair, radio=RADIOS):
@@ -223,7 +222,7 @@ def test_irq(elf, app):
 
 
 def test_delivery(elf, app):
-    pair = KernelPair(elf, app, DMA, RadioDma)
+    pair = DmaPair(elf, app, DMA, RadioDma)
     start_dma(pair)
     queue, callback = le_radio("received"), 0x1DF4200
     for cpu in pair.both:
@@ -235,7 +234,7 @@ def test_delivery(elf, app):
 
         def receive(context, packet, *_, device=cpu):
             length, = device.read(packet + field("LeReceive.length"), "B")
-            device.events.append((context, packet, device.load(packet+PAYLOAD, length)))
+            device.events.append((context, device.origin(packet), device.load(packet+PAYLOAD, length)))
         cpu.hook(callback, receive)
     pair.call("le_rx_deliver", RADIOS, callback)
     require(not pair.factory.events, "Delivery on an empty queue")

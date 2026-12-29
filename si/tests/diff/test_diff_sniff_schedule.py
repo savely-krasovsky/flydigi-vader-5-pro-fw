@@ -249,7 +249,7 @@ def test_peer(elf, app):
         pair.call("sniff_peer_request", FIRST, DATA)
         require(pop(pair, link) == bytes([8+role, 23, 12]), "Conflicting transaction")
         if active:
-            sniff, = pair.factory.read(classic("sniff"), "I")
+            sniff = pair.read_pointer(classic("sniff"))
             tick(pair, sniff, at("sniff_begin"))
             require(pair.factory.read(ACTIVE, "B") == (1,), "Active before peer exit")
         pair.call("sniff_peer_exit", FIRST)

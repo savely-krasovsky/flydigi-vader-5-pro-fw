@@ -3,7 +3,7 @@
 from itertools import product
 
 from addresses import at, field, size
-from baseband import LINK, USER
+from baseband import LINK, USER, radio_value
 from machine import require
 from test_diff_classic_clock import STATE
 from test_diff_classic_sleep import MASK
@@ -20,7 +20,7 @@ PATTERN = 0x1C00D0
 class RadioTestPort(RadioPort):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update({PATTERN: 0xff, BASE: EXCHANGE, MASK: 0xffffffff})
+        self.regs.update({PATTERN: 0xff, BASE: self.at(EXCHANGE), MASK: 0xffffffff})
 
     def mmio(self, address, width, write, value):
         if address not in (BASE, MASK, PATTERN):
@@ -30,7 +30,7 @@ class RadioTestPort(RadioPort):
             self.regs[address] = value
         else:
             value = self.regs[address]
-        self.accesses.append((address, write, value))
+        self.accesses.append((address, write, radio_value(self, address, value)))
         return value
 
 

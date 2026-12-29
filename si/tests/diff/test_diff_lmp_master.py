@@ -132,7 +132,7 @@ def test_switch_status(elf, app):
     # if the earlier attempt to switch roles failed.
     for result, status in ((2, 0), (3, 53)):
         pair.call("lmp_role_open", FIRST)
-        change, = pair.factory.read(classic("role_switch"), "I")
+        change = pair.read_pointer(classic("role_switch"))
         for cpu in pair.both:
             cpu.write(change + field("RoleSwitch.changed"), "B", 1)
             cpu.write(change + field("RoleSwitch.state"), "B", result)
@@ -148,7 +148,7 @@ def test_switch_status(elf, app):
     # tears down the connection instead of waiting for a restart.
     setup(9, 61)
     pair.call("lmp_role_open", FIRST)
-    change, = pair.factory.read(classic("role_switch"), "I")
+    change = pair.read_pointer(classic("role_switch"))
     for cpu in pair.both:
         cpu.write(change + field("RoleSwitch.state"), "B", 3)
     notify(pair, link, 4)
@@ -216,7 +216,7 @@ def test_mode(elf, app):
 
     for role, state, status in ((0, 2, 0), (1, 2, 0), (1, 1, 53)):
         pair.call("lmp_role_open", FIRST)
-        change, = pair.factory.read(classic("role_switch"), "I")
+        change = pair.read_pointer(classic("role_switch"))
         require(change, "Pending role change")
         for cpu in pair.both:
             cpu.write(classic("stage"), "BBB", 7, 43, role)

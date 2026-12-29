@@ -141,15 +141,16 @@ def test_sniff(elf, app):
     first = pair.call("sniff_open", FIRST, result=True)
     require(first and pair.factory.read(at("baseband", "timers_used"), "B") == (1,),
             "Primary sniff timer")
-    before = pair.factory.load(first, 32)
+    snapshots = [cpu.load(first, 32) for cpu in pair.both]
     deny_malloc(pair)
     halt(pair, "sniff_open", SECOND)
-    for cpu in pair.both:
+    for cpu, before in zip(pair.both, snapshots, strict=True):
         require(cpu.events == [32] and cpu.read(classic("sniff", 1), "I") == (0,) and
                 cpu.read(at("baseband", "timers_used"), "B") == (1,),
                 "No second sniff timer on allocation failure")
-        require(cpu.read(classic("sniff"), "I") == (first,) and cpu.load(first, 32) == before and
-                cpu.read(SNIFF, "II") == (FIRST, 0), "Preserve the primary sniff window")
+        require(cpu.read(classic("sniff"), "I") == (cpu.at(first),) and
+                cpu.load(first, 32) == before and
+                cpu.read(SNIFF, "II") == (cpu.at(FIRST), 0), "Preserve the primary sniff window")
     extra, visited = pair.results()
     counts.update(extra)
     coverage.update(visited)

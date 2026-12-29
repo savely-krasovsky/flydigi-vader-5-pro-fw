@@ -17,7 +17,7 @@ def test_lmp_cipher(elf, app):
                 "Word reads including tail")
     pair.call("lmp_random", DATA)
     pair.call("lmp_cipher_open", FIRST)
-    cipher, = pair.factory.read(classic("cipher"), "I")
+    cipher = pair.read_pointer(classic("cipher"))
     require(cipher != 0, "Authentication state")
     pair.windows += ((cipher, size("EncryptionState")),)
     pair.call("lmp_initial_random", FIRST, DATA)
@@ -76,7 +76,7 @@ def test_sdk(elf, app):
     require(pop(pair, link) is None, "Deferred challenge")
     require(pair.factory.read(classic("encryption_status"), "H") == (0x04C2,),
             "Preserve other mode flags")
-    cipher, = pair.factory.read(classic("cipher"), "I")
+    cipher = pair.read_pointer(classic("cipher"))
     pair.windows += ((cipher, size("EncryptionState")),)
     for cpu in pair.both:
         cpu.write(classic("step"), "B", 0)

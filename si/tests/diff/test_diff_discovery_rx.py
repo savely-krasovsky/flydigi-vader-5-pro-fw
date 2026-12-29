@@ -49,8 +49,8 @@ def test_discovery_rx(elf, app):
 def test_scan(elf, app):
     pair = setup(elf, app)
     pair.call("radio_start_page_scan")
-    scan, = pair.factory.read(PAGE_SCAN, "I")
-    frame, = pair.factory.read(scan + field("PageScan.frame"), "I")
+    scan = pair.read_pointer(PAGE_SCAN)
+    frame = pair.read_pointer(scan + field("PageScan.frame"))
     for toggle, previous, bit in product((0, 1, 254, 255), (0, 87, 88, 399, 400),
                                          (0, 87, 100, 101, 102, 624)):
         bank = toggle & 1

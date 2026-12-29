@@ -3,11 +3,15 @@
 import random
 
 from addresses import at, field, size
+from baseband import transmit_bits
 from kernel import LOCK_DEPTH, SCHEDULER_WINDOWS, seed_scheduler
 from machine import Machine, require
 from test_diff_kernel import KernelPair
 
-POOL = at("acl_rx_pool")
+# Exercise the generic allocators at the same scratch address so that even
+# leftover bytes of partially overwritten links must agree. The bulk tests
+# below exercise the real controller pools.
+POOL = 0x19000
 HEADER = size("BufferPool") + size("Buffer")
 FREE = field("BufferPool.available.next")
 FREE_SIZE = field("FreeBlock.size")
@@ -124,8 +128,14 @@ def test_buffer(elf, app):
 
 
 def test_bulk(elf, app):
-    pair = KernelPair(elf, app, ((at("acl_tx_pool"), 15360), (at("acl_rx_quotas"), 88), (LIST, 8),
-                                  *SCHEDULER_WINDOWS))
+    class BulkPair(KernelPair):
+        def check(self, name):
+            super().check(name)
+            self.compare_pool(name, at("acl_tx_pool"), size("acl_tx_pool"), retained=transmit_bits)
+            self.compare_pool(name, at("acl_rx_pool"), size("acl_rx_pool"))
+
+    pair = BulkPair(elf, app, ((at("acl_rx_quotas"), 8), (at("acl_tx_ready"), 80),
+                               (LIST, 8), *SCHEDULER_WINDOWS))
     rng = random.Random(0x1E1F90C)
     data = rng.randbytes(15360)
     for machine in pair.both:
@@ -141,7 +151,7 @@ def test_bulk(elf, app):
     # quota. The last free block includes the packet's own pool header.
     payload = 12288 - HEADER - size("ReceivePacket")
     packet = pair.call("receive_alloc", 0, payload, result=True)
-    require(packet == POOL + HEADER, "Maximum receive packet")
+    require(packet == at("acl_rx_pool") + HEADER, "Maximum receive packet")
     require(pair.call("receive_alloc", 1, 1, result=True) == 0,
             "Exhausted receive pool")
     require(pair.factory.read(at("acl_rx_quotas", "[1].used"), "h") == (0,),
@@ -211,7 +221,7 @@ def test_bulk(elf, app):
     for cpu in pair.both:
         require(cpu.events == [(cpu.at(ready), 0)], "Wait for the first TX release")
         require(cpu.read(ready + field("Queue.count"), "I") == (0,), "Consumed one TX completion")
-        require(retry == full and cpu.read(retry + QUEUE, "II") == (retry + QUEUE,)*2,
+        require(retry == full and cpu.read(retry + QUEUE, "II") == (cpu.at(retry) + QUEUE,)*2,
                 "Reused the full TX block as an unqueued packet")
     return pair.results()
 
@@ -223,7 +233,7 @@ def free_length(pool):
 
 def test_packets(elf, app):
     """Compare guards, the queue, free extents and their unused tail bytes."""
-    start = at("command_memory")
+    start = POOL
     pair = KernelPair(elf, app, ((start-16, 2080),))
     rng = random.Random(0x1E0ED9E)
     for capacity in (96, 128, 256, 512, 1024, 2048):

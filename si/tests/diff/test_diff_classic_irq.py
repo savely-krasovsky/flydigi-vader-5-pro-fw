@@ -79,7 +79,7 @@ def inquiry_scan_handoff(pair, scan, frame, now):
     receive(pair, frame, GOOD, now)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-        require(cpu.read(INQUIRY_SCAN, "I") == (pending,), "Replaced inquiry scan")
+        require(cpu.read(INQUIRY_SCAN, "I") == (cpu.at(pending),), "Replaced inquiry scan")
         require(cpu.read(scan + field("InquiryScan.rx_clock"), "I") == (now,) and
                 cpu.read(pending + field("InquiryScan.rx_clock"), "I") == (0,),
                 "Timestamp belongs to the responding scan")
@@ -94,8 +94,8 @@ def test_classic_irq(elf, app):
         fire(pair, flags, 123)
         require(pair.factory.regs[CLEAR] == flags & 0xe07, "Classic IRQ acknowledgement")
     pair.call("radio_start_inquiry_scan", 25)
-    scan, = pair.factory.read(INQUIRY_SCAN, "I")
-    frame, = pair.factory.read(scan + field("InquiryScan.frame"), "I")
+    scan = pair.read_pointer(INQUIRY_SCAN)
+    frame = pair.read_pointer(scan + field("InquiryScan.frame"))
     for status in (0, 0x8000, 0x8f01, 0x8f02, GOOD):
         receive(pair, frame, status, status+1)
         require(pair.factory.read(scan + field("InquiryScan.substate"), "B") ==
@@ -130,8 +130,8 @@ def test_inquiry(elf, app):
         cpu.write(DATA, "I", 0x9e8b33)
         cpu.regs[RSSI] = 0x0711
     pair.call("radio_start_inquiry", DATA, 20000, 0)
-    item, = pair.factory.read(INQUIRY, "I")
-    frame, = pair.factory.read(item + field("Inquiry.frame"), "I")
+    item = pair.read_pointer(INQUIRY)
+    frame = pair.read_pointer(item + field("Inquiry.frame"))
     for i in range(30):
         peer = bytes([i]) + PEER[1:]
         for cpu in pair.both:
@@ -154,8 +154,8 @@ def test_inquiry(elf, app):
     for limit, now in ((1, 8600), (0, 14000)):
         pair = setup(elf, app, DiscoveryPort)
         pair.call("radio_start_inquiry", DATA, 8000, limit)
-        item, = pair.factory.read(INQUIRY, "I")
-        frame, = pair.factory.read(item + field("Inquiry.frame"), "I")
+        item = pair.read_pointer(INQUIRY)
+        frame = pair.read_pointer(item + field("Inquiry.frame"))
         for cpu in pair.both:
             cpu.store(item + field("Inquiry.fhs"), fhs())
         receive(pair, frame, GOOD | 3, 5)
@@ -177,8 +177,8 @@ def test_inquiry(elf, app):
 def inquiry_requests(elf, app, extended):
     pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_start_inquiry", DATA, 20000, 0)
-    active, = pair.factory.read(INQUIRY, "I")
-    frame, = pair.factory.read(active + field("Inquiry.frame"), "I")
+    active = pair.read_pointer(INQUIRY)
+    frame = pair.read_pointer(active + field("Inquiry.frame"))
     pending = pair.call("bt_malloc", size("Inquiry"), result=True)
     pair.bind_request(INQUIRY, pending)
     next_frame = pair.call("radio_frame_alloc", result=True)
@@ -206,7 +206,7 @@ def inquiry_agc_handoff(elf, app):
     receive(pair, frame, GOOD | 2, 19)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-        require(cpu.read(INQUIRY, "I") == (pending,), "Replaced inquiry during RSSI sample")
+        require(cpu.read(INQUIRY, "I") == (cpu.at(pending),), "Replaced inquiry during RSSI sample")
         require(cpu.read(active + field("Inquiry.substate"), "B") == (2,) and
                 cpu.read(pending + field("Inquiry.substate"), "B") == (0,),
                 "Advance only the request that supplied the FHS")
@@ -234,7 +234,7 @@ def inquiry_result_handoff(elf, app, extended, *, supported=True):
 
         def select(address, width, write, value, cpu=cpu, trace=trace):
             if write and address == (RX_EIR if extended else ALARM):
-                if cpu.read(INQUIRY, "I") == (active,):
+                if cpu.read(INQUIRY, "I") == (cpu.at(active),):
                     trace.append(cpu.read(active + field("Inquiry.substate"), "B")[0])
                     cpu.write(INQUIRY, "I", pending)
             return cpu.mmio(address, width, write, value)
@@ -251,7 +251,7 @@ def inquiry_result_handoff(elf, app, extended, *, supported=True):
                     cpu.read(pending + field("Inquiry.substate"), "B") == (1,),
                     "Rearm the owner of the unsupported packet")
             continue
-        require(trace == [2 if extended else 0, active + field("Inquiry.result")],
+        require(trace == [2 if extended else 0, cpu.at(active) + field("Inquiry.result")],
                 f"Inquiry ownership {trace}")
         require(cpu.read(pending + field("Inquiry.received"), "B") == (1,) and
                 cpu.load(active + field("Inquiry.result.remote.peer.address"), 6) == PEER,
@@ -266,8 +266,8 @@ def inquiry_result_handoff(elf, app, extended, *, supported=True):
 def test_extended(elf, app):
     pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_start_inquiry", DATA, 30000, 0)
-    item, = pair.factory.read(INQUIRY, "I")
-    frame, = pair.factory.read(item + field("Inquiry.frame"), "I")
+    item = pair.read_pointer(INQUIRY)
+    frame = pair.read_pointer(item + field("Inquiry.frame"))
     extension = bytes(range(240))
     # The same two six-bit fields are used for an inquiry result and
     # for the packet receiver. The other bits do not contribute.
@@ -317,7 +317,7 @@ def test_extended(elf, app):
 
 
 def verify_link(pair, frame, peer, role):
-    link, = pair.factory.read(STATE, "I")
+    link = pair.read_pointer(STATE)
     require(link != STATE and pair.factory.read(link + field("RadioLink.frame"), "I") == (frame,),
             "Discovery transfers frame")
     require(pair.factory.load(link + field("RadioLink.address"), 6) == peer, "Remote address")
@@ -332,8 +332,8 @@ def verify_link(pair, frame, peer, role):
 def scan_result_handoff(elf, app, accepting):
     pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_start_page_scan")
-    active, = pair.factory.read(PAGE_SCAN, "I")
-    frame, = pair.factory.read(active + field("PageScan.frame"), "I")
+    active = pair.read_pointer(PAGE_SCAN)
+    frame = pair.read_pointer(active + field("PageScan.frame"))
     pending = pair.call("bt_malloc", size("PageScan"), result=True)
     pair.bind_request(PAGE_SCAN, pending)
     require(pending, "Previous page scan")
@@ -389,8 +389,8 @@ def test_scan(elf, app):
         for cpu in pair.both:
             cpu.store(at("hci_info", "address"), PEER[::-1])
         pair.call("radio_start_page_scan")
-        scan, = pair.factory.read(PAGE_SCAN, "I")
-        frame, = pair.factory.read(scan + field("PageScan.frame"), "I")
+        scan = pair.read_pointer(PAGE_SCAN)
+        frame = pair.read_pointer(scan + field("PageScan.frame"))
         fire(pair, TIMEOUT, 1)
         require(pair.factory.regs[ALARM] == 21, "Page scan guard")
         receive(pair, frame, 0x8002, 2)
@@ -461,8 +461,8 @@ def page_completion_handoff(elf, app):
         cpu.store(REQUEST, PEER)
         cpu.store(at("hci_info", "address"), PEER[::-1])
     pair.call("radio_start_page", 2, 0x8444)
-    active, = pair.factory.read(PAGE, "I")
-    frame, = pair.factory.read(active + field("Page.frame"), "I")
+    active = pair.read_pointer(PAGE)
+    frame = pair.read_pointer(active + field("Page.frame"))
     receive(pair, frame, GOOD, 10)
     receive(pair, frame, GOOD, 11, bank=1)
     previous = pair.call("bt_malloc", size("Page"), result=True)
@@ -476,7 +476,7 @@ def page_completion_handoff(elf, app):
         cpu.write(PAGE, "I", previous)
 
         def complete(address, status, *_, cpu=cpu):
-            cpu.events.append(("page", address, status))
+            cpu.events.append(("page", cpu.origin(address), status))
 
         def select(address, width, write, value, cpu=cpu):
             if address == MASK and write and not value & TIMEOUT:
@@ -506,8 +506,8 @@ def page_timeout_handoff(elf, app):
         cpu.write(at("classic_device", "page_timeout"), "H", 5)
         cpu.store(REQUEST, PEER)
     pair.call("radio_start_page", 1, 0)
-    request, = pair.factory.read(PAGE, "I")
-    frame, = pair.factory.read(request + field("Page.frame"), "I")
+    request = pair.read_pointer(PAGE)
+    frame = pair.read_pointer(request + field("Page.frame"))
     callback = 0x1DF7270
     original = [cpu.read(request + field("Page.complete"), "I")[0] for cpu in pair.both]
     expired = ("timeout", request + field("Page.remote.peer"), -35 & 0xFFFFFFFF)
@@ -525,7 +525,7 @@ def page_timeout_handoff(elf, app):
         def complete(address, status, *_, cpu=cpu):
             require(cpu.read(request + field("Page.complete"), "I") == (0,),
                     "Clear the callback before notification")
-            cpu.events.append(("timeout", address, status))
+            cpu.events.append(("timeout", cpu.origin(address), status))
 
         cpu.hook(callback, complete)
         cpu.cpu.set_mmio(replace)
@@ -555,7 +555,7 @@ def page_address_wrap(elf, app):
         cpu.store(REQUEST, PEER)
         cpu.write(at("classic_device", "page_timeout"), "H", 30000)
     pair.call("radio_start_page", 2, 0x8444)
-    previous, = pair.factory.read(PAGE, "I")
+    previous = pair.read_pointer(PAGE)
     page = pair.call("bt_malloc", size("Page"), result=True)
     pair.bind_request(PAGE, page)
     for cpu in pair.both:
@@ -584,8 +584,8 @@ def test_page(elf, app):
         cpu.store(REQUEST, PEER)
         cpu.write(at("classic_device", "page_timeout"), "H", 30000)
     pair.call("radio_start_page", 2, 0x8444)
-    page, = pair.factory.read(PAGE, "I")
-    frame, = pair.factory.read(page + field("Page.frame"), "I")
+    page = pair.read_pointer(PAGE)
+    frame = pair.read_pointer(page + field("Page.frame"))
     page_train_handoff(pair, page, 2200)
     for i in range(2, 10):
         fire(pair, TIMEOUT, i*2200)
@@ -608,8 +608,8 @@ def test_page(elf, app):
         cpu.store(REQUEST, PEER)
         cpu.write(at("classic_device", "page_timeout"), "H", 100)
     pair.call("radio_start_page", 1, 0)
-    page, = pair.factory.read(PAGE, "I")
-    frame, = pair.factory.read(page + field("Page.frame"), "I")
+    page = pair.read_pointer(PAGE)
+    frame = pair.read_pointer(page + field("Page.frame"))
     for clock in range(10, 60, 10):
         fire(pair, TIMEOUT, clock)
     for cpu in pair.both:
@@ -654,7 +654,7 @@ def search_handoff(pair, search, frame):
         cpu.cpu.set_mmio(cpu.mmio)
         require(cpu.read(frame + field("RadioFrame.clock_offset_low"), "i") == (11-40,),
                 "Reply uses the previous channel")
-        require(cpu.read(search + field("RandomPage.frame"), "I") == (replacement,),
+        require(cpu.read(search + field("RandomPage.frame"), "I") == (cpu.at(replacement),),
                 "Search owner changed")
         require(cpu.read(replacement + field("RadioFrame.link_control[0]"), "4H") ==
                 (0x4003, 0x4003, 99, 99), "New TX owner")
@@ -683,8 +683,9 @@ def reuse_search_slot(pair, search):
             core.set_reg(0, size("RandomPage"))
             core.pc = allocate
             cpu.resume(allocate, 5000, (ret,))
-            require(core.r[0] == search and core.get_reg("sp") == sp, "Reused search allocation")
-            allocations.append(core.r[0])
+            require(core.r[0] == cpu.at(search) and core.get_reg("sp") == sp,
+                    "Reused search allocation")
+            allocations.append(cpu.origin(core.r[0]))
             for index, value in enumerate(saved):
                 core.set_reg(index, value)
             core.set_reg("psr", psr)
@@ -726,8 +727,8 @@ def test_search(elf, app):
         index = pair.call("radio_search_channel", freq, result=True)
         require(index == freq//2+40*(freq & 1), "Search frequency index")
     pair.call("radio_random_page", DATA, 5000)
-    search, = pair.factory.read(SEARCH, "I")
-    frame, = pair.factory.read(search + field("RandomPage.frame"), "I")
+    search = pair.read_pointer(SEARCH)
+    frame = pair.read_pointer(search + field("RandomPage.frame"))
     for i in range(6):
         fire(pair, TIMEOUT, 5*i+1)
         if i == 2:
@@ -756,8 +757,8 @@ def test_search(elf, app):
 
     pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_random_page", DATA, 5000)
-    search, = pair.factory.read(SEARCH, "I")
-    frame, = pair.factory.read(search + field("RandomPage.frame"), "I")
+    search = pair.read_pointer(SEARCH)
+    frame = pair.read_pointer(search + field("RandomPage.frame"))
     receive(pair, frame, GOOD, 50, bit=83)
     extra, coverage = finish_search(pair, search, frame, reuse=True)
     return counts+extra, reached | coverage
@@ -768,7 +769,7 @@ def deadline_handoff(pair, owner, record, now):
     # Extend its deadline as the clock is read and return ownership to
     # the active request, whose own timeout has already expired.
     timeout = field(f"{record}.timeout")
-    active, = pair.factory.read(owner, "I")
+    active = pair.read_pointer(owner)
     pending = pair.call("bt_malloc", size(record), result=True)
     pair.bind_request(owner, pending)
     require(active and pending, "Two discovery requests")
@@ -778,20 +779,20 @@ def deadline_handoff(pair, owner, record, now):
         def switch(address, width, write, value, cpu=cpu):
             if address == ALARM and write:
                 cpu.write(owner, "I", pending)
-            if address == CLOCK and not write and cpu.read(owner, "I") == (pending,):
+            if address == CLOCK and not write and cpu.read(owner, "I") == (cpu.at(pending),):
                 cpu.write(pending+timeout, "I", now+500)
                 cpu.write(owner, "I", active)
             return cpu.mmio(address, width, write, value)
 
         cpu.cpu.set_mmio(switch)
     if owner == INQUIRY:
-        frame, = pair.factory.read(active + field("Inquiry.frame"), "I")
+        frame = pair.read_pointer(active + field("Inquiry.frame"))
         receive(pair, frame, GOOD | 1, now, advance=True)
     else:
         fire(pair, TIMEOUT, now, advance=True)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-        require(cpu.read(pending+timeout, "I") == (now+500,) and cpu.read(owner, "I") == (active,),
+        require(cpu.read(pending+timeout, "I") == (now+500,) and cpu.read(owner, "I") == (cpu.at(active),),
                 "Clock read keeps the pending deadline owner")
     pair.call("bt_free", pending)
 
@@ -799,7 +800,7 @@ def deadline_handoff(pair, owner, record, now):
 def inquiry_train_handoff(pair):
     # The train calculation keeps the request and the frame sampled
     # before the clock read. The deadline is checked after the alarm.
-    active, = pair.factory.read(INQUIRY, "I")
+    active = pair.read_pointer(INQUIRY)
     pending = pair.call("bt_malloc", size("Inquiry"), result=True)
     pair.bind_request(INQUIRY, pending)
     frame = pair.call("radio_frame_alloc", result=True)
@@ -818,7 +819,7 @@ def inquiry_train_handoff(pair):
     fire(pair, TIMEOUT, 5000)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-        require(cpu.read(INQUIRY, "I") == (pending,), "New inquiry deadline is still ahead")
+        require(cpu.read(INQUIRY, "I") == (cpu.at(pending),), "New inquiry deadline is still ahead")
         require(cpu.read(active + field("Inquiry.train_clock"), "I") == (5000,) and
                 cpu.read(active + field("Inquiry.substate"), "B") == (0,),
                 "Advance the previous inquiry train")
@@ -868,7 +869,7 @@ def role_alarm_handoff(pair, link, switch, frame, bank):
     page = pair.call("bt_malloc", size("Page"), result=True)
     old = pair.call("radio_frame_alloc", result=True)
     require(previous and page and old, "Two role switches with frames")
-    active, = pair.factory.read(switch + field("RadioRoleSwitch.page"), "I")
+    active = pair.read_pointer(switch + field("RadioRoleSwitch.page"))
     for cpu in pair.both:
         cpu.store(previous, cpu.load(switch, size("RadioRoleSwitch")))
         cpu.store(page, cpu.load(active, size("Page")))
@@ -907,7 +908,7 @@ def observe_role_release(pair, link, switch, scan):
     # the page or scan request. Move the owner record to another valid
     # allocation during this call and inspect the second argument.
     replacement = pair.call("bt_malloc", size("RadioRoleSwitch"), result=True)
-    request, = pair.factory.read(switch + (8 if scan else 4), "I")
+    request = pair.read_pointer(switch + (8 if scan else 4))
     require(replacement and request, "Role release allocations")
     releases = []
     for cpu in pair.both:
@@ -915,7 +916,7 @@ def observe_role_release(pair, link, switch, scan):
         releases.append(calls)
 
         def release(data, *_, cpu=cpu, calls=calls):
-            calls.append(data)
+            calls.append(cpu.origin(data))
             if len(calls) == 1:
                 cpu.store(replacement, cpu.load(switch, size("RadioRoleSwitch")))
                 cpu.write(link + field("RadioLink.role_switch"), "I", replacement)
@@ -988,9 +989,9 @@ def observe_role_poll(pair, switch, request, frame, bank):
 
 def open_role(elf, app, scan, bank, offset, *, reserved_frames=0):
     pair, link = connected(elf, app, DiscoveryPort, reserved_frames=reserved_frames)
-    frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+    frame = pair.read_pointer(link + field("RadioLink.frame"))
     pair.call("lmp_role_open", FIRST)
-    change, = pair.factory.read(classic("role_switch"), "I")
+    change = pair.read_pointer(classic("role_switch"))
     for cpu in pair.both:
         cpu.store(at("hci_info", "address"), PEER[::-1])
         cpu.write(frame + field("RadioFrame.mode"), "BBBB", 3, 0, bank ^ 1, bank)
@@ -1001,7 +1002,7 @@ def open_role(elf, app, scan, bank, offset, *, reserved_frames=0):
         pair.call("radio_role_scan", link, offset, budget=50000)
     else:
         pair.call("radio_role_page", link, offset, budget=50000)
-    switch, = pair.factory.read(link + field("RadioLink.role_switch"), "I")
+    switch = pair.read_pointer(link + field("RadioLink.role_switch"))
     return pair, link, frame, change, switch
 
 
@@ -1042,7 +1043,7 @@ def test_roles(elf, app):
                 fire(pair, TIMEOUT, 32)
             fire(pair, TIMEOUT, 48)
         elif scan:
-            request, = pair.factory.read(switch + field("RadioRoleSwitch.scan"), "I")
+            request = pair.read_pointer(switch + field("RadioRoleSwitch.scan"))
             for cpu in pair.both:
                 cpu.store(request + field("PageScan.fhs"), fhs())
             receive(pair, frame, 0x8002, 30, bank=bank)
@@ -1100,7 +1101,7 @@ def test_acl(elf, app):
 
 def setup_test(elf, app, scenario, port=DiscoveryPort, *, packet_type=4):
     pair, link = connected(elf, app, port)
-    frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
+    frame = pair.read_pointer(link + field("RadioLink.frame"))
     test = pair.call("lmp_malloc", size("TestMode"), result=True)
     for cpu in pair.both:
         cpu.store(test, bytes(size("TestMode")))
@@ -1343,7 +1344,7 @@ def test_test(elf, app):
                             pair.factory.load(packet + field("TransmitPacket.data"), 7) == expected,
                             f"DUT payload for scenario {scenario}")
             if status == GOOD | 4 and scenario in (5, 6, 7, 8):
-                packet, = pair.factory.read(link + field("RadioLink.tx[1]"), "I")
+                packet = pair.read_pointer(link + field("RadioLink.tx[1]"))
                 require(packet and
                         pair.factory.load(packet + field("TransmitPacket.data"), 27) ==
                         bytes(range(27)),

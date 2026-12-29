@@ -138,7 +138,7 @@ def test_switch_conflict(elf, app):
     pair, link = connected(elf, app, DiscoveryPort)
     open_link(pair, 1, 1)
     pair.call("lmp_role_open", FIRST)
-    change, = pair.factory.read(classic("role_switch"), "I")
+    change = pair.read_pointer(classic("role_switch"))
     pair.windows += ((change, size("RoleSwitch")),)
     slot = pair.call("slot_timer_allocate", result=True)
     for cpu in pair.both:
@@ -189,7 +189,7 @@ def test_extended(elf, app):
     receive(pair, bytes([255, 25, 2, 0, 5]))
     require(event(pair) == b"\x32\x09"+PEER+bytes([2, 0, 5]), "Remote IO capability")
     require(event(pair) == b"\x31\x06"+PEER, "Local IO capability request")
-    pairing, = pair.factory.read(classic("pairing"), "I")
+    pairing = pair.read_pointer(classic("pairing"))
     require(pairing != 0, "Pairing state")
     # The controller reports the fields it saved before clearing the old
     # protocol and passkey position, even for overlapping input.
@@ -254,11 +254,11 @@ def test_test_control(elf, app):
                 require(count == length and change != "reuse", "Allocate the test control block")
                 if change == "allocation":
                     m.write(classic("link"), "I", other)
-                return original
+                return m.at(original)
 
             def clear(dst, value, count, unused, m=cpu):
                 result = m.fill(dst, value, count, unused)
-                if dst == original:
+                if dst == m.at(original):
                     require((count, value) == (length, 0), "Clear the selected test block")
                     if change != "allocation":
                         m.write(classic("link"), "I", other)
@@ -270,10 +270,10 @@ def test_test_control(elf, app):
         for cpu in pair.both:
             allocating = change == "allocation"
             require(cpu.read(link + field("RadioLink.test"), "I") ==
-                    (0 if allocating else original,),
+                    (0 if allocating else cpu.at(original),),
                     "Original test control owner")
             require(cpu.read(other + field("RadioLink.test"), "I") ==
-                    (original if allocating else replacement,),
+                    (cpu.at(original if allocating else replacement),),
                     "Allocation follows the active link")
             blank = decoded[:7] + b"\0" + decoded[7:] + bytes(26)
             live = decoded[:7] + b"\x5a" + decoded[7:] + b"\0" + b"\x5a"*25
@@ -297,7 +297,8 @@ def test_feature_handoff(elf, app):
             def copy(dst, src, size, unused, m=cpu):
                 value = m.copy(dst, src, size, unused)
                 if src == PDU+4:
-                    require((dst, size) == (destination, 8), "Copy to the original feature page")
+                    require((dst, size) == (m.at(destination), 8),
+                            "Copy to the original feature page")
                     m.write(PDU+2, "B", reply)
                 return value
 
@@ -397,16 +398,20 @@ def check_calibration(pair, link):
 
 def test_vendor(elf, app):
     pair, link = connected(elf, app, DiscoveryPort)
-    pair.windows += ((VENDOR, 8),)
+    updates = at("lmp_update_flags")
+    pair.windows += ((VENDOR, 1), (updates, 4))
     # A vendor ACK sets just the update bit, independently of calibration.
     for reason, initial in ((101, 0), (102, 0x81000000), (102, 0xffffffff), (103, 0x10000)):
         for cpu in pair.both:
-            cpu.write(VENDOR, "II", 0x55443301, initial)
+            cpu.write(VENDOR, "B", 1)
+            cpu.write(updates, "I", initial)
         check_command_reads(pair, [253, 1, 126, reason], [0, 0, 1, 3, 3])
         flags = initial | 2 if reason == 102 else initial
         for cpu in pair.both:
-            require(cpu.read(VENDOR, "II") == (0x55443301, flags), "Vendor update acknowledgement")
-            cpu.store(VENDOR, bytes(8))
+            require(cpu.read(VENDOR, "B") == (1,) and cpu.read(updates, "I") == (flags,),
+                    "Vendor update acknowledgement")
+            cpu.write(VENDOR, "B", 0)
+            cpu.write(updates, "I", 0)
     check_command_reads(pair, [254, 1, 127, 11], [0, 0, 1, 3, 3])
     check_command_reads(pair, [90, 3], [0, 0, 1])
     check_command_reads(pair, [76, 5, 7, 8, 9, 11], [0, 0, 1, 3, 2, 5, 4])
@@ -438,7 +443,7 @@ def check_name_handoff(pair, link, name):
     replacement = b"Controller in pairing mode"
     for cpu in pair.both:
         def measure(address, *_, cpu=cpu):
-            require(address == at("classic_device", "name"), "Local name address")
+            require(address == cpu.at(at("classic_device", "name")), "Local name address")
             length = cpu.strlen(address)
             cpu.write(PDU+1, "B", 0)
             cpu.store(address, replacement.ljust(32, b"\0"))
@@ -553,7 +558,7 @@ def test_name_completion(elf, app):
 def switch_timer_handoff(pair):
     pair.call("lmp_role_close", FIRST)
     pair.call("lmp_role_open", FIRST)
-    previous, = pair.factory.read(classic("role_switch"), "I")
+    previous = pair.read_pointer(classic("role_switch"))
     pair.windows += ((previous, size("RoleSwitch")),)
     for cpu in pair.both:
         cpu.write(classic("stage"), "B", 0)
@@ -569,7 +574,7 @@ def switch_timer_handoff(pair):
         for cpu in pair.both:
             cpu.write(classic("role_switch"), "I", 0)
         pair.call("lmp_role_open", FIRST)
-        active, = pair.factory.read(classic("role_switch"), "I")
+        active = pair.read_pointer(classic("role_switch"))
         pair.windows += ((active, size("RoleSwitch")),)
         for cpu in pair.both:
             cpu.regs[CLOCK] = 400
@@ -609,7 +614,7 @@ def switch_rejection_handoff(elf, app):
         for cpu in pair.both:
             cpu.write(classic("role_switch"), "I", 0)
         pair.call("lmp_role_open", FIRST)
-        owner, = pair.factory.read(classic("role_switch"), "I")
+        owner = pair.read_pointer(classic("role_switch"))
         owners.append(owner)
         pair.windows += ((owner, size("RoleSwitch")),)
     complete, active, previous = owners

@@ -369,8 +369,9 @@ def check_completion(elf, app, *, more):
     def check_delivery(received, waiting):
         require(posts[0] == posts[1] == [(LINKS, 1, 5)], "Single receive notification")
         for cpu in pair.both:
-            require(list(list_entries(cpu, RECEIVED)) == received and
-                    list(list_entries(cpu, PENDING)) == waiting, "Retire completed packets")
+            require(list(list_entries(cpu, RECEIVED)) == [cpu.at(p) for p in received] and
+                    list(list_entries(cpu, PENDING)) == [cpu.at(p) for p in waiting],
+                    "Retire completed packets")
 
     def check_list(cpu, log):
         require(list(list_entries(cpu, CONSUMER)) ==
