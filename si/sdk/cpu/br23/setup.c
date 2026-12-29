@@ -5,17 +5,8 @@
 #include "cpu/br23/debug.h"
 #include "driver/p33.h"
 #include "driver/power.h"
-#include "kernel/init.h"
 #include "kernel/tick.h"
 #include "kernel/timer_clock.h"
-
-static int radio_defaults(void)
-{
-    radio_set_default_caps();
-    return 0;
-}
-
-early_initcall(radio_defaults);
 
 static void check_reset(void)
 {

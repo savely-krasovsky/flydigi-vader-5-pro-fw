@@ -25,11 +25,10 @@ void radio_set_clock(unsigned frequency)
     radio_config.pll_parameter = 10;
 }
 
-void radio_set_default_caps(void)
+void bt_set_osc_cap(uint8_t cap_l, uint8_t cap_r)
 {
-    enum { DEFAULT_CAP = 4 };
-    radio_config.cap_l = DEFAULT_CAP;
-    radio_config.cap_r = DEFAULT_CAP;
+    radio_config.cap_l = cap_l;
+    radio_config.cap_r = cap_r;
 }
 
 /* The power levels index the tables in radio_frame.c. */
