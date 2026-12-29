@@ -29,7 +29,7 @@ ifneq ($(SDK_HEADERS_ONLY),1)
 # AC63 moved the BR23 archives to cpu/br23 in 2.0. After an upgrade in
 # place either directory can contain files from the previous release.
 BR23_DIRS := $(JIELI_HEADERS)/liba/br23 $(JIELI)/cpu/br23/liba
-BR23_ARCHIVES := $(foreach d,$(BR23_DIRS),$(wildcard $(d)/btctrler.a $(d)/crypto_toolbox_Osize.a))
+BR23_ARCHIVES := $(foreach d,$(BR23_DIRS),$(wildcard $(addprefix $(d)/,$(BR23_FILES))))
 BR23_LIB := $(sort $(patsubst %/,%,$(dir $(BR23_ARCHIVES))))
 ifneq ($(word 2,$(BR23_LIB)),)
 $(error Mixed BR23 archives in $(BR23_LIB). Unpack one release into an empty directory)
@@ -43,5 +43,4 @@ JIELI_ROM := $(abspath $(or $(ROM_SCRIPT),$(JIELI)/cpu/br23/maskrom_stubs.ld))
 ifeq ($(wildcard $(JIELI_ROM)),)
 $(error Missing $(JIELI_ROM). Set ROM_SCRIPT to the board map or SDK_HEADERS_ONLY=1 for headers alone)
 endif
-KIT_INPUTS += $(BR23_ARCHIVES)
 endif

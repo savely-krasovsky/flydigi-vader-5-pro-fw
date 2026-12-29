@@ -23,6 +23,8 @@ OUT ?= out
 # takes the complete platform, including its reset code and linker scripts.
 PLATFORM := sdk
 BR23_LIB := $(F5_TOOLS)/br23
+BR23_FILES := btctrler.a crypto_toolbox_Osize.a
+VENDOR_LIBS = $(addprefix $(BR23_LIB)/,$(BR23_FILES))
 DEPFLAGS := -MMD -MP
 SDK_HEADERS_ONLY ?= 0
 ifneq ($(SDK_HEADERS_ONLY),0)
@@ -59,6 +61,9 @@ $(error Mixed SI sources and binary SDK in $(PLATFORM). Unpack br23-sdk into a s
 endif
 BR23_LIB := $(PLATFORM)/include_lib/liba/br23
 KIT_INPUTS := $(PLATFORM)
+else
+# A source build can use installed libraries even with external headers.
+KIT_INPUTS += $(abspath $(wildcard $(VENDOR_LIBS)))
 endif
 ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 

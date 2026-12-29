@@ -10,8 +10,6 @@ SDK_LIBS := $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
 
 # These two AC63 libraries contain PI32v2 LLVM IR. The vendor controller
 # contributes only selected routines. SI has a controller of its own.
-VENDOR_CONTROLLER := $(BR23_LIB)/btctrler.a
-VENDOR_LIBS := $(VENDOR_CONTROLLER) $(BR23_LIB)/crypto_toolbox_Osize.a
 $(filter-out $(wildcard $(VENDOR_LIBS)),$(VENDOR_LIBS)):
 	$(error Missing $@. Check SDK_ROOT or run tools/setup.sh)
 
@@ -92,7 +90,7 @@ $(SUPPORT_LIB): $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 
 # Link only the controller's pairing parameter. Its object would bring in all of
 # the SDK's link manager.
-$(OUT)/sdk/params.o: $(VENDOR_CONTROLLER) $(COMPILE_RULES)
+$(OUT)/sdk/params.o: $(BR23_LIB)/btctrler.a $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
 	    --plugin-opt=obj-path=$@.lto.o -u local_private_key -e local_private_key -o $@.elf $<

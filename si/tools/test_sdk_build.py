@@ -206,6 +206,22 @@ def check_vendor_inputs(root, env):
         (libs / name).touch()
     local = ["make", "-s", f"PLATFORM={PLATFORM}", f"OUT={out}"]
     make = [*local, f"SDK_ROOT={kit}"]
+    # Both builds use the installed archives. An upgrade in place can
+    # preserve timestamps older than the objects built from that pair.
+    installed = root / "installed/br23"
+    installed.mkdir(parents=True)
+    for name in archives:
+        (installed / name).touch()
+    relative = os.path.relpath(installed.parent, ROOT / "si")
+    for build in (local, [*make, "SDK_HEADERS_ONLY=1"]):
+        stamp = [*build, f"F5_TOOLS={installed.parent}", out / ".toolchain"]
+        for name in archives:
+            subprocess.run(stamp, cwd=ROOT / "si", env=env, check=True)
+            subprocess.run([*stamp, "-q", f"F5_TOOLS={relative}"], cwd=ROOT / "si", env=env, check=True)
+            os.utime(installed / name, (1, 1))
+            result = subprocess.run([*stamp, "-q"], cwd=ROOT / "si", env=env)
+            assert result.returncode == 1, f"missed replacement of installed {name}"
+
     command = [*make, str(out / ".sources")]
     script = root / "board.ld"
     board = f"ROM_SCRIPT={script}"
