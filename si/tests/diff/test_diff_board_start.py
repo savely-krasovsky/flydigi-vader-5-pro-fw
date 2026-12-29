@@ -6,6 +6,7 @@ from struct import unpack_from
 from addresses import at, field, size
 from app_stages import ADC_SETUP, check_frame, stage
 from baseband import register_value, registers
+from board import controller
 from events import DISPATCHER
 from files import entry
 from kernel import READY, RUNNING, SCHEDULER, TASK_LISTS, members
@@ -149,11 +150,17 @@ def test_board_start(elf, app):
         for cpu in (factory, rebuilt):
             cpu.regs.update({DEBUG: int(route < 4), PSRAM: route & 1, SECONDARY: (route & 3) << 21})
             if settings == "alternate":
-                record = bytes((0x55, 0, 0, 0, 0, 0xC6)) + bytes(18)
+                record = bytes((0x55, 2, 7, 30, 0, 0xC6)) + bytes(18)
                 cpu.store(VM_DATA + 4, entry(123, record))
             cpu.setup_board()
             require("reset" not in cpu.events, "Unexpected board reset")
             check_board_wake(cpu, settings == "alternate")
+            # The board keeps the slot and wake profile but overrides the
+            # stored startup option and rumble level before ADC setup.
+            slot = 7 if settings == "alternate" else 0
+            require(cpu.read(at("runtime", "startup_slot"), "B") == (slot,), "Startup slot")
+            require(cpu.read(controller("startup_option"), "B") == (4,) and
+                    cpu.read(controller("rumble.profile"), "B") == (184,), "Board overrides")
             if settings == "erased":
                 expected = CURRENT.to_bytes(4, "little") + b"\xff" * (8192 - 4)
                 require(cpu.load(VM_DATA, 8192) == expected, "Format an empty VM partition")

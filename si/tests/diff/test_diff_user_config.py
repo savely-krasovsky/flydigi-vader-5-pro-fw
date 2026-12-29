@@ -3,11 +3,14 @@
 from collections import Counter
 
 from addresses import at, size
-from app_stages import CONFIGURATION, DEVICES, FRAME, call_stage, check_frame, stage
+from app_stages import (ADC_SETUP, BOARD_POWER, CONFIGURATION, DEVICES, FRAME, PORTS, SLEEP_SOURCE,
+                        call_stage, check_frame, stage)
 from board import CONTROLLER, controller
 from machine import RETURN, require
 from pointers import PointerBindings
+from power_cycle import BOARD_CALLBACKS
 from records import Records
+from sleep import POWER
 from test_diff_adc import Conversions
 from test_diff_board_start import compare_io
 from test_diff_reset import load_image
@@ -190,9 +193,29 @@ def test_user_config(elf, app):
                    rf_power_override=len(power_cases)), visited
 
 
+def startup_trace(cpu):
+    """Observe the live task, including the stages inlined in the factory image."""
+    events = []
+
+    def read(key, _, capacity, unused):
+        if key == 123:
+            for offset, name in BOARD_CALLBACKS:
+                require(cpu.read(POWER + offset, "I") == (cpu.symbols[name],),
+                        f"{name} before board settings")
+        events.append((key, capacity))
+
+    cpu.observe_call("records_read", read)
+    for name in ("sd_start", "records_start", "wake_configure"):
+        cpu.observe_call(name, lambda *_, name=name: events.append(name))
+    for boundary in (PORTS, SLEEP_SOURCE, BOARD_POWER, ADC_SETUP, CONFIGURATION):
+        cpu.observe_call(stage(cpu, boundary), lambda *_, name=boundary.function: events.append(name))
+    return events
+
+
 def test_boot(elf, app):
     a, b = Conversions(app=app), Conversions(elf=elf)
     load_image(b, elf)
+    factory, rebuilt = startup_trace(a), startup_trace(b)
     for cpu in (a, b):
         cpu.regs[RANDOM] = 0x12345678
         cpu.samples = iter([584]*10 + [351]*10)
@@ -204,6 +227,7 @@ def test_boot(elf, app):
         require(cpu.resume(cpu.cpu.pc, 1800000, (stop,)) == stop, "Boot configuration")
         check_frame(cpu, top, "Application task stack")
         require(next(cpu.samples, None) is None, "Unused trim samples")
+    require(factory == rebuilt, f"Startup before devices: {factory} != {rebuilt}")
     check(a, b)
     compare_io(a, b, "Boot address I/O")
     return Counter(boot_config=1), a.coverage()
