@@ -36,10 +36,9 @@ include sdk/Makefile.inc
 # Registries follow link order. USB polls before the kernel idle targets.
 # Early init runs the crystal settings, event service and SD file system
 # in that order. wildcard sorts each directory separately.
-APP := apps/gamepad
-DIRS := base cpu/br23 driver usb kernel system storage $(APP) \
-        $(addprefix $(APP)/,board bt feedback input lighting link power profile settings switch usb)
-SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
+APP ?= apps/gamepad
+DIRS := base cpu/br23 driver usb kernel system storage
+SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)) $(APP)/*.c $(APP)/*/*.c)
 ALL_SOURCES := $(strip $(SOURCES) $(BT_SOURCES))
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 

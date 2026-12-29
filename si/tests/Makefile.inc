@@ -87,7 +87,7 @@ WITH_T := $(foreach suite,unit main development,$(if $(CHECK_$(suite)),check-$(s
 .PHONY: check check-unit check-main check-development check-named check-sdk native FORCE
 check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
            No file test_$(T).py in tests, tests/main or tests/image))),$(if \
-           $(K),check-named,check-unit check-main check-development check-sdk native))
+           $(K),check-named,check-unit check-main check-development check-sdk check-minimal native))
 check-sdk:
 	$(PYTHON) -B tools/test_sdk_build.py
 check-unit: $(IMAGE) | $(EMU)
@@ -110,6 +110,23 @@ $(OUT)/tests/development.elf: $(OBJECTS) $(DEV_OBJECTS) $(LINK_INPUTS) tests/Mak
 check-development: $(OUT)/tests/development.elf $(OUT)/tests/development.bin \
 		$(OUT)/tests/development.layout.json | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_development.py
+
+# Build from a clean export so an include of a gamepad header also fails.
+# Keep this second build independent of the current image in OUT.
+.PHONY: check-minimal
+check-minimal:
+	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
+	    mkdir "$$root/tools" "$$root/si"; \
+	    cp ../tools/toolchain.env "$$root/tools/"; \
+	    cp -R --parents Makefile base cpu driver include_lib kernel linker sdk storage \
+	        system tools usb tests/link/minimal "$$root/si/"; \
+	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image \
+	        F5_TOOLS="$(abspath $(F5_TOOLS))" PI32_CLANG="$(abspath $(PI32_CLANG))" \
+	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
+	    "$(BIN)nm" "$$root/si/out/si.elf" | awk '\
+	        $$3 == "applications" { first = $$1 } \
+	        $$3 == "monitor" { app = $$1 } \
+	        END { if (app == "" || app != first) { print "Missing monitor application"; exit 1 } }'
 
 # Tests of code that touches no hardware, built for the machine that runs
 # make and run there with the sanitizers on, as those of main/ are. Each names

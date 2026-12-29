@@ -27,6 +27,24 @@ so that even objects with no exported functions can register TWS channels.
 `--gc-sections` then drops unused sections. Keep the vendor archives
 outside this group.
 
+## Building another application
+
+The [SI makefile](../Makefile) compiles the sources in `APP` and its
+immediate subdirectories. The default is [apps/gamepad](../apps/gamepad/).
+Use a separate output directory to keep both images.
+
+```sh
+make -C si APP=tests/link/minimal OUT=out/minimal image
+make -C si check-minimal
+```
+
+The [monitor](../tests/link/minimal/main.c) registers one application. It
+provides its own board startup, requests 96 MHz and records the system
+clock and charger events. The second command builds it in a temporary
+tree with no `apps/` directory, then checks the application registry in
+the ELF. The full `make check TARGET=si` includes this check. The monitor
+is a link test and has no gamepad functions.
+
 ## What the releases tell us
 
 JieLi's [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/board/br23/Makefile#L3-L7)
