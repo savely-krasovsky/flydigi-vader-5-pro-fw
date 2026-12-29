@@ -177,13 +177,14 @@ def check_vendor_headers(root, env):
     assert result.returncode and "Set SDK_HEADERS_ONLY" in result.stderr, result.stderr
 
 
-def check_board_rom(root, env):
+def check_vendor_inputs(root, env):
     # AC63 2.x ships its archives in cpu/br23. Switching ROM maps must
     # relink even when the selected map is older than the previous image.
     kit, out = root / "stock", root / "out"
     libs = kit / "cpu/br23/liba"
     libs.mkdir(parents=True)
-    for name in ("btctrler.a", "crypto_toolbox_Osize.a"):
+    archives = ("btctrler.a", "crypto_toolbox_Osize.a")
+    for name in archives:
         (libs / name).touch()
     command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", f"OUT={out}",
                str(out / ".sources")]
@@ -195,6 +196,27 @@ def check_board_rom(root, env):
     os.utime(alternate, (1, 1))
     result = subprocess.run([*command, "-q"], cwd=ROOT / "si", env=env)
     assert result.returncode == 1, "selecting another ROM map left the old link current"
+
+    # An older release used include_lib. Even one leftover archive makes
+    # the version of the installed pair ambiguous.
+    legacy = kit / "include_lib/liba/br23"
+    legacy.mkdir(parents=True)
+
+    def reject_mixed():
+        result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
+        assert result.returncode and b"Mixed BR23 archives" in result.stderr, result.stderr
+
+    for name in archives:
+        (legacy / name).touch()
+        reject_mixed()
+        (legacy / name).unlink()
+    for name in archives:
+        (legacy / name).touch()
+    reject_mixed()
+    subprocess.run([*command, "SDK_HEADERS_ONLY=1"], cwd=ROOT / "si", env=env, check=True)
+    for name in archives:
+        (libs / name).unlink()
+    subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
 
 
 def check_board(env):
@@ -246,7 +268,7 @@ def main():
         check_archives(si, env)
         check_prebuilt(si, env)
         check_vendor_headers(si.parent, env)
-        check_board_rom(si.parent, env)
+        check_vendor_inputs(si.parent, env)
     check_board(env)
 
 
