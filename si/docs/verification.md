@@ -9,6 +9,8 @@
 | `make verify TARGET=si` | Boots the flat image from reset with a simulated ROM, flash and peripherals |
 | `make check TARGET=si` | The same, the unit and [native tests](../../docs/testing.md#the-si-companion), the exchange with Main's client and the [development image](building.md#room-for-new-code) |
 | `make diff TARGET=si` | Compares the image with the factory's, function by function and in whole scenarios |
+| `make lines` | Says which lines of the sources the scenarios execute in this image |
+| `make mutations` | Tries whether the comparisons notice a change to the sources |
 
 The scenarios run Main's ARM client against both images: output changes,
 Bluetooth sessions and cold boots. `TEST_JOBS` sets the number of processes of
@@ -115,6 +117,32 @@ Together they reach 184,760 of the 188,452 instruction bytes of the factory
 image (98.04%). [Most of the rest](coverage.md) cannot run on this board, or nothing
 calls it. The figures are in `out/si/execution.json`, divided by subsystem.
 The unit tests and the exchange with Main do not count.
+
+## What the scenarios see
+
+The coverage above counts code of the factory image. Two more goals look at
+the sources of this image. They are for a module whose comparisons of
+functions are to give way to a scenario.
+
+`make -j8 lines D=profile` runs every scenario and prints how many lines of
+each directory of the sources they execute, and then the lines of `profile/`
+that none of them reached. `T=flashplay_profiles` runs one file of the
+comparisons instead, as it does for `diff`. A line counts when the image has
+code for it. [lines.py](../tests/lines.py) says what that leaves out.
+
+A line that runs is not yet a line that a test checks. `make -j8 mutations
+M=changes.txt T=flashplay_profiles` takes each line of a file of changes,
+
+```
+profile/tick.c: NEAR = 200 => NEAR = 150
+```
+
+alters the source, builds the image, runs the test and puts the source back.
+It prints which tests noticed each change, and `T` may name several. A change
+that none notices is one that an error could make too.
+[mutations.py](../tools/mutations.py) has the details. The sources and the
+image in `out/` change while it runs, so nothing else can build in that
+checkout until it ends.
 
 ## The emulator
 

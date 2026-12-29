@@ -113,3 +113,23 @@ diff-file:
 	$(COMPARE) $(ONE_FILE) $(PARALLEL)
 diff-suites:
 	$(COMPARE) tests/diff tests/scenario $(if $(K),,--execution) $(PARALLEL)
+
+# The lines of the sources that the comparisons execute in this image, see
+# tests/lines.py. T names one file as for diff, and without it every scenario
+# runs. D=profile also lists the lines of that directory which none reached.
+D ?=
+LINES := $(OUT)/lines.json
+.PHONY: lines
+lines: $(IMAGE) $(REF_LAYOUT) | $(EMU) main-elf
+	$(if $(T),$(if $(ONE_FILE),,$(error No comparison or scenario $(T) in tests)))
+	$(COMPARE) $(or $(ONE_FILE),tests/scenario) --lines $(LINES) $(PARALLEL)
+	$(PYTHON) tests/lines.py $(OUT)/si.elf $(LINES) $(D)
+
+# Whether the comparisons notice a change to the sources, see
+# tools/mutations.py. M is the file of changes, and T the files of tests that
+# run against each of them.
+M ?=
+.PHONY: mutations
+mutations:
+	$(if $(M),,$(error M names the file of changes, as in M=changes.txt T=flashplay_profiles))
+	+MAKE="$(MAKE)" $(PYTHON) tools/mutations.py "$(abspath $(M))" $(T)

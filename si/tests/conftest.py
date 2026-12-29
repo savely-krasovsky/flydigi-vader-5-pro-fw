@@ -3,7 +3,8 @@ and the report of what the comparisons with the factory image reach.
 
 A comparison of functions and a scenario each leave the factory instruction
 bytes that they executed. With --execution the run writes them to a report
-beside the ELF, see diff/execution.py.
+beside the ELF, see diff/execution.py. With --lines it writes the addresses
+that the image under test executed, see line_trace.py.
 """
 
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import line_trace
 from execution import Comparison, Run
 from machine import Machine, reference
 
@@ -54,10 +56,14 @@ def binary(elf):
 def pytest_addoption(parser):
     parser.addoption("--execution", action="store_true",
                      help="write the coverage report, which needs the complete suite")
+    parser.addoption("--lines", type=Path, metavar="FILE",
+                     help="write the executed addresses of the image under test")
 
 
 def pytest_configure(config):
     config.pluginmanager.register(Report(config), "execution-report")
+    if config.getoption("lines"):
+        config.pluginmanager.register(line_trace.Record(config.getoption("lines")), "line-record")
 
 
 class Report:

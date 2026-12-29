@@ -74,7 +74,7 @@ SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si"
 each = $(addprefix $(1)-,$(CHOSEN))
 STEPS := build verify check lint
 .PHONY: help doctor venv $(STEPS) $(foreach step,$(STEPS),$(addprefix $(step)-,main $(TELINK) si))
-.PHONY: check-link diff diff-main diff-si functions inspect compile-commands dist format format-check pinned-format clean
+.PHONY: check-link diff diff-main diff-si lines mutations functions inspect compile-commands dist format format-check pinned-format clean
 
 help:
 	@echo "Setup"
@@ -93,6 +93,8 @@ help:
 	@echo "  make -j16 diff T=pass  Run one suite of Main's comparison, in parallel parts"
 	@echo "  make -j16 diff TARGET=si T=arm_switch  Run one file of the SI's comparison"
 	@echo "  make diff ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
+	@echo "  make -j8 lines D=profile  List the lines of an SI directory that no scenario executes"
+	@echo "  make -j8 mutations M=changes.txt T=flashplay_profiles  Try whether SI tests notice changes to the sources"
 	@echo "  make functions OLD_ELF=before.elf  List the main MCU's functions that a change altered"
 	@echo "Source"
 	@echo "  make format            Rewrite the C sources with clang-format"
@@ -177,6 +179,13 @@ diff-main: $(REFERENCE)
 # The SI builds its reference from a tag too.
 diff-si:
 	+$(SI_MAKE) diff
+
+# What the tests of the SI execute of its sources and which changes to them
+# they notice, see si/docs/verification.md. M is a path from this directory.
+lines:
+	+$(SI_MAKE) lines
+mutations:
+	+$(SI_MAKE) mutations $(if $(M),M="$(abspath $(M))")
 
 functions:
 	+$(MAIN_MAKE) functions
