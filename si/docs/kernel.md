@@ -2,13 +2,18 @@
 
 [SI 3.6.0.5](../README.md)
 
-The [kernel](../kernel/) follows the RTOS of the BR23 SDK: preemptive tasks with
-eight priorities, a 100 Hz tick, and one mailbox per task.
+The [kernel](../kernel/) follows the BR23 SDK's preemptive scheduler with
+eight priorities, a 100 Hz tick and one mailbox per task.
 
 ## Tasks
 
-The [task table](../kernel/task_config.c) sets the priority, the stack in 32-bit
-words and the mailbox in bytes. A higher number runs first.
+Each application supplies a [task table](../kernel/task_config.h) ending
+with a null name. The [kernel](../kernel/task_config.c) looks up each task
+by name when it starts. The [minimal application](../tests/link/minimal/tasks.c)
+needs only `systimer`, `app_core` and `sys_event` for startup.
+
+The [gamepad table](../apps/gamepad/tasks.c) sets the priority, stack size
+in 32-bit words and mailbox size in bytes. Higher priorities run first.
 
 | Task | Priority | Stack | Mailbox | Work |
 | --- | ---: | ---: | ---: | --- |

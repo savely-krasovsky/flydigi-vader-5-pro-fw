@@ -3,6 +3,19 @@
 
 #include "kernel/task.h"
 
+typedef struct {
+    const char *name;
+    uint8_t priority;
+    uint16_t stack_words, queue_bytes;
+} TaskConfig;
+
+_Static_assert(sizeof(TaskConfig) == 12 && offsetof(TaskConfig, stack_words) == 6 &&
+                   offsetof(TaskConfig, queue_bytes) == 8,
+               "task configuration");
+
+/* Each application ends its task table with a null name. */
+extern const TaskConfig task_configs[];
+
 extern const char core_name[];
 extern const char event_name[];
 extern const char user_name[];
