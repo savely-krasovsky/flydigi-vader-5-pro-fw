@@ -1,8 +1,6 @@
 #include "usb/irq.h"
 #include "driver/p33.h"
 #include "driver/usb.h"
-#include "system/connection.h"
-#include "system/flags.h"
 #include "usb/bus.h"
 #include "usb/control.h"
 #include "usb/request.h"
@@ -105,20 +103,20 @@ static void bus_events(UsbDevice *device, unsigned events)
     if (events & USB_EVENT_RESET) {
         usb_bus_reset(device);
         usb_read_power();
-        if (link_flags_test(USB_HOST)) {
+        if (usb_bus_event(USB_EVENT_RESET)) {
             usb_state.idle = 0;
-            usb_resume_reset();
+            p33_reset();
         }
         usb_state.idle = 0;
     }
     if (events & USB_EVENT_RESUME) {
         usb_resume();
         usb_state.idle = 0;
-        usb_resume_reset();
+        if (usb_bus_event(USB_EVENT_RESUME))
+            p33_reset();
     }
     if (events & USB_EVENT_SUSPEND) {
-        if (!connection_state()->disconnect_pending || !link_flags_test(PEER_LINKED))
-            link_flags_clear(PEER_LINKED);
+        usb_bus_event(USB_EVENT_SUSPEND);
         usb_bus_reset(device);
         usb_suspend();
         usb_state.idle = 1;
@@ -152,9 +150,4 @@ INTERRUPT void usb_irq(void)
             usb_state.rx[endpoint](device, endpoint);
     }
     __builtin_pi32v2_csync();
-}
-
-void usb_request_reset(void)
-{
-    p33_reset();
 }

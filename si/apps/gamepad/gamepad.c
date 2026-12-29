@@ -23,7 +23,7 @@
 #include "system/pacing.h"
 #include "apps/gamepad/settings/settings.h"
 #include "usb/endpoint.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/hid.h"
 #include "usb/receive.h"
 #include <stddef.h>
 

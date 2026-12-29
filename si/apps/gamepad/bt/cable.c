@@ -16,7 +16,7 @@
 #include "system/mode_state.h"
 #include "system/peers.h"
 #include "apps/gamepad/settings/settings.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/hid.h"
 
 /* Home was held for this long before its release. */
 enum { PRESS_TICKS = 2 };

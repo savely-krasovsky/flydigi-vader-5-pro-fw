@@ -12,7 +12,7 @@
 #include "system/flags.h"
 #include "system/mode_state.h"
 #include "apps/gamepad/settings/rumble_profile.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/hid.h"
 #include <stdint.h>
 
 PadInput pad_input;

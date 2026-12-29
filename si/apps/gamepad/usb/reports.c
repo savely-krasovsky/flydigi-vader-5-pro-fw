@@ -1,4 +1,4 @@
-#include "usb/reports.h"
+#include "apps/gamepad/usb/reports.h"
 #include "base/hid_items.h"
 #include "usb/interface.h"
 

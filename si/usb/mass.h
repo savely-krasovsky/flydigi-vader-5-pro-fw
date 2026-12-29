@@ -52,6 +52,7 @@ int mass_start(void);
 int mass_stop(void);
 void mass_wake(UsbDevice *device);
 bool mass_launch(void);
+void mass_stop_worker(void);
 int mass_shutdown(void);
 void mass_task(void);
 unsigned mass_notify(MassNotify notify);

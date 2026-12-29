@@ -6,8 +6,6 @@
 #include "kernel/task.h"
 #include "usb/bus.h"
 #include "usb/endpoint_config.h"
-#include "usb/hid.h"
-#include "usb/interface.h"
 #include "usb/irq.h"
 #include "usb/mass.h"
 #include "usb/standard.h"
@@ -45,25 +43,13 @@ static void disconnect(uint8_t port)
     usb_release_port(&usb_port_state, port);
 }
 
-static void select_classes(uint8_t port, unsigned classes)
-{
-    unsigned slot = 0;
-    usb_set_part(port, USB_INTERFACES, NULL);
-    if (classes & USB_MASS_STORAGE) {
-        mass_start();
-        usb_set_part(port, slot++, mass_configure);
-    }
-    if (classes & USB_HID)
-        usb_set_part(port, slot, hid_configure);
-}
-
 void usb_mode(uint8_t port, unsigned classes)
 {
     if (!classes) {
         disconnect(port);
         return;
     }
-    select_classes(port, classes);
+    usb_select_classes(port, classes);
     usb_prepare_port(&usb_port_state, port);
     gpio_digital(USB_DM + 2 * port, true);
     gpio_digital(USB_DP + 2 * port, true);

@@ -1,4 +1,7 @@
 #include "usb/standard.h"
+#include "apps/gamepad/usb/device.h"
+#include "apps/gamepad/usb/hid.h"
+#include "driver/p33.h"
 #include "driver/usb.h"
 #include "kernel/task.h"
 #include "system/cable.h"
@@ -8,7 +11,6 @@
 #include "usb/control.h"
 #include "usb/device.h"
 #include "usb/hid.h"
-#include "usb/irq.h"
 
 /* Bits of link_flags(), and SECURITY_STRING of report_flags(). */
 enum { USB_ENUMERATED = 1u << 8, USB_DATA_READY = 1u << 21, SECURITY_STRING = 1u << 14 };
@@ -26,7 +28,7 @@ static inline void reset_mode(void)
     if (connection_state()->disconnect_pending)
         usb_release_radio();
     task_delay(1);
-    usb_request_reset();
+    p33_reset();
 }
 
 static void set_configuration(void)

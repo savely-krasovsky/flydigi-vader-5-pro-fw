@@ -31,6 +31,9 @@ void usb_release_port(UsbPort *ports, uint8_t port);
 
 void usb_bus_reset(UsbDevice *device);
 void usb_resume(void);
-void usb_resume_reset(void);
+
+/* Notify the application of one USB_EVENT_*. On reset and resume a true
+ * result requests a restart of the chip. */
+bool usb_bus_event(unsigned event);
 
 #endif

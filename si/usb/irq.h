@@ -5,6 +5,4 @@
 
 INTERRUPT void usb_irq(void);
 
-void usb_request_reset(void);
-
 #endif

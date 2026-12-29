@@ -30,8 +30,8 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 #include "apps/gamepad/settings/settings.h"
-#include "usb/device.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/device.h"
+#include "apps/gamepad/usb/hid.h"
 
 /* The value before the first sample of the battery. */
 enum { INITIAL_BATTERY = 160 };

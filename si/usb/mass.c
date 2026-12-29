@@ -98,6 +98,14 @@ bool mass_launch(void)
     return notified != 0;
 }
 
+void mass_stop_worker(void)
+{
+    if (mass_state.running) {
+        mass_state.running = 0;
+        mass_shutdown();
+    }
+}
+
 /* Shutdown waits for the worker to acknowledge a stop request. */
 int mass_shutdown(void)
 {

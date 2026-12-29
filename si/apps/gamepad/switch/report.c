@@ -11,7 +11,7 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 #include "usb/endpoint.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/hid.h"
 
 typedef struct {
     HidInputHeader header;

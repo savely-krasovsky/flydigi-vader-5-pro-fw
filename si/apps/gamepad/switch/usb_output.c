@@ -8,7 +8,7 @@
 #include "system/cable.h"
 #include "system/connection.h"
 #include "system/flags.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/hid.h"
 
 enum {
     SWITCH_HANDSHAKE = 0x80,

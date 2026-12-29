@@ -1,5 +1,4 @@
 #include "usb/bus.h"
-#include "driver/p33.h"
 #include "driver/usb.h"
 #include "kernel/heap.h"
 #include "usb/interface.h"
@@ -16,11 +15,6 @@ void usb_bus_reset(UsbDevice *device)
         for (unsigned i = 0; i < USB_INTERFACES; i++)
             if (usb_state.workspace->reset[i])
                 usb_state.workspace->reset[i](device, UINT32_MAX);
-}
-
-void usb_resume_reset(void)
-{
-    p33_reset();
 }
 
 void usb_resume(void)

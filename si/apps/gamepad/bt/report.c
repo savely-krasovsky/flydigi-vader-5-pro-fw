@@ -12,7 +12,7 @@
 #include "apps/gamepad/lighting/indicator.h"
 #include "system/mode_state.h"
 #include "system/pacing.h"
-#include "usb/endpoint.h"
+#include "apps/gamepad/usb/hid.h"
 #include <stddef.h>
 
 enum { INTERVAL_MIN = 2, INTERVAL_MAX = 4 };

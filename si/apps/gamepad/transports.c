@@ -1,7 +1,7 @@
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/host.h"
 #include "driver/usb.h"
-#include "usb/device.h"
+#include "apps/gamepad/usb/device.h"
 
 /* USB and Bluetooth do not know each other. Where one of them has to stop
  * the other, it asks here. */

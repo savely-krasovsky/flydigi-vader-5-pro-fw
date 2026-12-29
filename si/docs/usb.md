@@ -5,8 +5,10 @@
 The [BR23 driver](../cpu/br23/usb.c) owns the controller registers and DMA
 addresses. Its [PHY code](../cpu/br23/usb_phy.c) controls the pins and the
 connection to the host. The [device stack](../usb/) manages endpoints, class
-callbacks and buffers. The [gamepad](../apps/gamepad/usb/) supplies the
-descriptors and decides how to answer host requests and HID reports.
+callbacks and buffers. The [gamepad](../apps/gamepad/usb/device.c) selects
+the classes on connection and decides when a bus event requires a restart.
+Its [HID profile](../apps/gamepad/usb/hid.c) registers the interfaces, supplies
+the report maps and controls when to send reports.
 
 ## Modes
 
@@ -28,8 +30,9 @@ looks at the length of the device descriptor request:
 * 8 bytes reset the chip, unless it is in Switch mode already.
 
 The [configuration descriptor](../apps/gamepad/usb/descriptor.c) advertises
-350 mA in mode 12 and 500 mA in the other modes. Only mode 12 assigns an IN
-buffer to endpoint 2, alongside the OUT buffer.
+350 mA in mode 12 and 500 mA in the other modes. After opening endpoint 1,
+the [HID driver](../usb/hid.c) checks with the profile again. Only mode 12
+assigns an IN buffer to endpoint 2, alongside the OUT buffer.
 
 In mode 12 a request for a report descriptor of 187 bytes is a probe. It gets an
 empty reply. Any other length marks the host as connected.

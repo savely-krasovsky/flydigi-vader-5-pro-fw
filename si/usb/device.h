@@ -1,7 +1,6 @@
 #ifndef SI_USB_DEVICE_H
 #define SI_USB_DEVICE_H
 
-#include "system/event.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -72,11 +71,5 @@ _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 
 
 unsigned usb_register_setup(unsigned interface, UsbHandler handler);
 unsigned usb_register_reset(unsigned interface, UsbReset handler);
-/* Provided by apps/gamepad/: ends the Bluetooth connection before a mode reset. */
-void usb_release_radio(void);
-
-void usb_events_reset(void);
-
-void usb_device_dispatch(SystemEvent *event, void *context);
 
 #endif

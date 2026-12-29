@@ -4,7 +4,6 @@
 #include "kernel/tick.h"
 #include "usb/endpoint.h"
 #include "usb/endpoint_config.h"
-#include "usb/hid.h"
 #include "usb/usb_state.h"
 #include <string.h>
 
@@ -12,6 +11,7 @@ uint8_t hid_rx[USB_DMA_STRIDE] __attribute__((section(".usb_hid_dma")));
 uint8_t usb_aux_tx[USB_PACKET_SIZE + 2] __attribute__((section(".usb_hid_dma")));
 
 enum { RX_STATUS_CLEAR = 0x174 };
+enum { HID_FIRST_READY = 1, HID_SECOND_READY = 2 };
 
 unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode)
 {

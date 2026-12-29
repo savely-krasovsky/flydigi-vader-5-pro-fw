@@ -1,9 +1,10 @@
-#include "usb/hid_setup.h"
+#include "apps/gamepad/usb/hid_setup.h"
+#include "apps/gamepad/usb/hid.h"
+#include "apps/gamepad/usb/reports.h"
 #include "system/flags.h"
 #include "system/mode_state.h"
 #include "usb/control.h"
 #include "usb/hid.h"
-#include "usb/reports.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -103,7 +104,7 @@ static void hid_class_descriptor(UsbDevice *device, const UsbRequest *request)
 static void report_descriptor(UsbDevice *device, const UsbRequest *request, bool primary)
 {
     unsigned length = 0;
-    if (primary && mode_state()->mode == MODE_USB_COMPOSITE) {
+    if (primary && hid_has_auxiliary_interface()) {
         if (request->length == COMPOSITE_PROBE) {
             mode_state_set_hold(0);
         } else {

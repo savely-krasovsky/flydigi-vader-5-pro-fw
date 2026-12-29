@@ -4,7 +4,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "system/flags.h"
 #include "system/peers.h"
-#include "usb/hid.h"
+#include "apps/gamepad/usb/hid.h"
 #include <stdbool.h>
 
 enum { PAIR_ADDRESS = 1, PAIR_KEY = 2, PAIR_CONFIRM = 3, PAIR_RECONNECT = 4 };

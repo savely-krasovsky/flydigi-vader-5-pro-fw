@@ -1,6 +1,10 @@
-#include "usb/hid.h"
-#include "base/state.h"
+#include "apps/gamepad/usb/hid.h"
 #include "apps/gamepad/feedback/rumble.h"
+#include "apps/gamepad/usb/hid_setup.h"
+#include "apps/gamepad/usb/reports.h"
+#include "base/state.h"
+#include "driver/usb.h"
+#include "kernel/fault.h"
 #include "storage/router.h"
 #include "system/cable.h"
 #include "system/flags.h"
@@ -8,7 +12,8 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 #include "usb/control.h"
-#include "usb/reports.h"
+#include "usb/hid.h"
+#include <string.h>
 
 enum { OPTIONS_CHANGED = 0x55 };
 
@@ -86,6 +91,48 @@ void features_load(void)
     feature_state.saved_options[0] = 0;
     records_read(RECORD_INPUT_OPTIONS, feature_state.saved_options,
                  sizeof feature_state.saved_options);
+}
+
+static void hid_reset(UsbDevice *device, unsigned interface)
+{
+    (void)device;
+    (void)interface;
+    usb_disable_endpoint(USB_REPORT_OUT);
+    /* Reset runs in the USB interrupt and clears the shared flags in two writes. */
+    link_flags_clear(1u << 9); /* Nothing sets or reads this bit. */
+    link_flags_clear(USB_ADDRESS_SET);
+}
+
+bool hid_has_auxiliary_interface(void)
+{
+    return mode_state()->mode == MODE_USB_COMPOSITE;
+}
+
+/* Where a configuration keeps the bytes that depend on the mode. */
+enum { INTERFACE_NUMBER = 2, REPORT_LENGTH = 16 };
+
+unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface)
+{
+    (void)port;
+    if (mode_state()->mode == MODE_XINPUT)
+        memcpy(output, xinput_interfaces, sizeof xinput_interfaces);
+    else
+        memcpy(output, hid_interface, sizeof hid_interface);
+    output[INTERFACE_NUMBER] = *interface;
+    if (usb_register_setup(*interface, hid_setup) != *interface ||
+        usb_register_reset(*interface, hid_reset) != *interface)
+        cpu_assert_debug();
+    if (hid_has_auxiliary_interface()) {
+        ++*interface;
+        if (usb_register_setup(*interface, hid_aux_setup) != *interface)
+            cpu_assert_debug();
+    }
+    bool xinput = mode_state()->mode == MODE_XINPUT;
+    unsigned size = xinput ? sizeof xinput_report_descriptor : sizeof switch_report_descriptor;
+    output[REPORT_LENGTH] = size;
+    output[REPORT_LENGTH + 1] = size >> 8;
+    ++*interface;
+    return xinput ? sizeof xinput_interfaces : sizeof hid_interface;
 }
 
 typedef struct {
