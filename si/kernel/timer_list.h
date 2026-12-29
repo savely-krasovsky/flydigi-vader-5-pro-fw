@@ -46,6 +46,4 @@ extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
 
 void timer_high_dispatch(void);
 
-void timer_clock_start(void);
-
 #endif

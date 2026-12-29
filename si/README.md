@@ -46,7 +46,7 @@ of its own layer. The kernel and the drivers are the one exception.
 | Layer | Directories | What it holds |
 | --- | --- | --- |
 | base | `base` `sdk` | lists, byte access, headers of the vendor libraries |
-| board | `kernel` `driver` | the RTOS and its memory, registers, clocks, flash, power |
+| board | `kernel` `cpu/br23` `driver` | the RTOS and its memory, registers, clocks, flash, power |
 | devices | `storage` `feedback` `lighting` | records in flash, motors, LEDs |
 | system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
 | link | `link` | the SPI exchange with Main |

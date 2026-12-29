@@ -15,7 +15,7 @@ from pathlib import Path
 # from its own directory and from the layers below.
 LAYERS = {
     "base": ["base", "sdk"],
-    "board": ["kernel", "driver"],
+    "board": ["kernel", "cpu", "driver"],
     "devices": ["storage", "feedback", "lighting"],
     "system": ["system"],
     "link": ["link"],

@@ -20,8 +20,10 @@ endif
 OUT ?= out
 include sdk/Makefile.inc
 
-DIRS := base bluetooth control driver feedback input kernel lighting link profile storage switch system usb
-SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
+# Registries follow link order. The crystal settings, event service and
+# SD file system run in that order. wildcard sorts each directory separately.
+DIRS := base bluetooth control cpu/br23 driver feedback input kernel lighting link profile system storage switch usb
+SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3

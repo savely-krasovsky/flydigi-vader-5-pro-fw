@@ -6,8 +6,9 @@
 
 1. [reset.S](../kernel/reset.S) takes the parameters of the loader, clears BSS
    and copies the RAM image. The loader itself is not part of this repository.
-2. [kernel.c](../kernel/kernel.c) sets up the MMU, clocks, timers and scheduler,
-   and starts `app_core`.
+2. [kernel.c](../kernel/kernel.c) prepares the MMU and stack arena.
+   [setup_arch](../cpu/br23/setup.c) sets up the watchdog, clocks, debug unit,
+   timers and CRC. The kernel creates `app_core` and starts the scheduler.
 3. `app_core` runs the [board setup](../control/startup.c): system services,
    record stores, pins and power. Then come the ADC, the
    [user records](../bluetooth/user_config.c) and the devices. The charger is

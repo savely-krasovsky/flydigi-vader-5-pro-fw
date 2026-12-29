@@ -2,6 +2,7 @@
 #include "bluetooth/controller_task.h"
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/radio_analog.h"
+#include "cpu/br23/setup.h"
 #include "driver/br23.h"
 #include "driver/crc.h"
 #include "storage/router.h"

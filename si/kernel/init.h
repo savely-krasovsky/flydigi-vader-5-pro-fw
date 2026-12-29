@@ -30,6 +30,4 @@ extern const StartupFunction initcall_begin[], initcall_end[];
 extern const StartupFunction module_initcall_begin[], module_initcall_end[];
 extern const StartupFunction late_initcall_begin[], late_initcall_end[];
 
-int radio_defaults(void);
-
 #endif

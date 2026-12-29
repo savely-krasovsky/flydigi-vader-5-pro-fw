@@ -6,6 +6,7 @@
 INTERRUPT void timer_clock_irq(void);
 /* Load the period of the timer. Returns the control word that starts it. */
 unsigned timer_setup(void);
+void timer_clock_start(void);
 void timer_clock_delay(unsigned ticks);
 
 /* Provided by driver/clock.c, which calls them around a change of the clock. */

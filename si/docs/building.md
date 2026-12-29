@@ -7,6 +7,12 @@ the [image builder](../tools/image.py) flattens the ELF into `si.bin`, the raw
 program that the loader starts. The build needs neither the factory image nor
 `si/tests/`.
 
+The [early initcalls](../linker/init.ld) follow the order of the source
+directories in the Makefile. The [crystal settings](../cpu/br23/setup.c)
+come first, then the [event dispatcher](../system/event_registry.c), then
+[SD file system setup](../storage/sdfile.c). The [registry test](../tests/test_layout.py)
+checks the linked order.
+
 ## Compiler options
 
 The options are those of JieLi's
