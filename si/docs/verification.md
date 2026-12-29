@@ -73,6 +73,7 @@ about code behind a modelled call.
 | --- | --- | --- | --- |
 | Bytes after a legacy PIN of four digits | Twelve bytes of a neighbouring table | Zeros | The declared length is four. The factory reads past its constant |
 | The octet after an ATT fragment | Copied to the buffer, not sent | Not copied | It is outside the source |
+| [Read Blob](../bluetooth/attributes.c) past the LE report map | Reads beyond the map | ATT Invalid Offset | At offset 196 the value ends and both images return an empty fragment. [The boundary test](../tests/test_bluetooth.py) also checks offsets above it |
 | Motor levels for Main | Main's command writes both in one instruction group, which no interrupt can divide. The outputs of an Xbox host and of Flashplay write them one after the other, so that Main can get one new level and one old | Always written under an interrupt lock | The SPI interrupt must see both levels or neither, and the compiler does not promise the group |
 | Unsupported wake pad, if the requested reset does not happen | Routes the low byte of the caller's R4 | Routes line 0 | The register has no defined value |
 | Vendor search timeout | Six bytes of the P33 routine in an event | Six bytes of the code at the same address | The event is built from a pointer that has just been cleared |
@@ -97,15 +98,13 @@ Both images share these faults of the factory firmware:
   they go to flash. The scenario of the cable does not compare them.
 
 These look like faults too, but only from reading the code. No test reproduces
-them, and this image keeps them. The first five let the other side of a
+them, and this image keeps them. The first four let the other side of a
 connection read or write memory out of bounds:
 
 * A block of an update over [the serial profile](../bluetooth/serial.c) is copied
   to the place that its number gives, up to 4 KiB into a buffer of 1 KiB.
 * A [Flashplay command](../profile/command.c) of up to 255 bytes is copied into a
   mailbox of 100 before its length is checked.
-* A read of the LE [report map](../bluetooth/attributes.c) with an offset past its
-  end sends 22 bytes from behind it.
 * A console's request for [SPI flash](../switch/spi_page.c) can name up to 255
   bytes, more than the reply or the page has.
 * The [LE receiver](../bluetooth/le_rx.c) never compares the MIC, and an encrypted

@@ -1,6 +1,9 @@
-"""Controller byte order and standard library interoperability."""
+"""Controller byte order, standard library interoperability and ATT replies."""
 
 import hashlib
+from struct import pack
+
+import pytest
 
 from addresses import at, field
 from kernel import seed_scheduler
@@ -71,3 +74,20 @@ def test_fields(si):
         assert si.call("packet_size", DATA, args) == size
         assert si.call("packet_encode", out, DATA, args) == len(expected)
         assert si.load(out-1, len(expected)+2) == b"[" + expected + b"]"
+
+
+@pytest.mark.parametrize("offset, expected, complete", [
+    (195, b"\x0d\xc0", 1),  # End Collection
+    (196, b"\x0d", 1),      # Empty fragment at the end of the value
+    (197, b"\x01\x0c\x15\x00\x07", 0),  # Invalid Offset
+    (0xffff, b"\x01\x0c\x15\x00\x07", 0),
+])
+def test_read_blob_boundary(si, offset, expected, complete):
+    replies = []
+    si.hook("hci_send_acl", lambda data, size, *_: replies.append(si.load(data, size)))
+    packet = pack("<4HBHH", 0x50, 9, 5, 4, 12, 21, offset)
+    si.store(DATA, packet)
+    si.call("host_acl", DATA, len(packet))
+    header = pack("<4H", 0x50, len(expected)+4, len(expected), 4)
+    assert replies == [header + expected]
+    assert si.read(at("host_state", "control"), "B") == (complete,)

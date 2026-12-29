@@ -136,6 +136,11 @@ void att_read_blob(uint16_t handle)
         return;
     touch_report_read = 1;
     unsigned offset = le_session.request.end;
+    if (offset > sizeof touch_report) {
+        enum { INVALID_OFFSET = 7 };
+        att_error(handle, ATT_READ_BLOB, INVALID_OFFSET);
+        return;
+    }
     unsigned remaining = sizeof touch_report - offset;
 
     const uint8_t *value = touch_report + offset;
