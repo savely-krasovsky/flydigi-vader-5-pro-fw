@@ -1,4 +1,5 @@
 #include "driver/usb.h"
+#include "cpu/br23/usb_regs.h"
 #include "driver/br23.h"
 #include "kernel/interrupt.h"
 #include <stdbool.h>
@@ -6,20 +7,20 @@
 enum { USB_RELEASE_RESET = 4, READ = 1u << 14, ACK = 1u << 15, RETRIES = 20000 };
 
 /* EP0 shares a DMA address between directions. */
-void usb_set_tx_dma(unsigned endpoint, uint8_t *buffer)
+void usb_set_tx_dma(unsigned endpoint, uintptr_t address)
 {
     if (!endpoint)
-        USB_CONTROL_ADDRESS = (uintptr_t)buffer;
+        USB_CONTROL_ADDRESS = address;
     else
-        USB_DMA[endpoint - 1].tx = (uintptr_t)buffer;
+        USB_DMA[endpoint - 1].tx = address;
 }
 
-void usb_set_rx_dma(unsigned endpoint, uint8_t *buffer)
+void usb_set_rx_dma(unsigned endpoint, uintptr_t address)
 {
     if (!endpoint)
-        USB_CONTROL_ADDRESS = (uintptr_t)buffer;
+        USB_CONTROL_ADDRESS = address;
     else
-        USB_DMA[endpoint - 1].rx = (uintptr_t)buffer;
+        USB_DMA[endpoint - 1].rx = address;
 }
 
 void usb_set_tx_count(unsigned endpoint, unsigned count)
@@ -104,11 +105,22 @@ unsigned usb_rx_status(unsigned endpoint)
     return read_status(endpoint, USB_RXCSR_L);
 }
 
+uint8_t usb_rx_status_low_locked(unsigned endpoint)
+{
+    usb_select(endpoint);
+    return usb_read(USB_RXCSR_L);
+}
+
+void usb_write_rx_low_locked(uint8_t value)
+{
+    usb_write(USB_RXCSR_L, value);
+}
+
 unsigned usb_rx_count(unsigned endpoint)
 {
     critical_enter();
-    usb_select(endpoint);
-    unsigned count = usb_read(USB_RXCSR_L) & USB_RX_READY ? read_pair(USB_RXCOUNT_L) : 0;
+    uint8_t status = usb_rx_status_low_locked(endpoint);
+    unsigned count = status & USB_RX_READY ? read_pair(USB_RXCOUNT_L) : 0;
     interrupt_unlock();
     return count;
 }
@@ -130,6 +142,29 @@ void usb_write_tx_csr(unsigned endpoint, unsigned value)
 void usb_write_rx_csr(unsigned endpoint, unsigned value)
 {
     write_status(endpoint, USB_RXCSR_L, value);
+}
+
+static void set_packet_limit(unsigned endpoint, unsigned reg)
+{
+    enum { MAX_PACKET = 0x3ff };
+    critical_enter();
+    usb_select(endpoint);
+    usb_write(reg, MAX_PACKET);
+    interrupt_unlock();
+}
+
+/* SI releases the interrupt mask between MAXP and the FIFO reset. */
+void usb_reset_tx_fifo(unsigned endpoint)
+{
+    enum { USB_TX_FLUSH = 8 };
+    set_packet_limit(endpoint, USB_TXMAXP);
+    usb_write_tx_csr(endpoint, USB_TX_FLUSH | USB_TX_CLEAR_TOGGLE);
+}
+
+void usb_reset_rx_fifo(unsigned endpoint)
+{
+    set_packet_limit(endpoint, USB_RXMAXP);
+    usb_write_rx_csr(endpoint, USB_RX_FLUSH | USB_RX_CLEAR_TOGGLE);
 }
 
 void usb_set_address(unsigned address)

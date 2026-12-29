@@ -1,24 +1,22 @@
 #include "usb/endpoint_config.h"
 #include "driver/usb.h"
-#include "kernel/interrupt.h"
 #include "usb/endpoint.h"
 #include "usb/usb_state.h"
 
 uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
 UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
 
-enum { MAX_PACKET = 0x3ff };
-
 void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer)
 {
     UsbEndpoints *endpoints = usb_state.endpoints[port];
     if (!endpoints)
         return;
-    usb_set_rx_dma(endpoint, buffer);
+    uintptr_t dma = (uintptr_t)buffer;
+    usb_set_rx_dma(endpoint, dma);
     if (!endpoint)
         endpoints->control = buffer;
     else
-        endpoints->rx[endpoint - 1] = (uintptr_t)buffer;
+        endpoints->rx[endpoint - 1] = dma;
 }
 
 uint8_t *usb_take_rx(unsigned endpoint)
@@ -66,18 +64,15 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
         UsbEndpoints *endpoints = usb_state.endpoints[0];
         unsigned endpoint = address & USB_ENDPOINT_MASK;
         if (endpoints) {
-            usb_set_tx_dma(endpoint, buffer);
+            uintptr_t dma = (uintptr_t)buffer;
+            usb_set_tx_dma(endpoint, dma);
             if (!endpoint)
                 endpoints->control = buffer;
             else
-                endpoints->tx[endpoint - 1] = (uintptr_t)buffer;
+                endpoints->tx[endpoint - 1] = dma;
             *endpoint_entry(endpoints->tx_size, endpoint) = USB_PACKET_SIZE;
         }
-        critical_enter();
-        usb_select(endpoint);
-        usb_write(USB_TXMAXP, MAX_PACKET);
-        interrupt_unlock();
-        usb_write_tx_csr(endpoint, USB_TX_FLUSH | USB_TX_CLEAR_TOGGLE);
+        usb_reset_tx_fifo(endpoint);
         if (type == USB_ISOCHRONOUS)
             usb_write_tx_csr(endpoint, USB_CSR_ISO);
         if (interrupts)
@@ -90,11 +85,7 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
         UsbEndpoints *endpoints = usb_state.endpoints[0];
         if (endpoints)
             *endpoint_entry(endpoints->rx_size, endpoint) = USB_PACKET_SIZE;
-        critical_enter();
-        usb_select(endpoint);
-        usb_write(USB_RXMAXP, MAX_PACKET);
-        interrupt_unlock();
-        usb_write_rx_csr(endpoint, USB_RX_FLUSH | USB_RX_CLEAR_TOGGLE);
+        usb_reset_rx_fifo(endpoint);
         if (type == USB_BULK)
             usb_set_rx_bank(endpoint, buffer);
         else {

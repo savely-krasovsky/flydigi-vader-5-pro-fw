@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-/* The USB connection as the rest of the firmware sees it. usb/standard.c sets
- * linked when a host configures the device, and the applications clear it.
+/* The USB connection as the rest of the firmware sees it. The gamepad sets
+ * linked in apps/gamepad/usb/setup.c when the host configures the device.
  * phase is how far the Switch handshake over USB has come: switch/ advances
  * it, and a new configuration starts it again. */
 typedef struct {
