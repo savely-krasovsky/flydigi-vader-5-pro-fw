@@ -7,8 +7,9 @@
 1. [reset.S](../kernel/reset.S) takes the parameters of the loader, clears BSS
    and copies the RAM image. The loader itself is not part of this repository.
 2. [kernel.c](../kernel/kernel.c) prepares the MMU and stack arena.
-   [setup_arch](../cpu/br23/setup.c) sets up the watchdog, clocks, debug unit,
-   timers and CRC. The kernel creates `app_core` and starts the scheduler.
+   [setup_arch](../cpu/br23/setup.c) sets up the four-second watchdog,
+   clocks, debug unit, timers and CRC. The kernel creates `app_core` and
+   starts the scheduler.
 3. [The application task](../system/init.c) checks library versions and runs
    the early and platform initcalls. The radio sets both crystal capacitors
    to 4, the event service starts, then the file system and record stores.
@@ -48,7 +49,7 @@ nonzero pause value, but [USB reports](../usb/endpoint.c) only for 1.
 
 ## Battery
 
-[Timer 3](../driver/adc.c) scans the ADC at 10 kHz. After the first battery
+[Timer 3](../cpu/br23/adc.c) scans the ADC at 10 kHz. After the first battery
 sample it takes a reference sample, then repeats 20 battery samples and one
 reference. The voltage uses the mean of eight samples of each. The reference
 is 1168 mV, corrected in steps of 3.2 mV from the eFuse. The battery is behind

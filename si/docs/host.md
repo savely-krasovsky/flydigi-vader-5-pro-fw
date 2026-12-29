@@ -109,8 +109,8 @@ After the subscription the host asks for an interval of 11.25 ms, a latency of
 99 and a timeout of 6 s. It accepts every update that a peer asks for.
 
 Pairing is the [legacy method](../bluetooth/smp.c), with
-[AES in software](../bluetooth/aes128.c). The [AES](../driver/crypto.c) and
-[CCM](../driver/ccm.c) hardware serves the controller.
+[AES in software](../bluetooth/aes128.c). The [AES](../cpu/br23/crypto.c) and
+[CCM](../cpu/br23/ccm.c) hardware serves the controller.
 [Tests](../tests/diff/test_diff_le_acl.py)
 
 ## Serial profile

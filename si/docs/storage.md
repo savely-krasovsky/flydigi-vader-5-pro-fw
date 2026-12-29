@@ -5,8 +5,8 @@
 ## SPI0 and instruction fetch
 
 Code runs from the same flash that holds the records. The serial flash
-controller (SFC) must be off while the [flash driver](../driver/flash.c) uses
-SPI0, or while the [clock divider](../driver/sfc.c) changes. All code that runs
+controller (SFC) must be off while the [flash driver](../cpu/br23/flash.c) uses
+SPI0, or while the [clock divider](../cpu/br23/sfc.c) changes. All code that runs
 in between has to be in RAM, with interrupts off.
 [ramcode.ld](../linker/ramcode.ld) collects these functions from the
 `.ram_code` sections of the drivers. The [tests](../tests/flash.py)
@@ -25,7 +25,7 @@ These quirks of the factory driver remain:
 * A direct read supports SFC modes 0 to 7 and a 16-bit length. The caller sees
   success in any case.
 
-The [cache](../driver/flash.c) has 128 sets of four 32-byte lines. The emulator
+The [cache](../cpu/br23/flash.c) has 128 sets of four 32-byte lines. The emulator
 does not model the write that starts an invalidation, so its effect is untested.
 
 ## Flash map

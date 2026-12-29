@@ -71,7 +71,7 @@ vectors, MMU table and bootloader update area keep their hardware addresses.
 The serial flash driver, clock divider, P33 and power-down run from RAM while
 flash cannot serve instruction fetches. The interrupt masks, context switch and
 MMU routines run there too. The source selects `.ram_code` or one of its
-subsections with a [pragma](../driver/sfc.c) or an attribute such as
+subsections with a [pragma](../cpu/br23/sfc.c) or an attribute such as
 [`KERNEL_RAM`](../kernel/context.h). The [link test](../tests/test_layout.py)
 checks which RAM functions can call flash. The [flash tests](../tests/flash.py)
 reject any fetch outside RAM while the controller is off.
@@ -85,7 +85,7 @@ record stores in `.syscfg.2.ops` to `.syscfg.0.ops`, highest priority first.
 
 The program starts at flash offset 0x30c0 and executes at 0x1e000c0. Behind it
 `cfg_tool.bin` begins at 0x3841c, so the program can take 217,948 bytes. The
-linker rejects a larger one. The image takes about 204,000.
+linker rejects a larger one. The image takes about 203,000.
 
 The first protected range of the flash ends at 0x39000. Nothing is known to be
 free between it and the records at 0x7c000. An image linked with

@@ -1,6 +1,6 @@
 #include "kernel/timer_clock.h"
 #include "driver/br23.h"
-#include "driver/clock_lookup.h"
+#include "driver/clock.h"
 #include "kernel/timer.h"
 #include "kernel/timer_list.h"
 #include "kernel/timer_state.h"

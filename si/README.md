@@ -40,8 +40,8 @@ Space Station 4.2.2.3.
 
 ## Layers
 
-A directory includes itself and the layers below it, never another directory
-of its own layer. The kernel and the drivers are the one exception.
+Each top-level directory includes its own headers and those of lower layers.
+The kernel, BR23 code and driver interfaces can also include one another.
 
 | Layer | Directories | What it holds |
 | --- | --- | --- |
@@ -64,10 +64,16 @@ and names the layer that provides it, and a file of that layer defines it.
 
 ## Files
 
-A `.c` file has a header of the same name with what it offers. A header
-without one holds types, or state for its own directory. A file without one
-implements functions that other headers declare: the calls upwards described
-above and the hooks of the vendor libraries.
+The [driver interfaces](driver/) sit alongside the device manager.
+[cpu/br23](cpu/br23/) holds the chip drivers and their private headers.
+The [gamepad board](apps/gamepad/board/) provides the pin assignments,
+device settings and board hooks. For example, the
+[charger driver](cpu/br23/charger_start.c) reads the settings that the
+[board](apps/gamepad/board/devices.c) passes through the device node.
+
+Elsewhere a `.c` file usually has a header of the same name. A header on its
+own holds types or local state. A source file can also implement a hook
+declared by another module or by a vendor library.
 
 ## State
 

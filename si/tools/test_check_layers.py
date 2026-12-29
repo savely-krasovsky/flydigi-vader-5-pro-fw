@@ -16,7 +16,7 @@ CLEAN = {
     "kernel/tick.h": '#include "base/list.h"\n#include "driver/clock.h"\n',
     "kernel/reset.S": '#include "driver/clock.h"\n',
     "driver/clock.h": '#include "base/list.h"\nunsigned clock_rate(void);\n',
-    "driver/clock.c": '#include "driver/clock.h"\n#include "kernel/tick.h"\n',
+    "cpu/br23/clock.c": '#include "driver/clock.h"\n#include "kernel/tick.h"\n',
     "storage/records.c": '#include "storage/records.h"\n#include "driver/clock.h"\n',
     "system/flags.h": "const struct Flags *flags(void);\n",
     "system/flags.c": '#include "system/flags.h"\n#include "storage/records.h"\n',
@@ -28,6 +28,7 @@ CLEAN = {
     "input/reports.c": '#include "input/reports.h"\n#include "usb/device.h"\n',
     "switch/report.c": '#include "switch/report.h"\n#include "input/reports.h"\n',
     "profile/report.c": '#include "profile/report.h"\n#include "bluetooth/hci.h"\n',
+    "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
     "control/user.c": '#include "switch/report.h"\n#include "profile/report.h"\n',
 }
 
@@ -58,7 +59,9 @@ def check_layer_rules():
                          ("storage/records.c", "system/flags.h"), ("system/flags.h", "link/bus.h"),
                          ("link/bus.c", "usb/device.h"), ("bluetooth/hci.c", "input/reports.h"),
                          ("input/reports.c", "switch/report.h"),
-                         ("profile/report.c", "control/user.h")):
+                         ("profile/report.c", "control/user.h"),
+                         ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
+                         ("apps/gamepad/board/board.c", "control/user.h")):
         layer = check_layers.layer_of(name.split("/")[0], check_layers.LAYERS)
         expect({name: f'#include <stdint.h>\n#include "{target}"\n'},
                (f"{name}:2: includes {target}:", f"{layer} includes itself and the layers below"))
@@ -72,6 +75,9 @@ def check_layer_rules():
 
 
 def check_state():
+    expect({"cpu/br23/clock_plan.h": "extern unsigned rate;\n",
+            "apps/gamepad/board/board.c": '#include "cpu/br23/clock_plan.h"\n'},
+           ("apps/gamepad/board/board.c:1:", "clock_plan.h shows variables of cpu"))
     reach = {"input/reports.c": '#include "usb/usb_state.h"\n'}
     rule = "usb/usb_state.h shows variables of usb"
     expect(reach, ("input/reports.c:1: includes usb/usb_state.h:", rule))

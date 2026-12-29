@@ -2,7 +2,7 @@
 #include "base/state.h"
 #include "driver/br23.h"
 #include "driver/clock_client.h"
-#include "driver/clock_lookup.h"
+#include "driver/clock.h"
 #include "driver/power.h"
 #include "kernel/idle.h"
 #include "kernel/interrupt.h"

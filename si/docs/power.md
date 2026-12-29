@@ -5,7 +5,7 @@
 ## Clocks
 
 The PLL runs at 480 MHz. The chip starts at 192 MHz, the dongle lowers it to 96
-MHz, and USB needs 192 MHz. The [clock plan](../driver/clock_plan.c) takes the
+MHz, and USB needs 192 MHz. The [clock plan](../cpu/br23/clock_plan.c) takes the
 first profile that is fast enough:
 
 | System, MHz | Peripherals, MHz | Core voltage |
@@ -25,12 +25,12 @@ the PLL or the crystal, so the tests only check the registers.
 
 ## Sleep
 
-The PMU has its registers behind the [P33 bus](../driver/p33.c). Each transfer
+The PMU has its registers behind the [P33 bus](../cpu/br23/p33.c). Each transfer
 holds the interrupt lock and runs from RAM.
 
-[power_sleep](../driver/power.c) takes the deadlines of the scheduler and the
-other clients and sets the [wake timer](../driver/wake_timer.c). Then it tells
-the clients, saves the [peripherals](../driver/power_io.c) and lowers the
+[power_sleep](../cpu/br23/power.c) takes the deadlines of the scheduler and the
+other clients and sets the [wake timer](../cpu/br23/wake_timer.c). Then it tells
+the clients, saves the [peripherals](../cpu/br23/power_io.c) and lowers the
 regulators. The flash controller is off in standby. After an early wake the
 scheduler advances by the time that has really passed.
 
@@ -39,23 +39,24 @@ registers and the emulated boots never enter standby. The
 [tests](../tests/diff/test_diff_power_cycle.py) set the flag themselves. Whether
 the controller ever sets it in use is not known.
 
-The [RC clock](../driver/sleep_clock.c) is calibrated against the main clock.
+The [RC clock](../cpu/br23/sleep_clock.c) is calibrated against the main clock.
 While its source changes, its rate can be zero. A division by it then gives
 zero, as the divide instruction of the factory code does.
 
 ## Wake sources
 
-[wake_source.c](../driver/wake_source.c) handles the wake pins, the charger
+[wake_source.c](../cpu/br23/wake_source.c) handles the wake pins, the charger
 comparators and the RTC pads. Bit 7 of the source reports a fault: the handler
 reads the registers and stops. For an RTC pad the factory takes the pad number
 from the byte at address 0. What writes that byte is not known.
 
 ## Charger
 
-The [charger](../driver/charger_start.c) stops at 4.2 V and an end current of 15
-mA. At startup it takes 20 samples 1 ms apart. Six with a supply are enough.
+The [board settings](../apps/gamepad/board/devices.c) select 4.2 V and an end
+current of 15 mA. At startup the [driver](../cpu/br23/charger_start.c) takes
+20 samples 1 ms apart. Six with a supply are enough.
 
-Later the comparators wake it, and a [2 ms timer](../driver/charger_detect.c)
+Later the comparators wake it, and a [2 ms timer](../cpu/br23/charger_detect.c)
 waits for a stable state:
 
 | State | Samples | Effect |
@@ -70,7 +71,7 @@ comparators.
 
 ## Shutdown
 
-The [shutdown](../driver/shutdown.c) stops the user task, selects the LDO, arms
+The [shutdown](../cpu/br23/shutdown.c) stops the user task, selects the LDO, arms
 the wake sources and cuts the power from a loop in RAM with interrupts masked.
 If the 5 V input has already changed, it asks for a reset first. It also asks
 for one on each pass after 100 attempts.

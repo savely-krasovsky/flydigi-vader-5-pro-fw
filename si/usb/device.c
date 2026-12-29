@@ -1,7 +1,7 @@
 #include "usb/device.h"
 #include "base/state.h"
 #include "driver/br23.h"
-#include "driver/clock_switch.h"
+#include "driver/clock.h"
 #include "kernel/interrupt.h"
 #include "usb/bus.h"
 #include "usb/controller.h"

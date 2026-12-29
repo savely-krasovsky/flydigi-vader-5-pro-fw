@@ -55,20 +55,20 @@ configuration of this board.
 A clock query compares a name with the rows of a table until the first match.
 Each caller asks for a fixed name, so the later comparisons and the other rates
 never run. The factory repeats the query in every caller. Here it is one
-[function](../driver/clock_lookup.c).
+[function](../cpu/br23/clock_lookup.c).
 
 | Caller | Name | Bytes |
 | --- | --- | ---: |
 | [`dongle_transition`](../control/dongle.c) | sys | 112 |
-| [`app_core`](../system/init.c), [ADC startup](../driver/adc.c) | lsb | 102 |
+| [`app_core`](../system/init.c), [ADC startup](../cpu/br23/adc.c) | lsb | 102 |
 | [`tick_start`](../kernel/tick.c) | sys | 110 |
 | `tick_restart` | sys | 110 |
 | `tick_resume`, two queries | sys | 220 |
-| [`nor_enter`](../driver/nor_bus.c) | sys | 110 |
-| [`charger_start`](../driver/charger_start.c) | timer | 72 |
+| [`nor_enter`](../cpu/br23/nor_bus.c) | sys | 110 |
+| [`charger_start`](../cpu/br23/charger_start.c) | timer | 72 |
 | [`timer_clock_start`](../kernel/timer_list.c) | timer | 68 |
-| [`timer_clock_restart`](../driver/clock.c) | timer | 68 |
-| [`spi_set_rate`](../driver/spi.c) | spi | 50 |
+| [`timer_clock_restart`](../cpu/br23/clock.c) | timer | 68 |
+| [`spi_set_rate`](../cpu/br23/spi.c) | spi | 50 |
 
 ### Queues and empty tables
 
@@ -99,14 +99,14 @@ never run. The factory repeats the query in every caller. Here it is one
 ### Wake pads, Home and shutdown
 
 * The [board](../apps/gamepad/board/power.c) wakes from PA15, D+ and the
-  [charger](../driver/charger_start.c). Two returns in the factory's
+  [charger](../cpu/br23/charger_start.c). Two returns in the factory's
   `wake_pin_configure` need a pin outside every group that the function itself
   selects from.
 * Home comes from Main over SPI. The [local key](../apps/gamepad/board/buttons.c) always
   reads as released, so the branches for a held key in
   [gamepad.c](../input/gamepad.c) and [bluetooth.c](../control/bluetooth.c)
   never run.
-* [`shutdown_power_off`](../driver/shutdown.c) repeats its request until the
+* [`shutdown_power_off`](../cpu/br23/shutdown.c) repeats its request until the
   power is gone, so the loop after the call never runs.
 
 ### Calls that do not return

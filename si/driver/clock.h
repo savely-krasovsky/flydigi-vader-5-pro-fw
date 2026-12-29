@@ -1,6 +1,8 @@
 #ifndef SI_CLOCK_H
 #define SI_CLOCK_H
 
-void clock_read_status(void);
+/* The rate in Hz, or a negative value if the name is unknown. */
+int clock_lookup(const char *name);
+void clock_set(const char *name, unsigned hz);
 
 #endif

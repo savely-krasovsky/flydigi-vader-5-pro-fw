@@ -5,8 +5,9 @@
 The main MCU, an MH2113 with a Cortex-M3 core, processes input, applies the
 profile and drives the motors. The two Telink B80 chips carry its reports
 to the PC. Main also talks over SPI to a JieLi BR23 companion. Main calls
-it the display board and the updater calls it SI. The SI reconstruction is
-still partial.
+it the display board and the updater calls it SI. The
+[SI tests](../si/docs/verification.md) compare it with the factory application
+in an emulator. The rebuilt image has not run on a controller.
 
 ```mermaid
 flowchart LR
@@ -35,6 +36,17 @@ USB endpoints.
 `common/` is compiled once per image, with `F5_CONTROLLER` or `F5_DONGLE` defined, and
 reaches the image through the `app.h` of its directory. Frame, packet and report
 layouts are in [protocol.h](../telink/common/protocol.h).
+
+## SI startup
+
+The [BR23 code](../si/cpu/br23/) brings up the chip and implements the
+hardware drivers. The [application task](../si/system/init.c) runs the early
+services before it calls [board_init](../si/apps/gamepad/board/board.c).
+The board supplies the [SPI routes](../si/apps/gamepad/board/spi.c),
+[wake pins](../si/apps/gamepad/board/power.c) and
+[charger settings](../si/apps/gamepad/board/devices.c). After the board is
+ready, [app_main](../si/apps/gamepad/app_main.c) selects the dongle application.
+See [startup](../si/docs/startup.md) for the full order.
 
 ## Main
 
