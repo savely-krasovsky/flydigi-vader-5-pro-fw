@@ -29,6 +29,5 @@ extern volatile uint8_t controller_pending;
 
 void controller_start_layers(void);
 void controller_receive(int type, const uint8_t *packet, int size);
-void controller_route_acl(const uint8_t *packet, unsigned size);
 
 #endif

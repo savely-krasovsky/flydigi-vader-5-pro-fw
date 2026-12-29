@@ -2,7 +2,7 @@
 #include "base/state.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/bytes.h"
-#include "bluetooth/controller.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/le_session.h"
 #include "bluetooth/smp_block.h"
 #include "bluetooth/smp_packets.h"

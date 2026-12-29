@@ -1,6 +1,6 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/bytes.h"
-#include "bluetooth/capabilities.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_connection.h"

@@ -1,6 +1,6 @@
 #include "bluetooth/le_acl.h"
 #include "bluetooth/att_packet.h"
-#include "bluetooth/controller.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/flashplay.h"
 #include "bluetooth/gatt.h"
 #include "bluetooth/host_state.h"

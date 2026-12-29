@@ -1,6 +1,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller_log.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/hci_command.h"
 #include "bluetooth/transport.h"
 #include <string.h>

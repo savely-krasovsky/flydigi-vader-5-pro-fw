@@ -1,6 +1,6 @@
 #include "bluetooth/notification.h"
 #include "bluetooth/channels.h"
-#include "bluetooth/controller.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/le_packet.h"
 #include "bluetooth/le_session.h"

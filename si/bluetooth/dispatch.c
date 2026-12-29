@@ -3,6 +3,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/format.h"
 #include "bluetooth/hci_codes.h"
 #include "bluetooth/hci_command.h"

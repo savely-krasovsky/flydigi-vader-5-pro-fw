@@ -1,5 +1,6 @@
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/channels.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/radio_rx.h"
 #include "bluetooth/radio_test_rx.h"
 #include "bluetooth/role_rx.h"

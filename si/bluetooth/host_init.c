@@ -1,7 +1,7 @@
 #include "bluetooth/host_init.h"
 #include "bluetooth/bytes.h"
-#include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/controller_port.h"
 #include "bluetooth/hci_codes.h"
 #include "bluetooth/hci_command.h"
 #include "bluetooth/host_advertising.h"

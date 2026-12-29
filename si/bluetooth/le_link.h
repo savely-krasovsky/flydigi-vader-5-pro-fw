@@ -38,7 +38,7 @@ enum { LE_ESTABLISHING = 6, LE_ESTABLISHED = 7, LE_TERMINATED = 8 };
 enum { LE_ROLE_CENTRAL, LE_ROLE_PERIPHERAL };
 
 /* The connection handles begin here. LeLayer.handles has a bit for each. */
-enum { LE_HANDLE_BASE = 0x50, LE_HANDLES = 16 };
+enum { LE_HANDLES = 16 };
 
 /* The supervision timeout is in units of 10 ms. */
 enum { LE_TIMEOUT_MS = 10 };
@@ -136,7 +136,6 @@ void le_send_acl(unsigned handle, const uint8_t *packet, int length);
 void le_push_acl(const uint8_t *packet);
 void le_deliver_acl(LeLink *link, struct LeReceive *packet);
 void le_receive_data(LeLink *link, struct LeReceive *packet);
-void le_release_acl(uint8_t *acl);
 uint8_t le_instant_passed(uint16_t instant, uint16_t current);
 void le_reset(void);
 

@@ -5,7 +5,6 @@
 #include <stdint.h>
 
 extern volatile uint8_t classic_rx_resumed;
-void classic_release_acl(uint8_t *data);
 void radio_block_rx(RadioLink *link);
 void radio_resume_rx(RadioLink *link);
 void radio_drain_rx(RadioLink *link, unsigned slot);

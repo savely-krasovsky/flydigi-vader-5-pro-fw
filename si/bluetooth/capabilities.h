@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { HANDLE_MASK = 0xfff, LAST_FEATURE_PAGE = 2 };
+enum { LAST_FEATURE_PAGE = 2 };
 
 typedef struct {
     /* The host parameter block and pending handles are byte addressed. */
@@ -50,7 +50,6 @@ _Static_assert(sizeof(HciInfo) == 160 && offsetof(HciInfo, hci_revision) == 10 &
 
 extern HciInfo hci_info;
 void hci_init_version(void);
-void hci_set_address(const uint8_t address[6]);
 int hci_read_buffers(uint16_t opcode);
 int hci_read_status(uint16_t opcode, const uint8_t *parameters);
 
