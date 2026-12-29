@@ -151,9 +151,10 @@ $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T $(
 $(PYTHON) tools/relocations.py $@
 endef
 
-# Replacing an external archive at the same path needs a new link only.
-BT_ID := $(if $(strip $(BT_LIB_DIR)),$(call input_id,$(wildcard $(BT_LIBS))))
-BUILD_LIST := $(strip $(APP_SOURCES) $(abspath $(BT_LIBS) $(ROM_SCRIPT)) $(BT_ID))
+# Replacing a board ROM map or an external archive can preserve its old
+# modification time. Only the link needs to see the new contents.
+LINK_ID := $(call input_id,$(wildcard $(ROM_SCRIPT) $(if $(strip $(BT_LIB_DIR)),$(BT_LIBS))))
+BUILD_LIST := $(strip $(APP_SOURCES) $(abspath $(BT_LIBS) $(ROM_SCRIPT)) $(LINK_ID))
 ifneq ($(BUILD_LIST),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
 endif

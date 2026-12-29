@@ -186,11 +186,23 @@ def check_vendor_inputs(root, env):
     archives = ("btctrler.a", "crypto_toolbox_Osize.a")
     for name in archives:
         (libs / name).touch()
-    command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", f"OUT={out}",
-               str(out / ".sources")]
-    board = f"ROM_SCRIPT={PLATFORM}/linker/rom.ld"
+    make = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", f"OUT={out}"]
+    command = [*make, str(out / ".sources")]
+    script = root / "board.ld"
+    board = f"ROM_SCRIPT={script}"
+    objects = [str(out / "apps/gamepad/board/spi.o"), str(out / "sdk/kernel/tick.o")]
+    script.write_text("rom_entry = 1;\n")
+    os.utime(script, (1, 1))
+    subprocess.run([*command, board, *objects], cwd=ROOT / "si", env=env, check=True)
+    subprocess.run([*command, board, *objects, "-q"], cwd=ROOT / "si", env=env, check=True)
+    # Replacing only the map at the same path needs a new link, but the
+    # application and SDK objects still use the same declarations.
+    script.write_text("rom_entry = 2;\n")
+    os.utime(script, (1, 1))
+    result = subprocess.run([*command, board, "-q"], cwd=ROOT / "si", env=env)
+    assert result.returncode == 1, "same-path ROM replacement left the old link current"
+    subprocess.run([*make, board, *objects, "-q"], cwd=ROOT / "si", env=env, check=True)
     subprocess.run([*command, board], cwd=ROOT / "si", env=env, check=True)
-    subprocess.run([*command, board, "-q"], cwd=ROOT / "si", env=env, check=True)
     alternate = libs.parent / "maskrom_stubs.ld"
     alternate.touch()
     os.utime(alternate, (1, 1))

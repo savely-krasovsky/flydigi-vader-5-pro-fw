@@ -43,5 +43,5 @@ JIELI_ROM := $(abspath $(or $(ROM_SCRIPT),$(JIELI)/cpu/br23/maskrom_stubs.ld))
 ifeq ($(wildcard $(JIELI_ROM)),)
 $(error Missing $(JIELI_ROM). Set ROM_SCRIPT to the board map or SDK_HEADERS_ONLY=1 for headers alone)
 endif
-KIT_INPUTS += $(BR23_ARCHIVES) $(JIELI_ROM)
+KIT_INPUTS += $(BR23_ARCHIVES)
 endif
