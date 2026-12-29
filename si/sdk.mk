@@ -41,8 +41,19 @@ $(LIB_DIR)/btstack.a: $(filter $(OUT)/sdk/btstack/%,$(BT_OBJECTS))
 $(LIB_DIR)/btctrler.a: $(filter $(OUT)/sdk/btctrler/%,$(BT_OBJECTS))
 endif
 
+# Switching applications must not invalidate the SDK archives. Only a change
+# in the SDK sources can remove a member or move it to another library.
+SDK_LIST := $(OUT)/.sdk-sources
+SDK_SOURCES := $(strip $(PLATFORM_SOURCES) $(BT_SOURCES))
+ifneq ($(SDK_SOURCES),$(strip $(file <$(SDK_LIST))))
+.PHONY: $(SDK_LIST)
+endif
+$(SDK_LIST):
+	@mkdir -p $(@D)
+	@printf '%s\n' $(SDK_SOURCES) > $@
+
 # Start empty to drop removed members and keep objects with duplicate names.
-$(PLATFORM_LIB) $(BT_OUTPUTS) $(SUPPORT_LIB): $(SOURCE_LIST)
+$(PLATFORM_LIB) $(BT_OUTPUTS) $(SUPPORT_LIB): $(SDK_LIST)
 	$(if $(filter %.o,$^),,$(error No SI sources for $@ under $(PLATFORM)))
 	@mkdir -p $(@D)
 	$(RM) $@

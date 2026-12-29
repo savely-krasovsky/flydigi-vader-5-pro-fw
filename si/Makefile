@@ -86,7 +86,6 @@ include sdk.mk
 
 APP ?= apps/gamepad
 APP_SOURCES := $(wildcard $(APP)/*.c $(APP)/*/*.c)
-ALL_SOURCES := $(strip $(PLATFORM_SOURCES) $(APP_SOURCES) $(BT_SOURCES))
 APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
@@ -145,7 +144,7 @@ endef
 
 # Replacing an external archive at the same path needs a new link only.
 BT_ID := $(if $(strip $(BT_LIB_DIR)),$(call input_id,$(wildcard $(BT_LIBS))))
-BUILD_LIST := $(strip $(ALL_SOURCES) $(abspath $(BT_LIBS)) $(BT_ID))
+BUILD_LIST := $(strip $(APP_SOURCES) $(abspath $(BT_LIBS)) $(BT_ID))
 ifneq ($(BUILD_LIST),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
 endif
@@ -168,7 +167,7 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # plain pointer as here. tools/lint.h stands in for the compiler's builtins.
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
-LINTED := $(ALL_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
+LINTED := $(SDK_SOURCES) $(APP_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
 TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
               -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. $(JIELI_FLAGS) -I$(PLATFORM) -include tools/lint.h \
               -isystem $(abspath $(BIN)../include)
