@@ -5,6 +5,7 @@
 #include "driver/spi_regs.h"
 #include "cpu/br23/usb_pad.h"
 #include "kernel/fault.h"
+#include <errno.h>
 
 static void configure_pins(unsigned index, uint8_t group, uint8_t role, uint8_t mode)
 {
@@ -96,6 +97,21 @@ void spi_disable(int device)
 void spi_enable(int device)
 {
     spi_ports[spi_index(device)]->control |= SPI_ENABLE;
+}
+
+int spi_send_byte(spi_dev spi, uint8_t byte)
+{
+    Spi *regs = spi_ports[spi_index(spi)];
+    /* SI uses the same poll limit at every SPI clock rate. */
+    unsigned remaining = (1u << 20) - 1;
+    regs->control &= ~SPI_READ;
+    regs->data = byte;
+    while (!(regs->control & SPI_PENDING)) {
+        if (!--remaining)
+            return -EFAULT;
+    }
+    regs->control |= SPI_CLEAR;
+    return 0;
 }
 
 void spi_dma(int device, void *buffer, unsigned count, SpiDirection direction)

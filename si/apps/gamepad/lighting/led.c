@@ -1,6 +1,5 @@
 #include "apps/gamepad/lighting/led.h"
 #include "driver/spi.h"
-#include "driver/spi_regs.h"
 #include "kernel/semaphore.h"
 #include "kernel/task.h"
 #include "apps/gamepad/lighting/animation.h"
@@ -38,7 +37,8 @@ void led_start(void)
 {
     enum { LED_PRIORITY = 3 };
     spi_open(SPI_LEDS);
-    spi_write_byte(SPI2, 0);
+    /* Continue setting up the strip even if the first low byte times out. */
+    (void)spi_send_byte(SPI_LEDS, 0);
     task_delay(1);
     interrupt_register(IRQ_SPI2, LED_PRIORITY, led_irq);
     semaphore_create(&player.led_ready, 1);

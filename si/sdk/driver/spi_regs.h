@@ -33,17 +33,4 @@ enum {
 #define SPI1 ((Spi *)0x1e1d00)
 #define SPI2 ((Spi *)0x1e1e00)
 
-/* Polled single-byte transfer used to prime the LED strip before DMA. */
-static inline void spi_write_byte(Spi *spi, uint8_t value)
-{
-    unsigned remaining = (1u << 20) - 1;
-    spi->control &= ~SPI_READ;
-    spi->data = value;
-    while (!(spi->control & SPI_PENDING)) {
-        if (!--remaining)
-            return;
-    }
-    spi->control |= SPI_CLEAR;
-}
-
 #endif

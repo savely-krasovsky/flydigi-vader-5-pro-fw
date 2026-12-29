@@ -17,5 +17,6 @@ _Static_assert(sizeof(struct spi_platform_data) == 8, "BR23 SPI platform data");
 
 extern const struct spi_platform_data spi0_p_data, spi1_p_data, spi2_p_data;
 int spi_open(spi_dev spi);
+int spi_send_byte(spi_dev spi, uint8_t byte);
 
 #endif

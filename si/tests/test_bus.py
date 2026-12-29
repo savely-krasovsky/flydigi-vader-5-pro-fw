@@ -4,8 +4,8 @@ import pytest
 
 from addresses import at
 from board import RX, TX, controller, packet
-from bus import (ADDRESS, CLOCKS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, LED_SPI, MUX, PHASE,
-                 PORT_IRQ, RECEIVE, SPI, WAKE, Bus)
+from bus import (ADDRESS, CLOCKS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, LED_SPI, MUX, PENDING,
+                 PHASE, PORT_IRQ, RECEIVE, SPI, WAKE, Bus)
 from machine import IRQ_CONTROL, STRCMP, VECTORS
 
 
@@ -31,6 +31,14 @@ def test_spi_clock_sources(bus):
         bus.write(CLOCKS, "III", system * 1000000, peripheral * 1000000, timer * 1000000)
         assert bus.call("spi_set_rate", 1, 4000000) == 0
         assert bus.regs[SPI + 4] == peripheral // 4 - 1
+
+
+def test_spi_send_byte(bus):
+    # A polled transfer must use the selected port and keep its interrupt setting.
+    bus.regs[SPI] = RECEIVE | ENABLE_IRQ | PENDING
+    assert bus.call("spi_send_byte", 1, 0xA5) == 0
+    assert bus.regs[SPI + 8] == 0xA5
+    assert bus.regs[SPI] == ENABLE_IRQ
 
 
 def test_spi_clock_lookup_order(bus):

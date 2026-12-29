@@ -22,6 +22,15 @@ def lights(elf):
     return lights
 
 
+def test_prime_timeout(lights):
+    limit = (1 << 20) - 1
+    lights.delay_reads = limit
+    result = lights.call("spi_send_byte", 2, 0, budget=limit * 6 + 5000)
+    assert result == -14 & 0xFFFFFFFF
+    assert lights.busy_reads == limit
+    assert lights.priming
+
+
 def test_pattern_headers(si):
     for bank in range(22):
         pattern = at("patterns", f"[{bank}]")
