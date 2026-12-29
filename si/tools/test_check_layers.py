@@ -17,6 +17,7 @@ CLEAN = {
     "kernel/reset.S": '#include "driver/clock.h"\n',
     "include_lib/driver/clock.h": '#include "base/list.h"\nunsigned clock_rate(void);\n',
     "cpu/br23/clock.c": '#include "driver/clock.h"\n#include "kernel/tick.h"\n',
+    "storage/records.h": "",
     "storage/records.c": '#include "storage/records.h"\n#include "driver/clock.h"\n',
     "include_lib/system/connection.h": "const struct Connection *connection(void);\n",
     "system/connection.c": '#include "system/connection.h"\n#include "storage/records.h"\n',
@@ -138,6 +139,7 @@ def check_state():
 def check_nested_directories():
     layers = {"base": ["lib"], "transport": ["lib/host"], "product": ["app"]}
     changes = {
+        "lib/bytes.h": "",
         "lib/host/private/state.h": "extern unsigned pending;\n",
         "lib/host/inner.h": '#include "lib/host/./private//state.h"\n',
         "lib/host/api.c": '#include "lib/host/inner.h"\n#include "lib/bytes.h"\n',
@@ -157,7 +159,7 @@ def check_parsing():
                            '  #  include "apps/gamepad/link/bus.h" /* why */\n'},
            ("base/list.h:4: includes apps/gamepad/link/bus.h:", "link is above it"))
     expect({"kernel/reset.S": '#include "tests/layout.h"\n'},
-           ("kernel/reset.S:1: includes tests/layout.h:", "tests is a directory of no layer"))
+           ("kernel/reset.S:1: includes tests/layout.h:", "no header on the include path"))
     for directive in ('#include"btstack/host_state.h"', '#include "./btstack/host_state.h"',
                       '#include "btstack//host_state.h" // private'):
         expect({"apps/gamepad/bt/task.c": f'#include <sys/types.h>\n{directive}\n'},
@@ -169,6 +171,11 @@ def check_parsing():
 
 
 def check_exports():
+    for header in ("version.h", "generic/version.h"):
+        expect({f"include_lib/{header}": "#include <stdint.h>\n",
+                "apps/gamepad/user.c": f'#include "{header}"\n'})
+        expect({f"include_lib/{header}": '#include "user.h"\n'},
+               (f"{header}:1:", "gamepad is above it"))
     for name in ("apps/gamepad/user.c", "include_lib/kernel/timer.h"):
         expect({name: '#include "kernel/tick.h"\n'},
                (name.removeprefix("include_lib/") + ":1:", check_layers.API_RULE))
@@ -215,10 +222,10 @@ def check_jieli_headers():
     for name in (board, "cpu/br23/clock.c", "include_lib/driver/clock.h"):
         relative = name.removeprefix("include_lib/")
         for path in ("asm/spi.h", "asm/cpu.h", "generic/typedef.h", "os/os_api.h",
-                     "jieli_types.h", "init.h", "syscfg_id.h"):
+                     "jieli_types.h", "init.h", "syscfg_id.h", "field.h", "typedef.h", "future_vendor.h"):
             expect({name: f'#include "{path}"\n#include <{path}>\n'},
-                   (f"{relative}:1:", check_layers.JIELI_RULE),
-                   (f"{relative}:2:", check_layers.JIELI_RULE))
+                   (f"{relative}:1:", "no header on the include path"),
+                   (f"{relative}:2:", check_layers.PATH_RULE))
     expect({"include_lib/driver/cpu/br23/asm/spi.h": "#include <stdint.h>\n",
             "include_lib/system/init.h": "#include <stddef.h>\n",
             "include_lib/system/task.h": "#include <stdint.h>\n",

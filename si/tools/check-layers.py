@@ -45,7 +45,14 @@ APP = "apps/gamepad"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
 BLUETOOTH = {"btstack", "btctrler"}
 PATH_RULE = "use a quoted path from the application or public SDK include path"
-JIELI_RULE = "only the adapters in compat may include JieLi headers directly"
+# C11 headers and the POSIX type definitions. A vendor SDK can add arbitrary
+# names to the angle-bracket search path, even without a directory prefix.
+SYSTEM_HEADERS = set("""
+    assert.h complex.h ctype.h errno.h fenv.h float.h inttypes.h iso646.h limits.h
+    locale.h math.h setjmp.h signal.h stdalign.h stdarg.h stdatomic.h stdbool.h
+    stddef.h stdint.h stdio.h stdlib.h stdnoreturn.h string.h tgmath.h threads.h
+    time.h uchar.h wchar.h wctype.h sys/types.h
+""".split())
 API_RULE = "only headers in include_lib are public"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
@@ -78,6 +85,8 @@ def directory_of(name, layers, public=()):
     parent = name.rpartition("/")[0]
     while "/" in parent and layer_of(parent, layers) is None:
         parent = parent.rpartition("/")[0]
+    if name in public and layer_of(parent, layers) is None:
+        return "include_lib"
     return parent
 
 
@@ -139,7 +148,8 @@ def dependencies(files, public, app, findings):
             return headers.get(path, path)
         return path
 
-    return {name: [(line, path, resolve(name, path), angle) for line, path, angle in includes(text)]
+    return {name: [(line, path, path if angle else resolve(name, path), angle)
+                   for line, path, angle in includes(text)]
             for name, text in files.items()}
 
 
@@ -180,13 +190,8 @@ def check(root, layers=None, mutual=None, *, sdk=None, app=APP):
             target = directory_of(included, layers, public)
             target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {path}:"
-            # With a JieLi SDK these paths can skip the public SI declarations.
-            if (path.startswith(("asm/", "generic/", "os/"))
-                    or path in ("jieli_types.h", "init.h", "syscfg_id.h")):
-                findings.append(f"{where} {JIELI_RULE}")
-                continue
             if (path.startswith(("sdk/", "compat/", "include_lib/", "/"))
-                    or ".." in path.split("/") or (angle and target_layer)
+                    or ".." in path.split("/") or (angle and path not in SYSTEM_HEADERS)
                     or (name.startswith(app + "/") and path.startswith("apps/"))):
                 findings.append(f"{where} {PATH_RULE}")
                 continue
@@ -199,22 +204,18 @@ def check(root, layers=None, mutual=None, *, sdk=None, app=APP):
                     and included not in public and target_layer):
                 findings.append(f"{where} {API_RULE}")
                 continue
-            if included not in files and name.startswith(app + "/"):
-                findings.append(f"{where} no header on the include path")
-                continue
-            if target == directory or "/" not in included:
-                continue
-            if target_layer is None:
-                findings.append(f"{where} {target} is a directory of no layer")
-            elif order.index(target_layer) > order.index(layer):
+            cross = target != directory
+            if target_layer and order.index(target_layer) > order.index(layer):
                 findings.append(f"{where} {LAYER_RULE.format(layer=layer, target=target_layer)}")
-            elif target_layer == layer and layer not in mutual:
+            elif cross and target_layer == layer and layer not in mutual:
                 findings.append(f"{where} "
                                 f"{SIBLING_RULE.format(directory=directory, target=target)}")
-            elif target in BLUETOOTH:
+            elif cross and target in BLUETOOTH:
                 findings.append(f"{where} {API_RULE}")
-            elif included in state:
+            elif cross and included in state:
                 findings.append(f"{where} {STATE_RULE.format(included=included, target=target)}")
+            elif included not in files and (name, path) != ("lib/curve.c", "uECC.h"):
+                findings.append(f"{where} no header on the include path")
     return findings
 
 
