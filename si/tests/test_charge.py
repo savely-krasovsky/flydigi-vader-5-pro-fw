@@ -5,6 +5,10 @@ import pytest
 from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
 from charging import Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
 
+CHG_WKUP, CHG_CON0 = 0x18, 0x1A
+CHARGE_ENABLE, CHARGE_BANDGAP = 1 << 0, 1 << 1
+CHARGE_LEVEL_DETECT, CHARGE_EDGE_DETECT, CHARGE_WAKE_ENABLE = 1 << 0, 1 << 1, 1 << 4
+
 
 @pytest.fixture
 def si(elf):
@@ -21,6 +25,10 @@ def test_power(si):
     assert si.link() == 0
     si.poll()
     assert si.events == [("charge", 4), ("charge", 0)]
+    # START reports external power. SI leaves the BR23 charger and its wake source off.
+    assert si.p33.regs[CHG_CON0] & (CHARGE_ENABLE | CHARGE_BANDGAP) == 0
+    wake = CHARGE_LEVEL_DETECT | CHARGE_EDGE_DETECT | CHARGE_WAKE_ENABLE
+    assert si.p33.regs.get(CHG_WKUP, 0) & wake == 0
     assert si.read(INPUT_TIMER, "I") == (0,)
     assert si.link() == 1
     assert si.link(flags=128) == 1
@@ -64,10 +72,11 @@ def test_detection(elf):
         si.prepare([0] * (20 - count) + [1] * count, 15)
         si.call("charger_start", 0, BOARD_CHARGER, budget=30000)
         assert si.periods == [24000] * 20
+        assert si.p33.regs[CHG_CON0] & (CHARGE_ENABLE | CHARGE_BANDGAP) == 0
         assert si.p33.regs[0x1B] == 8
         assert si.p33.regs[0x1C] == 64
         assert si.p33.regs[0x90] & 128 == 0
         assert si.read(ONLINE, "BB") == (int(count >= 6), 1)
         assert si.read(INPUT_TIMER, "I") == (int(count >= 6),)
-        assert si.p33.regs[0x18] & 64 == (64 if count < 6 else 0)
+        assert si.p33.regs[CHG_WKUP] & 64 == (64 if count < 6 else 0)
         assert si.read(INPUT_POWER, "B") == (0,)
