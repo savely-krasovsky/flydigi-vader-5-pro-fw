@@ -1,6 +1,6 @@
 #include "driver/gpio.h"
 #include "driver/br23.h"
-#include "driver/usb_pad.h"
+#include "cpu/br23/usb_pad.h"
 
 #define USB_PAD(name, field)                                                                       \
     void name(unsigned pad, bool on)                                                               \

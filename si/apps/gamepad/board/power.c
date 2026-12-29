@@ -1,4 +1,5 @@
 #include "apps/gamepad/board/power.h"
+#include "apps/gamepad/board/io.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
 #include "driver/gpio.h"
@@ -51,22 +52,6 @@ void board_trigger_low(void)
     rtc_trigger_low();
 }
 
-/* Both USB pins remain digital inputs. Only D+ retains its pull-up. */
-static void usb_input(unsigned pin, bool pullup)
-{
-    enum { DP_INPUT = 1u << 2, DP_PULLDOWN = 1u << 4, DP_PULLUP = 1u << 6, DP_DIGITAL = 1u << 9 };
-    unsigned line = pin - USB_DP;
-    if (pullup)
-        USB_IO |= DP_PULLUP << line;
-    else
-        USB_IO &= ~(DP_PULLUP << line);
-    USB_IO &= ~(DP_PULLDOWN << line);
-    USB_IO |= USB_PIN_MODE;
-    USB_CONTROL &= ~USB_PHY_ON;
-    USB_IO |= DP_INPUT << line;
-    USB_IO |= DP_DIGITAL << line;
-}
-
 /* Isolate a bank with a single read-modify-write per pad register. */
 #define BOARD_ISOLATE_PINS(port, mask)                                                             \
     do {                                                                                           \
@@ -92,8 +77,7 @@ static void board_power_off(void)
     BOARD_ISOLATE_PINS(GPIO_B, UINT16_MAX & ~PB2);
     BOARD_ISOLATE_PINS(GPIO_C, UINT16_MAX);
 
-    usb_input(USB_DP, true);
-    usb_input(USB_DM, false);
+    board_usb_inputs(true);
     buttons_power_off();
 }
 

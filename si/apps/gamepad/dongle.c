@@ -11,7 +11,6 @@
 #include "driver/clock.h"
 #include "driver/p33.h"
 #include "driver/random.h"
-#include "driver/usb_pad.h"
 #include "feedback/rumble.h"
 #include "input/gamepad.h"
 #include "kernel/task_config.h"
@@ -44,16 +43,7 @@ static void dongle_identify(void)
     peers_set_local_address(bluetooth_address());
     serial_identify();
     le_identify(bluetooth_address());
-    USB_PAD_SET(USB_DP, USB_PAD_PULLUP, false);
-    USB_PAD_SET(USB_DP, USB_PAD_PULLDOWN, false);
-    USB_PAD_GPIO_MODE();
-    USB_PAD_SET(USB_DP, USB_PAD_INPUT, true);
-    USB_PAD_SET(USB_DP, USB_PAD_DIGITAL, true);
-    USB_PAD_SET(USB_DM, USB_PAD_PULLUP, false);
-    USB_PAD_SET(USB_DM, USB_PAD_PULLDOWN, false);
-    USB_PAD_GPIO_MODE();
-    USB_PAD_SET(USB_DM, USB_PAD_INPUT, true);
-    USB_PAD_SET(USB_DM, USB_PAD_DIGITAL, true);
+    board_usb_inputs(false);
 }
 
 static void defaults(void)

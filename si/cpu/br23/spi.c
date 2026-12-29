@@ -3,7 +3,7 @@
 #include "driver/clock.h"
 #include "cpu/br23/spi_pins.h"
 #include "driver/spi_regs.h"
-#include "driver/usb_pad.h"
+#include "cpu/br23/usb_pad.h"
 #include "kernel/fault.h"
 
 static void configure_pins(unsigned index, uint8_t group, uint8_t role, uint8_t mode)

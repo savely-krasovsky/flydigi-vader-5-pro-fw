@@ -1,6 +1,7 @@
 #include "apps/gamepad/board/io.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
+#include "driver/gpio.h"
 #include "kernel/timer_clock.h"
 #include "lighting/led.h"
 #include "link/board.h"
@@ -25,6 +26,21 @@ void board_release_pulse(void)
     GPIO_A->pullup &= ~PULSE_PIN;
     GPIO_A->direction |= PULSE_PIN;
     GPIO_A->digital |= PULSE_PIN;
+}
+
+static void usb_input(unsigned pin, bool pullup)
+{
+    gpio_pullup(pin, pullup);
+    gpio_pulldown(pin, false);
+    gpio_input(pin);
+    gpio_digital(pin, true);
+}
+
+/* At shutdown the D+ pull-up stays on. Both lines float at startup. */
+void board_usb_inputs(bool dp_pullup)
+{
+    usb_input(USB_DP, dp_pullup);
+    usb_input(USB_DM, false);
 }
 
 void board_io_start(void)

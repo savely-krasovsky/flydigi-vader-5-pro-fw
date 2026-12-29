@@ -1,7 +1,7 @@
 #include "driver/wakeup.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "driver/usb_pad.h"
+#include "cpu/br23/usb_pad.h"
 #include "cpu/br23/wake_source.h"
 #include "cpu/br23/wakeup_state.h"
 #include "kernel/fault.h"
