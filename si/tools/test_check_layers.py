@@ -61,7 +61,7 @@ def check_clean_tree():
 
 
 def check_layer_rules():
-    for name, target in (("lib/config.c", "driver/clock.h"), ("include_lib/base/list.h", "driver/clock.h"),
+    for name, target in (("lib/debug.c", "driver/clock.h"), ("include_lib/base/list.h", "driver/clock.h"),
                          ("kernel/tick.h", "storage/records.h"),
                          ("storage/records.c", "system/connection.h"), ("include_lib/system/connection.h", "apps/gamepad/link/bus.h"),
                          ("include_lib/system/connection.h", "apps/gamepad/feedback/rumble.h"),

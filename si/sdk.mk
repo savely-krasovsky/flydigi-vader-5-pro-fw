@@ -82,9 +82,7 @@ UECC_INPUTS := $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h
 $(filter-out $(wildcard $(UECC_INPUTS)),$(UECC_INPUTS)):
 	$(error Missing $@. Run tools/setup.sh or use "make doctor" to check the installation)
 
-SDK_OBJECTS := $(addprefix $(OUT)/sdk/lib/,config.o classic.o curve.o)
-# The libraries test the settings in config.c. As LLVM IR they are constants,
-# and the link drops the assertions that they switch off.
+SDK_OBJECTS := $(addprefix $(OUT)/sdk/lib/,debug.o classic.o curve.o)
 $(SDK_OBJECTS): CFLAGS += -flto
 $(SUPPORT_LIB): $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 

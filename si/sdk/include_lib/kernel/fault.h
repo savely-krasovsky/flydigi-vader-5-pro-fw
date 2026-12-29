@@ -1,6 +1,8 @@
 #ifndef SI_FAULT_H
 #define SI_FAULT_H
 
+extern const int config_asser;
+
 _Noreturn void cpu_assert_debug(void);
 void wake_pin_fault(void);
 void buffer_fault(void);

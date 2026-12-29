@@ -98,6 +98,7 @@ APP_DIRS := *
 include $(APP_RULES)
 APP_SOURCES := $(wildcard $(APP)/*.c $(foreach dir,$(APP_DIRS),$(APP)/$(dir)/*.c))
 APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
+APP_CONFIG := $(filter $(OUT)/$(APP)/lib_config/%,$(APP_OBJECTS))
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
@@ -129,6 +130,8 @@ $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.
 
 # Only the application and its tests need the application include path.
 $(APP_OBJECTS): CFLAGS += -iquote .
+# The vendor archives read the application's constants during LTO.
+$(APP_CONFIG): CFLAGS += -flto
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 $(APP_OBJECTS): $(APP_RULES)
@@ -149,13 +152,13 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-op
 LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py flash.ld \
                $(ROM_SCRIPT) $(wildcard $(PLATFORM)/linker/*.ld)
 
-# $(1) holds the application objects. Keep startup between the controller
-# and support.a so the linker places the LTO output after the controller.
+# The linker emits all LTO code at the first LLVM IR input. Group the
+# library configuration with support.a after the native objects.
 define link
 $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T flash.ld \
     -T $(PLATFORM)/linker/image.ld -Map $(@:.elf=.map) -o $@ \
-    --whole-archive $(PLATFORM_LIB) --no-whole-archive $(1) \
-    --whole-archive $(BT_LIBS) $(STARTUP) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS)
+    --whole-archive $(PLATFORM_LIB) --no-whole-archive $(filter-out $(APP_CONFIG),$(1)) \
+    --whole-archive $(BT_LIBS) $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS)
 $(PYTHON) tools/relocations.py $@
 endef
 

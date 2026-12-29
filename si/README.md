@@ -24,10 +24,11 @@ container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chi
 
 ## Layers
 
-Keep board wiring, task priorities and host profiles in [apps/gamepad](apps/gamepad/).
-The application sees only [public SDK headers](sdk/include_lib/) and supplies
-the board callbacks they declare. Use quoted paths such as `"driver/spi.h"`.
-[The linter](tools/check-layers.py) checks this boundary.
+[The gamepad](apps/gamepad/) follows the [AC63 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid).
+It selects the board in [board/br23](apps/gamepad/board/br23/), sets task
+priorities in [app_main.c](apps/gamepad/app_main.c) and supplies the library
+settings in [lib_config](apps/gamepad/lib_config/). [The linter](tools/check-layers.py)
+checks that application code uses only [public SDK headers](sdk/include_lib/).
 
 See [building with another SDK or application](../docs/building.md#si-and-the-br23-sdk),
 [flash layout](../docs/architecture.md#si) and [the SPI protocol](../docs/protocol.md#main-and-si).
