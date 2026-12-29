@@ -49,10 +49,11 @@ tar xzf si/out/br23-sdk.tar.gz -C si/out
 make TARGET=si SDK_ROOT=si/out/br23-sdk
 ```
 
-The kit contains headers and linker scripts. `liba/br23/` holds four locally
-built libraries and two startup objects. `support.a` includes micro-ecc.
-`include_lib/liba/br23/` holds the two vendor archives, from AC63 0.4.0 by
-default. SDK build tests and three native tests need the sources.
+Make verifies the kit against `sdk.sha256`. Rebuild it as a unit.
+`liba/br23/` holds four libraries and two startup objects. Its `support.a`
+depends on micro-ecc and the vendor controller in `include_lib/liba/br23/`.
+The two vendor archives come from AC63 0.4.0 by default.
+SDK build tests and three native tests need the sources.
 
 To reuse just the SI Bluetooth pair, run `make -C si libs` and set
 `BT_LIB_DIR=si/out/liba/br23`. Keep `bluetooth.sha256` with the two archives.

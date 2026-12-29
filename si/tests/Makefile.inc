@@ -97,15 +97,18 @@ check-sdk:
 EXPORT_TOOLS := PI32_CLANG="$(abspath $(PI32_CLANG))" \
                 PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"
 
-# Build application $(1) from package $(2) in a fresh directory. Only the
-# compiler comes from the installation. Even the ROM map comes from the kit.
+# Only the compiler comes from the installation. Even the ROM map comes
+# from the kit.
+kit_make = $(MAKE) -C "$$root/consumer" APP="$(1)" OUT=out SDK_ROOT="$$root/br23-sdk" \
+    ROM_SCRIPT="$$root/br23-sdk/linker/rom.ld" SDK_HEADERS_ONLY=0 BT_LIB_DIR= \
+    F5_TOOLS="$$root/tools" $(EXPORT_TOOLS)
+
+# Build application $(1) from package $(2) in a fresh directory.
 define package_image
 mkdir "$$root/consumer"; \
 cp -R --parents Makefile sdk.mk tools "$(1)" "$$root/consumer/"; \
 tar xzf "$(2)" -C "$$root"; \
-$(MAKE) -C "$$root/consumer" APP="$(1)" OUT=out image SDK_ROOT="$$root/br23-sdk" \
-    ROM_SCRIPT="$$root/br23-sdk/linker/rom.ld" SDK_HEADERS_ONLY=0 BT_LIB_DIR= \
-    F5_TOOLS="$$root/tools" $(EXPORT_TOOLS)
+$(call kit_make,$(1)) image
 endef
 
 check-package: $(OUT)/si.bin sdk
@@ -113,7 +116,11 @@ check-package: $(OUT)/si.bin sdk
 	    mkdir "$$root/tools"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
 	    $(call package_image,$(APP),$(SDK_PACKAGE)); \
-	    cmp "$<" "$$root/consumer/out/si.bin"
+	    cmp "$<" "$$root/consumer/out/si.bin"; \
+	    kit="$$root/br23-sdk"; \
+	    cp "$$kit/liba/br23/btctrler.a" "$$kit/include_lib/liba/br23/btctrler.a"; \
+	    if $(call kit_make,$(APP)) -n image > "$$root/log" 2>&1; then exit 1; fi; \
+	    grep -q 'Inconsistent SI SDK' "$$root/log"
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
 check-named: $(IMAGE) | main-elf $(EMU)
