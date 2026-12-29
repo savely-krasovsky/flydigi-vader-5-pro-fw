@@ -16,6 +16,8 @@ _Static_assert(sizeof(FlashplayInput) == 16 && offsetof(FlashplayInput, gyro_x) 
                    offsetof(FlashplayInput, battery) == 14,
                "Flashplay input");
 
+enum { FLASHPLAY_SERIAL_SIZE = 16 };
+
 enum { FEEDBACK_BINDINGS = 3, FEEDBACK_PRESS = 0, FEEDBACK_HELD = 1 };
 
 typedef struct {

@@ -3,15 +3,12 @@
 
 #include "include_lib/btstack/att.h"
 #include "include_lib/btstack/product.h"
-#include "include_lib/btstack/serial.h"
 #include "sdk/btstack/smp.h"
 
 typedef struct {
     uint16_t channel;
     LeRequest request;
     uint8_t subscribed;
-    SerialFrame write;
-    uint8_t received;
     uint8_t advertising_step;
     AdvertisedName advertisement;
     uint8_t name_size;

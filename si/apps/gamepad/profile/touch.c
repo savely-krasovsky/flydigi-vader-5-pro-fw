@@ -1,5 +1,5 @@
 #include "apps/gamepad/profile/touch.h"
-#include "include_lib/btstack/notification.h"
+#include "apps/gamepad/profile/notification.h"
 #include "apps/gamepad/profile/report.h"
 #include "apps/gamepad/profile/mapping.h"
 #include "system/pacing.h"

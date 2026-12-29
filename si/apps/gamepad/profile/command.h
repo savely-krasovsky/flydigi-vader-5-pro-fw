@@ -1,7 +1,6 @@
 #ifndef SI_PROFILE_COMMAND_H
 #define SI_PROFILE_COMMAND_H
 
-#include "include_lib/btstack/flashplay.h"
 #include "apps/gamepad/profile/report.h"
 #include "apps/gamepad/profile/mapping.h"
 #include <stdint.h>

@@ -1,5 +1,4 @@
 #include "apps/gamepad/profile/command.h"
-#include "include_lib/btstack/flashplay.h"
 #include "apps/gamepad/input/sample.h"
 #include "apps/gamepad/lighting/patterns.h"
 #include "apps/gamepad/link/board.h"

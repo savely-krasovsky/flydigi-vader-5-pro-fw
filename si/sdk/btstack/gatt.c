@@ -1,6 +1,5 @@
 #include "include_lib/btstack/gatt.h"
 #include "include_lib/btctrler/bytes.h"
-#include "include_lib/btstack/serial.h"
 #include "sdk/btstack/acl_reply.h"
 #include "sdk/btstack/host_state.h"
 #include "sdk/btstack/le_session.h"
@@ -36,24 +35,6 @@ void att_subscribe(void)
 void att_control_ready(void)
 {
     host_state.control = 1;
-}
-
-/* A write publishes its flag only after the last byte. The length uses
- * the low byte of the L2CAP size less a header, so it can be negative. */
-const SerialFrame *att_store_write(const uint8_t *value, int length)
-{
-    for (int i = 0; i < length; ++i)
-        le_session.write.bytes[i] = value[i];
-    le_session.received = 1;
-    return &le_session.write;
-}
-
-const SerialFrame *att_take_write(void)
-{
-    if (!le_session.received)
-        return NULL;
-    le_session.received = 0;
-    return &le_session.write;
 }
 
 void att_receive(const AttQuery *query, AclReplies *replies)

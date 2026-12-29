@@ -6,15 +6,25 @@
 #include "sdk/btstack/le_session.h"
 #include "kernel/heap.h"
 #include "system/connection.h"
+#include <stddef.h>
 
-static int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned length)
+enum { ATT_BUFFER_SIZE = 512 };
+
+typedef struct {
+    uint8_t type, handle[2], acl_size[2], size[2], channel[2], opcode, attribute[2];
+    uint8_t value[];
+} AttNotification;
+
+_Static_assert(offsetof(AttNotification, value) == 12, "H4 ACL notification");
+
+int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned length,
+                     AttNotifyPolicy policy)
 {
     uint8_t *value = malloc(ATT_BUFFER_SIZE);
     for (unsigned i = 0; i < length; i++)
         value[i] = data[i];
     AttNotification *packet = malloc(ATT_BUFFER_SIZE);
-    /* Without a subscription the second buffer is lost. */
-    if (attribute == ATT_TOUCH_VALUE || le_session.subscribed) {
+    if (policy == ATT_ALWAYS || le_session.subscribed) {
         unsigned l2cap_size = sizeof packet->opcode + sizeof packet->attribute + length;
         packet->type = HCI_ACL;
         const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
@@ -38,16 +48,9 @@ static int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned len
                              packet->acl_size[0] + L2CAP_HEADER - 1);
         free(packet);
     }
+    /* With no subscriber SI retains the second allocation. The factory
+     * heap comparison in test_diff_flashplay.py checks this cost. */
+    // NOLINTNEXTLINE(clang-analyzer-unix.Malloc)
     free(value);
     return 0;
-}
-
-int att_notify_input(const uint8_t *data, unsigned length)
-{
-    return att_notify_value(ATT_INPUT_VALUE, data, length);
-}
-
-int att_notify_touch(const uint8_t *data, unsigned length)
-{
-    return att_notify_value(ATT_TOUCH_VALUE, data, length);
 }

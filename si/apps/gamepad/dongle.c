@@ -8,7 +8,7 @@
 #include "include_lib/btstack/channels.h"
 #include "include_lib/btctrler/controller_task.h"
 #include "include_lib/btstack/host.h"
-#include "include_lib/btstack/serial.h"
+#include "apps/gamepad/bt/serial.h"
 #include "driver/clock.h"
 #include "driver/p33.h"
 #include "driver/random.h"
