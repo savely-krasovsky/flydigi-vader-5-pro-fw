@@ -8,13 +8,40 @@ host and controller archives and select the [vendor inputs](sdk.md).
 The linker reads all members of the two local archives so the TWS channel
 registrations reach the linker script. The [image builder](../tools/image.py)
 flattens the ELF into `si.bin`, the raw program that the loader starts.
-The build needs neither the factory image nor `si/tests/`.
 
 The [early initcalls](../linker/init.ld) follow the order of the source
 directories in the Makefile. The [crystal settings](../cpu/br23/setup.c)
 come first, then the [event dispatcher](../system/event_registry.c), then
 [SD file system setup](../storage/sdfile.c). The [registry test](../tests/test_layout.py)
 checks the linked order.
+
+## Building SI on its own
+
+On Linux x86-64, run these commands from the checkout root to install the
+tools and build `out/si/si.bin`. The build uses GNU Make and `patch`.
+
+```sh
+tools/setup.sh
+make venv
+make TARGET=si
+```
+
+For a separate project, copy only `si/` and [tools/toolchain.env](../../tools/toolchain.env).
+Keep `tools/` beside `si/`. You can omit `si/out/`, `si/tests/` and `si/research/`.
+The build works without Git, the factory image or Main. From the new root,
+set `installed` to the absolute path of the original checkout's `work/` directory.
+
+```sh
+installed=/path/to/checkout/work
+make -C si libs F5_TOOLS="$installed/toolchain"
+make -C si F5_TOOLS="$installed/toolchain" PYTHON="$installed/venv/bin/python"
+```
+
+The optional `libs` target builds just the Bluetooth archives in
+`si/out/liba/br23/` with the JieLi toolchain. The default target builds the
+archives and `si/out/si.bin`. It also needs the [BR23 libraries](#the-br23-libraries)
+and Python with `pyelftools`. If `work/toolchain` and `work/venv` are in the
+new root, `make -C si` finds them by default.
 
 ## Compiler options
 
