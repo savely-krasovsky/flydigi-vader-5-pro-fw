@@ -54,10 +54,11 @@ void board_disconnect_usb(void)
 
 void board_trigger_low(void)
 {
-    rtc_pullup(0, false);
-    rtc_pulldown_disable(0);
-    rtc_digital(0, true);
-    rtc_trigger_low();
+    enum { TRIGGER_PIN = 0 };
+    rtc_pullup(TRIGGER_PIN, false);
+    rtc_pulldown_disable(TRIGGER_PIN);
+    rtc_digital(TRIGGER_PIN, true);
+    rtc_output_low(TRIGGER_PIN);
 }
 
 /* Isolate a bank with a single read-modify-write per pad register. */

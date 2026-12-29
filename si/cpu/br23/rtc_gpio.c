@@ -39,8 +39,9 @@ void rtc_input(unsigned pin)
         p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) | (1u << pin));
 }
 
-void rtc_trigger_low(void)
+void rtc_output_low(unsigned pin)
 {
-    p33_write(R3_PR_OUT, p33_read(R3_PR_OUT) & ~1u);
-    p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) & ~1u);
+    /* Set the latch before switching the pin to output. */
+    update(R3_PR_OUT, pin, false);
+    update(R3_PR_DIR, pin, false);
 }

@@ -7,6 +7,6 @@ void rtc_digital(unsigned pin, bool enable);
 void rtc_pullup(unsigned pin, bool enable);
 void rtc_pulldown_disable(unsigned pin);
 void rtc_input(unsigned pin);
-void rtc_trigger_low(void);
+void rtc_output_low(unsigned pin);
 
 #endif
