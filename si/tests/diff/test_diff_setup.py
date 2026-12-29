@@ -196,6 +196,10 @@ def test_config(elf, app):
         overlap = 0x1df0254 if slot == 5 else 0xa5a5a5a5
         require(pair.factory.read(controller("flash_device"), "II") == (overlap, 0xa5a5a5a5),
                 "USB slot five overlaps only the flash reference word")
+        # SI keeps the sixth callback separate from the flash device.
+        if slot >= 5:
+            require(pair.rebuilt.read(controller("usb_registration") + 20, "I") == (builder,),
+                    "Separate USB registration slot is set and cleared")
         pair.factory.write(controller("flash_device"), "I", 0xa5a5a5a5)
         pair.check("usb_set_part")
         for cpu in pair.both:

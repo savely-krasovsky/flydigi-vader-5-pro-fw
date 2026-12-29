@@ -82,7 +82,7 @@ about code behind a modelled call.
 | IDs of event listeners | Checksum of their addresses | The same, with other addresses | Only compared with each other |
 | Radio calibration | 49 to 52 instructions per sample | One or two more or fewer | Generated code. Not measured on hardware |
 | SPI reply to Main | Inputs read about 250 instructions into the reply, ready after 660 | About 860 and 1,280 | The button scan is compiled for size. Main waits a fixed time for the reply |
-| Fifth USB interface callback | Written over the reference count of the flash device | Has a slot of its own | Two objects of the factory share the word |
+| [USB interface callback in slot 5](../tests/diff/test_diff_setup.py) | Written over the reference count of the flash device | Has a slot of its own | Two objects of the factory share the word |
 | RC clock without averaging | Its measurement overwrites the pointer to the TWS transmit pool | Has a word of its own | The same |
 | Order of the low-power checks | USB, then the USB port and the high timer | The USB port, the high timer, then USB | The order of the linker. All of them have to agree |
 | Pages of a task stack | The queue sender saves ten registers | It saves four, so a waiting task can keep a page less | Its wait routine is gone, because no caller waits |
@@ -122,7 +122,7 @@ connection read or write memory out of bounds:
 
 ## Coverage
 
-`make diff` runs 384 comparisons of functions and 34 of whole scenarios.
+`make diff` runs 385 comparisons of functions and 34 of whole scenarios.
 Together they reach 184,760 of the 188,452 instruction bytes of the factory
 image (98.04%). [Most of the rest](coverage.md) cannot run on this board, or nothing
 calls it. The figures are in `out/si/execution.json`, divided by subsystem.
