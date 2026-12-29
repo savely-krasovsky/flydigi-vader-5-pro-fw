@@ -47,7 +47,7 @@ static uint8_t sample_idle(void)
 
 static const DeviceOps sample_ops = {.init = sample_init};
 REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, sample_table};
-REGISTER_LP_TARGET(sample_target) = {"sample", sample_idle};
+REGISTER_IDLE_TARGET(sample_target) = {"sample", sample_idle};
 
 static int sample_transition(Application *app, AppState state, const Intent *intent)
 {
