@@ -2,8 +2,8 @@
 
     python check-layers.py [directory]    the default is si/
 
-Reads every .c, .h and .S under the directories named in LAYERS and takes each
-#include "dir/name.h" as the file's directory reaching for dir. Prints
+Reads every .c, .h and .S under the directories named in LAYERS and assigns
+each file to the closest parent directory in the table. Prints
 file:line and the rule for each include that breaks one, and exits with 1 if
 there was any. The rules are the tables below; the code only applies them.
 """
@@ -50,6 +50,14 @@ def layer_of(directory, layers):
     return None
 
 
+def directory_of(name, layers):
+    """The nearest named directory owns a file, including its private state."""
+    parent = name.rpartition("/")[0]
+    while "/" in parent and layer_of(parent, layers) is None:
+        parent = parent.rpartition("/")[0]
+    return parent
+
+
 def without_comments(text):
     # A comment gives way to its line breaks, so that line numbers hold.
     return COMMENT.sub(lambda found: "\n" * found.group().count("\n"), text)
@@ -63,20 +71,21 @@ def includes(text):
 
 
 def sources(root, layers):
-    """The text of each source by its name, in the order of the layers."""
+    """Walk each tree once, even when its subdirectories have separate rules."""
+    trees = {directory.split("/")[0] for directories in layers.values() for directory in directories}
     return {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="replace")
-            for directories in layers.values() for directory in directories
-            for path in sorted((root / directory).rglob("*.[chS]"))}
+            for tree in sorted(trees) for path in sorted((root / tree).rglob("*.[chS]"))
+            if layer_of(directory_of(path.relative_to(root).as_posix(), layers), layers)}
 
 
-def state_headers(files):
+def state_headers(files, layers):
     """The headers that declare a variable or include such a header of their
     own directory."""
     headers = {name: text for name, text in files.items() if name.endswith(".h")}
     found = {name for name, text in headers.items() if VARIABLE.search(without_comments(text))}
     while True:
         more = {name for name, text in headers.items() if name not in found
-                and any(included in found and included.split("/")[0] == name.split("/")[0]
+                and any(included in found and directory_of(included, layers) == directory_of(name, layers)
                         for _, included in includes(text))}
         if not more:
             return found
@@ -91,12 +100,12 @@ def check(root, layers=None, mutual=None):
     findings = []
     order = list(layers)
     files = sources(Path(root), layers)
-    state = state_headers(files)
+    state = state_headers(files, layers)
     for name, text in files.items():
-        directory = name.split("/")[0]
+        directory = directory_of(name, layers)
         layer = layer_of(directory, layers)
         for line, included in includes(text):
-            target = included.split("/")[0]
+            target = directory_of(included, layers)
             where = f"{name}:{line}: includes {included}:"
             if (name.startswith(BOARD) and target == "apps"
                     and not included.startswith(BOARD) and included != "apps/gamepad/user_cfg.h"):

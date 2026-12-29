@@ -33,13 +33,13 @@ CLEAN = {
 }
 
 
-def findings(changes):
+def findings(changes, layers=None):
     with tempfile.TemporaryDirectory() as root:
         for name, text in {**CLEAN, **changes}.items():
             path = Path(root, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        return check_layers.check(root)
+        return check_layers.check(root, layers)
 
 
 def expect(changes, *expected):
@@ -63,7 +63,8 @@ def check_layer_rules():
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
                          ("bluetooth/hci.c", "apps/gamepad/bt/task.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
-        layer = check_layers.layer_of(name.split("/")[0], check_layers.LAYERS)
+        directory = check_layers.directory_of(name, check_layers.LAYERS)
+        layer = check_layers.layer_of(directory, check_layers.LAYERS)
         expect({name: f'#include <stdint.h>\n#include "{target}"\n'},
                (f"{name}:2: includes {target}:", f"{layer} includes itself and the layers below"))
     board = "apps/gamepad/board/board.c"
@@ -103,6 +104,22 @@ def check_state():
     print("Variables of other directories passed")
 
 
+def check_nested_directories():
+    layers = {"base": ["lib"], "transport": ["lib/host"], "product": ["app"]}
+    changes = {
+        "lib/host/private/state.h": "extern unsigned pending;\n",
+        "lib/host/inner.h": '#include "lib/host/private/state.h"\n',
+        "lib/host/api.c": '#include "lib/host/inner.h"\n#include "lib/bytes.h"\n',
+        "lib/bytes.c": '#include "lib/host/api.h"\n',
+        "app/main.c": '#include "lib/host/inner.h"\n',
+    }
+    found = findings(changes, layers)
+    assert len(found) == 2, found
+    assert any("lib/bytes.c:1:" in line and "transport is above it" in line for line in found)
+    assert any("app/main.c:1:" in line and "shows variables of lib/host" in line for line in found)
+    print("Nested directories keep separate layers and private state")
+
+
 def check_parsing():
     # Includes in comments do not count, and the lines after a comment keep their numbers.
     expect({"base/list.h": '/* #include "driver/clock.h"\n   more */\n// #include "usb/device.h"\n'
@@ -134,5 +151,6 @@ if __name__ == "__main__":
     check_clean_tree()
     check_layer_rules()
     check_state()
+    check_nested_directories()
     check_parsing()
     check_command_line()
