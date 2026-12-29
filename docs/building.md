@@ -62,18 +62,21 @@ before using it with this application.
 An unpacked [JieLi AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 supplies GPIO, SPI, charger, power, clock, initcall and HCI transport headers,
 the ROM map and two libraries. The [adapters](../si/compat/) still need
-`si/sdk/`. To try only the headers, including Earphone 0.2.1, set
-`SDK_HEADERS_ONLY=1`. Keep a candidate build in a separate output directory.
+`si/sdk/`. Check the headers first, then try the libraries separately.
+For Earphone 0.2.1 stop after the header build.
 
 ```sh
 make -C si check-sdk-board SDK_ROOT=/path/to/ac63
+make TARGET=si SDK_ROOT=/path/to/ac63 SDK_HEADERS_ONLY=1 OUT=out/headers
 make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
 
-AC63 2.1 and later omit `sfc_suspend` from the ROM map. Add
-`ROM_SCRIPT=si/sdk/linker/rom.ld` to the second command to keep this board's
-ROM calls. The [SI controller](../si/sdk.mk) uses selected routines from
-AC63's `btctrler.a`. Its internal connection records differ between releases.
+CI requires the [AC63 2.4 headers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0)
+with the pinned libraries to produce the same `si.bin`. The 2.4 controller
+library changes Bluetooth Classic allocation from the receive pool to the
+heap and fails factory comparisons. For AC63 2.1 and later add
+`ROM_SCRIPT=si/sdk/linker/rom.ld` to the last command. Their ROM maps omit
+`sfc_suspend`, which SI still calls.
 
 For a standalone build keep `si/` and `tools/toolchain.env` together. Set
 `F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain

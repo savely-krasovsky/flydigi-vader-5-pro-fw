@@ -58,6 +58,21 @@ jobs:
           make -j4 TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
           cmp out/si/si.bin out/ac63/si/si.bin
           git -C work/ac63 diff --exit-code
+      - name: Fetch the AC63 2.4 headers (February 2025 patch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Jieli-Tech/fw-AC63_BT_SDK
+          ref: fdc018de81629e21e594d677cf05f87d288be0f0
+          path: work/ac63-next
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /include_lib/
+      - name: Check the gamepad with the newer headers and the pinned libraries
+        run: |
+          make -j4 -C si check-sdk-board SDK_ROOT="$GITHUB_WORKSPACE/work/ac63-next"
+          make -j4 TARGET=si SDK_ROOT=work/ac63-next SDK_HEADERS_ONLY=1 OUT=out/ac63-next
+          cmp out/si/si.bin out/ac63-next/si/si.bin
+          git -C work/ac63-next diff --exit-code
 
   # The image that times its passes is built only for a measurement on a
   # controller. This keeps it building, and its tests passing.
