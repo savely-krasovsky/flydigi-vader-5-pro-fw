@@ -204,11 +204,12 @@ def check_vendor_inputs(root, env):
     archives = ("btctrler.a", "crypto_toolbox_Osize.a")
     for name in archives:
         (libs / name).touch()
-    make = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", f"OUT={out}"]
+    local = ["make", "-s", f"PLATFORM={PLATFORM}", f"OUT={out}"]
+    make = [*local, f"SDK_ROOT={kit}"]
     command = [*make, str(out / ".sources")]
     script = root / "board.ld"
     board = f"ROM_SCRIPT={script}"
-    objects = [str(out / "apps/gamepad/board/br23/spi.o"), str(out / "sdk/kernel/tick.o")]
+    objects = {out / "sdk/kernel/tick.o": "clock.h", out / "apps/gamepad/board/br23/spi.o": "spi.h"}
     script.write_text("rom_entry = 1;\n")
     os.utime(script, (1, 1))
     subprocess.run([*command, board, *objects], cwd=ROOT / "si", env=env, check=True)
@@ -247,6 +248,15 @@ def check_vendor_inputs(root, env):
     for name in archives:
         (libs / name).unlink()
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
+
+    # Return to SI in two steps. Updating the toolchain for the tick leaves
+    # the SPI dependency file naming headers in a directory that is gone.
+    kit.rename(root / "removed")
+    asm = PLATFORM / "include_lib/driver/cpu/br23/asm"
+    for obj, header in objects.items():
+        subprocess.run([*local, obj], cwd=ROOT / "si", env=env, check=True)
+        deps = obj.with_suffix(".d").read_text()
+        assert str(asm / header) in deps.split() and str(kit) not in deps, deps
 
 
 def check_board(env):
