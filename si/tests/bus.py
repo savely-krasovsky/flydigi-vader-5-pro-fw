@@ -8,7 +8,7 @@ from machine import IRQ_CONTROL, VECTORS, require
 
 PORT_IRQ, DMA_IRQ = 13, 15
 BUS_POINTERS = (
-    (VECTORS + 4 * PORT_IRQ, "bus_port_irq"),
+    (VECTORS + 4 * PORT_IRQ, "port_wkup_irq_fun"),
     (VECTORS + 4 * DMA_IRQ, "bus_dma_irq"),
     (controller("report"), "exchange_report"),
     (controller("receive"), "command_receive"),

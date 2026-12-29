@@ -1,6 +1,7 @@
 #include "link/bus.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
+#include "driver/port_wkup.h"
 #include "driver/spi.h"
 #include "link/board.h"
 #include "link/board_state.h"
@@ -37,33 +38,6 @@ INTERRUPT void bus_dma_irq(void)
         spi_dma_set_addr_for_isr(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
     } else if (bus_state.transfer == BUS_REPLY || bus_state.transfer == BUS_POLL)
         bus_finish();
-}
-
-INTERRUPT void bus_port_irq(void)
-{
-    if (!(WAKEUP->pending & WAKE_CHANNEL))
-        return;
-    WAKEUP->clear |= WAKE_CHANNEL;
-    if (bus_state.on_select)
-        bus_select();
-
-    /* The callback can disarm the channel. Only a dual-edge source
-     * has a pin whose bias must follow the next edge. */
-    uint8_t enabled = bus_state.select_enabled;
-    int pin = bus_state.both_edges ? CHIP_SELECT_PIN : -1;
-    if (pin < 0 || !enabled)
-        return;
-
-    WAKEUP->clear |= WAKE_CHANNEL;
-    if (WAKEUP->edge & WAKE_CHANNEL) {
-        WAKEUP->edge &= ~WAKE_CHANNEL;
-        gpio_pullup(pin, false);
-        gpio_pulldown(pin, true);
-    } else {
-        WAKEUP->edge |= WAKE_CHANNEL;
-        gpio_pullup(pin, true);
-        gpio_pulldown(pin, false);
-    }
 }
 
 void bus_finish(void)
@@ -117,21 +91,7 @@ void bus_start(void)
     GPIO_C->pullup |= CHIP_SELECT;
     GPIO_C->direction |= CHIP_SELECT;
     GPIO_C->digital |= CHIP_SELECT;
-    bus_state.select_enabled = 0;
-    WAKEUP->enable &= ~WAKE_CHANNEL;
-    GPIO_C->digital |= CHIP_SELECT;
-    GPIO_C->direction |= CHIP_SELECT;
-    WAKEUP->edge |= WAKE_CHANNEL;
-    GPIO_C->pullup |= CHIP_SELECT;
-    GPIO_C->pulldown &= ~CHIP_SELECT;
-    bus_state.both_edges = 1;
-    bus_state.on_select = bus_select;
-    interrupt_register(IRQ_PORT, BUS_PRIORITY, bus_port_irq);
-    INPUT_MAP &= ~PIN_MASK;
-    INPUT_MAP |= CHIP_SELECT_PIN;
-    WAKEUP->clear |= WAKE_CHANNEL;
-    WAKEUP->enable |= WAKE_CHANNEL;
-    bus_state.select_enabled = 1;
+    port_wkup_interrupt_init(CHIP_SELECT_PIN, PORT_WKUP_BOTH, bus_select);
     bus_state.receive = command_receive;
     bus_state.report = exchange_report;
 }

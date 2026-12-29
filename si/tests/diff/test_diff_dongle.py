@@ -213,7 +213,7 @@ def boot_model():
             current, = self.read(RUNNING, "I")
             require(self.load(current + field("Task.name"), 12) == b"btmainstack\0",
                     "Running Bluetooth main")
-            for line, name in ((PORT_IRQ, "bus_port_irq"), (DMA_IRQ, "bus_dma_irq")):
+            for line, name in ((PORT_IRQ, "port_wkup_irq_fun"), (DMA_IRQ, "bus_dma_irq")):
                 require(self.read(VECTORS+4*line, "I") == (self.symbols[name],), name)
             require(self.read(controller("on_select"), "I") == (self.symbols["bus_select"],),
                     "Main selection callback")

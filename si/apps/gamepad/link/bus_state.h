@@ -9,9 +9,6 @@ typedef struct {
     volatile BusPhase transfer;
     FrameResult (*report)(void);
     void (*receive)(const Frame *, unsigned);
-    void (*on_select)(void);
-    uint8_t select_enabled;
-    uint8_t both_edges;
     void (*stage)(const void *, unsigned);
     MainSample sample;
 } BusState;

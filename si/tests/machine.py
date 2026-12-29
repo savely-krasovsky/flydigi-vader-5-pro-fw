@@ -72,6 +72,7 @@ def load_elf(data):
 FACTORY_NAMES = {
     "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
+    "port_wkup_irq_fun": "bus_port_irq",
     "spi_clear_pending": "spi_ack",
     "spi_dma_set_addr_for_isr": "spi_dma",
     "spi_get_info_id": "spi_index",

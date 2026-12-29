@@ -12,8 +12,6 @@ enum {
     CHIP_SELECT = 1u << 2,
     MOSI = 1u << 3,
     MISO = 1u << 5,
-    WAKE_CHANNEL = 1u,
-    PIN_MASK = 63,
     BUS_PRIORITY = 3
 };
 
@@ -22,6 +20,5 @@ extern Frame main_rx;
 void bus_finish(void);
 void bus_select(void);
 INTERRUPT void bus_dma_irq(void);
-INTERRUPT void bus_port_irq(void);
 
 #endif

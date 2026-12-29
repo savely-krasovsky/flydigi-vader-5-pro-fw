@@ -3,9 +3,9 @@
 import pytest
 
 from addresses import at
-from board import RX, TX, controller, packet
-from bus import (ADDRESS, CLOCKS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, LED_SPI, MUX, PENDING,
-                 PHASE, PORT_IRQ, RECEIVE, SPI, WAKE, Bus)
+from board import PORTS, RX, TX, controller, packet
+from bus import (ACK, ADDRESS, CLOCKS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, LED_SPI, MUX,
+                 PENDING, PHASE, PORT_IRQ, RECEIVE, SPI, STATUS, WAKE, Bus)
 from machine import IRQ_CONTROL, STRCMP, VECTORS
 
 
@@ -22,8 +22,49 @@ def test_start(bus):
     assert bus.regs[SPI] & (ENABLE_IRQ | 1) == 0
     assert bus.regs[DIRECTION] & 32
     assert bus.regs[IRQ_CONTROL + 4] == 0x70700000
-    for line, name in ((PORT_IRQ, "bus_port_irq"), (DMA_IRQ, "bus_dma_irq")):
+    for line, name in ((PORT_IRQ, "port_wkup_irq_fun"), (DMA_IRQ, "bus_dma_irq")):
         assert bus.read(VECTORS + 4 * line, "I") == (bus.symbols[name],)
+
+
+def test_chip_select_edges(bus):
+    # Start and abort two requests. Only the pin transitions drive the handler.
+    pull_up, pull_down = DIRECTION + 8, DIRECTION + 12
+    for active in (True, False, True, False):
+        bus.io.clear()
+        bus.irq(PORT_IRQ, pending=False)
+        assert bus.io == [("read", STATUS, 0)]
+        bus.select(active)
+        assert bus.phase == int(active)
+        assert sum(op[:2] == ("write", ACK) for op in bus.io) == 2
+        assert bool(bus.regs[EDGE] & 1) == (not active)
+        assert bool(bus.regs[pull_up] & 4) == (not active)
+        assert bool(bus.regs[pull_down] & 4) == active
+
+
+@pytest.mark.parametrize("trigger, edges", [(0, (0, 0, 0)), (1, (1, 1, 1)), (2, (1, 0, 1))])
+def test_port_without_callback(elf, trigger, edges):
+    # An independent PA1 input must change its own pulls, even without a client.
+    port = Bus(elf=elf)
+    port.call("port_wkup_interrupt_init", 1, trigger, 0)
+    assert port.regs[MUX] & 63 == 1
+    pull_up, pull_down = PORTS[0] + 12, PORTS[0] + 16
+    for index, falling in enumerate(edges):
+        if index:
+            port.io.clear()
+            port.irq(PORT_IRQ)
+            assert sum(op[:2] == ("write", ACK) for op in port.io) == (2 if trigger == 2 else 1)
+        assert port.regs[EDGE] & 1 == falling
+        assert bool(port.regs[pull_up] & 2) == falling
+        assert bool(port.regs[pull_down] & 2) != falling
+
+
+def test_port_keeps_callback(bus):
+    # The SDK permits changing the trigger without registering the client again.
+    bus.call("port_wkup_interrupt_init", 34, 1, 0)
+    bus.select(True)
+    assert bus.phase == 1
+    assert bus.regs[SPI] & RECEIVE
+    assert bus.regs[EDGE] & 1
 
 
 def test_spi_clock_sources(bus):
