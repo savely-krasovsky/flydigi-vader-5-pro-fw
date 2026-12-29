@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Jieli-Tech/fw-AC63_BT_SDK
-          ref: fdc018de81629e21e594d677cf05f87d288be0f0
+          ref: 0438c86a899f830f0682e946a131798eed3343b2
           path: work/ac63-next
           persist-credentials: false
           sparse-checkout-cone-mode: false

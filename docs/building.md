@@ -72,7 +72,7 @@ make TARGET=si SDK_ROOT=/path/to/ac63 SDK_HEADERS_ONLY=1 OUT=out/headers
 make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
 
-CI requires the [AC63 2.4 headers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0)
+CI requires the [AC63 2.4 headers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2)
 with the pinned libraries to produce the same `si.bin`. The 2.4 controller
 library changes Bluetooth Classic allocation from the receive pool to the
 heap and fails factory comparisons. For AC63 2.1 and later add
