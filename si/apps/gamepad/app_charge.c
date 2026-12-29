@@ -1,6 +1,40 @@
 #include "app_charge.h"
+#include "driver/p33.h"
+#include "driver/regulator.h"
 #include "power/battery.h"
 #include "system/event.h"
+
+/* A single missing supply sample changes the SPI reply. The debounced
+ * charger events arrive later. Reinitialization clears only the flag
+ * used by the user task and the Switch reports. */
+static volatile uint8_t input_power, charge_active;
+
+void charge_input_init(void)
+{
+    charge_active = 0;
+}
+
+void charge_input_power(uint8_t present)
+{
+    input_power = present;
+    charge_active = present;
+}
+
+void charge_input_closed(void)
+{
+    p33_and(P3_ANA_KEEP, (uint8_t)~KEEP_PDIO);
+    regulator_select(POWER_KEEP);
+}
+
+bool charger_input_present(void)
+{
+    return input_power;
+}
+
+bool charger_active(void)
+{
+    return charge_active;
+}
 
 static const char otg_port[] = "s:0";
 

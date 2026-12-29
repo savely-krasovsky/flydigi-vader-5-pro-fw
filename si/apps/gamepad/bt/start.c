@@ -2,7 +2,7 @@
 #include "bt/link.h"
 #include "bt/state.h"
 #include "task_state.h"
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "input/gamepad.h"
 #include "state/connection_policy.h"
 #include "lighting/indicator.h"

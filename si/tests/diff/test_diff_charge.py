@@ -209,6 +209,10 @@ def test_start(elf, app):
             device.write(at("timer_rate"), "I", rate)
             # Leave the board defaults intact so a driver reading them directly fails.
             device.write(CONFIG, "6BH", *settings)
+            # A warm restart clears the charging indicator independently
+            # of the external power bit in the reply to Main.
+            device.write(INPUT_POWER, "B", 1)
+            device.write(controller("charge_active"), "B", 1)
             device.prepare(samples, trim | 0xAD00, next_rate)
         pair.call("charger_start", 0, CONFIG, result=True, budget=30000)
         a, b = pair.both
@@ -225,6 +229,8 @@ def test_start(elf, app):
             require(clocks == query * 20, "Comparator clock lookup order")
             expected = [hz // 1000000 * 1000 for hz in (rate, next_rate) for _ in range(10)]
             require(device.periods == expected, "Comparator sample clock")
+            require(device.read(INPUT_POWER, "B") == (1,), "Keep the supply report")
+            require(device.read(controller("charge_active"), "B") == (0,), "Reset charge indicator")
             require(device.read(ONLINE, "BB") == (int(online), 1), "Detection threshold")
             require(device.read(PIN_TABLE + 7 * 4, "4B") == (0, 0, 0, 63), "Charger input on AUX0")
             require(device.p33.regs[0xC7] & 63 == 58 and not device.p33.regs[0x90] & 128,

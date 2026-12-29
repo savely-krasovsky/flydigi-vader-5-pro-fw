@@ -1,6 +1,6 @@
 #include "task_state.h"
 #include "btstack/hci.h"
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "driver/p33.h"
 #include "link/mode.h"
 #include "bluetooth_events.h"

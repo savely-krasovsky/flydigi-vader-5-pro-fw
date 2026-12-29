@@ -3,7 +3,7 @@
 #include "task_state.h"
 #include "btstack/hci.h"
 #include "buttons.h"
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "driver/shutdown.h"
 #include "input/gamepad.h"
 #include "link/mode.h"

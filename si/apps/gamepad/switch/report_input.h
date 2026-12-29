@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_REPORT_INPUT_H
 #define SI_SWITCH_REPORT_INPUT_H
 
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "input/reports.h"
 #include "switch/report.h"
 #include "power/battery.h"

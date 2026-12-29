@@ -15,8 +15,6 @@ typedef struct {
     uint8_t full_retry;
     volatile uint32_t input_timer;
     volatile uint32_t full_timer;
-    volatile uint8_t input_power;
-    volatile uint8_t active;
     uint8_t control1;
     uint8_t control2;
     uint8_t wakeup;

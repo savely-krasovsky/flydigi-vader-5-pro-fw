@@ -2,7 +2,6 @@
 #include "driver/charger.h"
 #include "cpu/br23/charger_state.h"
 #include "driver/p33.h"
-#include "driver/regulator.h"
 #include "driver/wakeup.h"
 #include "cpu/br23/wakeup_state.h"
 #include "kernel/interrupt.h"
@@ -29,8 +28,7 @@ void wake_disable_charger(void)
  * the word-sized timer handles, but the timer service uses 16-bit IDs. */
 static void input_present(void)
 {
-    charger_state.input_power = 1;
-    charger_state.active = 1;
+    charge_input_power(1);
     charger_state.online = 1;
     charger_state.input_samples = 0;
     timer_high_cancel(charger_state.input_timer);
@@ -62,8 +60,7 @@ static void input_absent(void)
     charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
     charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
     charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
-    p33_and(P3_ANA_KEEP, (uint8_t)~KEEP_PDIO);
-    regulator_select(POWER_KEEP);
+    charge_input_closed();
     charger_notify(CHARGE_CLOSE);
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 0);
@@ -74,8 +71,7 @@ static void input_absent(void)
 static void input_keep(void)
 {
     charger_state.online = 1;
-    charger_state.input_power = 0;
-    charger_state.active = 0;
+    charge_input_power(0);
     charger_state.keep_samples = 0;
     timer_high_cancel(charger_state.input_timer);
     charger_state.input_timer = 0;
@@ -100,8 +96,7 @@ void charger_sample_input(void *argument)
         else
             input_present();
     } else if (!(p33_read(P3_LDO5V_CON) & SUPPLY_DETECTED)) {
-        charger_state.input_power = 0;
-        charger_state.active = 0;
+        charge_input_power(0);
         charger_state.keep_samples = charger_state.input_samples = 0;
         if (charger_state.off_samples < charger_state.config->ldo5v_off_filter + OFF_SAMPLES)
             charger_state.off_samples++;
@@ -156,14 +151,4 @@ void charger_sample_full(void *argument)
 bool charger_online(void)
 {
     return charger_state.online;
-}
-
-bool charger_input_present(void)
-{
-    return charger_state.input_power;
-}
-
-bool charger_active(void)
-{
-    return charger_state.active;
 }

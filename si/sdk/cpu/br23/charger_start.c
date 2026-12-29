@@ -90,7 +90,7 @@ static int charger_start(const DeviceNode *node, const void *config)
     charger_state.config = config;
     if (!config)
         cpu_assert_debug();
-    charger_state.active = 0;
+    charge_input_init();
     write_shadows();
     charger_state.ready = 0;
     charger_state.online = 0;

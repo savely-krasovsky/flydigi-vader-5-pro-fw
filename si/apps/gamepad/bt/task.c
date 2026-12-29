@@ -12,7 +12,7 @@
 #include "btctrler/hci_codes.h"
 #include "btctrler/search.h"
 #include "buttons.h"
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "driver/shutdown.h"
 #include "feedback/rumble.h"
 #include "kernel/message.h"

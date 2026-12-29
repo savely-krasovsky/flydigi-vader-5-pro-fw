@@ -1,5 +1,5 @@
 #include "driver/boot.h"
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "driver/p33.h"
 #include "link/mode.h"
 #include "settings/settings.h"

@@ -8,7 +8,7 @@
 #include "btstack/hci.h"
 #include "btctrler/search.h"
 #include "buttons.h"
-#include "driver/charger_detect.h"
+#include "app_charge.h"
 #include "input/motion.h"
 #include "kernel/message.h"
 #include "lighting/render.h"

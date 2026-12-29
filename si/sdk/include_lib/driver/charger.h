@@ -15,7 +15,10 @@ typedef enum {
 } ChargeEvent;
 
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
-/* Provided by apps/gamepad/, which posts the event to the application. */
+/* Board policy and event delivery, supplied by the application. */
+void charge_input_init(void);
+void charge_input_power(uint8_t present);
+void charge_input_closed(void);
 void charger_notify(ChargeEvent code);
 
 #endif

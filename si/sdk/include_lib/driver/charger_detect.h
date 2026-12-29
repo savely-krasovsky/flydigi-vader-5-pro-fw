@@ -7,8 +7,6 @@ void charger_sample_input(void *argument);
 void charger_sample_full(void *argument);
 
 bool charger_online(void);
-bool charger_input_present(void);
-bool charger_active(void);
 
 void wake_disable_charger(void);
 
