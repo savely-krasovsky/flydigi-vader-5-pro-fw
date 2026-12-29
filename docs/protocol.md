@@ -207,6 +207,11 @@ action followed by zero padding. IDENTIFY carries the serial number.
 Bluetooth, 4 for Flashplay and 5 for wired output. Its shutdown sequence
 uses group 3. The actions are 0 for off, 1 for connect and 2 for pairing.
 
+At [Switch startup with a cable attached](../si/tests/scenario/test_arm_switch.py),
+Main still sends group 1. If USB is configured when SELECT arrives, SI stays
+on the cable. Otherwise a connect request starts Bluetooth and a pairing
+request saves the action and resets SI.
+
 When pairing requires closing a current Bluetooth link, SI issues
 [HCI Disconnect](../si/sdk/btstack/hci.c) before saving record 121. The
 command bytes are `06 04 03 hh 00 13`, with `hh` from the one-byte
@@ -216,6 +221,9 @@ SI also prepares a `24` report on a read without a request. It samples
 active-low pins in sequence. PA8 low gives power code 1, otherwise PA9 low
 gives 2. Both high give 0. SI takes the motor levels from its controller
 state on receipt of a sample in Switch mode. A poll uses the previous pair.
+In [Flashplay mode](../si/tests/scenario/test_arm_flashplay.py) Main ignores
+both motor levels even when SI returns nonzero values.
+
 A zero Main version in `23` selects the fallback `7121` hex. SI caches the
 model in a 32-byte record with key 21 and updates it only on a change.
 
@@ -225,6 +233,9 @@ LB, RB, LT, RT in 4–7, Select, Start, LS, RS in 8–11 and Left, Down,
 Right, Up in 12–15. Home and Menu move to bits 16 and 17. The analog
 triggers remain separate. Holding PA15 low for 18 consecutive updates
 enables the display and posts event `40000a` to `btmainstack`.
+
+Switch report `30` contains the last three motion samples, oldest first.
+In Main's axes each sample is `(ay, -ax, az, gz, -gy, -gx)`.
 
 In the pairing byte the high nibble is 1 for cable or 3 for wireless.
 SI initializes the low nibble to 3 at bus startup. A link sets it to 1.

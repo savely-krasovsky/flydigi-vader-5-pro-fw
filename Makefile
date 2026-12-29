@@ -183,7 +183,7 @@ diff-si:
 	+$(SI_MAKE) diff
 
 # What the tests of the SI execute of its sources and which changes to them
-# they notice, see si/docs/verification.md. M is a path from this directory.
+# they notice, see docs/testing.md. M is a path from this directory.
 lines:
 	+$(SI_MAKE) lines
 mutations:

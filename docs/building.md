@@ -36,6 +36,45 @@ The Makefile at the top runs the ones in [main/](../main/Makefile),
 `TARGET` narrows `build`, `verify`, `check`, `lint` and `diff` to one image in the same
 way.
 
+## SI and the BR23 SDK
+
+Two archives share the name `btctrler.a`. SI builds its controller and
+`btstack.a` from [the reconstructed sources](../si/sdk/). The [link](../si/sdk/Makefile.inc)
+also takes selected routines from the AC63 controller and `crypto_toolbox_Osize.a`
+in `F5_TOOLS/br23/`. The vendor controllers have incompatible link structures.
+The Classic and LE sizes in bytes are 144/304 for SI, 136/300 for Earphone
+0.2.1, 140/308 for Soundbox V006 and V007, and 216/388 for AC63 0.4.0.
+
+To reuse the SI pair with the same headers and compiler, run both commands
+from the checkout root. Building the image this way lets you omit
+`si/sdk/btstack/` and `si/sdk/btctrler/`. Native tests still need the sources.
+
+```sh
+make -C si libs OUT=out/sdk
+make TARGET=si BT_LIB_DIR=si/out/sdk/liba/br23 OUT=out/gamepad
+```
+
+For a standalone build keep `si/` and `tools/toolchain.env` together. Set
+`F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
+and venv interpreter. To try a different application, see the
+[monitor](../si/tests/link/minimal/) and run
+`make -C si APP=tests/link/minimal OUT=out/minimal image`.
+
+Before changing SDKs, run `make -C si check-sdk-board SDK_ROOT=/path/to/sdk`
+with the directory containing `include_lib/`. It compares SPI and charger
+settings and clock callback registrations built with both sets of headers.
+Check pin use separately. On this board SPI2 must drive only PB10 because
+[M6 and Y use PB8 and PB9](../si/apps/gamepad/board/io.c).
+
+For new vendor archives, update the revision and both `F5_BR23_*` hashes in
+[toolchain.env](../tools/toolchain.env). Setup replaces mismatched files,
+so keep the original tools for the reference build in `work/toolchain`.
+
+```sh
+F5_TOOLS=work/toolchain-next tools/setup.sh
+make check diff TARGET=si F5_TOOLS=work/toolchain-next OUT=out/sdk-next REF_TOOLS=work/toolchain
+```
+
 ## Windows
 
 Install [Git for Windows](https://git-scm.com/download/win) first, whose shell the

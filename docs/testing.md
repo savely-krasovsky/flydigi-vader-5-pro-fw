@@ -10,7 +10,7 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 | `make check TARGET=main` | One image: `main`, `controller`, `dongle` or `si` |
 | `make check TARGET=dongle T=update K=reply` | One test file of an image, and its tests by name |
 | `make -j16 diff` | The main MCU and the SI [against the factory images](#against-the-factory-image) |
-| `make -j4 lint` | clang-tidy; for `main/` and `si/` also the [layers](../main/README.md#layers), and for `main/` GCC's analyzer |
+| `make -j4 lint` | clang-tidy, [Main](../main/README.md#layers) and [SI](../si/README.md#layers) layer checks, GCC's analyzer for Main |
 | `make format-check` | Formatting |
 
 `TARGET` narrows `build`, `verify`, `check`, `lint` and `diff` to one image.
@@ -80,25 +80,35 @@ change and still do the same, which is what the tests are for.
 
 ## The SI companion
 
-The tests in [si/tests/](../si/tests) run PI32v2 code in
-[pi32v2-emu](https://github.com/pskillen/pi32v2-emu), with the ROM and the
-peripherals modeled. They need Linux.
+On Linux, `make check TARGET=si` boots the image from reset in
+[the patched PI32v2 emulator](../si/tools/emulator.py) and connects Main in
+Unicorn at the SPI and GPIO registers. It also runs native tests and boots
+[a second application](../si/tests/link/minimal/) with the gamepad sources
+absent. Use `T=minimal` to run just that boot.
 
-- **`verify`** boots the flat image from reset.
-- **`check`** runs the unit tests, and Main in Unicorn
-  against the SI at the GPIO and SPI registers. The tests find code and data by
-  symbol and field, as those of the main MCU do.
-- **`native`**, part of `check`, builds code that touches no hardware for the host,
-  as for the main MCU. These tests, `si/tests/native/test_*.c`, hold it to what a
-  comparison with the factory image cannot show: the examples of a specification,
-  how a USB host reads the descriptors, limits over the whole range of an input.
-- **`diff`** builds the factory image from the tag `si-reconstruction-v1` and
-  compares cold boots, exchanges with Main, timing and single functions with it.
-  `T=vm` with `TARGET=si` runs one file of
-  [si/tests/diff/](../si/tests/diff) or [scenario/](../si/tests/scenario).
+`make diff TARGET=si` builds the reference from `si-reconstruction-v1` and
+caches it in `work/` across changes of `OUT`. The tests compare packets,
+register accesses, interrupt locks and selected RAM across both images
+using [field mappings](../si/tests/factory_state.py). Try `T=arm_switch` for one
+[end-to-end comparison](../si/tests/scenario/test_arm_switch.py).
 
-The [verification notes](../si/docs/verification.md) list what is observed and what
-is not. The image has never run on a controller.
+The [SPI tests](../si/tests/scenario/test_spi_sampling.py) compare replies
+when inputs change just before or after each image samples them. Main
+waits a fixed time for the reply. Checking that deadline requires hardware.
+
+Known differences include an extra lock so Main reads both motor levels
+together, separate storage for USB callback slot 5 and the flash reference count,
+and [Invalid Offset](../si/tests/test_bluetooth.py) for reads past the end of
+the LE report map. Without a stored peer list, both images can mistake old
+stack contents for addresses. Unused Flashplay contacts can also carry stale bytes.
+
+Only a full `diff` writes `out/si/execution.json`. It counts factory instruction
+bytes reached, including conditional instructions that may have no effect.
+[The report](../si/tests/diff/execution.py) lists [reviewed gaps](../si/tests/execution_limits.py)
+and code reached only by supplying a queue for the missing TWS peer.
+`make lines` measures scenario coverage of the rebuilt sources.
+Run [`make mutations`](../si/tools/mutations.py) alone in its checkout
+because it temporarily edits the sources.
 
 ## What the tests do not cover
 

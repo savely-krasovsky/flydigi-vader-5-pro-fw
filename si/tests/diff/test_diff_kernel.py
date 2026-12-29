@@ -135,7 +135,7 @@ class KernelPair:
     def check_locks(self, name):
         """Without this a lock could go and no result would change, because no
         interrupt arrives in the wrong place. This image takes one more lock
-        for each pair of motor levels, see docs/verification.md."""
+        so Main cannot read one old motor level and one new one."""
         locks, unlocks = self.factory.take_calls()
         own_locks, own_unlocks, motors = self.rebuilt.take_calls()
         require((own_locks - motors, own_unlocks - motors) == (locks, unlocks),

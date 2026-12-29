@@ -13,9 +13,9 @@ from machine import DATA, FLASH, STRCMP, require
 from trace_slots import byte_ranges
 
 
-# CPU addresses and lengths. The assumptions behind these branches are
-# documented in docs/coverage.md. Keep each disjoint fragment explicit,
-# including instructions between clock tests that *are* executed.
+# CPU addresses and lengths for this board and the factory task tables.
+# Keep fragments separate so that instructions executed between clock
+# tests never count towards the skipped ranges.
 FIXED_PATHS = {
     "clock_names": (
         (0x1E0350A, 110), (0x1E03580, 2), (0x1E2C4D2, 102),

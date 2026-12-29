@@ -6,7 +6,7 @@ The main MCU, an MH2113 with a Cortex-M3 core, processes input, applies the
 profile and drives the motors. The two Telink B80 chips carry its reports
 to the PC. Main also talks over SPI to a JieLi BR23 companion. Main calls
 it the display board and the updater calls it SI. The
-[SI tests](../si/docs/verification.md) compare it with the factory application
+[SI tests](testing.md#the-si-companion) compare it with the factory application
 in an emulator. The rebuilt image has not run on a controller.
 
 ```mermaid
@@ -37,28 +37,26 @@ USB endpoints.
 reaches the image through the `app.h` of its directory. Frame, packet and report
 layouts are in [protocol.h](../telink/common/protocol.h).
 
-## SI startup
+## SI
 
-The [BR23 code](../si/cpu/br23/) brings up the chip and implements the
-hardware drivers. The [application task](../si/system/init.c) runs the early
-services before it calls [board_init](../si/apps/gamepad/board/board.c).
-The board supplies the [SPI routes](../si/apps/gamepad/board/spi.c),
-[LED wiring](../si/apps/gamepad/board/io.c), [clocks and wake pins](../si/apps/gamepad/board/power.c)
-and [charger settings](../si/apps/gamepad/board/charge.c). After the board
-is ready, [app_main](../si/apps/gamepad/app_main.c) selects the dongle
-application. The [task table](../si/apps/gamepad/tasks.c) sets the
-priorities, stack sizes and queue lengths.
-See [startup](../si/docs/startup.md) for the full order.
+In the [factory flash layout](../si/tests/nor_boot.py), the application
+starts at offset `0x30c0`. The [linker](../si/linker/image.ld) places the
+reset vector at its mapped address, `0x1e000c0`. The next file, `cfg_tool.bin`,
+starts at `0x3841c`. This leaves 217,948 bytes including the copy for RAM.
+`make -C si check-development` allows another 2,164 bytes by assuming that
+file can move. It leaves the real file and its directory untouched.
 
-The SI [Bluetooth host](../si/sdk/btstack/) and
-[controller](../si/sdk/btctrler/) build as separate archives. Both tasks
-run on BR23 and pass HCI packets through [public headers](../si/include_lib/).
-The [gamepad](../si/apps/gamepad/bt/) supplies the profiles and
-[stores paired devices](../si/apps/gamepad/bt/bonds.c). Once the host has
-configured the controller, the gamepad [selects scans, pages and retries](../si/apps/gamepad/bt/connect.c).
-It also owns the [USB interfaces and reports](../si/apps/gamepad/usb/).
-See [SDK revisions](../si/docs/sdk.md) for the external libraries and the
-procedure for updating them.
+The CPU fetches instructions through the serial flash controller (SFC).
+The [NOR driver](../si/cpu/br23/nor_bus.c) masks interrupts and runs from
+RAM while SPI0 owns the flash pins. [The emulator tests](../si/tests/flash.py)
+catch instruction fetches from flash while the SFC is off.
+
+Link order sets the order of early initialization. The crystal settings
+must precede the event dispatcher and the SDFILE mount.
+[The layout tests](../si/tests/test_layout.py) check the linked tables.
+The [two Bluetooth archives](building.md#si-and-the-br23-sdk) need
+`--whole-archive` because some objects register TWS channels without
+exporting a symbol.
 
 ## Main
 

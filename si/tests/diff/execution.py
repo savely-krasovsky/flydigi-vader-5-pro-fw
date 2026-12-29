@@ -13,7 +13,7 @@ from trace_slots import byte_ranges, parallel_slots
 
 
 # Factory code that no comparison reaches and execution_limits.py does not explain.
-# docs/coverage.md accounts for it. Lower this when a new test reaches more.
+# Lower this ceiling when a new test reaches more.
 UNEXPLAINED_BYTES = 1870
 
 
