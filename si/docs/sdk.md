@@ -107,9 +107,11 @@ In [toolchain.env](../../tools/toolchain.env), set `F5_BR23_URL` to the
 new BR23 library directory using the full AC63 commit ID. Run
 `sha256sum` on the two candidate archives and update
 `F5_BR23_CONTROLLER_SHA256` and `F5_BR23_TOOLBOX_SHA256`. Keep the
-compiler fixed. Use a fresh `OUT` and a
-separate `F5_TOOLS` for each candidate. [Setup](../../tools/setup.sh)
-replaces files whose hashes differ.
+compiler fixed. Use a fresh `OUT` and a separate `F5_TOOLS` for each
+candidate so you can compare the two builds. [Setup](../../tools/setup.sh)
+replaces files whose hashes differ. If you reuse an output directory,
+changing the `F5_TOOLS` or `PI32_CLANG` path also rebuilds the objects and
+the two local archives, even if the new kit has older files.
 
 ```sh
 F5_TOOLS=work/toolchain-next tools/setup.sh

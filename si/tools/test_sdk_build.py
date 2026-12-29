@@ -18,6 +18,15 @@ def check_archives(si, env):
         assert members.splitlines() == expected, (archive, members, expected)
 
 
+def check_tool_changes(si, env):
+    # make -q returns 0 for an up-to-date target, 1 if it needs a rebuild.
+    subprocess.run(["make", "-q", "libs"], cwd=si, env=env, check=True)
+    for change in ("F5_TOOLS=..", "PI32_CLANG=/bin/false"):
+        for obj in ("out/sdk/btstack/host.o", "out/sdk/btctrler/radio.o"):
+            result = subprocess.run(["make", "-q", obj, change], cwd=si, env=env)
+            assert result.returncode == 1, (change, obj, result.returncode)
+
+
 def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
@@ -53,11 +62,12 @@ def main():
             shutil.copyfile(ROOT / name, path)
         si = Path(root) / "si"
         sdk = si / "sdk"
-        for name in ("btstack/host.c", "btstack/hci.c", "btctrler/radio.c"):
-            path = sdk / name
+        for name in ("base/list.c", "sdk/btstack/host.c", "sdk/btstack/hci.c", "sdk/btctrler/radio.c"):
+            path = si / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(f"int {path.stem};\n")
         check_archives(si, env)
+        check_tool_changes(si, env)
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
         check_archives(si, env)
     check_board(env)

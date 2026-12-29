@@ -34,7 +34,7 @@ SDK_INPUTS := $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(VENDOR_CONT
 
 # Link only the controller's pairing parameter. Its object would bring in all of
 # the SDK's link manager.
-$(OUT)/sdk/params.o: $(VENDOR_CONTROLLER) sdk/Makefile.inc
+$(OUT)/sdk/params.o: $(VENDOR_CONTROLLER) $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
 	    --plugin-opt=obj-path=$@.lto.o -u local_private_key -e local_private_key -o $@.elf $<
@@ -45,7 +45,7 @@ UECC_FLAGS := -I$(UECC_DIR) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
 $(OUT)/sdk/curve.o: CFLAGS += $(UECC_FLAGS)
 $(OUT)/sdk/curve.o: $(UECC_DIR)/uECC.h
 # Supply BR23 entropy in the bare-metal port. The downloaded source stays as it is.
-$(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/br23-random.patch
+$(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/br23-random.patch $(TOOLS_FILE)
 	@mkdir -p $(@D)
 	patch --batch --fuzz=0 --silent -o $@ $< sdk/br23-random.patch
 $(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h driver/br23.h $(COMPILE_RULES)

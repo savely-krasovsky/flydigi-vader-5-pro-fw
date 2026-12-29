@@ -18,7 +18,18 @@ ifeq ($(wildcard $(PI32_CLANG)),)
 $(error No JieLi compiler $(F5_JIELI_VERSION) in "$(F5_TOOLS)". Run tools/setup.sh; "make doctor" lists what is missing)
 endif
 OUT ?= out
-COMPILE_RULES := Makefile sdk/Makefile.inc
+# A second kit may contain older files than the objects already in OUT.
+# Remember the paths as well as the modification times.
+TOOL_PATHS := $(abspath $(F5_TOOLS) $(PI32_CLANG))
+TOOLS_FILE := $(OUT)/.toolchain
+ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
+.PHONY: $(TOOLS_FILE)
+endif
+$(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
+	@mkdir -p $(@D)
+	@printf '%s\n' $(TOOL_PATHS) > $@
+
+COMPILE_RULES := Makefile sdk/Makefile.inc $(TOOLS_FILE)
 SOURCE_LIST := $(OUT)/.sources
 include sdk/Makefile.inc
 
@@ -29,7 +40,7 @@ APP := apps/gamepad
 DIRS := base cpu/br23 driver usb kernel system storage $(APP) \
         $(addprefix $(APP)/,board bt feedback input lighting link power profile settings switch usb)
 SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
-ALL_SOURCES := $(SOURCES) $(BT_SOURCES)
+ALL_SOURCES := $(strip $(SOURCES) $(BT_SOURCES))
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
