@@ -4,10 +4,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { SPI_FLASH, SPI_MAIN, SPI_LEDS, SPI_COUNT };
+enum { SPI_BUS0, SPI_BUS1, SPI_BUS2, SPI_COUNT };
 typedef enum { SPI_TRANSMIT, SPI_RECEIVE } SpiDirection;
 
 enum { SPI_NO_ROLE = UINT8_MAX };
+
+/* A board can reserve the input and clock pads of a group for GPIO.
+ * Zero leaves all signals connected. */
+extern const uint8_t spi_output_only_group[SPI_COUNT];
 
 int spi_open(int device);
 int spi_set_rate(int device, unsigned hz);

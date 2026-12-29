@@ -11,6 +11,8 @@
 #include "apps/gamepad/link/exchange.h"
 #include <string.h>
 
+enum { SPI_MAIN = SPI_BUS1 };
+
 BusState bus_state;
 
 /* BR23 rejects DMA addresses that are not word aligned. Frame itself

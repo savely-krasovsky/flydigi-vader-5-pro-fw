@@ -15,7 +15,11 @@ static void configure_pins(unsigned index, uint8_t group, uint8_t role, uint8_t 
     }
     uint8_t route = group - 'A';
     const SpiPins *pins = &spi_routes[index].group[route];
-    if (index == SPI_LEDS && route == 1) {
+    if (spi_output_only_group[index] == group) {
+        spi_pin(pins->output, PIN_OUTPUT);
+        return;
+    }
+    if (index == SPI_BUS2 && route == 1) {
         /* SPI2 group B routes clock and output through the USB pads. */
         enum { GPIO_MODE = 1u << 11 };
         USB_IO |= GPIO_MODE;
@@ -42,7 +46,7 @@ int spi_open(int device)
     spi_mux[index](group);
     configure_pins(index, group, role, config->mode);
 
-    /* PC2 is a GPIO interrupt. Neither bus uses automatic chip select. */
+    /* The board handles chip select separately. */
     Spi *spi = spi_ports[index];
     spi->control &= ~SPI_AUTO_SELECT;
     if (role == SPI_ROLE_MASTER)

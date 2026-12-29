@@ -9,6 +9,7 @@
 #include <string.h>
 
 enum {
+    SPI_LEDS = SPI_BUS2,
     CHANNEL_BITS = 8,
     PULSE_ZERO = 0xc0,
     PULSE_ONE = 0xfc,
