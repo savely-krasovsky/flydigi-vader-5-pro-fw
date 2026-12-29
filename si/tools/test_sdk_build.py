@@ -78,6 +78,16 @@ def check_sdk_move(si, env):
 
 
 def check_prebuilt(si, env):
+    # Explicitly consuming the output directory must never regenerate its manifest.
+    own = ["make", "-q", "libs", "BT_LIB_DIR=out/liba/br23"]
+    subprocess.run(own, cwd=si, env=env, check=True)
+    header = si / "sdk/include_lib/base/value.h"
+    saved = header.read_bytes()
+    header.write_bytes(b"#define PUBLIC_VALUE 3\n")
+    result = subprocess.run(own, cwd=si, env=env, capture_output=True)
+    assert result.returncode == 2 and b"include_lib" in result.stderr, result.stderr
+    header.write_bytes(saved)
+
     libs = (si / "out/liba/br23").rename(si.parent / "prebuilt")
     for name in ("btstack", "btctrler"):
         (si / "sdk" / name).rename(si.parent / name)
@@ -97,6 +107,18 @@ def check_prebuilt(si, env):
         assert result.returncode and not archive.exists(), archive
         saved.rename(archive)
         assert snapshot() == before, "incomplete input pair changed"
+
+    # Replace one member of the pair with another valid archive.
+    stack, radio = libs / "btstack.a", libs / "btctrler.a"
+    stack.write_bytes(radio.read_bytes())
+    result = subprocess.run(command, cwd=si, env=env, capture_output=True)
+    assert result.returncode and b"Mismatched Bluetooth" in result.stderr, result.stderr
+    stack.write_bytes(before[stack][1])
+    manifest = libs / "bluetooth.sha256"
+    saved = manifest.rename(si.parent / manifest.name)
+    result = subprocess.run(command, cwd=si, env=env, capture_output=True)
+    assert result.returncode and not manifest.exists(), result.stderr
+    saved.rename(manifest)
 
     # Unpacking another pair can restore timestamps older than the ELF.
     link_inputs = [*command, "out/.sources"]
@@ -181,7 +203,7 @@ def main():
             shutil.copyfile(ROOT / name, path)
         si = Path(root) / "si"
         sdk = si / "sdk"
-        sdk.mkdir()
+        (sdk / "include_lib").mkdir(parents=True)
         for name in ("sdk/base/list.c", "sdk/btstack/host.c", "sdk/btstack/hci.c", "sdk/btctrler/radio.c"):
             path = si / name
             path.parent.mkdir(exist_ok=True)

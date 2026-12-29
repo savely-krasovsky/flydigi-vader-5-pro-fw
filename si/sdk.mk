@@ -5,7 +5,8 @@ SUPPORT_LIB := $(LIB_DIR)/support.a
 STARTUP := $(addprefix $(LIB_DIR)/,switch.o reset.o)
 BT_ROOT := $(if $(strip $(BT_LIB_DIR)),$(abspath $(BT_LIB_DIR)),$(LIB_DIR))
 BT_LIBS := $(addprefix $(BT_ROOT)/,btstack.a btctrler.a)
-SDK_LIBS := $(PLATFORM_LIB) $(BT_LIBS) $(STARTUP) $(SUPPORT_LIB)
+BT_MANIFEST := $(BT_ROOT)/bluetooth.sha256
+SDK_LIBS := $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
 
 # These two AC63 libraries contain PI32v2 LLVM IR. The vendor controller
 # contributes only selected routines. SI has a controller of its own.
@@ -15,7 +16,7 @@ $(filter-out $(wildcard $(VENDOR_LIBS)),$(VENDOR_LIBS)):
 	$(error Missing $@. Check SDK_ROOT or run tools/setup.sh)
 
 .PHONY: libs
-libs: $(BT_LIBS)
+libs: $(BT_LIBS) $(BT_MANIFEST)
 
 # Never apply a recipe to an input archive, even when sources have changed.
 ifneq ($(PREBUILT),)
@@ -100,6 +101,34 @@ $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c $(PLATFORM)/lib/br23-random.patch $(TOOLS_
 	patch --batch --fuzz=0 --silent -o $(abspath $@) $< $(PLATFORM)/lib/br23-random.patch
 $(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/include_lib/driver/br23.h $(COMPILE_RULES)
 	$(call compile,sdk/uECC.c,$(UECC_FLAGS) -working-directory $(abspath $(OUT)) -fdebug-prefix-map=$(abspath $(OUT))/=./)
+endif
+
+# Fields in a shared struct can move without changing a single symbol.
+# Record relative header names as well as their contents, in a stable order.
+BT_HEADERS := $(firstword $(shell cd "$(PLATFORM)" && find -L include_lib -name '*.h' -print0 | \
+              LC_ALL=C sort -z | xargs -0r sha256sum | sha256sum))
+BT_SAVED := $(strip $(file <$(BT_MANIFEST)))
+bt_checksums = cd "$(BT_ROOT)" && sha256sum btstack.a btctrler.a
+BT_CURRENT := $(BT_HEADERS) include_lib $(strip $(if $(BT_SAVED),$(shell $(bt_checksums) 2>/dev/null)))
+ifneq ($(strip $(PREBUILT)$(BT_LIB_DIR)),)
+ifeq ($(BT_SAVED),)
+$(error Missing $(BT_MANIFEST). Rebuild the pair with make -C si libs)
+else ifneq ($(firstword $(BT_SAVED)),$(BT_HEADERS))
+$(error Bluetooth libraries in $(BT_ROOT) do not match $(PLATFORM)/include_lib)
+else ifneq ($(BT_SAVED),$(BT_CURRENT))
+$(error Mismatched Bluetooth archives in $(BT_ROOT). Copy both libraries and bluetooth.sha256 together)
+endif
+else
+# Restoring headers or archives can also restore their old timestamps.
+ifneq ($(wildcard $(BT_LIBS) $(BT_MANIFEST)),)
+ifneq ($(firstword $(BT_SAVED)),$(BT_HEADERS))
+.PHONY: $(BT_OBJECTS)
+else ifneq ($(BT_SAVED),$(BT_CURRENT))
+.PHONY: $(BT_LIBS)
+endif
+endif
+$(BT_MANIFEST): $(BT_LIBS)
+	@{ echo "$(BT_HEADERS)  include_lib"; $(bt_checksums); } > "$@"
 endif
 
 # Publish a fresh tree on every export. No removed header or archive member
