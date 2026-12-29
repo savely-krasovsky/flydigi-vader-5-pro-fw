@@ -56,6 +56,7 @@ def incoming(elf, app):
     require(event(pair) == b"\x04\x0a"+PEER+bytes([0, 0, 0, 1]), "Incoming ACL")
     require(process(pair, command=0x409, parameters=pack("<I", 1)) == (0, 64), "Host accepts")
     require(pop(pair, link) == b"\x06\x33" and pop(pair, link) == b"\x63", "Accept and setup")
+    require(pop(pair, link) is None, "No AFH or name request after setup complete")
     return pair, link
 
 

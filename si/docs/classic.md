@@ -2,9 +2,8 @@
 
 [SI 3.6.0.5](../README.md)
 
-The Classic controller comes from the [vendor library](building.md#the-br23-libraries).
-It keeps up to two links. The tests model the radio, so they say nothing about
-timing on air or about work with a real device.
+The Classic controller keeps up to two links. The tests model the radio, so
+they say nothing about timing on air or about work with a real device.
 [Radio and controller](radio.md) covers what Classic and LE share.
 
 | Path | Files |
@@ -45,6 +44,19 @@ for duplicates holds 30 peers. [Tests](../tests/diff/test_diff_inquiry.py)
 A state is a stage and a step in it. An LMP packet, a command of the host or a
 timer advances the [link](../bluetooth/lmp_machine.c), often by several steps.
 A role switch can hand the same input to the other role.
+
+The [master](../bluetooth/lmp_master.c) requests timing accuracy once. In
+`WAIT_TIMING` it starts negotiating slots as soon as the reply arrives.
+Without a reply it waits two passes and proceeds on the third without
+retransmitting. [Tests](../tests/diff/test_diff_lmp_master.py)
+
+The [link manager](../bluetooth/lmp_information.c) copies 14 bytes from each
+fragment of the remote name, including the last, and reports 64 bytes to the
+host. [Tests](../tests/diff/test_diff_lmp_receive.py)
+
+When the host accepts an incoming link, the controller queues the acceptance
+and [Setup Complete](../bluetooth/lmp.c). No channel map or name request
+follows. [Tests](../tests/diff/test_diff_lmp_slave.py)
 
 The transaction bit follows the role of the SI in a request, and the incoming
 packet in a response. During pairing it belongs to the initiator of the

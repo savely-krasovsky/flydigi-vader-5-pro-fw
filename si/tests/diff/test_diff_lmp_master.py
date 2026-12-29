@@ -19,7 +19,9 @@ def test_lmp_master(elf, app):
     require(intervals(pair) == [5000], "Link timeout")
     require(pop(pair, link) == b"\x4e" + pair.factory.load(at("hci_info", "features"), 8),
             "First feature request")
-    for features in range(4):
+    # The timing reply may arrive immediately, after an unrelated packet,
+    # on the last pass or never. No pass sends a second request.
+    for features, waits, reply in ((0, (), 96), (1, (76,), 96), (2, (0, 0), 96), (3, (0, 0), 0)):
         for cpu in pair.both:
             cpu.write(classic("phase"), "BB", 0, 2)
             cpu.write(classic("encryption_status"), "HI", 0, 1)
@@ -42,14 +44,13 @@ def test_lmp_master(elf, app):
         require(pop(pair, link) == bytes([254, 11, 1]), "Packet table request")
         require(advance(pair, 254, 1, 11) == (0, 19), "Table accepted")
         require(pop(pair, link) == bytes([94, 80, 12]), "Timing accuracy")
-        if features & 2:
-            for count in (1, 0):
-                require(advance(pair) == (0, 19), "Waiting for timing")
-                require(pair.factory.read(classic("accuracy_retries"), "B") == (count,),
-                        "Remaining attempts")
-            state = advance(pair)
-        else:
-            state = advance(pair, 96)
+        retries = classic("accuracy_retries")
+        require(pair.factory.read(retries, "B") == (2,), "Timing wait starts at two")
+        for count, opcode in enumerate(waits, 1):
+            require(advance(pair, opcode) == (0, 19), "Waiting for timing")
+            require(pair.factory.read(retries, "B") == (2-count,), "Remaining timing waits")
+            require(pop(pair, link) is None, "Timing request sent once")
+        state = advance(pair, reply)
         maximum = (1, 3, 5, 5)[features]
         require(state == (0, 23), "Negotiating slots")
         for kind in (90, 92):
