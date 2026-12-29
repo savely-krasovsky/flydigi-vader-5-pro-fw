@@ -4,7 +4,7 @@
 #include "driver/charger.h"
 #include "driver/charger_detect.h"
 #include "cpu/br23/charger_state.h"
-#include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "driver/p33.h"
 #include "cpu/br23/wake_source.h"
 #include "driver/wakeup.h"
@@ -50,7 +50,7 @@ static bool detect_input(void)
         /* Timer 0 supplies the 1 ms interval before the scheduler starts. */
         TIMER0->control = TIMER_CLEAR;
         TIMER0->count = 0;
-        TIMER0->period = clock_lookup("timer") / 1000000 * SAMPLE_US;
+        TIMER0->period = clk_get("timer") / 1000000 * SAMPLE_US;
         TIMER0->control = TIMER_COUNT | TIMER_FROM_CRYSTAL;
         while (!(TIMER0->control & TIMER_ELAPSED)) {
         }

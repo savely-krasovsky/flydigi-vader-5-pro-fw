@@ -2,7 +2,6 @@
 #include "base/state.h"
 #include "driver/br23.h"
 #include "driver/cpu/br23/asm/clock.h"
-#include "driver/clock.h"
 #include "driver/power.h"
 #include "kernel/idle.h"
 #include "kernel/interrupt.h"
@@ -31,7 +30,7 @@ void tick_stop(void)
 void tick_restart(void)
 {
     TICK_TIMER->count = 0;
-    TICK_TIMER->period = clock_lookup("sys") / TICKS_PER_SECOND;
+    TICK_TIMER->period = clk_get("sys") / TICKS_PER_SECOND;
     TICK_TIMER->control = TICK_ENABLE;
 }
 
@@ -60,9 +59,9 @@ void tick_resume(void *context, uint32_t usec)
         /* The first value is lost. The product wraps at 32 bits before the
          * division. */
         sleep_cycles = usec % TICK_US;
-        sleep_cycles = clock_lookup("sys") * usec / SECOND_US;
+        sleep_cycles = clk_get("sys") * usec / SECOND_US;
     }
-    uint32_t period = clock_lookup("sys") / TICKS_PER_SECOND - 1;
+    uint32_t period = clk_get("sys") / TICKS_PER_SECOND - 1;
     uint32_t count = paused_count + sleep_cycles;
     if (count <= period)
         TICK_TIMER->count = count;
@@ -84,7 +83,7 @@ uint32_t uptime_ticks(void)
 void tick_start(void)
 {
     interrupt_register(IRQ_TICK, 1, tick_irq);
-    int rate = clock_lookup("sys");
+    int rate = clk_get("sys");
     TICK_TIMER->count = 0;
     TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
     TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;

@@ -10,6 +10,7 @@
 #include "btstack/host.h"
 #include "apps/gamepad/bt/serial.h"
 #include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "driver/p33.h"
 #include "driver/random.h"
 #include "apps/gamepad/feedback/rumble.h"
@@ -171,7 +172,7 @@ static int dongle_transition(struct application *app, enum app_state state, stru
         return 0;
 
     clock_set("sys", SYSTEM_HZ);
-    radio_set_clock(clock_lookup("sys"));
+    radio_set_clock(clk_get("sys"));
     p33_or(P3_ANA_CON2, VCM_DETECT);
     board_io_start();
     dongle_identify();

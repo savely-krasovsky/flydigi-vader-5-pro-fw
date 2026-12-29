@@ -1,8 +1,8 @@
-#include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "cpu/br23/clock_plan.h"
 #include <string.h>
 
-int clock_lookup(const char *name)
+int clk_get(const char *name)
 {
     enum { NO_CLOCK = -22 };
     if (!strcmp(name, "sys"))

@@ -258,6 +258,8 @@ def check_board(env):
                 assert result.returncode == 0, result.stdout
 
         compare()
+        clock.write_text(original.replace("int clk_get(", "unsigned clk_get("))
+        compare("clk_get")
         clock.write_text("struct clock_critical_handler { void (*exit)(void); void (*enter)(void); };\n")
         compare("clock_critical_handler.enter")
         clock.write_text(original.replace(".clock_critical_txt", ".wrong_section"))
@@ -272,6 +274,15 @@ def check_app(env):
         command = ["make", "-s", "check-sdk-app", f"PLATFORM={PLATFORM}",
                    f"SDK_ROOT={sdk}", f"OUT={root}/out"]
         subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
+
+        # Catch an incompatible OS declaration even if the entry point never calls it.
+        api = sdk / "include_lib/system/os/os_api.h"
+        original = api.read_text()
+        for name in ("os_time_dly", "os_taskq_post_type"):
+            api.write_text(original.replace(name + "(", name + "(int extra, "))
+            result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
+            assert result.returncode and name.encode() in result.stderr, result.stderr
+        api.write_text(original)
 
         # AC63 2.1 added a zero-initialized core in the padding after prio.
         task = sdk / "include_lib/system/task.h"

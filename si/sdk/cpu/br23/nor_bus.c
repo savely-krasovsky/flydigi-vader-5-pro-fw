@@ -1,6 +1,6 @@
 #include "cpu/br23/nor_bus.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "kernel/interrupt.h"
 
 #pragma code_seg(".ram_code.nor")
@@ -33,7 +33,7 @@ void nor_delay(unsigned us)
 void nor_enter(void)
 {
     critical_enter();
-    nor_clock = clock_lookup("sys");
+    nor_clock = clk_get("sys");
     nor_active = 1;
     rom_sfc_suspend(SPI_ACCESS);
 }

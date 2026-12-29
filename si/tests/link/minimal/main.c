@@ -2,6 +2,7 @@
 #include "driver/boot.h"
 #include "driver/charger.h"
 #include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "driver/gpio.h"
 #include "system/app_core.h"
 
@@ -37,7 +38,7 @@ static int monitor_start(struct application *app, enum app_state state, struct i
     (void)app;
     (void)intent;
     if (state == APP_STA_START)
-        readings.system_hz = clock_lookup("sys");
+        readings.system_hz = clk_get("sys");
     return 0;
 }
 

@@ -2,7 +2,7 @@
 #include "base/state.h"
 #include "driver/boot.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "cpu/br23/power_state.h"
@@ -339,7 +339,7 @@ void adc_start(void)
     interrupt_register(IRQ_ADC, 0, adc_irq);
     timer_user_start();
 
-    int bus = clock_lookup("lsb");
+    int bus = clk_get("lsb");
     interrupt_register(IRQ_TIMER3, 3, adc_timer_irq);
     TIMER3->count = 0;
     TIMER3->period = bus / (SCAN_PRESCALE * SCAN_HZ);

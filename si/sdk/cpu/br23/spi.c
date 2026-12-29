@@ -1,6 +1,6 @@
 #include "driver/spi.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "cpu/br23/spi_pins.h"
 #include "driver/spi_regs.h"
 #include "cpu/br23/usb_pad.h"
@@ -69,7 +69,7 @@ int spi_set_rate(int device, unsigned hz)
 {
     enum { INVALID_RATE = -22 };
     unsigned index = spi_index(device);
-    unsigned bus = clock_lookup("spi");
+    unsigned bus = clk_get("spi");
     if (bus < hz)
         return INVALID_RATE;
     spi_ports[index]->baud = bus / hz - 1;

@@ -1,6 +1,9 @@
 #ifndef SI_BR23_CLOCK_H
 #define SI_BR23_CLOCK_H
 
+/* The rate in Hz, or a negative value if the name is unknown. */
+int clk_get(const char *name);
+
 /* What has to stop while the system clock changes. */
 struct clock_critical_handler {
     void (*enter)(void);

@@ -1,6 +1,6 @@
 #include "kernel/timer_clock.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "kernel/timer.h"
 #include "kernel/timer_list.h"
 #include "kernel/timer_state.h"
@@ -26,7 +26,7 @@ unsigned timer_setup(void)
     unsigned period;
     uint8_t index;
     for (index = 0; index < sizeof timer_divisors / sizeof *timer_divisors; index++) {
-        unsigned cycles = clock_lookup("timer") / 1000 * HIGH_TICK_MS;
+        unsigned cycles = clk_get("timer") / 1000 * HIGH_TICK_MS;
         period = cycles / timer_divisors[index];
         if (period > MIN_COUNT && period < MAX_COUNT)
             break;
