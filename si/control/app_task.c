@@ -1,6 +1,6 @@
 #include "bluetooth/user_config.h"
 #include "control/startup.h"
-#include "driver/adc_start.h"
+#include "driver/adc.h"
 #include "driver/charger_detect.h"
 #include "driver/device.h"
 #include "driver/regulator.h"

@@ -1,5 +1,5 @@
 #include "system/battery.h"
-#include "driver/adc_voltage.h"
+#include "driver/adc.h"
 #include "driver/charger.h"
 
 static BatteryState battery_values;

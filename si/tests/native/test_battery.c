@@ -1,6 +1,6 @@
 /* The battery level: the average it comes from, and the gap between the
  * voltages at which it rises and falls. */
-#include "driver/adc_voltage.h"
+#include "driver/adc.h"
 #include "system/battery.h"
 #include <assert.h>
 #include <stdio.h>

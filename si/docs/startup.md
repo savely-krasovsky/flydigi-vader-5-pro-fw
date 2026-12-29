@@ -41,11 +41,12 @@ nonzero pause value, but [USB reports](../usb/endpoint.c) only for 1.
 
 ## Battery
 
-[Timer 3](../driver/adc.c) scans the ADC at 10 kHz. It reads the battery, and
-the internal reference once in 20 turns. The voltage uses the mean of eight
-samples of each. The reference is 1168 mV, corrected in steps of 3.2 mV from the
-eFuse. The battery is behind a divider by four. Without a reference the result
-is zero. The accuracy on hardware is not measured.
+[Timer 3](../driver/adc.c) scans the ADC at 10 kHz. After the first battery
+sample it takes a reference sample, then repeats 20 battery samples and one
+reference. The voltage uses the mean of eight samples of each. The reference
+is 1168 mV, corrected in steps of 3.2 mV from the eFuse. The battery is behind
+a divider by four. Without a reference the result is zero. The accuracy on
+hardware is not measured.
 
 [battery.c](../system/battery.c) averages 64 readings and moves the level from 0
 to 4 one step at a time, with separate thresholds for up and down.

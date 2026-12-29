@@ -60,7 +60,7 @@ never run. The factory repeats the query in every caller. Here it is one
 | Caller | Name | Bytes |
 | --- | --- | ---: |
 | [`dongle_transition`](../control/dongle.c) | sys | 112 |
-| [`app_core`](../control/app_task.c), [ADC startup](../driver/adc_start.c) | lsb | 102 |
+| [`app_core`](../control/app_task.c), [ADC startup](../driver/adc.c) | lsb | 102 |
 | [`tick_start`](../kernel/tick.c) | sys | 110 |
 | `tick_restart` | sys | 110 |
 | `tick_resume`, two queries | sys | 220 |

@@ -157,6 +157,10 @@ def test_scan(elf, app):
         for cpu in pair.both:
             cpu.interrupt(TICK)
         pair.check("ADC scan")
+        # The first tick starts a reference conversion. The next twenty
+        # are for the battery, even when an exclusive conversion intervenes.
+        expected_slot = 1 if i % 21 == 0 else 0
+        require(pair.factory.read(SLOT, "B") == (expected_slot,), "ADC reference interval")
         window = pair.factory.read(controller(f"adc_samples[{slot}]"), "8H")
         require(window[-1] == sample, "ADC sample appended")
         require(pair.factory.read(controller(f"adc_scan.slots[{slot}].sum"), "H") == (sum(window),),
