@@ -25,7 +25,9 @@ make -j8 diff TARGET=si     # against the factory image
 
 `make diff TARGET=si T=arm_switch` runs one file of the comparison, and `K=`
 selects tests by name. `make` inside `si/` has the same goals and builds into
-`si/out`.
+`si/out`. The [standalone build](docs/building.md#building-si-on-its-own)
+needs only the SI tree, the toolchain settings and the installed tools.
+Use `make -C si libs` to build just the two Bluetooth libraries.
 
 Nothing of Flydigi's is downloaded. The sources of the tag
 `si-reconstruction-v1` reproduce the factory application byte for byte, and
@@ -75,7 +77,7 @@ device settings and board hooks. For example, the
 [charger driver](cpu/br23/charger_start.c) reads the settings that the
 [board](apps/gamepad/board/devices.c) passes through the device node.
 The [board compatibility test](docs/sdk.md#checking-board-settings-against-an-sdk)
-also compiles the SPI and charger settings with headers from another SDK.
+checks SPI, charger and clock declarations against headers from another SDK.
 
 The [Bluetooth task and profile](apps/gamepad/bt/) and the
 [USB descriptors and reports](apps/gamepad/usb/) belong to the gamepad.

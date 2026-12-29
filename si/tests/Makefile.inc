@@ -45,21 +45,30 @@ TEST_JOBS ?= 4
 PYTEST := $(RUN) -m pytest -c tests/pytest.ini --rootdir tests $(if $(K),-k "$(K)")
 PARALLEL := -n $(TEST_JOBS) --dist worksteal
 
-# Compile the same board declarations against an unpacked BR23 SDK. Only
-# include files are read from it. Keep debug paths out of the object comparison.
-BOARD_CHECKS := check-sdk-spi check-sdk-charge
+# Check the local platform declarations on every full test run. The optional
+# SDK comparison also checks their types and initializers against another kit.
 BOARD_CC := $(PI32_CLANG) $(TARGET_FLAGS) -std=c11 -ffreestanding -Oz -isystem $(BIN)../include
-.PHONY: check-sdk-board $(BOARD_CHECKS)
+SDK_INCLUDES = -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/include_lib/system" \
+               -I"$(SDK_ROOT)/include_lib/system/generic" -I"$(SDK_ROOT)/include_lib/driver/cpu/br23"
+BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
+.PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
+check-board-abi: tests/sdk/board.c tests/sdk/clock.c
+	$(BOARD_CC) -I. -fsyntax-only $^
+check-sdk-headers: tests/sdk/board.c check-board-abi
+	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
+	@for header in spi charge clock; do \
+	    test -f "$(SDK_ROOT)/include_lib/driver/cpu/br23/asm/$$header.h" || \
+	        { echo "No BR23 $$header.h under $(SDK_ROOT)/include_lib" >&2; exit 1; }; \
+	done
+	$(BOARD_CC) $(SDK_INCLUDES) -fsyntax-only $<
 check-sdk-board: $(BOARD_CHECKS)
-$(BOARD_CHECKS): check-sdk-%: apps/gamepad/board/%.c
-	$(if $(SDK_ROOT),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
-	@test -f "$(SDK_ROOT)/include_lib/driver/cpu/br23/asm/$*.h" || \
-	    { echo "No BR23 $*.h under $(SDK_ROOT)/include_lib" >&2; exit 1; }
+check-sdk-spi: apps/gamepad/board/spi.c
+check-sdk-charge: apps/gamepad/board/charge.c
+check-sdk-clock: tests/sdk/clock.c
+$(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check
 	$(BOARD_CC) -I. -c $< -o $(OUT)/board-check/$*.o
-	$(BOARD_CC) -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/include_lib/system" \
-	    -I"$(SDK_ROOT)/include_lib/system/generic" -I"$(SDK_ROOT)/include_lib/driver/cpu/br23" \
-	    -c $< -o $(OUT)/board-check/$*.sdk.o
+	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
 
 # Boot the flat file that the loader starts.
@@ -78,7 +87,7 @@ WITH_T := $(foreach suite,unit main development,$(if $(CHECK_$(suite)),check-$(s
 .PHONY: check check-unit check-main check-development check-named check-libs native FORCE
 check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
            No file test_$(T).py in tests, tests/main or tests/image))),$(if \
-           $(K),check-named,check-unit check-main check-development check-libs native))
+           $(K),check-named,check-unit check-main check-development check-libs check-board-abi native))
 check-libs:
 	$(PYTHON) -B tools/test_sdk_build.py
 check-unit: $(IMAGE) | $(EMU)

@@ -2,6 +2,10 @@
 
 [SI 3.6.0.5](../README.md)
 
+The tree follows the layout of JieLi's BR23 projects. The SI application,
+drivers and Bluetooth libraries are reconstructions. We have no copy of
+Flydigi's source tree or record of its exact SDK revision.
+
 ## Which archives go into the link
 
 The [build](building.md) uses two files named `btctrler.a`. These are the
@@ -15,7 +19,7 @@ archive paths for `make TARGET=si` from the repository root.
 
 The [host](../include_lib/btstack/) and [controller](../include_lib/btctrler/)
 publish their headers under `si/include_lib/`. Private headers stay beside
-the reconstructed C in `si/sdk/`. To build just these two archives, run
+the C in `si/sdk/`. To build just these two archives, run
 `make -C si libs`. Its default output is `si/out/liba/br23/`.
 
 The [link](../Makefile) uses `--whole-archive` for the two local archives
@@ -33,7 +37,11 @@ compiles the application and BR23 drivers from C. The board version in
 `sdk/apps/earphone/board/br23/sdk_version.z.S` reads
 `AC695N-V000-@20200910-$256b030`.
 
-That identifies the sample project. Flydigi's SDK revision remains unknown.
+Earphone supplies the Bluetooth libraries as LLVM bitcode, with 44 members
+in `btstack.a` and 85 in `btctrler.a`. Its application and driver sources
+do not include the C for those libraries. Rebuilding them here uses the
+SI sources in [sdk](../sdk/).
+
 The Earphone controller (`git hash-object` prefix `dc2feb4d75c6`) has the
 same 24-byte TX and 32-byte RX headers as SI. Its LMP connection and LE
 link take 136 and 300 bytes, respectively. SI needs 144 and 304.
@@ -47,26 +55,37 @@ The private Earphone package served only for comparison.
 
 ## Checking board settings against an SDK
 
-Give `SDK_ROOT` the absolute path to an unpacked SDK that contains
-`include_lib/`. In Earphone 0.2.1 this is the `sdk/` subdirectory. In the
-public AC63 tree it is the root of the checkout.
+Run this check from a checkout with `si/tests/`. Give `SDK_ROOT` the
+absolute path to an unpacked SDK that contains `include_lib/`. In Earphone
+0.2.1 this is the `sdk/` subdirectory. In the public AC63 tree it is the
+root of the checkout.
 
 ```sh
 make -C si check-sdk-board SDK_ROOT=/path/to/sdk
 ```
 
-The test compiles the same [SPI](../apps/gamepad/board/spi.c) and
-[charger](../apps/gamepad/board/charge.c) settings twice. One pass uses
-the [local declarations](../include_lib/driver/cpu/br23/asm/) and one uses
-the selected SDK headers. It compares the two PI32v2 object files for
-each device, without debug paths. These files contain board data only.
-The test needs neither the SDK tools nor a vendor firmware image.
+The test compiles each file with the PI32v2 compiler, first with the
+[local declarations](../include_lib/driver/cpu/br23/asm/) and then with
+the candidate headers. It checks three things.
 
-Both board files produce identical objects with Earphone 0.2.1 and AC63
-0.4.0. Matching object bytes confirm the settings used here. Check the
-driver separately. For instance, SI uses only PB10 on SPI2 route A, while
-the Earphone driver also configures PB8 and PB9. The [bus comparison](../tests/diff/test_diff_bus.py)
-checks pin selection and register accesses against the factory application.
+* The [field types, offsets, sizes and alignment](../tests/sdk/board.c)
+  must match, even if a wider field would fit in padding. The regular
+  `make check TARGET=si` also checks the local definitions.
+* The [SPI](../apps/gamepad/board/spi.c) and [charger](../apps/gamepad/board/charge.c)
+  settings must produce identical object files, including the numeric values
+  the SDK assigns to the board options.
+* [Registering two clock callbacks](../tests/sdk/clock.c) must produce the
+  same section and the same relocations in the same order.
+
+Only headers come from the candidate SDK. Earphone 0.2.1 and AC63
+[0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
+and [fdc018de](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0)
+pass these checks.
+
+Check each driver's behaviour separately. SI uses only PB10 on SPI2
+route A, while the Earphone driver also configures PB8 and PB9. The
+[bus comparison](../tests/diff/test_diff_bus.py) checks pin selection and
+register accesses against the factory application.
 
 ## Trying a new revision
 
@@ -85,8 +104,9 @@ in `work/`. Keep the original tools in `work/toolchain`.
 
 In [toolchain.env](../../tools/toolchain.env), set `F5_BR23_URL` to the
 new BR23 library directory using the full AC63 commit ID. Run
-`sha256sum` on the two archives and update `F5_BR23_CONTROLLER_SHA256` and
-`F5_BR23_TOOLBOX_SHA256`. Keep the compiler fixed. Use a fresh `OUT` and a
+`sha256sum` on the two candidate archives and update
+`F5_BR23_CONTROLLER_SHA256` and `F5_BR23_TOOLBOX_SHA256`. Keep the
+compiler fixed. Use a fresh `OUT` and a
 separate `F5_TOOLS` for each candidate. [Setup](../../tools/setup.sh)
 replaces files whose hashes differ.
 

@@ -2,7 +2,7 @@
 # Build the factory image of the SI companion, which the differential tests
 # compare with, from the tag si-reconstruction-v1:
 #
-#   si/tools/reference.sh work/si-reconstruction-v1.bin
+#   sh si/tools/reference.sh work/si-reconstruction-v1.bin
 #
 # The ELF goes next to it, with the symbols of the same image. Needs Linux
 # x86-64 and what tools/setup.sh and make venv install. "make diff" runs it when

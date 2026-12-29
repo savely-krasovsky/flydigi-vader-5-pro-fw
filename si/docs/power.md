@@ -17,7 +17,9 @@ first profile that is fast enough:
 
 The flash runs at up to 100 MHz, or 50 MHz in the modes with four data lines (3,
 5, 7 and 9). A driver that depends on the clock registers two functions with
-`CLOCK_CRITICAL_HANDLE_REG`. They stop it before a change and restart it after.
+[CLOCK_CRITICAL_HANDLE_REG](../include_lib/driver/cpu/br23/asm/clock.h).
+They stop it before a change and restart it after. The [SDK check](sdk.md#checking-board-settings-against-an-sdk)
+compares the callback table entry with the one the selected SDK generates.
 
 The clock change must not fetch code from flash, see
 [Flash and records](storage.md#spi0-and-instruction-fetch). There is no model of

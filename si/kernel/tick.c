@@ -1,7 +1,7 @@
 #include "kernel/tick.h"
 #include "base/state.h"
 #include "driver/br23.h"
-#include "driver/clock_client.h"
+#include "include_lib/driver/cpu/br23/asm/clock.h"
 #include "driver/clock.h"
 #include "driver/power.h"
 #include "kernel/idle.h"

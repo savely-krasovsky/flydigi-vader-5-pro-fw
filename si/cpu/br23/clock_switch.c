@@ -1,12 +1,14 @@
 #include "driver/clock.h"
 #include "driver/br23.h"
-#include "driver/clock_client.h"
+#include "include_lib/driver/cpu/br23/asm/clock.h"
 #include "cpu/br23/clock_plan.h"
 #include "driver/p33.h"
 #include "cpu/br23/pll.h"
 #include "cpu/br23/sfc.h"
 #include "kernel/interrupt.h"
 #include <string.h>
+
+extern const struct clock_critical_handler clock_clients[], clock_clients_end[];
 
 void pll_apply_dividers(void)
 {
@@ -26,9 +28,9 @@ void clock_set(const char *name, unsigned hz)
     if (strcmp(name, "sys") != 0 || requested_rate == hz)
         return;
 
-    for (const ClockClient *client = clock_clients;
+    for (const struct clock_critical_handler *client = clock_clients;
          (uintptr_t)client < (uintptr_t)clock_clients_end; ++client)
-        client->stop();
+        client->enter();
     if (pll_rate && clock_prepare(hz)) {
         critical_enter();
         CLOCK_CONTROL0 &= ~CLOCK_TEST_SOURCE;
@@ -40,9 +42,9 @@ void clock_set(const char *name, unsigned hz)
         CLOCK_CONTROL0 |= CLOCK_MAIN_SELECT;
         interrupt_unlock();
     }
-    for (const ClockClient *client = clock_clients;
+    for (const struct clock_critical_handler *client = clock_clients;
          (uintptr_t)client < (uintptr_t)clock_clients_end; ++client)
-        client->restart();
+        client->exit();
     p33_read(P3_ANA_CON9);
     p33_read(P3_ANA_CON6);
     requested_rate = hz;

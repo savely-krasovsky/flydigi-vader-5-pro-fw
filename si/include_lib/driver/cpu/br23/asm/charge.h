@@ -1,7 +1,6 @@
 #ifndef SI_BR23_CHARGE_PLATFORM_H
 #define SI_BR23_CHARGE_PLATFORM_H
 
-#include <stddef.h>
 #include <stdint.h>
 
 /* P33 register codes for the voltage, termination current and charge current. */
@@ -15,13 +14,6 @@ struct charge_platform_data {
     uint16_t ldo5v_off_filter;
 };
 
-_Static_assert(sizeof(struct charge_platform_data) == 8 &&
-                   offsetof(struct charge_platform_data, charge_poweron_en) == 1 &&
-                   offsetof(struct charge_platform_data, charge_full_V) == 2 &&
-                   offsetof(struct charge_platform_data, charge_full_mA) == 3 &&
-                   offsetof(struct charge_platform_data, charge_mA) == 4 &&
-                   offsetof(struct charge_platform_data, ldo5v_pulldown_en) == 5 &&
-                   offsetof(struct charge_platform_data, ldo5v_off_filter) == 6,
-               "BR23 charger platform data");
+_Static_assert(sizeof(struct charge_platform_data) == 8, "BR23 charger platform data");
 
 #endif

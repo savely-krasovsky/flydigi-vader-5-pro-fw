@@ -1,0 +1,36 @@
+/* A wider field can consume padding and leave every byte of the initializer
+ * unchanged. Check the types as well as the board data in the object files. */
+#include "include_lib/driver/cpu/br23/asm/charge.h"
+#include "include_lib/driver/cpu/br23/asm/clock.h"
+#include "include_lib/driver/cpu/br23/asm/spi.h"
+#include <stdint.h>
+
+/* The SDK redefines offsetof with an expression that is not a C11 constant. */
+#define FIELD(device, member, type, offset)                                                        \
+    _Static_assert(__builtin_offsetof(struct device, member) == (offset) &&                        \
+                       _Generic(((struct device *)0)->member, type: 1, default: 0),                \
+                   #device "." #member)
+
+_Static_assert(sizeof(struct spi_platform_data) == 8 && _Alignof(struct spi_platform_data) == 4,
+               "SPI platform data");
+FIELD(spi_platform_data, port, uint8_t, 0);
+FIELD(spi_platform_data, mode, uint8_t, 1);
+FIELD(spi_platform_data, role, uint8_t, 2);
+FIELD(spi_platform_data, clk, uint32_t, 4);
+
+_Static_assert(sizeof(struct charge_platform_data) == 8 &&
+                   _Alignof(struct charge_platform_data) == 2,
+               "Charger platform data");
+FIELD(charge_platform_data, charge_en, uint8_t, 0);
+FIELD(charge_platform_data, charge_poweron_en, uint8_t, 1);
+FIELD(charge_platform_data, charge_full_V, uint8_t, 2);
+FIELD(charge_platform_data, charge_full_mA, uint8_t, 3);
+FIELD(charge_platform_data, charge_mA, uint8_t, 4);
+FIELD(charge_platform_data, ldo5v_pulldown_en, uint8_t, 5);
+FIELD(charge_platform_data, ldo5v_off_filter, uint16_t, 6);
+
+_Static_assert(sizeof(struct clock_critical_handler) == 8 &&
+                   _Alignof(struct clock_critical_handler) == 4,
+               "Clock change callbacks");
+FIELD(clock_critical_handler, enter, void (*)(void), 0);
+FIELD(clock_critical_handler, exit, void (*)(void), 4);
