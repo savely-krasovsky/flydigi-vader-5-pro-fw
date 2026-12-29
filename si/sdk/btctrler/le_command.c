@@ -14,7 +14,6 @@
 #include "btctrler/link_control.h"
 #include "btctrler/transport.h"
 #include "driver/crypto.h"
-#include "system/connection.h"
 #include <string.h>
 
 static const char max_length_fields[] = "12222";
@@ -258,8 +257,11 @@ void le_message(const uint32_t *message)
             break;
         }
         case LE_HCI_KEY_NEGATIVE_REPLY: {
-            LeHandle handle = {message[1]};
-            uint8_t *parameters = (uint8_t *)&handle;
+            /* A scalar changes the position of the reply in the mailbox frame. */
+            struct {
+                uint16_t handle;
+            } reply = {message[1]};
+            uint8_t *parameters = (uint8_t *)&reply;
             uint8_t status = le_link_control(opcode, parameters);
             hci_command_complete(opcode, "12", status, LE_COMMAND_HANDLE(parameters) & HANDLE_MASK);
             break;
