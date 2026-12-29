@@ -11,4 +11,4 @@ Checks: >
 # records and frames hold text without a terminator, their layout is fixed,
 # registers sit at fixed addresses, there is no C11 Annex K here, and handlers
 # of one table share its signature.
-HeaderFilterRegex: '(^|si/)(\./)?(apps/gamepad(/[^/]+)?|base|bluetooth|cpu/br23|driver|feedback|input|kernel|lighting|link|profile|sdk|storage|switch|system|usb)/[^/]+\.h$'
+HeaderFilterRegex: '(^|si/)(\./)?(apps/gamepad|base|cpu/br23|driver|include_lib|kernel|sdk|storage|system|usb)/.*\.h$'

@@ -115,7 +115,7 @@ def check_nested_directories():
     layers = {"base": ["lib"], "transport": ["lib/host"], "product": ["app"]}
     changes = {
         "lib/host/private/state.h": "extern unsigned pending;\n",
-        "lib/host/inner.h": '#include "lib/host/private/state.h"\n',
+        "lib/host/inner.h": '#include "lib/host/./private//state.h"\n',
         "lib/host/api.c": '#include "lib/host/inner.h"\n#include "lib/bytes.h"\n',
         "lib/bytes.c": '#include "lib/host/api.h"\n',
         "app/main.c": '#include "lib/host/inner.h"\n',
@@ -134,7 +134,11 @@ def check_parsing():
            ("base/list.h:4: includes apps/gamepad/link/bus.h:", "link is above it"))
     expect({"kernel/reset.S": '#include "tests/layout.h"\n'},
            ("kernel/reset.S:1: includes tests/layout.h:", "tests is a directory of no layer"))
-    print("Comments and unknown directories passed")
+    for directive in ('#include"sdk/btstack/host_state.h"', '#include "sdk/./btstack/host_state.h"',
+                      '#include "sdk//btstack/host_state.h" // private'):
+        expect({"apps/gamepad/bt/task.c": f'#include <sys/types.h>\n{directive}\n'},
+               ("apps/gamepad/bt/task.c:2: includes sdk/btstack/host_state.h:", check_layers.API_RULE))
+    print("Comments, include paths and unknown directories passed")
 
 
 def check_command_line():

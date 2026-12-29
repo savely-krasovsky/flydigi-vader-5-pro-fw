@@ -7,6 +7,7 @@ each file to the closest parent directory in the table. Prints
 file:line and the rule for each include that breaks one, and exits with 1 if
 there was any. The rules are the tables below; the code only applies them.
 """
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 # from its own directory and from the layers below.
 LAYERS = {
     "base": ["base", "sdk"],
-    "board": ["kernel", "cpu", "driver"],
+    "board": ["kernel", "cpu", "driver", "include_lib/driver"],
     "storage": ["storage"],
     "system": ["system"],
     "interfaces": ["include_lib"],
@@ -39,8 +40,8 @@ BT_PRIVATE = {"sdk/btstack", "sdk/btctrler"}
 API_RULE = "use the public Bluetooth headers in include_lib"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
-INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
-COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
+INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.MULTILINE)
+STRING_OR_COMMENT = re.compile(r'("(?:[^"\\\n]|\\.)*")|/\*.*?\*/|//[^\n]*', re.DOTALL)
 # A variable that others may write: neither a function nor a constant, nor an
 # address that the linker script defines, which is an array without a size. A
 # pointer to a constant is a variable.
@@ -63,15 +64,15 @@ def directory_of(name, layers):
 
 
 def without_comments(text):
-    # A comment gives way to its line breaks, so that line numbers hold.
-    return COMMENT.sub(lambda found: "\n" * found.group().count("\n"), text)
+    # Keep // inside a quoted path and the line breaks of a comment.
+    return STRING_OR_COMMENT.sub(lambda found: found[1] or "\n" * found[0].count("\n"), text)
 
 
 def includes(text):
     """Yield (line, path) of each quoted include outside a comment."""
     text = without_comments(text)
     for found in INCLUDE.finditer(text):
-        yield text.count("\n", 0, found.start(1)) + 1, found.group(1)
+        yield text.count("\n", 0, found.start(1)) + 1, posixpath.normpath(found.group(1))
 
 
 def sources(root, layers):
