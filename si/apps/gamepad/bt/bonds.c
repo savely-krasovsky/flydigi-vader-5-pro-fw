@@ -2,11 +2,10 @@
 #include "base/state.h"
 #include "include_lib/btctrler/bytes.h"
 #include "kernel/message.h"
-#include "kernel/task_config.h"
 #include "storage/router.h"
-#include "system/bluetooth_events.h"
+#include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include <string.h>
 
 MODULE_STATE struct {

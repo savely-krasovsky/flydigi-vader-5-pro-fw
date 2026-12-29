@@ -1,8 +1,8 @@
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include "kernel/task.h"
 #include "storage/router.h"
 #include "system/connection.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/mode_state.h"
 #include <stdbool.h>
 #include <string.h>
 

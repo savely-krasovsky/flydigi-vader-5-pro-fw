@@ -1,4 +1,4 @@
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "base/state.h"
 
 MODULE_STATE struct {

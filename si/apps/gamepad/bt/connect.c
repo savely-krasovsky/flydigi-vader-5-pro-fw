@@ -7,12 +7,12 @@
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btstack/host_init.h"
 #include "kernel/task.h"
-#include "system/bluetooth_events.h"
+#include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 
 enum { INQUIRY_AND_PAGE_SCAN = 3 };
 enum { INQUIRY_WITH_EXTENDED_RESPONSE = 2, INTERLACED_SCAN = 1 };

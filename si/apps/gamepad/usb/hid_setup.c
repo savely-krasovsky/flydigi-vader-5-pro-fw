@@ -1,8 +1,8 @@
 #include "apps/gamepad/usb/hid_setup.h"
 #include "apps/gamepad/usb/hid.h"
 #include "apps/gamepad/usb/reports.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 #include "usb/control.h"
 #include "usb/hid.h"
 #include <stdbool.h>

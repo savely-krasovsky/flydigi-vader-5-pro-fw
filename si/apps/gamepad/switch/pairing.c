@@ -2,8 +2,8 @@
 #include "include_lib/btstack/hid_packet.h"
 #include "apps/gamepad/switch/reply.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/flags.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/usb/hid.h"
 #include <stdbool.h>
 

@@ -12,16 +12,15 @@
 #include "apps/gamepad/input/motion.h"
 #include "kernel/message.h"
 #include "kernel/task.h"
-#include "kernel/task_config.h"
 #include "apps/gamepad/lighting/render.h"
 #include "apps/gamepad/power/battery.h"
-#include "system/bluetooth_events.h"
+#include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/mode_state.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include <stdbool.h>
 
 MODULE_STATE struct {

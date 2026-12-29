@@ -2,7 +2,7 @@
 #include "apps/gamepad/input/gamepad.h"
 #include "apps/gamepad/input/pad_input.h"
 #include "apps/gamepad/input/pad_reports.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/usb/hid.h"
 #include <stdbool.h>
 #include <stdint.h>

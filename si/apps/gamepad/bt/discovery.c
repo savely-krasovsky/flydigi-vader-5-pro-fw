@@ -1,7 +1,7 @@
 #include "include_lib/btstack/gatt.h"
 #include "apps/gamepad/bt/gatt_database.h"
 #include "include_lib/btctrler/bytes.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include <stdbool.h>
 
 /* The reply to a search in one exact range of handles. The peer is known to ask

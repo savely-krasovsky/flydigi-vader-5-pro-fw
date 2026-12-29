@@ -4,7 +4,7 @@
 #include "driver/clock.h"
 #include "driver/usb.h"
 #include "system/connection.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "usb/bus.h"
 #include "usb/interface.h"
 #include "usb/mass.h"

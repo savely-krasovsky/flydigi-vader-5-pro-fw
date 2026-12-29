@@ -1,4 +1,4 @@
-#include "system/cable.h"
+#include "apps/gamepad/state/cable.h"
 #include <stdint.h>
 
 static CableState cable_values;

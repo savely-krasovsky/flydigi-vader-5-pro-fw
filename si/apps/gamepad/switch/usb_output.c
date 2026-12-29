@@ -5,9 +5,9 @@
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/switch/subcommand.h"
-#include "system/cable.h"
+#include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/usb/hid.h"
 
 enum {

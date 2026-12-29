@@ -4,13 +4,12 @@
 #include "apps/gamepad/task_state.h"
 #include "include_lib/btstack/host_init.h"
 #include "kernel/message.h"
-#include "kernel/task_config.h"
 #include "apps/gamepad/link/board.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 
 enum {
     PAIRING_REQUESTED = 2, /* board_pairing() */

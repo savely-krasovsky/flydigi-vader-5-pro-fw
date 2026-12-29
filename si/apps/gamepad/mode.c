@@ -4,7 +4,7 @@
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/settings/settings.h"
 #include "system/connection.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 
 static void select_action(Group group, Action action)
 {

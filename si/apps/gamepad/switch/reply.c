@@ -6,7 +6,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/power/battery.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 
 enum { REPLY = 0x21 };
 

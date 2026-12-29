@@ -3,13 +3,12 @@
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/hid_input.h"
 #include "kernel/message.h"
-#include "kernel/task_config.h"
-#include "system/bluetooth_events.h"
-#include "system/cable.h"
+#include "apps/gamepad/include/bluetooth_events.h"
+#include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
+#include "apps/gamepad/state/peers.h"
 #include <string.h>
 
 /* Transactions of the HID control channel, with their type in the high nibble. */

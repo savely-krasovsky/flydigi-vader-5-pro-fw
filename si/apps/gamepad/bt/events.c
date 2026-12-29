@@ -8,10 +8,10 @@
 #include "include_lib/btstack/hci.h"
 #include "kernel/task.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include <stdbool.h>
 
 /* The command carries sixteen octets of PIN whatever its length is. The

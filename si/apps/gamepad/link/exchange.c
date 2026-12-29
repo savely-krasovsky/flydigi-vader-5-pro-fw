@@ -5,9 +5,9 @@
 #include "apps/gamepad/link/board.h"
 #include "apps/gamepad/link/board_state.h"
 #include "apps/gamepad/link/bus_state.h"
-#include "system/cable.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/cable.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 #include <stdbool.h>
 #include <string.h>
 

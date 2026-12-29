@@ -3,7 +3,7 @@
 #include "apps/gamepad/lighting/led.h"
 #include "apps/gamepad/lighting/patterns.h"
 #include "apps/gamepad/link/board_state.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 
 enum { PATTERN_CAPACITY = 400, COLOR_CAPACITY = 100 };
 

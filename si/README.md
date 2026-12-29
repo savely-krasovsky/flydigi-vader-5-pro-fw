@@ -52,9 +52,11 @@ cannot depend on the tasks that run after startup.
 | base | `base` `sdk` | lists, byte access, headers of the vendor libraries |
 | board | `kernel` `cpu/br23` `driver` `include_lib/driver` | the RTOS and its memory, registers, clocks, flash, power |
 | storage | `storage` | records in flash |
-| system | `system` | applications and events, and shared mode, connection and pairing state |
+| system | `system` | application framework, events, connection state and report pacing |
 | interfaces | `include_lib/btstack` `include_lib/btctrler` | public Bluetooth headers and hooks |
 | transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
+| gamepad interfaces | `apps/gamepad/include` | button and motor interfaces, Bluetooth task messages |
+| gamepad state | `apps/gamepad/state` | modes, cable, flags and paired devices |
 | settings | `apps/gamepad/power` `apps/gamepad/settings` | battery readings and stored gamepad preferences |
 | outputs | `apps/gamepad/feedback` `apps/gamepad/lighting` | motors and LEDs |
 | USB profile | `apps/gamepad/usb` | gamepad USB interfaces, HID reports and setup requests |
@@ -99,13 +101,15 @@ declared by another module or by a vendor library.
 A module owns its variables, and other directories reach them through its
 functions.
 
-- **One file uses them**: they are `static` in that file.
-- **One directory uses them**: a header such as
-  [usb_state.h](usb/usb_state.h) declares the struct, and only that directory
-  includes it.
-- **Everyone uses them**: `system` holds them. [connection.h](system/connection.h)
-  is an example: `connection_state()` returns the struct to read, and a function
-  for each field changes it. A pair of values that an interrupt must not divide
+- Variables used by a single file are `static` in that file.
+- A directory can share a private struct through a header such as
+  [usb_state.h](usb/usb_state.h).
+- The [gamepad state](apps/gamepad/state/) holds the active mode, peer
+  history and flags shared by the application modules. The Bluetooth
+  host accesses stored peers through [callbacks](include_lib/btstack/bond_store.h).
+- The host and the application share [connection state](system/connection.h).
+  `connection_state()` returns the struct for reading. Setters change
+  individual fields. A pair of values that an interrupt must not divide
   still needs a lock.
 
 check-layers.py checks this too.

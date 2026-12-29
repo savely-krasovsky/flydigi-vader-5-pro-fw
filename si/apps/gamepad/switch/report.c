@@ -7,9 +7,9 @@
 #include "apps/gamepad/input/reports.h"
 #include "apps/gamepad/switch/report_input.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/cable.h"
+#include "apps/gamepad/state/cable.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include "usb/endpoint.h"
 #include "apps/gamepad/usb/hid.h"
 

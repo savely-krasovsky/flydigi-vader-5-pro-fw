@@ -5,8 +5,8 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/switch/subcommand.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 
 enum { HID_DATA_OUT = 0xa2 };
 

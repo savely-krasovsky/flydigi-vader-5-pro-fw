@@ -8,9 +8,9 @@
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
 #include "system/connection.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/mode_state.h"
 #include "system/pacing.h"
 #include "apps/gamepad/usb/hid.h"
 #include <stddef.h>

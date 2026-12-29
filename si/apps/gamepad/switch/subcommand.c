@@ -7,7 +7,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/switch/spi_page.h"
 #include "system/connection.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 
 /* The first argument of MCU_CONFIG that sets the mode of the MCU. */

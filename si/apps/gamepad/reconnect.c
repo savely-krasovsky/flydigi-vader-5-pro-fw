@@ -1,7 +1,7 @@
 #include "apps/gamepad/reconnect.h"
 #include "apps/gamepad/bt/connect.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
+#include "apps/gamepad/state/flags.h"
+#include "apps/gamepad/state/mode_state.h"
 
 enum { RECONNECT_WINDOW = 600 };
 

@@ -22,6 +22,7 @@ LAYERS = {
     "interfaces": ["include_lib"],
     "transport": ["usb", "sdk/btstack", "sdk/btctrler"],
     "gamepad interfaces": ["apps/gamepad/include"],
+    "gamepad state": ["apps/gamepad/state"],
     "settings": ["apps/gamepad/power", "apps/gamepad/settings"],
     "outputs": ["apps/gamepad/feedback", "apps/gamepad/lighting"],
     "USB profile": ["apps/gamepad/usb"],

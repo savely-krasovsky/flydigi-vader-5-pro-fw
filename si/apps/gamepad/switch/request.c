@@ -3,7 +3,7 @@
 #include "apps/gamepad/switch/mcu.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/flags.h"
+#include "apps/gamepad/state/flags.h"
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */
 typedef struct {

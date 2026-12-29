@@ -5,7 +5,7 @@
 #include "base/state.h"
 #include "system/connection.h"
 #include "system/pacing.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 
 _Static_assert(FLASHPLAY_SERIAL_SIZE <= ATT_TRANSFER_SIZE, "Flashplay serial reply");
 

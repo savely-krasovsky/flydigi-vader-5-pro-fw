@@ -3,10 +3,9 @@
 #include "apps/gamepad/link/board.h"
 #include "base/state.h"
 #include "kernel/message.h"
-#include "kernel/task_config.h"
-#include "system/bluetooth_events.h"
+#include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/peers.h"
 #include <string.h>
 
 /* Nothing reads it. The comparison with the factory image watches it. */

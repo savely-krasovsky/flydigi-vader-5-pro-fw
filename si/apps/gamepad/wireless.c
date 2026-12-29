@@ -3,13 +3,12 @@
 #include "driver/charger_detect.h"
 #include "driver/p33.h"
 #include "kernel/message.h"
-#include "kernel/task_config.h"
 #include "apps/gamepad/link/mode.h"
-#include "system/bluetooth_events.h"
-#include "system/cable.h"
+#include "apps/gamepad/include/bluetooth_events.h"
+#include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
-#include "system/mode_state.h"
-#include "system/peers.h"
+#include "apps/gamepad/state/mode_state.h"
+#include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/settings.h"
 #include <stdbool.h>
 

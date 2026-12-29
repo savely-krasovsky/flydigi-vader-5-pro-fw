@@ -1,3 +1,5 @@
+#include "apps/gamepad/include/bluetooth_events.h"
+#include "apps/gamepad/user.h"
 #include "kernel/task_config.h"
 
 const char user_name[] = "user_main";

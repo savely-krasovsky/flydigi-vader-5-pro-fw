@@ -1,4 +1,4 @@
-#include "system/mode_state.h"
+#include "apps/gamepad/state/mode_state.h"
 #include <stdint.h>
 
 static ModeState mode_values;
