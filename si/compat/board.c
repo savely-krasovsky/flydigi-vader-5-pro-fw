@@ -1,8 +1,8 @@
 /* A wider field can consume padding and leave every byte of the initializer
  * unchanged. Check the types as well as the board data in the object files. */
-#include "include_lib/driver/cpu/br23/asm/charge.h"
-#include "include_lib/driver/cpu/br23/asm/clock.h"
-#include "include_lib/driver/cpu/br23/asm/spi.h"
+#include <include_lib/driver/cpu/br23/asm/charge.h>
+#include <include_lib/driver/cpu/br23/asm/clock.h>
+#include <include_lib/driver/cpu/br23/asm/spi.h>
 #include <stdint.h>
 
 /* The SDK redefines offsetof with an expression that is not a C11 constant. */
@@ -11,6 +11,8 @@
                        _Generic(((struct device *)0)->member, type: 1, default: 0),                \
                    #device "." #member)
 
+_Static_assert(SPI_ROLE_MASTER == 0 && SPI_ROLE_SLAVE == 1 && SPI_MODE_BIDIR_1BIT == 0,
+               "SPI role and mode");
 _Static_assert(sizeof(struct spi_platform_data) == 8 && _Alignof(struct spi_platform_data) == 4,
                "SPI platform data");
 FIELD(spi_platform_data, port, uint8_t, 0);
@@ -18,6 +20,8 @@ FIELD(spi_platform_data, mode, uint8_t, 1);
 FIELD(spi_platform_data, role, uint8_t, 2);
 FIELD(spi_platform_data, clk, uint32_t, 4);
 
+_Static_assert(CHARGE_FULL_V_4202 == 8 && CHARGE_FULL_mA_15 == 4 && CHARGE_mA_20 == 0,
+               "Charger settings");
 _Static_assert(sizeof(struct charge_platform_data) == 8 &&
                    _Alignof(struct charge_platform_data) == 2,
                "Charger platform data");

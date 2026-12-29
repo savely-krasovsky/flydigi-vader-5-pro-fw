@@ -53,6 +53,8 @@ def check_prebuilt(si, env):
         return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in libs.glob("*.a")}
 
     before = snapshot()
+    result = subprocess.run(["make", "-s", "libs"], cwd=si, env=env, capture_output=True)
+    assert result.returncode and b"No SI sources" in result.stderr, result.stderr
     subprocess.run(command, cwd=si, env=env, check=True)
     assert snapshot() == before, "make changed a prebuilt archive"
     for archive in before:
@@ -61,6 +63,39 @@ def check_prebuilt(si, env):
         assert result.returncode and not archive.exists(), archive
         saved.rename(archive)
         assert snapshot() == before, "incomplete input pair changed"
+
+
+def check_vendor_headers(root, env):
+    # Build real objects against a header-only kit made from the SI declarations.
+    kit, out = root / "stock", root / "out"
+    asm = kit / "include_lib/driver/cpu/br23/asm"
+    hci = kit / "include_lib/btctrler/hci_transport.h"
+    targets = {
+        out / "apps/gamepad/board/spi.o": asm / "spi.h",
+        out / "apps/gamepad/board/charge.o": asm / "charge.h",
+        out / "sdk/kernel/tick.o": asm / "clock.h",
+        out / "sdk/btctrler/transport.o": hci,
+    }
+    for header in targets.values():
+        header.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PLATFORM / header.relative_to(kit), header)
+    types = kit / "include_lib/system/generic/typedef.h"
+    types.parent.mkdir(parents=True)
+    types.touch()
+    command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", "SDK_HEADERS_ONLY=1",
+               f"OUT={out}", *targets]
+    subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
+    for obj, header in targets.items():
+        deps = obj.with_suffix(".d").read_text().split()
+        required = {str(header), str(types), f"compat/{header.relative_to(kit)}"}
+        assert required.issubset(deps), (obj, required.difference(deps))
+    hci.write_text("typedef struct { int register_packet_handler, send_packet; } hci_transport_t;\n")
+    os.utime(hci, (1, 1))  # Extracting the next version may preserve an older timestamp.
+    result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True, text=True)
+    assert result.returncode and "HCI transport callbacks" in result.stderr, result.stderr
+    result = subprocess.run([*command, "SDK_HEADERS_ONLY=yes"], cwd=ROOT / "si", env=env,
+                            capture_output=True, text=True)
+    assert result.returncode and "Set SDK_HEADERS_ONLY" in result.stderr, result.stderr
 
 
 def check_board(env):
@@ -110,6 +145,7 @@ def main():
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
         check_archives(si, env)
         check_prebuilt(si, env)
+        check_vendor_headers(si.parent, env)
     check_board(env)
 
 

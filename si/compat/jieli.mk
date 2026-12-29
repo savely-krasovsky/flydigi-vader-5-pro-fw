@@ -1,0 +1,33 @@
+# Stock BR23 releases share a subset of the SI interfaces. Import those
+# headers explicitly. All other names keep the SI definitions, even when
+# the distribution has an unrelated header with the same name.
+JIELI_HEADERS := $(JIELI)/include_lib
+KIT_INPUTS := $(JIELI_HEADERS)
+BR23_HEADERS := $(JIELI_HEADERS)/driver/cpu/br23
+REQUIRED := $(addprefix $(BR23_HEADERS)/asm/,spi.h charge.h clock.h) \
+            $(JIELI_HEADERS)/btctrler/hci_transport.h $(JIELI_HEADERS)/system/generic/typedef.h
+MISSING := $(filter-out $(wildcard $(REQUIRED)),$(REQUIRED))
+ifneq ($(MISSING),)
+$(error Expected the SI source tree or a BR23 SDK at SDK_ROOT=$(JIELI). Missing $(firstword $(MISSING)))
+endif
+ifeq ($(wildcard $(PLATFORM)/linker/image.ld),)
+$(error A JieLi distribution needs the reconstructed SI platform in $(PLATFORM))
+endif
+
+JIELI_FLAGS := -Icompat -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
+               -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
+# -idirafter marks the original SDK headers as system headers. Include
+# them in dependency files so a change to a board declaration rebuilds SI.
+DEPFLAGS := -MD -MP
+BOARD_ABI := $(OUT)/compat/board.o
+
+ifneq ($(SDK_HEADERS_ONLY),1)
+# The AC63 project moved the BR23 archives after release 0.4.0.
+BR23_LIB := $(firstword $(dir $(wildcard $(JIELI_HEADERS)/liba/br23/btctrler.a \
+                                          $(JIELI)/cpu/br23/liba/btctrler.a)))
+BR23_LIB := $(patsubst %/,%,$(BR23_LIB))
+ifeq ($(wildcard $(BR23_LIB)/crypto_toolbox_Osize.a),)
+$(error Missing BR23 archives under $(JIELI). Set SDK_HEADERS_ONLY=1 to keep the installed pair)
+endif
+KIT_INPUTS += $(BR23_LIB)/btctrler.a $(BR23_LIB)/crypto_toolbox_Osize.a
+endif

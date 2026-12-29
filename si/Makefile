@@ -22,20 +22,43 @@ OUT ?= out
 # A board comparison needs just the candidate headers. Building an image
 # takes the complete platform, including its reset code and linker scripts.
 PLATFORM := sdk
+BR23_LIB := $(F5_TOOLS)/br23
+DEPFLAGS := -MMD -MP
+SDK_HEADERS_ONLY ?= 0
+ifneq ($(SDK_HEADERS_ONLY),0)
+ifneq ($(SDK_HEADERS_ONLY),1)
+$(error Set SDK_HEADERS_ONLY to 0 or 1)
+endif
+ifeq ($(strip $(SDK_ROOT)),)
+$(error SDK_HEADERS_ONLY=1 needs SDK_ROOT pointing to a JieLi release)
+endif
+endif
 BOARD_PROBES := check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
 ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(BOARD_PROBES),$(or $(MAKECMDGOALS),all))),)
-PLATFORM := $(abspath $(SDK_ROOT))
-ifneq ($(words $(PLATFORM)),1)
+KIT := $(abspath $(SDK_ROOT))
+ifneq ($(words $(KIT)),1)
 $(error Use a path without spaces for SDK_ROOT)
 endif
-ifeq ($(wildcard $(PLATFORM)/linker/image.ld),)
-$(error No SI linker/image.ld under SDK_ROOT=$(PLATFORM))
+ifneq ($(wildcard $(KIT)/linker/image.ld),)
+ifeq ($(SDK_HEADERS_ONLY),1)
+$(error SDK_HEADERS_ONLY=1 is only for a JieLi release)
+endif
+PLATFORM := $(KIT)
+KIT_INPUTS := $(KIT)
+else
+JIELI := $(KIT)
+include compat/jieli.mk
 endif
 endif
 
 # A second kit may contain older files than the objects already in OUT.
 # Remember the paths as well as the modification times.
-TOOL_PATHS := $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM))
+# An archive unpacked over the same path may restore old modification times.
+# The inode change time still records the replacement.
+ifdef KIT_INPUTS
+KIT_ID := $(firstword $(shell find -L $(KIT_INPUTS) -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum))
+endif
+TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI) $(BR23_LIB)) $(KIT_ID))
 TOOLS_FILE := $(OUT)/.toolchain
 ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
 .PHONY: $(TOOLS_FILE)
@@ -48,7 +71,7 @@ $(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
 	@$(RM) $(OUT)/sdk/*/*.d $(OUT)/sdk/*/*/*.d
 	@printf '%s\n' $(TOOL_PATHS) > $@
 
-COMPILE_RULES := Makefile sdk.mk $(TOOLS_FILE)
+COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),compat/jieli.mk) $(TOOLS_FILE)
 SOURCE_LIST := $(OUT)/.sources
 # Keep object names independent of the location of the input tree.
 sdk_objects = $(patsubst $(PLATFORM)/%.c,$(OUT)/sdk/%.o,$(1))
@@ -71,7 +94,7 @@ TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang ./si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 CFLAGS := $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
-          -Wall -Wextra -Wmissing-prototypes -Werror -I. -I$(PLATFORM) -isystem $(BIN)../include
+          -Wall -Wextra -Wmissing-prototypes -Werror -I. $(JIELI_FLAGS) -I$(PLATFORM) -isystem $(BIN)../include
 # Clang resolves its builtin headers through the toolchain's physical path.
 ifneq ($(realpath $(F5_TOOLS)),)
 CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/
@@ -88,13 +111,13 @@ $(OUT)/sdk/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
 # to a file of the same name in the bundled one.
 define compile
 @mkdir -p $(@D)
-$(PI32_CLANG) $(CFLAGS) -MMD -MP -c $< -o $@
+$(PI32_CLANG) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 endef
 
 $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(COMPILE_RULES)
 	$(compile)
 
-$(APP_OBJECTS): $(OUT)/%.o: %.c $(COMPILE_RULES)
+$(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 
 $(STARTUP): $(OUT)/sdk/%.o: $(PLATFORM)/%.S $(COMPILE_RULES)
@@ -114,7 +137,7 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SOURCE_LIST) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard $(PLATFORM)/linker/*.ld)
+LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard $(PLATFORM)/linker/*.ld)
 
 # $(1) is the objects. A changed list of sources links again, because the
 # list of an earlier build no longer matches.
@@ -151,7 +174,7 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 CLANG_TIDY ?= clang-tidy
 LINTED := $(ALL_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
 TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
-              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. -I$(PLATFORM) -include tools/lint.h \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. $(JIELI_FLAGS) -I$(PLATFORM) -include tools/lint.h \
               -isystem $(abspath $(BIN)../include)
 LINT_TARGETS := $(addprefix lint/,$(LINTED))
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands
@@ -184,5 +207,5 @@ compile-commands:
 include $(wildcard tests/Makefile.inc)
 
 ifdef READ_DEPS
--include $(OBJECTS:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d
+-include $(OBJECTS:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d) $(BOARD_ABI:.o=.d) $(OUT)/sdk/uECC.d
 endif

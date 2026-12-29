@@ -106,7 +106,8 @@ help:
 	@echo "Variables"
 	@echo "  TARGET=main            One image for build, verify, check, lint and diff: main, controller, dongle or si"
 	@echo "  OUT=out                Where the build products go"
-	@echo "  SDK_ROOT=path          Use another BR23 platform tree for SI"
+	@echo "  SDK_ROOT=path          Use an external SI platform or an unpacked JieLi BR23 SDK"
+	@echo "  SDK_HEADERS_ONLY=1     Use JieLi headers with the installed BR23 libraries"
 	@echo "  BT_LIB_DIR=path        Use btstack.a and btctrler.a from a separate SI build"
 	@echo "  local.mk               Untracked settings of this machine, such as F5_TOOLS"
 
@@ -223,6 +224,7 @@ dist: build-main $(addprefix build-,$(TELINK))
 FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
                       telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
                       si/sdk/*/*.[ch] si/sdk/cpu/br23/*.[ch] si/sdk/include_lib/*/*.[ch] \
+                      si/compat/*.[ch] si/compat/include_lib/*/*.h si/compat/include_lib/driver/cpu/br23/asm/*.h \
                       si/sdk/include_lib/driver/cpu/br23/asm/*.h si/apps/gamepad/*.[ch] \
                       si/apps/gamepad/*/*.[ch] si/tests/*/*.[ch] si/tests/link/minimal/*.[ch])
 # A venv from before the pin was added or moved must not format. A clang-format

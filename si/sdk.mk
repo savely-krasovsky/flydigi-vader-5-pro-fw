@@ -18,6 +18,7 @@ $(OUT)/liba/br23/btstack.a: $(filter $(OUT)/sdk/btstack/%,$(BT_OBJECTS))
 $(OUT)/liba/br23/btctrler.a: $(filter $(OUT)/sdk/btctrler/%,$(BT_OBJECTS))
 # Start with an empty archive so a renamed or removed member cannot survive.
 $(BT_OUTPUTS): $(SOURCE_LIST)
+	$(if $(filter %.o,$^),,$(error No SI sources for $@ under $(PLATFORM)))
 	@mkdir -p $(@D)
 	$(RM) $@
 	$(BIN)ar rcsD $@ $(filter %.o,$^)
@@ -26,11 +27,11 @@ endif
 .PHONY: libs
 libs: $(BT_LIBS)
 
-# What tools/setup.sh installs beside the compiler. The archives of the BR23
+# By default tools/setup.sh installs these files. The archives of the BR23
 # SDK contain PI32v2 LLVM IR. The host uses the single-curve micro-ecc
 # interface from before v1.0.
-TOOLBOX := $(F5_TOOLS)/br23/crypto_toolbox_Osize.a
-VENDOR_CONTROLLER := $(F5_TOOLS)/br23/btctrler.a
+TOOLBOX := $(BR23_LIB)/crypto_toolbox_Osize.a
+VENDOR_CONTROLLER := $(BR23_LIB)/btctrler.a
 UECC_DIR := $(F5_TOOLS)/micro-ecc
 VENDOR_INPUTS := $(VENDOR_CONTROLLER) $(TOOLBOX) $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h
 $(filter-out $(wildcard $(VENDOR_INPUTS)),$(VENDOR_INPUTS)):
