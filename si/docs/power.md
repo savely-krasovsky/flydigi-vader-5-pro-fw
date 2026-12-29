@@ -71,6 +71,11 @@ waits for a stable state:
 | Supply present but below the battery | 51 | Main sees no input power, USB disconnects. The charger stays online |
 | Supply gone | 111 | The charger goes offline |
 
+The [dongle](../apps/gamepad/dongle.c) forwards charger events to the
+[gamepad charge handler](../apps/gamepad/app_charge.c). It posts the USB
+connect event before updating the charge status. On disconnect it updates
+the status first. The idle application ignores charger events.
+
 The [charge test](../tests/charge_cycle.py) goes through all four with simulated
 comparators.
 

@@ -21,7 +21,7 @@
    battery and external power.
 5. After the remaining initcalls the [application registry](../system/application.c)
    calls [app_main](../apps/gamepad/app_main.c) to start `dongle`. The other
-   application, [idle](../apps/gamepad/apps.c), flushes the task queue on `ACTION_IDLE`.
+   application, [idle](../apps/gamepad/idle.c), flushes the task queue on `ACTION_IDLE`.
 6. The [dongle](../apps/gamepad/dongle.c) lowers the clock from 192 to 96 MHz, loads
    the peers and the mode, and starts the Bluetooth controller, the
    [link to Main](main-link.md), the mapping, `user_main`, `btstack` and

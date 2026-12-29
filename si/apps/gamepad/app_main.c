@@ -1,3 +1,4 @@
+#include "apps/gamepad/app_main.h"
 #include "system/apps.h"
 
 void app_main(void)

@@ -132,9 +132,9 @@ def test_application(elf, app):
     pair = AppPair(elf, app)
     charger = 0x43484700
     statuses = (1, 2, 4, 3, 5, 6)
-    cases = [(1, charger, 3), (4, 0, 4), *((4, charger, code) for code in range(256))]
-    for kind, source, code in cases:
-        handled = kind == 4 and source == charger
+
+    def notify(kind, source, code, *, idle=False):
+        handled = not idle and kind == 4 and source == charger
         initial = 0x55aa55aa
         data = pack("<B3xI B11x", kind, source, code)
         for cpu in pair.both:
@@ -156,12 +156,19 @@ def test_application(elf, app):
                 require(cpu.load(port, 4) == b"s:0\0", "OTG port name")
                 require(cpu.load(CURRENT, size) == expected, "Complete OTG event with padding")
         else:
-            require(size == 0, "Unrelated event")
+            require(size == 0, "Unexpected OTG event")
+
+    notify(1, charger, 3)
+    notify(4, 0, 4)
+    for code in range(256):
+        notify(4, charger, code)
     pair.switch(pair.dongle, 1)
     pair.switch(0, 1, -22)
     pair.switch(pair.idle, 2, 17, fail=2)
     pair.switch(pair.idle, 2)
-    pair.call("application_event", EVENT, 0)
+    # The same charger events must leave the status and the OTG queue alone in idle.
+    for code in (3, 4):
+        notify(4, charger, code, idle=True)
     pair.switch(pair.dongle, 1, 17, fail=3)
     pair.switch(pair.dongle, 1)
     pair.switch(0, 0xA1B2C01)

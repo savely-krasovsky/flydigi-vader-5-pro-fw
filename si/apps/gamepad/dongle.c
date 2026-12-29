@@ -1,3 +1,5 @@
+#include "apps/gamepad/app_charge.h"
+#include "apps/gamepad/app_main.h"
 #include "apps/gamepad/board/io.h"
 #include "apps/gamepad/bt/task.h"
 #include "apps/gamepad/task_state.h"
@@ -7,7 +9,6 @@
 #include "bluetooth/controller_task.h"
 #include "bluetooth/host.h"
 #include "bluetooth/serial.h"
-#include "driver/charger.h"
 #include "driver/clock.h"
 #include "driver/p33.h"
 #include "driver/random.h"
@@ -31,7 +32,6 @@
 #include "system/settings.h"
 #include "usb/device.h"
 #include "usb/hid.h"
-#include <string.h>
 
 /* The value before the first sample of the battery. */
 enum { INITIAL_BATTERY = 160 };
@@ -162,7 +162,7 @@ static int dongle_random(uint8_t *output, uint8_t length)
     return 1;
 }
 
-int dongle_transition(Application *app, AppState state, const Intent *intent)
+static int dongle_transition(Application *app, AppState state, const Intent *intent)
 {
     (void)app;
     if (state != APP_START || !intent || intent->action != ACTION_DONGLE)
@@ -193,3 +193,21 @@ int dongle_transition(Application *app, AppState state, const Intent *intent)
     task_post(bt_main_name, BT_START, 0, NULL);
     return 0;
 }
+
+static int dongle_event(Application *app, SystemEvent *event)
+{
+    (void)app;
+    if (event->type == EVENT_DEVICE && event->source == SOURCE_CHARGER)
+        app_charge_event(event->device.code);
+    return 0;
+}
+
+const char dongle_name[] = "dongle";
+static const ApplicationOps dongle_ops = {dongle_transition, dongle_event};
+
+REGISTER_APPLICATION(dongle_app) = {
+    .state = APP_DESTROY,
+    .action = ACTION_DONGLE,
+    .name = dongle_name,
+    .ops = &dongle_ops,
+};

@@ -5,7 +5,7 @@
 #include "kernel/message.h"
 #include "system/event.h"
 
-enum { ACTION_DONGLE = 1, ACTION_IDLE = 2, ACTION_BACK = 0x0a1b2c00, ACTION_STOP = 0x0a1b2c01 };
+enum { ACTION_BACK = 0x0a1b2c00, ACTION_STOP = 0x0a1b2c01 };
 
 typedef enum { APP_CREATE, APP_START, APP_PAUSE, APP_RESUME, APP_STOP, APP_DESTROY } AppState;
 

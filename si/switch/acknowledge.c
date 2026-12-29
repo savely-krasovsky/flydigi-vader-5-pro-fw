@@ -1,5 +1,4 @@
 #include "switch/acknowledge.h"
-#include "driver/charger.h"
 #include "driver/charger_detect.h"
 #include "input/reports.h"
 #include "switch/reply.h"
