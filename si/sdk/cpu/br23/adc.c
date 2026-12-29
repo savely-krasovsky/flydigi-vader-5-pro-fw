@@ -109,8 +109,9 @@ enum {
 /* The clock and settling time of the converter, and ADC_CLEAR. */
 enum { ADC_SETTING = 0xf06e, ADC_INPUT_SHIFT = 8, ADC_INPUT_MASK = 15 };
 
-/* What adc_irq() passes as a source: its field takes the low three bits. */
-enum { PMU_IDLE_SOURCE = 0x70 };
+/* The IRQ still takes the upper halfword, as in Soundbox 0.0.6.
+ * With the newer mux encoding this passes 0x70 and selects PMU input 0. */
+enum { PMU_IDLE_SOURCE = ADC_WEAK_SUPPLY >> 16 };
 
 /* Battery conversions between two reference samples on this board. */
 enum { REFERENCE_INTERVAL = 20 };
@@ -171,7 +172,7 @@ static void adc_mux(uint32_t channel)
     }
 }
 
-uint16_t adc_sample(uint32_t channel)
+uint32_t adc_sample(uint32_t channel)
 {
     uint16_t previous = adc_state.result;
     adc_state.result = UINT16_MAX;

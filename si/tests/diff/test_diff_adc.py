@@ -13,6 +13,8 @@ from test_diff_startup import debug_bounds
 
 ADC, RESULT, TIMER3 = 0x1E3100, 0x1E3104, 0x1E0700
 TICK, READY = 7, 23
+P3_ANA_CON4 = 4
+PMU_ENABLE, PMU_INPUT, PMU_VBAT = 1, 7 << 1, 5 << 1
 SLOT, LEVEL, LAST = controller("adc_slot"), controller("weak_level"), controller("adc_result")
 CHANNELS, HISTORY = controller("adc_scan"), controller("adc_samples")
 BATTERY, REFERENCE, UNUSED = 0x50000F, 15, 0xFFFFFFFF
@@ -90,6 +92,10 @@ def test_adc(elf, app):
         value = pair.call("adc_sample", channel, result=True)
         require(value == previous and pair.factory.read(LAST, "H") == (0xFFFF,),
                 f"Conversion pipeline for {channel:#x}")
+    # The 16-bit latch must be zero-extended into the 32-bit return register.
+    for cpu in pair.both:
+        cpu.write(LAST, "H", 0x8001)
+    require(pair.call("adc_sample", BATTERY, result=True) == 0x8001, "Zero-extended ADC result")
     for mask in range(256):
         for cpu in pair.both:
             for slot in range(8):
@@ -140,12 +146,16 @@ def test_scan(elf, app):
         cpu.start_adc(0, [584]*10 + [351]*10)
         cpu.interrupt(TICK)
     pair.check("ADC busy")
+    pmu = pair.factory.p33.regs
+    mask = PMU_ENABLE | PMU_INPUT
+    require(pmu[P3_ANA_CON4] & mask == PMU_VBAT | PMU_ENABLE, "VBAT selected with PMU enabled")
     for i in range(65):
         sample = (13+311*i) & 1023
         for cpu in pair.both:
             cpu.regs[RESULT] = sample
             cpu.interrupt(READY)
         pair.check("ADC result")
+        require(pmu[P3_ANA_CON4] & mask == PMU_ENABLE, "IRQ selects PMU input 0")
         require(pair.factory.read(LAST, "H") == (sample,), "Latched conversion")
         if i == 5:
             for cpu in pair.both:

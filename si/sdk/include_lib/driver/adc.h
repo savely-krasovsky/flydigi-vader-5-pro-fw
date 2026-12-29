@@ -12,6 +12,6 @@ uint16_t adc_sum(uint32_t channel);
 
 /* Start a conversion and return the preceding result. An audio request must
  * select one of the seven inputs of the audio mux. */
-uint16_t adc_sample(uint32_t channel);
+uint32_t adc_sample(uint32_t channel);
 
 #endif
