@@ -1,16 +1,19 @@
 """Hold the dialogue of a Switch console over Classic HID: the subcommands, the
 two flash pages that the pad keeps in RAM and the NFC reader of its MCU."""
 
+from hashlib import blake2b
 from struct import pack
 
+from addresses import at
 from arm_link import SWITCH, images
+from board import controller
 from machine import require
 from test_arm_classic import ACL, Classic, channel
 from usb_start import SILENT
 
 INTERRUPT = 0x51
 # Report IDs of the console and of the pad.
-COMMAND, MCU_REQUEST = 0x01, 0x11
+COMMAND, VIBRATION, MCU_REQUEST = 0x01, 0x10, 0x11
 REPLY, STANDARD, EXTENDED = 0x21, 0x30, 0x31
 # Subcommands.
 PAIRING, DEVICE_INFO, REPORT_MODE, TRIGGER_TIME, HCI_STATE, SHIPMENT = 1, 2, 3, 4, 6, 8
@@ -25,26 +28,61 @@ FACTORY, USER = 0x6000, 0x8000
 STATUS, NFC = 1, 2
 INITIALIZE, POLL, IDLE, FINISH_WRITE, READ, WRITE = 0, 1, 2, 4, 6, 8
 MCU_SET_MODE, MCU_NFC, MCU_STANDBY = 0x21, 4, 1
+# What the pad remembers of a console, by the names and sizes its parts have
+# in the factory image, and the flags and the motors that the dialogue changes.
+STATE = (("subcommand", 1), ("switch_mode", 1), ("switch_usb", 1), ("report_mode", 1),
+         ("hid_length", 1), ("switch_startup", 1), ("reply_pending", 1), ("suspend_reply", 1),
+         ("imu_enabled", 1), ("mcu_mode", 1), ("mcu", 312), ("mcu_length", 1),
+         ("mcu_mailbox", 100), ("nfc", 12), ("tag", 540), ("switch_user", 64),
+         ("switch_factory", 192), ("colors", 13), ("switch_rumble", 10), ("rumble_level", 1),
+         ("spi_address", 2), ("spi_length", 1), ("flags", 4), ("report_flags", 4), ("motors", 2),
+         ("acl_sent", 4), ("acl_timeout", 4))
+# High and low bands of a vibration, each with the frequency and the amplitude.
+# Most run the motor, some are the silence of a console, and some change what
+# the pad remembers of the last low amplitude.
+BANDS = tuple(bytes.fromhex(band) for band in (
+    "00 01 40 40", "80 40 41 40", "04 b4 01 4e", "80 8c 41 40", "80 38 41 40", "7c 18 41 40",
+    "78 18 41 40", "c2 03 0f 40", "c2 00 0f 40", "1a 18 40 40", "03 18 40 40", "f0 20 40 40",
+    "78 58 40 40", "0c 58 40 40", "00 01 33 72", "00 01 40 72", "00 01 40 52", "00 01 5a 57",
+    "00 01 1b 5b", "00 01 17 5a", "00 01 4b 57", "00 01 36 43", "00 01 31 4b", "00 01 31 4a",
+    "00 01 3c 46", "00 01 80 46", "00 01 c0 60", "00 01 00 46", "00 01 20 41", "00 01 20 72",
+    "00 01 20 73", "00 c9 20 50", "01 c8 20 50", "20 01 20 50", "00 01 40 4f", "20 c8 00 40",
+    "00 01 40 60", "00 01 40 61"))
+# The last low amplitude of each transport, which a later report can double.
+LEVELS = ("wireless_level", "usb_level")
+
+
+def state(si):
+    """A digest of all that the pad remembers of the console."""
+    parts = [si.load(controller(name), length) for name, length in STATE]
+    return blake2b(b"".join(parts + [si.load(at(name), 1) for name in LEVELS]),
+                   digest_size=8).digest()
 
 
 class Console(Classic):
     """The peer of test_arm_classic, which here asks instead of only listening."""
 
     def __init__(self, *args):
-        super().__init__(*args)
         self.counter = 0
         self.inputs = []
+        self.states = []
+        super().__init__(*args)
+
+    def tick(self, keys=0):
+        result = super().tick(keys)
+        self.states.append(state(self.link.si))
+        return result
 
     def check_input(self, packet):
         # The replies and the extended reports are compared between the images.
         self.inputs.append(packet[5:])
 
-    def output(self, report, body, wait=3):
+    def output(self, report, body=b"", wait=3, bands=SILENT*2):
         """Send a report and give the pad time to answer. The answers since
         the report went out are returned."""
         self.counter = (self.counter + 1) & 15
         start = len(self.inputs)
-        data = bytes((0xA2, report, self.counter)) + SILENT*2 + body
+        data = bytes((0xA2, report, self.counter)) + bands + body
         self.exchange(channel(0x41, data), llid=ACL)
         for _ in range(wait):
             self.exchange()
@@ -127,11 +165,22 @@ def modes(console):
     console.command(MCU_STATE, 1)
 
 
+def vibration(console):
+    """Each band on the left motor, on the right one and on both."""
+    for band in BANDS:
+        for left, right in ((band, SILENT), (SILENT, band), (band, band)):
+            console.output(VIBRATION, wait=1, bands=left + right)
+    console.output(VIBRATION, wait=24)
+
+
 def reader(console):
     """The NFC reader: it finds a tag, hands out all of it or one page, and
     takes a new one in sections."""
     console.command(MCU_CONFIG, MCU_SET_MODE, 0, MCU_NFC)
     console.mcu(STATUS)
+    # The reader takes some requests to start, whatever they are.
+    for _ in range(9):
+        console.mcu(NFC, FINISH_WRITE)
     for _ in range(8):
         console.mcu(NFC, INITIALIZE)
         console.mcu(NFC, POLL)
@@ -154,14 +203,20 @@ def reader(console):
     # This packet ends with the page and the size of the next section.
     console.mcu(NFC, WRITE, 1, header + bytes((3, 6, 20)) + bytes(range(0x51, 0x5B)))
     console.mcu(NFC, WRITE, 2, bytes(range(0x61, 0x6B)) + bytes((12, 4)))
+    # A section that ends inside the first packet takes its page and its
+    # size from the two bytes before its end.
+    console.mcu(NFC, WRITE, 1, header + bytes((3, 7, 4)) + bytes((0x71, 0x72, 9, 3, 0x75, 0x76)))
+    # A block without a number goes on with the section, as any but the first.
+    console.mcu(NFC, WRITE, 0, bytes(range(0x81, 0x85)))
     # Anything but the start of a write is ignored in the first block.
     console.mcu(NFC, WRITE, 1, header + bytes((2, 4, 8)))
     console.mcu(NFC, FINISH_WRITE)
     for _ in range(8):
         console.mcu(NFC, POLL)
-    console.mcu(NFC, READ, payload=bytes(3))
-    for _ in range(6):
-        console.mcu(NFC, FINISH_WRITE)
+    for block in (0, 5, 6, 10):
+        console.mcu(NFC, READ, payload=bytes((0, 0, block)))
+        for _ in range(6):
+            console.mcu(NFC, FINISH_WRITE)
     console.mcu(NFC, 9)
     console.mcu(3)
     console.command(MCU_CONFIG, MCU_SET_MODE, 0, MCU_STANDBY)
@@ -173,15 +228,20 @@ def run(main, source):
     console = Console(main, source, SWITCH, None)
     console.connect(False)
     console.hid()
+    # A console that does not set the lights is taken for one after a while.
+    for _ in range(110):
+        console.exchange()
     handshake(console)
     pages(console)
+    vibration(console)
     modes(console)
     reader(console)
     # The console puts the pad to sleep, which drops the link.
     console.command(HCI_STATE, 0, wait=40)
     si = console.si
     return dict(requests=si.requests, replies=console.link.bus.replies, events=console.events,
-                radio=console.transfers, inputs=console.inputs, nor=si.contents())
+                radio=console.transfers, inputs=console.inputs, states=console.states,
+                nor=si.contents())
 
 
 def test_switch_console(main, elf, app):
