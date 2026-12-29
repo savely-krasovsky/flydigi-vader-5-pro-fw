@@ -17,7 +17,7 @@ from sleep import IRQ_SYSTEM, PMU_CONTROL, POWER, USB_IDLE
 from test_diff_usb import UsbPair
 from timers import TIMER_RAM
 from usb import COMMAND, CONTROL, IO
-from wakeup import PIN_TABLE, bind_charger_wake, bind_wake_profiles, check_board_wake
+from wakeup import PIN_TABLE, WAKE_WINDOWS, bind_charger_wake, bind_wake_profiles, check_board_wake
 
 PAUSED = at("tick_paused")
 SLEEP = at("sleep_cycles")
@@ -384,7 +384,7 @@ def test_off(elf, app):
 
 def test_settings(elf, app):
     windows = (SETTINGS, (CONTROLLER, field("Controller.channel_service")), (BOARD, 4),
-               (PIN_TABLE, 44), (at("active_wake"), 4))
+               *WAKE_WINDOWS, (at("active_wake"), 4))
     pair = UsbPair(elf, app, windows, PowerCycle)
     bind_wake_profiles(pair)
     rng = random.Random(0x1E03092)
@@ -407,7 +407,7 @@ def test_settings(elf, app):
 
 
 def test_shutdown(elf, app):
-    pair = UsbPair(elf, app, (SETTINGS, CONTROL_STATE, (PIN_TABLE, 44)), PowerCycle)
+    pair = UsbPair(elf, app, (SETTINGS, CONTROL_STATE, *WAKE_WINDOWS), PowerCycle)
     for cpu in pair.both:
         cpu.hook("task_delay",
                  lambda ticks, *_, cpu=cpu: cpu.events.append(("delay", ticks)))

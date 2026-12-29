@@ -6,6 +6,7 @@ from binascii import crc_hqx
 from collections import Counter
 
 from addresses import at, field, size
+from baseband import moved_pool_headers
 from board import CONTROLLER, controller, packet
 from board_io import WAKE_SAMPLES
 from bus import DMA_IRQ, PORT_IRQ, REGISTERS, Bus
@@ -320,6 +321,8 @@ def state_differences(original, rebuilt, pointers):
             "free_list", "stacks")):
         expected = pointers.expected(start, original.load(start, length))
         actual = rebuilt.load(start, length)
+        if start == at("le_controller"):
+            expected = moved_pool_headers(rebuilt, expected)
         expected = moved_pointers(start, expected, actual, rebuilt.image.moved)
         if expected != actual:
             for i, (a, b) in enumerate(zip(expected, actual, strict=True)):

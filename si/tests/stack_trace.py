@@ -3,8 +3,8 @@
 from struct import unpack, unpack_from
 
 from addresses import at
-from kernel import DELAYED, READY, RUNNING, SELECTED, members
-from machine import FLASH, IRQ_STACK, MEMCMP, MEMCPY, MEMSET, STRCMP, STRLEN, require
+from kernel import RUNNING, SELECTED, TASK_LISTS, members
+from machine import FLASH, MEMCMP, MEMCPY, MEMSET, STRCMP, STRLEN, require
 from memory import BASE, PAGE, POOL, STACK_GUARD, TABLE, VALID
 
 # These services are the only mask ROM hooks on the measured paths.
@@ -24,7 +24,7 @@ def reservations(machine):
         require(previous <= base < base+size <= end and base % PAGE == size % PAGE == 0,
                 "Overlapping or unaligned stack reservation")
         previous = base+size
-    for queue in range(READY, DELAYED, 20):
+    for queue in TASK_LISTS:
         for task in members(machine, queue):
             base, = machine.read(task+64, "I")
             saved, words, name = machine.read(task, "II12s")
@@ -49,7 +49,7 @@ class StackTrace:
             # their own in each image, and a compiler can copy a constant to
             # the stack first.
             begin, end = machine.read(at("stacks", "begin"), "II")
-            stacks = range(begin, end), range(STACK_GUARD, IRQ_STACK)
+            stacks = range(begin, end), range(machine.at(STACK_GUARD), machine.irq_stack_top)
             args = args[:ARGUMENTS[service]]
             if service in (STRCMP, STRLEN):
                 args = [machine.text(arg) for arg in args]
@@ -112,7 +112,8 @@ class StackTrace:
                 require(margin >= CONTEXT_BYTES, f"{name} no room for context")
                 margins[name] = base, top, margin
             require(len(margins) == tasks, "Unaccounted task stack")
-        require(remaining and max(remaining) <= IRQ_STACK and min(remaining) >= STACK_GUARD+16,
+        require(remaining and max(remaining) <= machine.irq_stack_top and
+                min(remaining) >= machine.at("__irq_stack_bottom"),
                 "Interrupt stack bounds")
         return margins
 

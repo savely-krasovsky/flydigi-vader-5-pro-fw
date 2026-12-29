@@ -9,7 +9,10 @@ from timers import TIMER1
 
 LIMITS, PLL = at("clock_limits"), at("pll_rate")
 PROFILE, RATES = at("clock_profile"), at("system_rate")
-WINDOWS = ((LIMITS, size("clock_limits")), (PLL, 56))
+WINDOWS = tuple((at(name), size(name)) for name in (
+    "clock_limits", "pll_rate", "source_divider", "flash_divider", "system_divider",
+    "peripheral_divider", "pll_source", "pll_divider", "scale_voltage", "clock_profile",
+    "source_rate", "system_rate", "peripheral_rate", "timer_rate", "requested_rate"))
 MHZ = 1000000
 
 

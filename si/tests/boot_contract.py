@@ -1,21 +1,21 @@
 """BR23 loader, clock tree and interrupt table at the first input service."""
 
-from copy import deepcopy
+from struct import pack_into, unpack_from
 
 from elftools.elf.constants import SH_FLAGS
+from elftools.elf.elffile import ELFFile
 
-from addresses import at
+from addresses import at, reference_image
 from context import RATE, TIMER
-from machine import (DATA, DATA_SIZE, FLASH, IRQ_CONTROL, IRQ_STACK, MEMCMP, MEMCPY, MEMSET,
+from machine import (DATA, DATA_SIZE, FLASH, IRQ_CONTROL, MEMCMP, MEMCPY, MEMSET,
                      STRCMP, STRLEN, VECTORS, require)
+from memory import PAGE
 from test_diff_adc import TIMER3
 from timers import TIMER1
+from tools.relocations import ABS32
 
-# Reset clears [0x6a00, 0x119b4). The USB DMA buffers occupy the gap
-# between the cleared area and the page allocator.
-BSS, USB_BUFFERS, HEAP = 0x6A00, 0x119B4, 0x11B8E
-INITIAL_DATA = 0x28DE
-IRQ_STACK_GUARD = 0x61A0
+# The four USB DMA buffers follow the BSS clear and survive reset.
+USB_BYTES = 68 + 272 + 68 + 66
 UNUSED = 0x5A5A5A5A
 
 # In the 3.6.0.5 SDFILE directory the first byte mapped at SDFILE_ROOT
@@ -42,50 +42,68 @@ def check_geometry(symbols, length):
 def check_flat(elf, symbols, image):
     require(elf["e_entry"] == symbols["si_reset"] == FLASH, "Image reset vector")
     load, ram_size = check_geometry(symbols, len(image))
-    require(symbols["__bss_start"] == BSS and symbols["__bss_size"] == USB_BUFFERS-BSS and
-            symbols["__heap_start"] == HEAP, "BSS and USB DMA boundaries")
-    retained = []
+    # The stack has 16-byte guards at either end, then the loader handoff.
+    guard = (ram_size + 31) & -32
+    top = guard + 16 + 2048
+    handoff = top + 16
+    bss = (handoff + 40 + 31) & -32
+    usb = bss + symbols["__bss_size"]
+    require(symbols["__irq_stack_guard"] == guard and symbols["__irq_stack_bottom"] == guard+16
+            and symbols["__irq_stack_top"] == symbols["__irq_stack_upper_guard"] == top
+            and symbols["boot_info"] == handoff, "IRQ stack and loader handoff")
+    require(symbols["__bss_start"] == bss and usb % 4 == 0 and
+            usb + USB_BYTES <= symbols["__heap_start"], "BSS and USB DMA boundaries")
+    require(symbols["__heap_end"] - symbols["__heap_start"] == 838 * PAGE and
+            symbols["__heap_high_end"] - symbols["__heap_high_start"] == 103 * PAGE,
+            "Low and high page pools")
+    uninitialized = []
     for section in elf.iter_sections():
         if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC or not section["sh_size"]:
             continue
         start = section["sh_addr"]
         end = start + section["sh_size"]
         if section["sh_type"] == "SHT_NOBITS":
-            # Zeros in the RAM image, the second BSS range after it and the first.
-            if end <= IRQ_STACK_GUARD or BSS <= start < end <= USB_BUFFERS:
-                continue
-            retained.append((start, end, section.name))
+            uninitialized.append((start, end, section.name))
         else:
             require(end <= ram_size or FLASH <= start < end <= load, section.name)
             offset = (load+start if end <= ram_size else start) - FLASH
             require(image[offset:offset+end-start] == section.data(), f"Flat image {section.name}")
-    require(sorted(retained) == [(IRQ_STACK_GUARD, 0x69E8, ".irq_stack"),
-                                 (USB_BUFFERS, HEAP, ".bss.usb_dma"),
-                                 (0x2C000, 0x2CC00, ".mmu_tlb")], "Objects outside reset ranges")
+    require(sorted(uninitialized) == [(guard, handoff+40, ".irq_stack"), (bss, usb, ".bss"),
+                                      (usb, usb+USB_BYTES, ".bss.usb_dma"),
+                                      (0x2C000, 0x2CC00, ".mmu_tlb")], "Uninitialized RAM")
     dma = elf.get_section_index(".bss.usb_dma")
     buffers = sorted((s["st_value"], s["st_size"], s.name)
                      for s in elf.get_section_by_name(".symtab").iter_symbols()
                      if s["st_shndx"] == dma and s["st_info"]["type"] == "STT_OBJECT")
-    require(buffers == [(USB_BUFFERS, 68, "control_dma"), (0x119F8, 272, "usb_bulk"),
-                        (0x11B08, 68, "hid_rx"), (0x11B4C, 66, "usb_aux_tx")],
+    require(buffers == [(usb, 68, "control_dma"), (usb+68, 272, "usb_bulk"),
+                        (usb+340, 68, "hid_rx"), (usb+408, 66, "usb_aux_tx")],
             "USB DMA buffers outside the BSS clear")
 
 
-def compare_initial_data(stock, image, symbols, pointers):
-    # The state after the allocator has no fixed place in this image. All
-    # other relocated words in the initialized data are covered by
-    # boot_pointers. Include both lighting upload callbacks.
-    pointers = deepcopy(pointers)
-    if pointers.fields:
-        pointers.bind(at("board", "animation.complete"), at("patterns_upload"),
-                      symbols["patterns_upload"])
-        pointers.bind(at("board", "colors.complete"), at("led_upload"), symbols["led_upload"])
-    end = symbols["__private_data"]
-    original = stock[DATA - FLASH + INITIAL_DATA:DATA - FLASH + end]
-    load = symbols["__ram_load"] - FLASH
-    linked = image[load + INITIAL_DATA:load + end]
-    require(pointers.expected(INITIAL_DATA, original) == linked,
-            "Initialized RAM differs before startup")
+def compare_initial_data(stock, cpu):
+    """Compare every factory RAM object, even those now in BSS or split across modules."""
+    expected = bytearray(stock[DATA - FLASH:])
+    factory = reference_image()
+    with factory.path.open("rb") as stream:
+        elf = ELFFile(stream)
+        symbols = elf.get_section_by_name(".symtab")
+        # Only the factory's relocations name pointers. In particular, each
+        # list head points to itself and the timers are now separate from runtime.
+        for section in elf.iter_sections():
+            if not section.name.startswith(".rela.data."):
+                continue
+            for entry in section.iter_relocations():
+                offset = entry["r_offset"]
+                target = at(symbols.get_symbol(entry["r_info_sym"]).name) + entry["r_addend"]
+                require(entry["r_info_type"] == ABS32 and
+                        unpack_from("<I", expected, offset) == (target,), "Factory data pointer")
+                pack_into("<I", expected, offset, cpu.at(target))
+    for name, (start, length) in factory.objects.items():
+        if start < DATA_SIZE:
+            if name != "runtime":
+                require(cpu.image.objects[name][1] == length, f"Size of {name}")
+            require(cpu.load(at(name), length) == expected[start:start+length],
+                    f"{name} before startup")
 
 
 def prepare_loader(cpu):
@@ -94,7 +112,7 @@ def prepare_loader(cpu):
     require(set(cpu.hooks) == {pc+base for pc in services for base in (0, 0x2000000)},
             "Unexpected boot service")
     cpu.write(VECTORS, "64I", *([UNUSED]*64))
-    cpu.store(USB_BUFFERS, b"\xa5"*(HEAP-USB_BUFFERS))
+    cpu.store(cpu.symbols["control_dma"], b"\xa5"*USB_BYTES)
 
 
 def interrupt(cpu, line):
@@ -121,7 +139,7 @@ def check_board(cpu, *, usb=False):
         controls[line // 8] |= (2*priority+1) << (4*(line % 8))
     require(cpu.read(VECTORS, "64I") == tuple(vectors), "Installed interrupt vectors")
     require([cpu.regs[IRQ_CONTROL+4*i] for i in range(8)] == controls, "IRQ enables and priorities")
-    require(cpu.cpu.get_reg("ssp") == IRQ_STACK, "IRQ stack after boot")
+    require(cpu.cpu.get_reg("ssp") == cpu.irq_stack_top, "IRQ stack after boot")
 
     system = 192000000 if usb else 96000000
     require(cpu.read(RATE, "3I") == (system, system//3, 24000000), "Board clock rates")

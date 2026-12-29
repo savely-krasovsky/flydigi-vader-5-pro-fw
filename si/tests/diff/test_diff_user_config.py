@@ -6,6 +6,7 @@ from addresses import at, size
 from app_stages import CONFIGURATION, DEVICES, FRAME, call_stage, check_frame, stage
 from board import CONTROLLER, controller
 from machine import RETURN, require
+from pointers import PointerBindings
 from records import Records
 from test_diff_adc import Conversions
 from test_diff_board_start import compare_io
@@ -15,7 +16,8 @@ RANDOM = 0x1E3B00
 BT, WINDOW = at("bluetooth_settings"), at("sniff_window")
 SETTINGS, TEST = controller("settings"), controller("test_address")
 WINDOWS = ((BT, size("BluetoothSettings")), (WINDOW, size("SniffWindow")), (SETTINGS, 32),
-           (TEST, 6), (at("radio_config"), 32), (at("baseband"), 108))
+           (TEST, 6), (at("radio_config"), 32), (at("baseband"), size("Baseband")),
+           (at("classic_rx_resumed"), size("classic_rx_resumed")))
 
 
 class Configuration(Records):
@@ -117,8 +119,10 @@ class WindowRead(Configuration):
 
 
 def check(factory, rebuilt):
+    pointers = PointerBindings()
+    pointers.bind(at("baseband", "window"), factory.at(WINDOW), rebuilt.at(WINDOW))
     for start, length in WINDOWS:
-        require(factory.load(start, length) == rebuilt.load(start, length),
+        require(pointers.expected(start, factory.load(start, length)) == rebuilt.load(start, length),
                 f"User settings {start:#x}")
     require(factory.read(controller("settings.rf_power"), "B") == (10,), "Fixed RF limit")
     require(factory.read(controller("settings.auto_off_seconds"), "HHH") == (180, 340, 330),

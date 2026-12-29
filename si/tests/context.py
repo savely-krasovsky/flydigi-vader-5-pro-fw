@@ -4,7 +4,7 @@ from pi32v2_emu import IDLE
 
 from addresses import at, field
 from kernel import RUNNING, seed_scheduler
-from machine import IRQ_CONTROL, IRQ_STACK, OK, RETURN, STACK, VECTORS, require
+from machine import IRQ_CONTROL, OK, RETURN, STACK, VECTORS, require
 from memory import PAGE, Stacks
 
 TICK = 3
@@ -51,7 +51,7 @@ class Contexts(Stacks):
         c.irq_setup(VECTORS, SWITCH)
         c.set_reg("icfg", 0x300)
         c.set_reg("sp", STACK)
-        c.set_reg("ssp", IRQ_STACK)
+        c.set_reg("ssp", self.irq_stack_top)
         c.set_reg("rets", RETURN)
         if scheduler:
             c.pc = self.symbols["scheduler_start"]
@@ -68,7 +68,7 @@ class Contexts(Stacks):
         current, = self.read(RUNNING, "I")
         require(c.pc in self.entries and self.entries[c.pc] == current, "Wrong task PC")
         require(c.get_reg("sp") == self.tops[current], "Task stack not restored")
-        require(c.get_reg("ssp") == IRQ_STACK and c.get_reg("icfg") == 0x300, "IRQ state")
+        require(c.get_reg("ssp") == self.irq_stack_top and c.get_reg("icfg") == 0x300, "IRQ state")
         require(c.get_reg("swi_pending") == 0, "SWI still pending")
         return current
 

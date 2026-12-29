@@ -5,10 +5,11 @@ from collections import Counter
 
 from addresses import at, field, size
 from context import ELAPSED, JIFFIES, RATE, Contexts
-from kernel import MAX, QUEUE, READY, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, STORAGE, TASKS
-from machine import IRQ_STACK, require
+from kernel import MAX, QUEUE, READY, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, STORAGE
+from machine import require
 from mail_pressure import compare as compare_pressure
 from memory import STACKS, SWI_CLEAR
+from test_diff_kernel import KernelPair
 from test_diff_memory import MemoryPair
 
 
@@ -17,7 +18,8 @@ class SwitchingContexts(Contexts):
         # context_irq saved the task's registers on USP. At the final
         # handoff stack_switch must have no C call frame left on SSP.
         if address == SWI_CLEAR and write:
-            require(self.cpu.get_reg("sp") == IRQ_STACK, "Extra frame at scheduler handoff")
+            require(self.cpu.get_reg("sp") == self.irq_stack_top,
+                    "Extra frame at scheduler handoff")
         return super().mmio(address, width, write, value)
 
 
@@ -80,34 +82,30 @@ def test_context(elf, app):
 def test_blocking(elf, app):
     # A suspended C call saves its own PC, locals, and stack depth. Compare
     # the public task state and the result once the call really returns.
-    factory, rebuilt = Contexts(app=app), Contexts(elf=elf)
-    counts = Counter()
+    pair = KernelPair(elf, app, ((QUEUE, size("Queue")), (STORAGE, 20), (SCHEDULER, 52),
+                                 (READY, 268), (ELAPSED, 4), (JIFFIES, 4)), Contexts)
+    factory, rebuilt = pair.both
     source, peek, target = STORAGE + 8, STORAGE + 12, STORAGE + 16
     for machine in (factory, rebuilt):
         machine.prepare((0, 1, 7))
         machine.call("queue_init", 1, 4, STORAGE, QUEUE, 0)
         machine.write(source, "III", 0x12345678, 0, 0)
         machine.start()
-        machine.count_calls("interrupt_lock", "interrupt_unlock")
+        machine.take_calls()
     idle, low, high = factory.tasks
+    pair.windows += tuple((task + 4, size("Task") - 4) for task in factory.tasks)
     priority = low + field("Task.priority")
 
     def run(name, args, expected, result=None):
         """Call a service, or without arguments let a tick arrive."""
-        states = []
-        for machine in (factory, rebuilt):
+        for machine in pair.both:
             task = machine.tick() if args is None else machine.invoke(name, *args)
             require(task == expected, f"{name}: wrong task {task:#x}")
             if result is not None:
                 require(machine.cpu.r[0] == result, f"{name}: wait result")
-            regions = [(QUEUE, size("Queue")), (STORAGE, 20), (SCHEDULER, 52), (READY, 268),
-                       (ELAPSED, 4), (JIFFIES, 4), (TASKS + 4, 88),
-                       (low + 4, 88), (high + 4, 88)]
-            states.append(([machine.load(a, n) for a, n in regions],
-                           machine.cpu.get_reg("irq_entries"), machine.cpu.get_reg("icfg"),
-                           machine.take_calls()))
-        require(states[0] == states[1], f"{name}: scheduler or queue divergence")
-        counts[name] += 1
+        pair.check(name)
+        require(factory.cpu.get_reg("irq_entries") == rebuilt.cpu.get_reg("irq_entries"),
+                f"{name}: interrupt count")
 
     # Two tasks block on the same empty FIFO. The first delivery wakes the
     # reader peeking at its head, which in turn wakes the consuming reader.
@@ -211,5 +209,5 @@ def test_blocking(elf, app):
             "Release without a pending waiter")
     run("task_delay", (1,), low)
     extra, visited = compare_pressure(elf, app)
-    counts.update(extra)
-    return counts, factory.coverage() | visited
+    pair.counts.update(extra)
+    return pair.counts, factory.coverage() | visited

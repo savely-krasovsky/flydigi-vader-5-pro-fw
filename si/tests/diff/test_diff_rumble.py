@@ -7,7 +7,7 @@ from collections import Counter
 from addresses import at, field
 from board import CONTROLLER, INPUT, controller, packet
 from machine import Machine, require
-from rumble import Feedback, LATCHES, LEVELS, PROFILE, RUMBLE
+from rumble import BAND_LEVELS, Feedback, LATCHES, LEVELS, PROFILE, RUMBLE
 from test_diff_kernel import KernelPair
 
 
@@ -242,7 +242,7 @@ class BandObserver(Machine):
 
     def run(self, count):
         steps = super().run(1)
-        state = self.load(at("wireless_level"), 2), self.load(INPUT, 4)
+        state = b"".join(self.load(a, n) for a, n in BAND_LEVELS), self.load(INPUT, 4)
         if not self.history or state != self.history[-1]:
             self.history.append(state)
         if self.replacement is not None:
@@ -264,7 +264,8 @@ class BandObserver(Machine):
             require(self.markers.isdisjoint(self.cpu.r), "Unambiguous rumble sample")
         self.level = band[3]
         self.replacement = replacement
-        self.store(at("wireless_level"), bytes((43, 61)))
+        self.write(at("wireless_level"), "B", 43)
+        self.write(at("usb_level"), "B", 61)
         self.store(INPUT, band)
         self.history = []
         active = self.call(name, INPUT)
@@ -273,7 +274,7 @@ class BandObserver(Machine):
 
 
 def test_bands(elf, app, exhaustive=False):
-    pair = KernelPair(elf, app, ((at("wireless_level"), 2), (INPUT, 4)), Machine)
+    pair = KernelPair(elf, app, (*BAND_LEVELS, (INPUT, 4)), Machine)
     counts = Counter()
     original, candidate = BandObserver(app=app), BandObserver(elf=elf)
     rng = random.Random(0x1E05464)
@@ -334,7 +335,8 @@ def test_bands(elf, app, exhaustive=False):
                                                                        for _ in range(256))):
             history = rng.randbytes(2)
             for device in pair.both:
-                device.store(at("wireless_level"), history)
+                device.write(at("wireless_level"), "B", history[0])
+                device.write(at("usb_level"), "B", history[1])
                 device.store(INPUT, band)
             try:
                 active = pair.call(name, INPUT, result=True)
@@ -392,7 +394,7 @@ def test_packets(elf, app):
         require(factory.receive(usb, request, flip) == expected, "Factory vibration copy order")
         require(rebuilt.receive(usb, request, flip) == expected, "Switch vibration byte order")
 
-    pair = KernelPair(elf, app, ((CONTROLLER, 844), (at("wireless_level"), 2), (INPUT, 20)),
+    pair = KernelPair(elf, app, ((CONTROLLER, 844), *BAND_LEVELS, (INPUT, 20)),
                       MotorFeedback)
     rng = random.Random(0x1E0574C)
     for usb, override, profile, timeout, kick, flags in itertools.product(

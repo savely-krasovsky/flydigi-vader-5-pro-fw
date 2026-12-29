@@ -10,7 +10,8 @@ def bind_mounts(pair):
     """Resolve Mount.fs only after checking both directions of the live list."""
     def links(address):
         value = pair.factory.read(address, "2I")
-        require(pair.rebuilt.read(address, "2I") == value, "Mount list links")
+        expected = tuple(pair.rebuilt.at(MOUNTS) if link == MOUNTS else link for link in value)
+        require(pair.rebuilt.read(address, "2I") == expected, "Mount list links")
         return value
 
     mounts = []

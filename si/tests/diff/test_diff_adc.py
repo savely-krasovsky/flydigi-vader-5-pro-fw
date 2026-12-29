@@ -9,7 +9,7 @@ from machine import VECTORS, require
 from test_diff_board_start import BoardStartup, compare_io
 from test_diff_kernel import KernelPair
 from test_diff_reset import load_image
-from test_diff_startup import FLASH_END
+from test_diff_startup import debug_bounds
 
 ADC, RESULT, TIMER3 = 0x1E3100, 0x1E3104, 0x1E0700
 TICK, READY = 7, 23
@@ -65,8 +65,8 @@ class AdcPair(KernelPair):
         compare_io(*self.both, "Board registers and SPI")
         for cpu in self.both:
             cpu.io.clear()
-            # Each image has its own end of the code in flash.
-            cpu.regs[FLASH_END] = 0
+            # compare_io checked these against the bounds of each image.
+            cpu.regs.update(dict.fromkeys(debug_bounds(cpu), 0))
 
     def check(self, name):
         super().check(name)

@@ -4,6 +4,7 @@ from addresses import at
 from board import CONTROLLER, Board, controller
 from machine import RETURN
 
+BAND_LEVELS = ((at("wireless_level"), 1), (at("usb_level"), 1))
 RUMBLE = controller("rumble")
 LEVELS = controller("motors")
 LATCHES = controller("motor[0].active"), controller("motor[1].active")

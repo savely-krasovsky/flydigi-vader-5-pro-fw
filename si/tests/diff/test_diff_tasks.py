@@ -4,13 +4,14 @@ from collections import Counter
 
 from addresses import at, field, size
 from board import controller, packet
-from kernel import LOCK_DEPTH, RUNNING
+from kernel import LOCK_DEPTH, READY, RUNNING, SCHEDULER
 from led import Lights
 from machine import require
 from memory import PAGE, POOL, STACKS, TABLE, VALID, Stacks
 from test_diff_memory import MemoryPair
 
-TASK_WINDOWS = ((at("heap_end"), 12), (at("task_count"), 52), (at("mailboxes"), 0x1E8),
+TASK_WINDOWS = ((at("heap_end"), 12), (SCHEDULER, 52), (at("mailboxes"), 8),
+                (READY, 268), (at("free_list"), 8), (STACKS, size("Stacks")),
                 (0x2CC00, 0x3380), (0x28000, 0x3F00))
 # Each name with its factory address.
 TASK_NAMES = (

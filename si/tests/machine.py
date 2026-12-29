@@ -24,7 +24,6 @@ DATA_SIZE = 0x6194
 APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
 RETURN = 0x1DFFFFE
 STACK = 0x2B000
-IRQ_STACK = 0x69B0
 VECTORS = 0x2BF00
 IRQ_CONTROL = 0x10F100
 MEMCPY = 0x1127A8
@@ -101,7 +100,7 @@ class Machine:
         c.code_alias(0xFFE00000, 0x200000, 0x1E00000)
         if self.watch is None:
             c.alias(0x2000000, 0)
-        self.flash_code_end = DATA
+        self.flash_code_end = self.symbols["__ram_load"] if names else DATA
         self.hooks = {}
         self.call_observers = {}
         self.visited = set()
@@ -114,12 +113,11 @@ class Machine:
             # The RAM image is the tail of the application.
             c.poke(0, app[-self.ram_size:])
         else:
-            high, contents, symbols = load_elf(Path(elf).read_bytes())
+            high, contents, _ = load_elf(Path(elf).read_bytes())
             # Fetch regions consist of halfwords. A trailing string may end on an odd byte.
             c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
             for address, data in contents:
                 c.poke(address, data)
-            self.flash_code_end = symbols["__ram_load"]
         if self.image and not self.image.is_reference:
             c.map(UNUSED, UNUSED_SIZE)
         c.add_breakpoint(RETURN)
@@ -149,6 +147,10 @@ class Machine:
             i = min(range(1, len(merged)), key=lambda i: merged[i][0] - merged[i - 1][1])
             merged[i - 1:i + 1] = [[merged[i - 1][0], merged[i][1]]]
         return [(start, end - start) for start, end in merged]
+
+    @property
+    def irq_stack_top(self):
+        return self.symbols["__irq_stack_top"]
 
     def at(self, address):
         """What an Address, or the name of a symbol, is in this image."""
@@ -292,10 +294,10 @@ class Machine:
         # aliases, calls handled by Python, inline tables or whole functions.
         offsets = set()
         for pc in self.visited:
-            if FLASH <= pc < DATA:
+            if FLASH <= pc < self.flash_code_end:
                 file_offset = pc - FLASH
-            elif 0 <= pc < DATA_SIZE:
-                file_offset = DATA - FLASH + pc
+            elif 0 <= pc < self.ram_size:
+                file_offset = self.flash_code_end - FLASH + pc
             else:
                 raise AssertionError(f"Executed outside the application at {pc:#x}")
             kind, size = self.cpu.decode(pc)
@@ -312,7 +314,7 @@ class Machine:
         c.irq_setup(VECTORS, 60)
         c.set_reg("icfg", 0x300)
         c.set_reg("sp", self.call_stack)
-        c.set_reg("ssp", IRQ_STACK)
+        c.set_reg("ssp", self.irq_stack_top)
         c.set_reg("rets", RETURN - 4)
         c.pc = RETURN
         before = (c.r, c.get_reg("rets"), c.get_reg("psr"))
@@ -326,7 +328,7 @@ class Machine:
         self.resume(target, budget - 1)
         if not self.terminated:
             require(c.peek(VECTORS, 256) == vectors, f"IRQ {line} altered the vectors")
-            require(c.get_reg("icfg") == 0x300 and c.get_reg("ssp") == IRQ_STACK,
+            require(c.get_reg("icfg") == 0x300 and c.get_reg("ssp") == self.irq_stack_top,
                     f"IRQ {line} did not restore its stack or interrupt mask")
             require(before == (c.r, c.get_reg("rets"), c.get_reg("psr")),
                     f"IRQ {line} corrupted the interrupted registers")

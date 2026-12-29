@@ -139,7 +139,7 @@ class VolumeBoot(boot_model()):
             intervals.append(deadline - now)
             require(self.read(at("power", "flags"), "B") == (0,) and
                     self.read(CLIENT, "I") == (0,) and
-                    self.read(SYSTEM, "2I") == (SYSTEM, SYSTEM), "Boot sleep policy")
+                    self.read(SYSTEM, "2I") == (self.at(SYSTEM),)*2, "Boot sleep policy")
 
         def standby(*_):
             raise AssertionError("Unexpected PMU standby during boot")

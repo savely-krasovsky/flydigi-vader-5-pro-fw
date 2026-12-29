@@ -177,7 +177,7 @@ class Classic:
         else:
             self.search()
         owner = word(si, STATE)
-        require(owner != STATE and word(si, owner+field("RadioLink.frame")) == self.frame and
+        require(owner != si.at(STATE) and word(si, owner+field("RadioLink.frame")) == self.frame and
                 si.load(owner+field("RadioLink.address"), 6) == self.peer,
                 "Radio frame transferred to peer")
         self.tick()
@@ -295,7 +295,8 @@ class Classic:
         si.reads[CLOCK] = list(range(now, now+64))
         for _ in range(64):
             self.tick()
-        require(word(si, STATE) == STATE and si.read(at("connections", "[0].handle"), "H") == (0,),
+        require(word(si, STATE) == si.at(STATE) and
+                si.read(at("connections", "[0].handle"), "H") == (0,),
                 "Classic link and handle released")
         event = b"\x03\x0b\x13\0\0" + self.peer + b"\x01\0" if master else b"\x05\x04\0\x30\0\x13"
         require(any((4, event) in batch for batch in self.events[-64:]), "HCI close event")

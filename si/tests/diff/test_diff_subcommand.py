@@ -6,11 +6,12 @@ from random import Random
 from addresses import at, field
 from board import CONTROLLER, INPUT, Board, controller
 from machine import require
+from rumble import BAND_LEVELS
 from test_diff_host_init import put
 from test_diff_kernel import KernelPair
 
 CUSTOM_REPLIES = (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48)
-SHARED_WINDOWS = ((CONTROLLER, 6712), (at("wireless_level"), 4), (INPUT, 80))
+SHARED_WINDOWS = ((CONTROLLER, 6712), *BAND_LEVELS, (INPUT, 80))
 
 
 class SwitchHost(Board):

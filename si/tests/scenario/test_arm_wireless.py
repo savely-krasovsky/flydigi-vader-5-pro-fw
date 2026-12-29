@@ -90,7 +90,7 @@ def run(main, source, mode, paired):
             held = held + 1 if home else 0
             check_home(si, mode, pressed, home, menu, held)
         if mode == FLASHPLAY:
-            require(si.read(SLOTS, "I") == (RADIOS,), "Flashplay advertising")
+            require(si.read(SLOTS, "I") == (si.at(RADIOS),), "Flashplay advertising")
     require(si.contents() == saved, "Unexpected NOR update during wireless polling")
     require(len(requests) == (107 if paired else 18) and link.bus.clocks == 64 * len(requests),
             "Wireless SPI traffic")

@@ -4,12 +4,13 @@ from collections import Counter
 from struct import pack
 
 from addresses import at, field, size
-from board import BOARD, CONTROLLER, CONTROLLER_SIZE, RX, TX, controller, packet
+from baseband import register_value, registers
+from board import CONTROLLER, CONTROLLER_SIZE, TX, controller, packet
 from bus import ADDRESS, BUS_POINTERS, DIRECTION, DMA_IRQ
 from context import SWITCH, TICK, Contexts
 from idle import IDLE_HANDLE, NAME, Startup
 from kernel import READY, RUNNING, SCHEDULER, TICKS
-from led import LED_DMA, LED_IRQ, Lights
+from led import LED_IRQ, Lights
 from loop_io import TimedFrame
 from machine import IDLE, OK, VECTORS, require
 from memory import PAGE
@@ -29,9 +30,11 @@ POWER_ONLY = packet(0x24, b"\x33" + bytes(5) + b"\x01")
 XINPUT_FEEDBACK = packet(0x24, b"\x11" + bytes(5) + b"\x02")
 
 class InputLoop(Lights, UsbPort, Startup):
-    windows = ((BOARD - 8, 124), (RX - 8, LED_DMA + 244 - (RX - 8)),
-                       (CONTROLLER, CONTROLLER_SIZE), (STATE, WORK + 1024 - STATE), USER_PAGES,
-                       (TX_DMA, RX_DMA + 68 - TX_DMA))
+    windows = tuple((at(name), size(name)) for name in (
+        "runtime", "sniff_window", "board", "firmware_revision", "feedback_ticks",
+        "feedback_left", "feedback_right", "wake_samples", "main_rx", "main_tx",
+        "pattern_buffer", "color_buffer", "led_dma", "usb_bulk", "hid_rx",
+    )) + ((CONTROLLER, CONTROLLER_SIZE), (STATE, WORK + 1024 - STATE), USER_PAGES)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs, queue_events=True, mock_delays=False)
@@ -88,8 +91,9 @@ class InputLoop(Lights, UsbPort, Startup):
 
     def check_configuration(self):
         require(self.read(controller("link_state"), "B") == (1,), "USB link after configuration")
-        require(self.regs[USB_ADDRESS + 4] == TX_DMA, "EP1 transmit buffer")
-        require(self.regs[USB_ADDRESS + 16] == RX_DMA and self.usb[9] & 4, "EP2 interrupt OUT")
+        require(self.regs[USB_ADDRESS + 4] == self.at(TX_DMA), "EP1 transmit buffer")
+        require(self.regs[USB_ADDRESS + 16] == self.at(RX_DMA) and self.usb[9] & 4,
+                "EP2 interrupt OUT")
         self.auto_ack = True
 
     def stage_setup(self, command, value):
@@ -240,7 +244,12 @@ class InputPair(KernelPair):
 
     def check(self, label):
         super().check(label)
-        for name in ("regs", "io", "events", "requests", "transfers", "usb",
+        require(self.factory.regs == registers(self.rebuilt), f"{label}: regs")
+        # The trace mixes SPI events with raw MMIO accesses from the USB port.
+        io = [(*event[:3], register_value(self.rebuilt, event[0], event[3]))
+              if isinstance(event[0], int) else event for event in self.rebuilt.io]
+        require(self.factory.io == io, f"{label}: I/O")
+        for name in ("events", "requests", "transfers", "usb",
                      "control_packets", "packets"):
             require(getattr(self.factory, name) == getattr(self.rebuilt, name), f"{label}: {name}")
         require(self.factory.p33.accesses == self.rebuilt.p33.accesses, f"{label}: P33")

@@ -75,7 +75,7 @@ class Flashplay:
     def connect(self):
         si = self.si
         check_hci(self.tick(), 20, 1)
-        require(si.read(SLOTS, "I") == (RADIOS,), "Active advertiser")
+        require(si.read(SLOTS, "I") == (si.at(RADIOS),), "Active advertiser")
         si.prepare_connect(PEER, 1)
         si.radio_interrupt()
         require(not self.tick(), "Connection before subscription")

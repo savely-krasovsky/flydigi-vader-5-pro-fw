@@ -8,7 +8,8 @@ Code runs from the same flash that holds the records. The serial flash
 controller (SFC) must be off while the [flash driver](../driver/flash.c) uses
 SPI0, or while the [clock divider](../driver/sfc.c) changes. All code that runs
 in between has to be in RAM, with interrupts off.
-[ramcode.ld](../linker/ramcode.ld) lists it, and the [tests](../tests/flash.py)
+[ramcode.ld](../linker/ramcode.ld) collects these functions from the
+`.ram_code` sections of the drivers. The [tests](../tests/flash.py)
 reject a fetch from flash in that time.
 
 Bytes below the mapped area come over SPI0 and are whitened with the CCITT

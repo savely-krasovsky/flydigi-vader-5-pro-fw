@@ -7,7 +7,7 @@ from context import ELAPSED, JIFFIES, TASK_ENTRY
 from idle import NAME, Startup
 from kernel import DEADLINE, LOCK_DEPTH, MAX, READY, RUNNING, SCHEDULER, STORAGE, TICKS, WRAPS
 from machine import require
-from memory import PAGE, POOL_WINDOWS
+from memory import BASE, PAGE, POOL_WINDOWS
 from test_diff_kernel import KernelPair
 
 LINK_EVENT = 0x400001
@@ -187,8 +187,13 @@ def compare(elf, app):
     pair.check("Waiting for controller event")
     # The pages can be unmapped during teardown. Keep comparing the
     # same physical bytes as well as the resulting page table.
-    pair.windows = (*POOL_WINDOWS, *(span for window in pair.windows
-                                     for span in original.spans(*window)))
+    windows = list(POOL_WINDOWS)
+    for start, length in pair.windows:
+        if BASE <= start < BASE + 0x30000:
+            windows.extend(original.spans(start, length))
+        else:
+            windows.append((start, length))
+    pair.windows = windows
     run(first, "Sender wakes before task removal")
     require(original.read(queue + field("Queue.receivers.count"), "I") == (1,),
             "Missing mailbox waiter")

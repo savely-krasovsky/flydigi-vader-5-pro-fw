@@ -13,7 +13,7 @@ from kernel import RUNNING, SCHEDULER, TICKS
 from machine import RETURN, require
 from memory import POOL_WINDOWS
 from p33 import WRITE
-from pointers import LinkedAddress
+from pointers import LinkedAddress, PointerBindings
 from storage import CRC, CRC_LOCK, Storage
 from test_diff_le import list_entries
 from test_diff_memory import MemoryPair
@@ -312,7 +312,13 @@ class RegistryPair(MemoryPair):
                 self.bind_pointer(address, target)
         callback = field("Listener.callback")
         self.registration, linked = (data[:callback] + data[callback + 8:] for data in inputs)
-        require(self.registration == linked, "Listener fields and links in the checksum")
+        # Either of the two retained links can point back to the list head.
+        links = PointerBindings()
+        head = self.address(at("events", "handlers"))
+        for offset in (0, 4):
+            links.bind(offset, *head)
+        require(links.expected(0, self.registration) == linked,
+                "Listener fields and links in the checksum")
 
     def bind_mailbox(self, queue):
         """Expect the identifiers of the listeners in posted messages."""

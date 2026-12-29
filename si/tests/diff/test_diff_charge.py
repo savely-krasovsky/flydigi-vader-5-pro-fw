@@ -11,12 +11,15 @@ from kernel import LOCK_DEPTH
 from machine import require
 from test_diff_memory import MemoryPair
 from timers import TIMER_RAM
-from wakeup import PIN_TABLE, bind_charger_wake
+from wakeup import PIN_TABLE, WAKE_WINDOWS, bind_charger_wake
+
+
+CONTROL = ((at("charger_control"), 1), (at("wake_mask"), 1))
 
 
 class ChargePair(MemoryPair):
     def __init__(self, elf, app):
-        super().__init__(elf, app, (*TIMER_RAM, (at("charger_control"), 2), (CONTROLLER, 1000)),
+        super().__init__(elf, app, (*TIMER_RAM, *CONTROL, (CONTROLLER, 1000)),
                          Charging)
         bind_charger_wake(self)
         for device in self.both:
@@ -128,9 +131,10 @@ def compare_cancellation(pair):
 
 
 def test_start(elf, app):
-    pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 16), (at("charger_control"), 2),
+    pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 8), (at("board_pins"), 8),
+                                 *CONTROL,
                                  (CONTROLLER, 412),
-                                 (controller("charger"), 16), (PIN_TABLE, 44)), ChargerStart)
+                                 (controller("charger"), 16), *WAKE_WINDOWS), ChargerStart)
     bind_charger_wake(pair)
     rng = random.Random(0x1E0C5F0)
     for i, (trim, target) in enumerate(itertools.product(range(16), (0, 4, 8, 10, 15, 255))):

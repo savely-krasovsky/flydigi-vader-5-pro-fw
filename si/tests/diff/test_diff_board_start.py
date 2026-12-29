@@ -5,11 +5,12 @@ from struct import unpack_from
 
 from addresses import at, field, size
 from app_stages import ADC_SETUP, check_frame, stage
+from baseband import register_value, registers
 from events import DISPATCHER
 from files import entry
-from kernel import READY, RUNNING, SCHEDULER, members
+from kernel import READY, RUNNING, SCHEDULER, TASK_LISTS, members
 from machine import IDLE, VECTORS, require
-from memory import BASE, PAGE, STACKS, TABLE, VALID, WINDOW
+from memory import BASE, MMU_WINDOWS, PAGE, STACKS, TABLE, VALID
 from nor import PARTITION, VM_DATA
 from pointers import LinkedAddress
 from sleep import POWER
@@ -26,17 +27,26 @@ DEBUG, PSRAM = 0x100100, 0x1F0500
 
 
 def listener_input(machine, events):
-    """Name the callback and the task in the CRC input of each registered listener."""
+    """Name the list head, callback and task in the CRC input of each listener."""
     symbols = ("application_event", "usb_device_dispatch", "core_name", "user_name")
     names = {machine.symbols[name]: name for name in symbols}
+    head = machine.at(at("events", "handlers"))
     callback, length = field("Listener.callback"), size("Listener")
     result = list(events)
-    for start in range(len(result) - length + 1):
-        record = events[start:start + length]
-        if any(event[:3] != (CRC, 4, True) for event in record):
+    for start, event in enumerate(events):
+        if event[0] != CRC:
+            if len(event) == 4 and event[1:3] == (4, True):
+                result[start] = (*event[:3], register_value(machine, event[0], event[3]))
             continue
-        words = unpack_from("<2I", bytes(event[3] for event in record), callback)
+        record = events[start:start + length]
+        if len(record) != length or any(e[:3] != (CRC, 4, True) for e in record):
+            continue
+        data = bytes(event[3] for event in record)
+        words = unpack_from("<2I", data, callback)
         if all(word in names for word in words):
+            for offset in (0, 4):
+                if unpack_from("<I", data, offset) == (head,):
+                    result[start+offset:start+offset+4] = [("handlers", i) for i in range(4)]
             result[start + callback:start + callback + 8] = [
                 (names[word], byte) for word in words for byte in range(4)]
     return result
@@ -49,7 +59,7 @@ def compare_io(factory, rebuilt, message):
     # The last checksum can belong to a listener, whose record has the
     # addresses of its callback and task. The input above is the same.
     result = CRC + 4
-    require({**regs, result: 0} == {**rebuilt.regs, result: 0}, message)
+    require({**regs, result: 0} == {**registers(rebuilt), result: 0}, message)
     require(factory.cycles == rebuilt.cycles, message)
 
 
@@ -105,7 +115,7 @@ def without_volume(elf, app):
 
 def check_tasks(pair):
     factory, rebuilt = pair.both
-    tasks = [task for i in range(13) for task in members(factory, READY + size("TaskList")*i)]
+    tasks = [task for queue in TASK_LISTS for task in members(factory, queue)]
     names = {factory.load(task + field("Task.name"), 12).split(b"\0")[0] for task in tasks}
     require(len(tasks) == 4 and names == {b"app_core", b"systimer", b"IDLE", b"sys_event"}, "Tasks")
     for task in tasks:
@@ -125,7 +135,7 @@ def check_tasks(pair):
 
 
 def test_board_start(elf, app):
-    windows = ((WINDOW, 232), (STACKS, size("Stacks")), (READY, 268), (BOOT, size("BootInfo")),
+    windows = (*MMU_WINDOWS, (STACKS, size("Stacks")), (READY, 268), (BOOT, size("BootInfo")),
                (SCHEDULER, 52), (POWER, field("PowerState.enter")),
                (at("addresses"), size("addresses")), (DISPATCHER, size("EventDispatcher")),
                (MOUNTS, 8))

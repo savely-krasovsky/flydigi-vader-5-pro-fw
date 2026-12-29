@@ -6,7 +6,7 @@ from elftools.elf.elffile import ELFFile
 
 from board import controller, packet
 from boot_contract import check_board, check_flat, compare_initial_data, prepare_loader
-from machine import FLASH, require
+from machine import FLASH, Machine, require
 from test_diff_dongle import boot_model, boot_pointers, check_hci, compare_state
 from test_diff_reset import copied_zeros
 
@@ -29,7 +29,7 @@ def boot(elf, binary, app=None):
     image, symbols = load_flat(elf, binary)
     if app is not None:
         pointers = boot_pointers(symbols)
-        compare_initial_data(app, image, symbols, pointers)
+        compare_initial_data(app, Machine(app=image, names=elf))
     Boot = boot_model()
     for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):
         rebuilt = Boot(app=image, names=elf)

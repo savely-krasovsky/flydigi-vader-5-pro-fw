@@ -8,6 +8,7 @@ from board import CONTROLLER, CONTROLLER_SIZE, controller
 from board_io import WAKE_SAMPLES
 from gamepad_profiles import FEEDBACK, feedback, play_profiles, set_feedback
 from machine import MEMCPY, RETURN, Machine, require
+from rumble import BAND_LEVELS
 from test_diff_endpoint import BUFFER, STATE
 from test_diff_flashplay import DELAY
 from test_diff_hid import DMA, Hid
@@ -141,8 +142,8 @@ def test_gamepad(elf, app):
                 self.events.append(("input", self.load(data, length)))
 
     windows = ((CONTROLLER, CONTROLLER_SIZE), (MAPPING, size("mapping")),
-               (at("board", "display_enabled"), 11), *((address, 4) for address in FEEDBACK),
-               (DELAY, 1), (STATE, 512), (DMA, 68), (at("wireless_level"), 2), (0x28000, 0x3f00))
+               (at("board", "display_enabled"), 11), *((address, 1) for address in FEEDBACK),
+               (DELAY, 1), (STATE, 512), (DMA, 68), *BAND_LEVELS, (0x28000, 0x3f00))
     pair = UsbPair(elf, app, windows, Gamepad)
     for cpu in pair.both:
         cpu.start_stacks()

@@ -92,8 +92,9 @@ def failed_registration(pair):
 
 
 def test_sleep(elf, app):
-    pair = MemoryPair(elf, app, (*SCHEDULER_WINDOWS, (POWER, 360), (CLIENT, 13),
-                                (JIFFIES, 4)), Sleep)
+    pair = MemoryPair(elf, app, (*SCHEDULER_WINDOWS, (POWER, 360), (CLIENT, 4),
+                                (at("sleep_cycles"), 4), (at("paused_count"), 4),
+                                (at("tick_paused"), 1), (JIFFIES, 4)), Sleep)
     for device in pair.both:
         device.register()
     pair.check("register")

@@ -5,6 +5,7 @@ import random
 from collections import Counter
 
 from addresses import at, field, size
+from baseband import register_value, registers
 from events import CURRENT, DISPATCHER, QUEUE, prepare_events
 from kernel import (LOCK_DEPTH, RUNNING, SCHEDULER_WINDOWS, SELECTED, TASKS,
                     seed_scheduler)
@@ -22,8 +23,9 @@ class MemoryPair(KernelPair):
 
     def check(self, name):
         super().check(name)
-        require(self.factory.regs == self.rebuilt.regs, f"{name}: MMU registers")
-        require(self.factory.writes == self.rebuilt.writes, f"{name}: MMU access order")
+        require(self.factory.regs == registers(self.rebuilt), f"{name}: MMU registers")
+        writes = [(a, register_value(self.rebuilt, a, v)) for a, v in self.rebuilt.writes]
+        require(self.factory.writes == writes, f"{name}: MMU access order")
         if name == "mmu_move":
             require(self.factory.writes == [(MMU, 0x11), (MMU, 1)], "MMU tag write gate")
         for cpu in self.both:
@@ -683,11 +685,12 @@ def test_faults(elf, app):
                 not cpu.read(TABLE, "H")[0] & VALID, "Stack page still owned")
 
     def allocation():
-        pair = start((at("acl_rx_pool"), 256))
-        pool = pair.call("buffer_init", at("acl_rx_pool"), 256, result=True)
+        pool = at("acl_rx_pool")
+        pair = start((pool, 256))
+        require(pair.call("buffer_init", pool, 256, result=True) == pool, "Aligned buffer pool")
         data = pair.call("buffer_alloc", pool, 32, result=True)
-        require(data, "Missing allocation for guard check")
-        return pair, pool, data
+        require(pool < data <= pool + 256 - 32, "Missing allocation for guard check")
+        return pair, pool, pool + (data - pool)
 
     # Damage each guard in turn on an otherwise live allocation. For pop
     # the packet must already be linked when its guard is lost.
@@ -722,9 +725,9 @@ def test_faults(elf, app):
             for cpu in pair.both:
                 require(cpu.resets == reset_at and cpu.read(channels, "B") == (1,),
                         "Queue guard failed before the channel was published")
-                expected = entry if reset_at == 3 else head
+                expected = cpu.at(entry if reset_at == 3 else head)
                 require(cpu.read(head, "II") == (expected, expected), "Pool queue at reset")
-                expected = head if reset_at == 3 else entry
+                expected = cpu.at(head if reset_at == 3 else entry)
                 require(cpu.read(entry, "II") == (expected, expected), "Packet links at reset")
 
     # The shrink guard compares the rounded request with the full block

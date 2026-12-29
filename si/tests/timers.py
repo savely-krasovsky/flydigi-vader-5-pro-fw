@@ -19,6 +19,7 @@ WINDOWS = (*TIMER_RAM, (0x2F000, 0xF80))
 
 
 def timers(device, head):
+    head = device.at(head)
     previous, current = head, device.read(head, "I")[0]
     count = 0
     while current != head:

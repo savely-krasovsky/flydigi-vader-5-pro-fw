@@ -7,7 +7,7 @@ from board import RX, TX, controller, packet
 from bus import ADDRESS, COUNT, DMA_IRQ, PENDING, SPI
 from context import SWITCH, TICK
 from kernel import RUNNING, SELECTED
-from machine import IRQ_STACK, VECTORS, require
+from machine import VECTORS, require
 from memory import PAGE, STACK_GUARD, TABLE
 from p33 import WRITE
 from test_diff_le_rx import RX_IRQ
@@ -40,8 +40,9 @@ def pending_during_switch(machine, sample, early):
             cpu.irq_line(line, 0)
         require(cpu.get_reg("irq_entries") == previous+1 and
                 cpu.get_reg("icfg") == 0x200 | 1 << priority and
-                cpu.get_reg("sp") == cpu.get_reg("ssp") == IRQ_STACK, f"IRQ {line} entry")
-        for guard in (STACK_GUARD, IRQ_STACK):
+                cpu.get_reg("sp") == cpu.get_reg("ssp") == machine.irq_stack_top,
+                f"IRQ {line} entry")
+        for guard in (STACK_GUARD, machine.irq_stack_top):
             require(machine.load(guard, 16) == b"\x5a"*16, "Interrupt stack guard")
         return context()
 
@@ -117,7 +118,7 @@ def guard_failure(machine):
     stop(machine, machine.symbols["stack_fault"])
     selected, = machine.read(SELECTED, "I")
     saved, = machine.read(task, "I")
-    require(task != selected and saved >= guard+4 and cpu.get_reg("sp") == IRQ_STACK and
+    require(task != selected and saved >= guard+4 and cpu.get_reg("sp") == machine.irq_stack_top and
             cpu.get_reg("irq_entries") == entries+1, "Stack fault outside the next SWI")
     observe = port.observe
 

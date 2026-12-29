@@ -123,7 +123,7 @@ class ScheduledCompanion(SpiClock, FirstBoot):
     def mmio(self, address, width, write, value):
         result = super().mmio(address, width, write, value)
         if write and address == COUNT:
-            self.remaining = value
+            self.arm_dma(value)
         return result
 
     def select(self, active, read):
@@ -158,7 +158,7 @@ def check_scheduled_exchange(main, component, *, cold):
                 "Main could not select Flashplay")
         require(si.requests[-1] == packet(0x20, b"\x04\x01"), "Main SELECT frame")
         check_hci([(kind, data) for kind, data in si.next_frame() if kind != "led"], 20, 1)
-        require(si.read(SLOTS, "I") == (RADIOS,), "Flashplay advertiser after SELECT")
+        require(si.read(SLOTS, "I") == (si.at(RADIOS),), "Flashplay advertiser after SELECT")
     saved = si.contents()
     arm.call(sym("status_mode"), 6)  # CONNECTION_FLASHPLAY
     arm.call(sym("status_percent"), 77)

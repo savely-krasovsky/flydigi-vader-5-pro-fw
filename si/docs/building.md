@@ -46,31 +46,29 @@ script for each part.
 | [rom.ld](../linker/rom.ld) | Entry points of the mask ROM |
 | `devices.ld`, `stores.ld`, `event_hooks.ld`, `file_systems.ld`, `tws_channels.ld` | Registries |
 
-Code and tables in flash go wherever the linker puts them. RAM is different,
-because much of it is shared with something that knows the address.
+Ordinary variables go in `.data` or `.bss`. Adding a variable to a
+[module](../README.md#state) needs no linker change. [Reset](../kernel/reset.S)
+saves the loader parameters, clears BSS and copies RAM code and initialized
+data from flash in one pass. The interrupt stack, both guards, the loader
+parameters and the USB DMA buffers lie outside both ranges.
 
-| What | Why it stays in place |
-| --- | --- |
-| Interrupt vectors, MMU table, interrupt stack and its guards, boot handoff | BR23, its loader and mask ROM |
-| Exchange memory of the radio, ACL pools, USB DMA buffers | Descriptors of the hardware hold short offsets into them |
-| The rest of the state at the addresses of 3.6.0.5 | The comparisons see the same addresses and the same free heap in both images |
+The linker keeps the [Classic exchange](../bluetooth/exchange.h) and its ACL
+pools within reach of the radio's short offsets. Between them it reserves
+2,048 bytes for the space that the
+[SDK script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btctrler/btctler_lib_bss.ld#L6-L18)
+calls `.bredr_rxtx_bulk`. The whole group can move together.
 
-The state of the modules is an exception. 3.6.0.5 keeps most of it in one
-struct, `controller_memory`. Here each module [has its own](../README.md#state),
-and `.bss.modules` holds all of it in the memory of that struct. New state goes
-there, or to `.data.private` if it has an initial value.
+The kernel has the same 838 low and 103 high pages of 128 bytes as in
+3.6.0.5. The linker rejects static data that would take a page. The interrupt
+vectors, MMU table and bootloader update area keep their hardware addresses.
 
 The serial flash driver, clock divider, P33 and power-down run from RAM while
 flash cannot serve instruction fetches. The interrupt masks, context switch and
-MMU routines run there too. Each source selects a `.ram_code` section for the
-functions that need it, including local helpers. The [link test](../tests/test_layout.py)
-checks which of them can call flash. The [flash tests](../tests/flash.py) reject any fetch outside RAM while the
-controller is off.
-
-Two gaps in the main BSS have no known owner: 12 bytes at 0x8d48, before the
-[Classic exchange RAM](../bluetooth/exchange.h), and 2,048 bytes at 0xa15c,
-before the ACL pools. The [SDK script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btctrler/btctler_lib_bss.ld#L6-L18)
-allows a `.bredr_rxtx_bulk` input there.
+MMU routines run there too. The source selects `.ram_code` or one of its
+subsections with a [pragma](../driver/sfc.c) or an attribute such as
+[`KERNEL_RAM`](../kernel/context.h). The [link test](../tests/test_layout.py)
+checks which RAM functions can call flash. The [flash tests](../tests/flash.py)
+reject any fetch outside RAM while the controller is off.
 
 The names of the sections come from the SDK. Modules register themselves in some
 of them: startup functions in `.early.initcall`, file systems in

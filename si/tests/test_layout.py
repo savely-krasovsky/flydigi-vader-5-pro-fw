@@ -5,7 +5,7 @@ from elftools.elf.elffile import ELFFile
 
 from addresses import at, image
 from factory_state import VARIABLES
-from machine import load_elf
+from machine import FLASH, Machine, load_elf
 
 from tools.image import assemble
 from tools.relocations import LONG_JUMP_23M2, destination
@@ -94,27 +94,31 @@ def test_ram_records_have_storage(elf, subtests):
     with elf.open("rb") as stream:
         image = ELFFile(stream)
         symbols = image.get_section_by_name(".symtab")
-        for name, address, size in (("__irq_stack_guard", 0x61A0, 16),
-                                    ("irq_stack", 0x61B0, 2048),
-                                    ("__irq_stack_upper_guard", 0x69B0, 16),
-                                    ("boot_info", 0x69C0, 40),
-                                    ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288),
-                                    ("hci_controller", 0xE57C, 48),
-                                    ("command_memory", 0xE5AC, 2560),
-                                    ("le_layer", 0xEFAC, 44),
-                                    ("le_event_memory", 0xEFD8, 512),
-                                    ("le_controller", 0xF1E0, 0x2144),
-                                    ("free_list", 0x117A8, 8), ("stacks", 0x117B0, 204),
-                                    ("mmu_table", 0x2C000, 3072)):
+        for name, section, size in (
+                ("__irq_stack_guard", ".irq_stack", 16), ("irq_stack", ".irq_stack", 2048),
+                ("__irq_stack_upper_guard", ".irq_stack", 16), ("boot_info", ".irq_stack", 40),
+                ("classic_exchange", ".bss", 5128), ("acl_tx_pool", ".bss", 3072),
+                ("acl_rx_pool", ".bss", 12288), ("hci_controller", ".bss", 48),
+                ("command_memory", ".bss", 2560), ("le_layer", ".bss", 44),
+                ("le_event_memory", ".bss", 512), ("le_controller", ".bss", 0x2144),
+                ("free_list", ".bss", 8), ("stacks", ".bss", 204),
+                ("mmu_table", ".mmu_tlb", 3072)):
             with subtests.test(name=name):
                 symbol, = symbols.get_symbol_by_name(name)
                 assert symbol["st_info"]["type"] == "STT_OBJECT"
-                assert (symbol["st_value"], symbol["st_size"]) == (address, size)
-                section = image.get_section(symbol["st_shndx"])
-                assert section["sh_type"] == "SHT_NOBITS"
-                if name.endswith("_pool"):
-                    end, = symbols.get_symbol_by_name(name + "_end")
-                    assert end["st_value"] == address + size
+                assert symbol["st_size"] == size and symbol["st_value"] % 4 == 0
+                owner = image.get_section(symbol["st_shndx"])
+                assert owner.name == section and owner["sh_type"] == "SHT_NOBITS"
+                assert owner["sh_addr"] <= symbol["st_value"]
+                assert symbol["st_value"] + size <= owner["sh_addr"] + owner["sh_size"]
+
+
+def test_radio_pool_offsets(si):
+    base = si.at("classic_exchange")
+    assert si.at("acl_tx_pool") == base + 5128 + 2048
+    assert si.at("acl_rx_pool") == si.at("acl_tx_pool_end") == si.at("acl_tx_pool") + 3072
+    assert si.at("acl_rx_pool_end") == si.at("acl_rx_pool") + 12288
+    assert si.at("acl_rx_pool_end") - base <= 0x7fff
 
 
 def test_data_guard_before_ram_code(elf):
@@ -126,30 +130,39 @@ def test_data_guard_before_ram_code(elf):
         assert image.get_section_by_name(".ram_code")["sh_addr"] == 64
 
 
-def test_shared_addresses(elf, subtests):
-    """The state that the comparisons read in both images at one address."""
-    _, _, symbols = load_elf(elf.read_bytes())
-    for name, address in (("running_tasks", 0x28E8), ("ready_mask", 0x28F4),
-                          ("scheduler_ticks", 0x2904), ("selected_tasks", 0x2914),
-                          ("idle_task", 0x2918), ("sniff_window", 0x2990), ("board", 0x299C),
-                          ("firmware_revision", 0x29CC), ("events", 0x29E0),
-                          ("bluetooth_settings", 0x2A04), ("mapping", 0x2A35),
-                          ("patterns", 0x2DB9),
-                          ("le_suggested_tx_octets", 0x4DFC), ("le_suggested_tx_time", 0x4DFE),
-                          ("le_initial_tx_octets", 0x4E00), ("le_initial_tx_time", 0x4E02),
-                          ("primary_sniff", 0x4EBC), ("secondary_sniff", 0x4EC0),
-                          ("delay_bank_a", 0x1173C), ("delay_bank_b", 0x11750),
-                          ("pending_ready", 0x11764), ("delayed_tasks", 0x117A0),
-                          ("page_table", 0x11880), ("page_limit", 0x11884),
-                          ("page_pool", 0x11888)):
+def test_reset_ranges(elf, subtests):
+    """All ordinary data is either copied from flash or cleared by reset."""
+    linked = image(elf)
+    symbols = linked.symbols
+    first, last = symbols["__ram_code_end"], symbols["__ram_size"]
+    bss = symbols["__bss_start"]
+    assert first < last <= symbols["__irq_stack_guard"] < symbols["boot_info"] < bss
+    for name in ("running_tasks", "ready_mask", "scheduler_ticks", "selected_tasks",
+                 "idle_task", "sniff_window", "board", "firmware_revision", "events",
+                 "bluetooth_settings", "mapping", "patterns", "le_suggested_tx_octets",
+                 "le_suggested_tx_time", "le_initial_tx_octets", "le_initial_tx_time",
+                 "primary_sniff", "secondary_sniff"):
         with subtests.test(name=name):
-            assert symbols[name] == address
+            start, size = linked.objects[name]
+            assert first <= start < start + size <= last
+    for name in ("delay_bank_a", "delay_bank_b", "pending_ready", "delayed_tasks",
+                 "page_table", "page_limit", "page_pool"):
+        with subtests.test(name=name):
+            start, size = linked.objects[name]
+            assert bss <= start < start + size <= bss + symbols["__bss_size"]
+
+
+def test_flat_ram_trace(elf, binary):
+    cpu = Machine(app=binary.read_bytes(), names=elf)
+    cpu.call("list_init", 0x18000)
+    offset = cpu.symbols["__ram_load"] - FLASH + cpu.at("list_init")
+    assert offset in cpu.coverage()
 
 
 def test_allocator_reset_data(elf):
     _, loaded, symbols = load_elf(elf.read_bytes())
     start = symbols["memory_ready"]
-    assert start == 0x4FB4
+    assert start == symbols["applications_end"] and start % 4 == 0
     assert symbols["heap_end"] == start + 4
     assert symbols["heap_minimum"] == start + 8
     assert symbols["heap_available"] == start + 12
@@ -162,9 +175,10 @@ def test_clock_word_slots(elf, subtests):
               "peripheral_divider", "pll_source", "pll_divider", "scale_voltage",
               "clock_profile", "source_rate", "system_rate", "peripheral_rate",
               "timer_rate", "requested_rate")
-    for index, name in enumerate(fields):
+    assert len({symbols[name] for name in fields}) == len(fields)
+    for name in fields:
         with subtests.test(name=name):
-            assert symbols[name] == 0x1197C + 4 * index
+            assert symbols[name] % 4 == 0
 
 
 def test_moved_state(elf, subtests):
@@ -208,6 +222,14 @@ def test_ram_code_stays_in_ram(elf):
     assert not callers - CALLS_FLASH
 
 
+def test_split_state_stops_at_its_own_bounds(si):
+    for name, variable in VARIABLES.items():
+        with pytest.raises(ValueError, match=f"Range outside {name}"):
+            si.load(at(name) - 1, 2)
+        with pytest.raises(ValueError, match=f"Range outside {name}"):
+            si.load(at(name) + (variable.size - 1), 2)
+
+
 def test_every_moved_field_reads_back(si, subtests):
     """Fields that only the factory image has read as zeros, and no others."""
     for name, variable in VARIABLES.items():
@@ -215,7 +237,7 @@ def test_every_moved_field_reads_back(si, subtests):
             if field.place is None:
                 continue
             with subtests.test(field=label):
-                address = at(name, variable.member + label)
+                address = at(name, f"{variable.member}.{label}" if variable.member else label)
                 data = bytes([0xA5]) * field.size
                 si.store(address, data)
                 assert si.load(address, field.size) == data

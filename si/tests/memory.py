@@ -1,7 +1,7 @@
 """BR23 page table and the memory phase of SI startup."""
 
-from addresses import at
-from machine import IRQ_STACK, Machine, require
+from addresses import at, size
+from machine import Machine, require
 from p33 import CONTROL, DATA, P33, WRITE
 
 MMU = 0x100300
@@ -9,19 +9,20 @@ TABLE = 0x2C000
 BASE = 0x200000
 PAGE = 128
 VALID = 0x2000
-WINDOW = at("mmu_enabled")
 POOL = at("page_pool")
 STACK_GUARD = at("__irq_stack_guard")
-POOL_WINDOWS = ((WINDOW, 232), (TABLE, 3072))
+MMU_WINDOWS = ((at("mmu_enabled"), 1), (at("page_table"), 4), (at("page_limit"), 4),
+               (POOL, size("PagePool")))
+POOL_WINDOWS = (*MMU_WINDOWS, (TABLE, 3072))
 
 
 class Memory(Machine):
-    # Keep the harness stack out of the pool being exercised.
-    call_stack = IRQ_STACK
     split_startup = True
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        # Keep the harness stack out of the pool being exercised.
+        self.call_stack = self.irq_stack_top
         self.regs = {MMU: 0, MMU + 4: 0, MMU + 8: 0}
         self.writes = []
         self.p33 = P33(self.p33_access)

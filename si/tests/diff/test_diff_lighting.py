@@ -5,6 +5,7 @@ import random
 from collections import Counter
 
 from addresses import at, field, size
+from baseband import registers
 from board import CONTROLLER, INPUT, RX, controller, packet
 from kernel import SCHEDULER_WINDOWS, seed_scheduler
 from led import LED_DMA, READY, Lights
@@ -15,6 +16,8 @@ PATTERNS = at("patterns")
 ACTIVE = controller("active_pattern")
 LENGTH = size("Pattern")
 BANKS = 22
+# The two one-byte counters precede the controller in the factory image.
+STATE = ((at("tws_repeats"), 1), (at("tws_esco_countdown"), 1), (CONTROLLER, 5008))
 
 
 def test_lighting(elf, app):
@@ -25,10 +28,11 @@ def test_lighting(elf, app):
     require(defaults == rebuilt.load(PATTERNS, BANKS * LENGTH), "Initial lighting profiles")
 
     def run(name, args, current, phase, same=False, source=None):
-        state = rng.randbytes(5016)
+        state = [(addr, rng.randbytes(length)) for addr, length in STATE]
         upload = source or rng.randbytes(LENGTH + 1)
         for machine in (factory, rebuilt):
-            machine.store(CONTROLLER - 8, state)
+            for addr, data in state:
+                machine.store(addr, data)
             machine.store(PATTERNS, defaults[:LENGTH])
             machine.store(INPUT, upload)
             machine.write(controller("bank"), "B", current)
@@ -36,7 +40,7 @@ def test_lighting(elf, app):
             if same:
                 machine.store(ACTIVE, defaults[:LENGTH])
             machine.call(name, *args)
-        for addr, length in ((CONTROLLER - 8, 5016), (PATTERNS, BANKS * LENGTH),
+        for addr, length in (*STATE, (PATTERNS, BANKS * LENGTH),
                              (INPUT, len(upload))):
             require(factory.load(addr, length) == rebuilt.load(addr, length),
                     f"{name}{args} current={current} phase={phase}, region {addr:#x}")
@@ -78,7 +82,7 @@ def test_output(elf, app):
     factory, rebuilt = Lights(app=app), Lights(elf=elf)
     rng = random.Random(0x1E0A59C)
     counts = Counter()
-    windows = ((CONTROLLER - 8, 5016), (LED_DMA - 4, 252), (INPUT - 4, 44))
+    windows = (*STATE, (LED_DMA, size("led_dma")), (INPUT - 4, 44))
 
     def compare_state(name):
         for a, length in (*windows, *SCHEDULER_WINDOWS):
@@ -89,7 +93,7 @@ def test_output(elf, app):
                 i = next(i for i, (x, y) in enumerate(zip(before, after)) if x != y)
                 raise AssertionError(f"{name} {counts[name]} at {a+i:#x}: "
                                      f"{before[i]} != {after[i]}")
-        require(factory.regs == rebuilt.regs, f"{name} peripheral registers")
+        require(factory.regs == registers(rebuilt), f"{name} peripheral registers")
         require(factory.io == rebuilt.io, f"{name} {counts[name]} I/O")
         require(factory.events == rebuilt.events, f"{name} system calls")
         require(factory.waveform == rebuilt.waveform, f"{name} waveform")
@@ -199,7 +203,9 @@ def test_transfers(elf, app):
         complete = field("Upload.complete")
         windows = ((at("board", "animation"), complete), (at("board", "colors"), complete),
                    (at("board", "pairing"), 16), (PATTERNS, BANKS * LENGTH),
-                   (RX, LED_DMA + 244 - RX), (CONTROLLER, 260),
+                   (RX, 32), (at("main_tx"), 32), (at("pattern_buffer"), size("pattern_buffer")),
+                   (at("color_buffer"), size("color_buffer")), (LED_DMA, size("led_dma")),
+                   (CONTROLLER, 260),
                    (controller("bank_pending"), 92), (controller("select_enabled"), 4632))
         for machine in (factory, rebuilt):
             machine.io.clear()

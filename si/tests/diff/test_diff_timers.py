@@ -4,7 +4,7 @@ from collections import Counter
 
 from addresses import at, field, size
 from context import JIFFIES, Contexts
-from kernel import LOCK_DEPTH, RUNNING
+from kernel import LOCK_DEPTH, READY as READY_LISTS, RUNNING
 from machine import STRCMP, require
 from pointers import LinkedAddress
 from test_diff_memory import MemoryPair
@@ -72,7 +72,8 @@ def test_timers(elf, app):
             pair.call("timer_high_dispatch")
             require(pair.factory.events == pair.rebuilt.events, "Timer callback arguments or mask")
             for head in (HIGH, USER):
-                require(list(timers(pair.factory, head)) == list(timers(pair.rebuilt, head)),
+                expected = [pair.moved(timer) for timer in timers(pair.factory, head)]
+                require(expected == list(timers(pair.rebuilt, head)),
                         "Active timers")
             pair.call("timer_high_idle", result=True)
         require(not list(timers(pair.factory, HIGH)) and not list(timers(pair.factory, USER)),
@@ -117,7 +118,8 @@ def check_exhaustion(pair):
 
 def test_tasks(elf, app):
     pair = TimerPair(elf, app, (*WINDOWS, (JIFFIES, 4), (READY, size("Queue")),
-                                (at("mailboxes"), 280), (0x2CC00, 0x2400)), TaskTimers)
+                                (at("mailboxes"), 8), (READY_LISTS, 268), (at("free_list"), 8),
+                                (0x2CC00, 0x2400)), TaskTimers)
     for device in pair.both:
         device.prepare()
     pair.check("timer task owner")

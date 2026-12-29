@@ -4,7 +4,7 @@ from addresses import at
 from board import controller
 from kernel import SCHEDULER
 from led import Lights
-from machine import IRQ_STACK, VECTORS, require
+from machine import VECTORS, require
 from timers import COUNTERS, LINE, start_timer_clock
 
 WAKE_SAMPLES = at("wake_samples")
@@ -26,7 +26,7 @@ class BoardIO(Lights):
         start_timer_clock(self, 24000000)
         self.cpu.irq_setup(VECTORS, 60)
         self.cpu.set_reg("icfg", 0x300)
-        self.cpu.set_reg("ssp", IRQ_STACK)
+        self.cpu.set_reg("ssp", self.irq_stack_top)
         self.call_stack = 0x1B000
         self.clock = True
         self.io.clear()

@@ -231,13 +231,9 @@ class Image:
                 yield self.address(*field.place) + start, size
                 return
             start += field.offset
-        # The memory around these variables is the same in both images.
-        base = VARIABLES[address.symbol].address
-        if start < 0:
-            taken = min(size, -start)
-            yield base + start, taken
-            start += taken
-            size -= taken
+        # Neighbouring objects can move independently of the split state.
+        if start < 0 or start + size > VARIABLES[address.symbol].size:
+            raise ValueError(f"Range outside {address.symbol}: {start} + {size}")
         for offset, length, place in self.places[address.symbol]:
             skipped = start - offset
             if 0 <= skipped < length and size:
@@ -245,8 +241,6 @@ class Image:
                 yield place + skipped, taken
                 start += taken
                 size -= taken
-        if size:
-            yield base + start, size
 
     def blank(self, address, data):
         """The data that was read at an Address, with zeros for the fields that

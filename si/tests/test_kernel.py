@@ -2,7 +2,7 @@
 
 from addresses import at, field, size
 from context import Contexts
-from kernel import (DEADLINE, DELAYS, ITEMS, LIST, LOCK_DEPTH, MAX, PENDING_READY, QUEUE, RUNNING,
+from kernel import (DEADLINE, ITEMS, LIST, LOCK_DEPTH, MAX, OVERFLOW, PENDING_READY, QUEUE, RUNNING,
                     SELECTED, STORAGE, SUSPENDED, TICKS, WRAPS, empty, members, seed_scheduler,
                     switch)
 from media import MASS_LOCK
@@ -93,7 +93,7 @@ def test_wrap(si):
 
 
 def test_forever_is_an_event_wait_only(si):
-    for allow_forever, destination in ((False, DELAYS + size("TaskList")), (True, SUSPENDED)):
+    for allow_forever, destination in ((False, OVERFLOW), (True, SUSPENDED)):
         _, task = seed_scheduler(si, now=17)
         si.write(task + field("Task.delay_aborted"), "B", 1)
         si.call("scheduler_suspend")

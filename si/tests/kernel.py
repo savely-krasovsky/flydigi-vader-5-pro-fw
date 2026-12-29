@@ -34,6 +34,7 @@ def check_assert_halt(machine):
 
 def members(machine, address):
     """Check both directions and membership before yielding the owners."""
+    address = machine.at(address)
     count, cursor, key, first, last = machine.read(address, "5I")
     end = address + field("TaskList.end")
     if count > 64 or key != 0xFFFFFFFF:
@@ -63,12 +64,16 @@ SELECTED = at("selected_tasks")
 
 READY = at("ready_lists")
 DELAYS = at("delay_bank_a")
+OVERFLOW = at("delay_bank_b")
 PENDING_READY = at("pending_ready")
 SUSPENDED = at("suspended_tasks")
 DELAYED = at("delayed_tasks")
 TASKS = 0x18800
 TIMER = 0x18C00
 MAX = 0xFFFFFFFF
+
+READY_LISTS = tuple(READY + offset for offset in range(0, size("ready_lists"), size("TaskList")))
+TASK_LISTS = (*READY_LISTS, DELAYS, OVERFLOW, PENDING_READY, at("terminated_tasks"), SUSPENDED)
 
 SCHEDULER_WINDOWS = ((SCHEDULER, 52), (READY, 268), (TASKS, 1024), (TIMER, 32))
 
@@ -84,9 +89,10 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
     machine.cpu.set_reg("swi_pending", 0)
     machine.write(LOCK_DEPTH, "I", 0)
     machine.store(SCHEDULER, bytes(52))
-    for addr in range(READY, DELAYED, size("TaskList")):
-        empty(machine, addr)
-    machine.write(DELAYED, "II", DELAYS, at("delay_bank_b"))
+    for queue in TASK_LISTS:
+        empty(machine, queue)
+    machine.write(DELAYED, "I", DELAYS)
+    machine.write(at("overflow_tasks"), "I", OVERFLOW)
     mask = 0
     tasks = []
     for i, priority in enumerate(priorities):
@@ -98,7 +104,7 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
         machine.write(task + field("Task.base_priority"), "I", priority)
         machine.write(task + field("Task.event"), "I8xI", 8 - priority, task)
         mask |= 1 << priority
-        queue = READY + size("TaskList") * priority
+        queue = READY_LISTS[priority]
         end = queue + field("TaskList.end")
         count, _, _, _, last = machine.read(queue, "5I")
         node = task + field("Task.state")

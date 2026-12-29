@@ -29,8 +29,10 @@ from [its debug information](../tests/addresses.py). A number stands for a
 register, a mask ROM function, memory that the test fills itself, or a claim
 about the layout. The factory image keeps the state of most modules in one
 struct, `controller_memory`. [factory_state.py](../tests/factory_state.py) maps
-its fields to the variables of this image, so a new or moved variable belongs
-there.
+its fields to the variables of this image. For other RAM objects the tests
+look up the same symbol and byte offset in both images, including pointers
+through the uncached alias. When a short packet overwrites part of an old
+list link, each image must retain its own previously checked bytes.
 
 The functions of [the profile](flashplay.md) and of the
 [Switch code](switch.md) take their state as arguments,
@@ -78,7 +80,6 @@ about code behind a modelled call.
 | Unsupported wake pad, if the requested reset does not happen | Routes the low byte of the caller's R4 | Routes line 0 | The register has no defined value |
 | Vendor search timeout | Six bytes of the P33 routine in an event | Six bytes of the code at the same address | The event is built from a pointer that has just been cleared |
 | IDs of event listeners | Checksum of their addresses | The same, with other addresses | Only compared with each other |
-| Clock limits | RAM 0x6144 | RAM 0x4fc4 | Private data starts right after the allocator state |
 | Radio calibration | 49 to 52 instructions per sample | One or two more or fewer | Generated code. Not measured on hardware |
 | SPI reply to Main | Inputs read about 250 instructions into the reply, ready after 660 | About 860 and 1,280 | The button scan is compiled for size. Main waits a fixed time for the reply |
 | Fifth USB interface callback | Written over the reference count of the flash device | Has a slot of its own | Two objects of the factory share the word |

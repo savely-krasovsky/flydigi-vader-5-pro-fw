@@ -1,5 +1,5 @@
 /* BR23 keeps both stack guards and the boot handoff outside cleared BSS. */
-.irq_stack 0x61a0 (NOLOAD) : AT(ADDR(.irq_stack)) {
+.irq_stack ALIGN(32) (NOLOAD) : AT(ADDR(.irq_stack)) {
     KEEP(*(.stack_magic))
     __irq_stack_bottom = .;
     KEEP(*(.stack))
@@ -7,74 +7,36 @@
     KEEP(*(.stack_magic0))
     KEEP(*(.boot_info))
 }
-ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
+ASSERT(__irq_stack_top - __irq_stack_bottom == 2048, "BR23 interrupt stack")
 
-/* Reset clears the main BSS up to, but excluding, the USB DMA buffers.
- * Several byte-sized controls each occupy a word-aligned slot. */
-.bss.feedback ALIGN(32) (NOLOAD) : SUBALIGN(4) {
-    *(.bss.feedback_ticks) *(.bss.feedback_left) *(.bss.feedback_right)
-}
-.bss.wake_samples (NOLOAD) : { *(.bss.wake_samples) }
-.bss.board (NOLOAD) : {
-    */link/bus.o(.bss.main_*)
-    *(.bss.pattern_buffer) *(.bss.color_buffer) *(.bss.led_dma)
-}
-.bss.services ALIGN(8) (NOLOAD) : {
-    *(.bss.next_mode)
-    *(.bss.crc_lock) *(.bss.off_attempts) *(.bss.active_wake) *(.bss.nor_active)
-    *(.bss.addresses) *(.bss.current_event) *(.bss.sd_image) *(.bss.timer_pool)
-    *(.bss.config_regions) *(.bss.sbc_messages) *(.bss.sbc_state)
-    *(.bss.tws_power_ticks) *(.bss.tws_call_sequence) *(.bss.current_activity)
-    *(.bss.bt_address_text) *(.bss.update_buffer) *(.bss.wireless_level) *(.bss.usb_level)
-}
-.bss.wake ALIGN(4) (NOLOAD) : SUBALIGN(4) {
-    *(.bss.wake_pins) *(.bss.sbc_bank) *(.bss.charge_attributes) *(.bss.input_attributes)
-    *(.bss.tws_repeats) *(.bss.tws_esco_countdown)
-}
-
-/* Word-addressed bulk buffers shared with the Classic radio. */
-.bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bd_base) }
-.bss.acl 0xa95c (NOLOAD) : {
+/* The radio addresses the bulk buffers in words. Its two pools have
+ * separate bounds, even when the rest of the BSS changes size. */
+.bss ALIGN(32) (NOLOAD) : {
+    *(.bd_base)
+    /* Leave the SDK RX/TX workspace before the pools. The radio sees
+     * offsets relative to the exchange base in each frame. */
+    . += 2048;
     *(.bredr_tx_bulk)
     acl_tx_pool_end = .;
     *(.bredr_rx_bulk)
     acl_rx_pool_end = .;
-}
-.bss.hci (NOLOAD) : {
-    *(.bss.radio_trim) *(.bss.hci_transport) *(.bss.controller_pending)
-    *(.bss.send_packet) *(.hci_controller_bss)
-}
-.bss.le (NOLOAD) : { *(.ble_ll_bss) *(.bss.le_accept_count) }
-.bss.le_controller 0xf1e0 (NOLOAD) : { *(.bss.le_controller) }
-ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
-.bss.links (NOLOAD) : {
-    *(.bss.coexistence_timer) *(.bss.baseband) *(.bss.classic_rx_resumed) *(.bss.connections)
-    */bluetooth/scan_retry.o(.bss.pending_*_scan)
-    *(.bss.acl_rx_quotas) *(.bss.acl_tx_ready)
-}
-
-/* The first task initializes the delay lists. */
-.bss.power ALIGN(16) (NOLOAD) : { *(.bss.power) *(.bss.mailboxes) }
-.bss.task_lists (NOLOAD) : { *(.os_bss) }
-.bss.kernel (NOLOAD) : {
-    *(.mem_bss) *(.bss.mmu_enabled)
-    *(.bss.page_table) *(.bss.page_limit) *(.bss.page_pool)
-    *(.bss.lock_depth) *(.bss.os_ticks) *(.bss.tick_client)
-    *(.bss.sleep_cycles) *(.bss.paused_count) *(.bss.tick_paused)
-}
-.bss.clocks (NOLOAD) : {
-    */driver/clock.o(.clock_bss)
+    *(.hci_controller_bss .ble_ll_bss .os_bss .mem_bss .clock_bss)
+    *(.bss .bss.* COMMON)
     . = ALIGN(4);
-    *(.bss.scale_voltage)
-    . = ALIGN(4);
-    *(.clock_bss)
-    *(.bss.requested_rate)
 }
+ASSERT(acl_rx_pool_end - ADDR(.bss) <= 0x7fff, "BR23 radio DMA offsets")
+__bss_start = ABSOLUTE(ADDR(.bss));
+__bss_size = SIZEOF(.bss);
 
+/* USB DMA must survive reset. */
 .bss.usb_dma (NOLOAD) : {
     *(.usb_ep0) *(.usb_msd_dma) *(.usb_hid_dma)
 }
-__heap_start = ABSOLUTE(.);
+
+/* Reserve the same 838 low and 103 high pages of 128 bytes that the
+ * factory kernel allocates. The space below them is for the modules. */
+__heap_start = __heap_end - 838 * 128;
+ASSERT(. <= __heap_start, "BR23 static data overlaps the page pool")
 
 /* The interrupt vectors occupy the last 256 bytes of low RAM.
  * The TLB starts on a 16 KiB boundary in the second bank.

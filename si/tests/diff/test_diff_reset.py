@@ -2,29 +2,17 @@
 
 from collections import Counter
 
-from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
 from addresses import at, size
-from machine import FLASH, IRQ_STACK, RETURN, Machine, require
+from machine import FLASH, RETURN, Machine, require
 from test_diff_boot import BOOT, PARAMETERS
 
 
 def copied_zeros(image, ram_size):
-    # The SDK sections can contain padding between objects. Count only
-    # named storage there, plus the radio slots filled by the image builder.
-    initialized = set()
-    for index, section in enumerate(image.iter_sections()):
-        if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
-            continue
-        if section.name in (".os_data", ".ble_ll_data", ".classic_lmp_data", ".classic_rf_data"):
-            initialized.add(index)
-        if section["sh_type"] != "SHT_NOBITS":
-            continue
-        start, size = section["sh_addr"], section["sh_size"]
-        if size and start < ram_size:
-            require(start + size <= ram_size, f"{section.name} crosses the RAM image end")
-            yield section.name, start, size
+    # Only the SDK keeps zeroed records in the image that reset copies.
+    initialized = {image.get_section_index(name) for name in
+                   (".os_data", ".ble_ll_data", ".classic_lmp_data", ".classic_rf_data")}
     for symbol in image.get_section_by_name(".symtab").iter_symbols():
         if symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_shndx"] in initialized:
             start, size = symbol["st_value"], symbol["st_size"]
@@ -52,10 +40,11 @@ def load_image(cpu, elf):
 
 def reset(cpu, target):
     core = cpu.cpu
-    # The bounds are a claim about the layout, so they stay numbers.
-    bss, end = 0x6A00, 0x119B4
+    bss, end = cpu.symbols["__bss_start"], cpu.symbols["control_dma"]
+    dma = cpu.symbols["usb_aux_tx"] + size("usb_aux_tx") - end
+    require(bss + cpu.symbols["__bss_size"] == end, "BSS ends at USB DMA")
     cpu.store(0, b"\x5a"*bss)
-    cpu.store(bss-4, b"\xa5"*(end-bss+8))
+    cpu.store(bss-4, b"\xa5"*(end-bss+4+dma))
     cpu.store(0x2CC00, b"test")
     core.set_reg("icfg", 0x300)
     core.set_reg("sp", cpu.call_stack)
@@ -68,10 +57,11 @@ def reset(cpu, target):
     source = cpu.symbols["__ram_load"]
     require(cpu.load(0, cpu.ram_size) == cpu.load(source, cpu.ram_size), "RAM copy")
     require(cpu.load(cpu.ram_size, 4) == b"\x5a"*4, "RAM overrun")
-    require(cpu.load(bss-4, end-bss+8) == b"\xa5"*4 + bytes(end-bss) + b"\xa5"*4, "BSS")
+    require(cpu.load(bss-4, end-bss+4) == b"\xa5"*4 + bytes(end-bss), "BSS")
+    require(cpu.load(end, dma) == b"\xa5"*dma, "USB DMA survived reset")
     require(cpu.load(0x2CC00, 4) == b"test", "Page table")
     require(core.get_reg("icfg") == 0, "Interrupt mask")
-    require(core.get_reg("sp") == core.get_reg("ssp") == IRQ_STACK, "System stack")
+    require(core.get_reg("sp") == core.get_reg("ssp") == cpu.irq_stack_top, "System stack")
 
 
 def test_reset(elf, app):
@@ -89,6 +79,6 @@ def test_reset(elf, app):
             "Handoff")
     with open(elf, "rb") as stream:
         for name, start, length in copied_zeros(ELFFile(stream), rebuilt.ram_size):
-            require(factory.load(start, length) == rebuilt.load(start, length) == bytes(length),
+            require(factory.load(at(name), length) == rebuilt.load(start, length) == bytes(length),
                     f"{name} after reset")
     return Counter(reset=1), factory.coverage()

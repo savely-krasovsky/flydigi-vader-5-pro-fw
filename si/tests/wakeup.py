@@ -1,6 +1,6 @@
 """BR23 wake pins and RTC IRQ entry with both P33 banks."""
 
-from addresses import at, field
+from addresses import at, field, size
 from board import controller
 from flash import Standby
 from kernel import seed_scheduler
@@ -10,6 +10,8 @@ from timers import POOL
 
 RTC = 0x1E3E04
 PIN_TABLE = at("wake_pins")
+WAKE_WINDOWS = ((PIN_TABLE, size("wake_pins")), (at("sbc_bank"), 1),
+                (at("charge_attributes"), 1), (at("input_attributes"), 1))
 ACTIVE_WAKE = at("active_wake")
 BOARD_PINS = at("board_pins")
 IRQ = 10

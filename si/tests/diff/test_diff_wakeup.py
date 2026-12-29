@@ -12,7 +12,7 @@ from p33 import READ, WRITE
 from test_diff_memory import MemoryPair
 from timers import TIMER_RAM
 from usb import IO as USB_IO
-from wakeup import (CHARGER_WAKE, IRQ, PIN_TABLE, RTC, Wakeup, bind_charger_wake,
+from wakeup import (CHARGER_WAKE, IRQ, PIN_TABLE, WAKE_WINDOWS, RTC, Wakeup, bind_charger_wake,
                     bind_wake_profiles)
 
 
@@ -23,7 +23,7 @@ MASK = at("wake_mask")
 
 class WakePair(MemoryPair):
     def __init__(self, elf, app, model=Wakeup, *, swapped=False):
-        super().__init__(elf, app, (*TIMER_RAM, (CONTROLLER, 780), (PIN_TABLE, 44),
+        super().__init__(elf, app, (*TIMER_RAM, (CONTROLLER, 780), *WAKE_WINDOWS,
                                     (at("active_wake"), 4)), model)
         bind_charger_wake(self, swapped=swapped)
         bind_wake_profiles(self)

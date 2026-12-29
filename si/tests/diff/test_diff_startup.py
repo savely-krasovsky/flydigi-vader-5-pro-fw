@@ -7,9 +7,10 @@ from pi32v2_emu import IDLE
 from addresses import at, field, size
 from idle import IDLE_HANDLE
 from kernel import LOCK_DEPTH, READY, RUNNING, SCHEDULER
-from machine import DATA, IRQ_STACK, OK, VECTORS, require
+from machine import DATA, OK, VECTORS, require
 from memory import BASE, POOL_WINDOWS, STACKS, TABLE, VALID
 from p33 import WRITE
+from pointers import moved_pointers
 from test_diff_boot import PARAMETERS
 from test_diff_clock import ClockPort
 from test_diff_reset import load_image, reset
@@ -19,13 +20,25 @@ FLASH_END = 0x101070
 WINDOWS = (*POOL_WINDOWS, (STACKS, size("Stacks")), (SCHEDULER, 56), (READY, 268))
 
 
+def debug_bounds(machine):
+    symbols = machine.symbols
+    guard = symbols["__irq_stack_guard"]
+    return {FLASH_END: symbols["__ram_load"], 0x101050: guard + 15, 0x101054: guard,
+            0x101058: symbols["__ram_code_end"] - 1, 0x10105C: symbols["__ram_code_start"],
+            0x10F0D8: machine.irq_stack_top, 0x10F0DC: symbols["__irq_stack_bottom"]}
+
+
 def startup_io(factory, linked):
-    """The debug unit must stop fetching code where each RAM copy begins."""
-    limit = linked.symbols["__ram_load"]
-    write = (FLASH_END, 4, True, DATA)
-    require(factory.regs[FLASH_END] == DATA and write in factory.io, "Factory flash limit")
-    expected = [(FLASH_END, 4, True, limit) if event == write else event for event in factory.io]
-    return expected, {**factory.regs, FLASH_END: limit}
+    """Check the debug unit against the bounds of each image, in write order."""
+    original, bounds = debug_bounds(factory), debug_bounds(linked)
+    require(original[FLASH_END] == DATA, "Factory flash limit")
+    writes = {}
+    for address, value in original.items():
+        write = (address, 4, True, value)
+        require(factory.regs[address] == value and write in factory.io,
+                f"Factory debug bound {address:#x}")
+        writes[write] = (address, 4, True, bounds[address])
+    return [writes.get(event, event) for event in factory.io], {**factory.regs, **bounds}
 
 
 class Startup(ClockPort):
@@ -63,10 +76,10 @@ class Startup(ClockPort):
             current, = self.read(RUNNING, "I")
             require(self.load(current + field("Task.name"), 12).split(b"\0")[0] == task,
                         f"Running {task}")
-            require(self.cpu.get_reg("ssp") == IRQ_STACK, "System stack after dispatch")
+            require(self.cpu.get_reg("ssp") == self.irq_stack_top, "System stack after dispatch")
         require(self.regs[KEY] == 0, "Debug window left open")
         require(self.load(0, 64) == b"\xff"*64, "Null page guard")
-        for guard in (at("__irq_stack_guard"), IRQ_STACK):
+        for guard in (at("__irq_stack_guard"), self.irq_stack_top):
             require(self.load(guard, 16) == b"\x5a"*16, "Interrupt stack guard")
         for line, name in ((1, "fault_entry"), (3, "tick_irq"), (5, "timer_clock_irq"),
                            (60, "context_irq")):
@@ -130,7 +143,15 @@ class Startup(ClockPort):
         self.resume(handler, 8000, (spin,))
         require(core.pc == spin and self.run(1) == 1 and core.pc == spin, "Exception wait loop")
         require(self.events == ["reset"], "Processor reset")
-        require(core.get_reg("sp") == IRQ_STACK-24*4, "Exception frame")
+        require(core.get_reg("sp") == self.irq_stack_top-24*4, "Exception frame")
+
+
+def check_startup_ram(factory, rebuilt, *extra):
+    for start, length in (*WINDOWS, *extra):
+        original = factory.load(start, length)
+        linked = rebuilt.load(start, length)
+        require(moved_pointers(start, original, linked, rebuilt.image.moved) == linked,
+                f"Startup RAM {start:#x}")
 
 
 def test_startup(elf, app):
@@ -142,9 +163,7 @@ def test_startup(elf, app):
             cpu.p33.regs[0x31] = status
             cpu.boot()
             cpu.exception()
-        for start, length in (*WINDOWS, (at("crc_lock"), size("Queue"))):
-            require(factory.load(start, length) == rebuilt.load(start, length),
-                    f"Startup RAM {start:#x}")
+        check_startup_ram(factory, rebuilt, (at("crc_lock"), size("Queue")))
         require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Startup registers")
         visited.update(factory.coverage())
     factory, rebuilt = Startup(app=app), Startup(elf=elf)
@@ -152,8 +171,6 @@ def test_startup(elf, app):
     for cpu in (factory, rebuilt):
         cpu.idle_failure()
     require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Fallback registers")
-    for start, length in WINDOWS:
-        require(factory.load(start, length) == rebuilt.load(start, length),
-                f"Fallback RAM {start:#x}")
+    check_startup_ram(factory, rebuilt)
     visited.update(factory.coverage())
     return Counter(kernel_start=3, fault_entry=2), visited

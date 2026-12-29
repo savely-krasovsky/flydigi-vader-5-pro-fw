@@ -15,21 +15,11 @@ __external_load = __ram_load + __ram_size;
 __external_start = 0x800000;
 __external_size = 0;
 
-__bss_start = ABSOLUTE(ADDR(.bss.feedback));
-__bss_size = ADDR(.bss.usb_dma) - __bss_start;
-
 SECTIONS
 {
     INCLUDE linker/ramcode.ld
     INCLUDE linker/data.ld
     INCLUDE linker/ram.ld
-
-    /* The state of the modules takes the place of the struct in which 3.6.0.5
-     * keeps most of it, so that the radio buffers and the heap stay where
-     * they are there. It comes last here: every other section has taken its
-     * variables by then. */
-    .bss.modules 0x7310 (NOLOAD) : { *(.bss .bss.* COMMON) . = ALIGN(4); }
-    ASSERT(. <= ADDR(.bss.classic_exchange), "The state of the modules overlaps the radio buffers")
 
     .text __flash_start : AT(__flash_start) {
         KEEP(*(.text.si_reset))

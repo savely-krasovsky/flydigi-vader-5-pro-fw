@@ -44,6 +44,11 @@ class FilePort(Storage):
         self.hook("flash_write_at", self.program)
         self.short = False
 
+    def unmount(self, owner, *_):
+        links = tuple(self.origin(link) for link in self.read(MOUNTS, "II"))
+        self.events.append((owner, links))
+        return 0
+
     def program(self, source, length, offset, *_):
         self.events.append((offset, length))
         require(PHYSICAL <= offset and offset+length <= PHYSICAL+0x8000, "Flash range")
@@ -247,8 +252,7 @@ def test_release(elf, app):
         cpu.write(ops + field("FileSystem.unmount"), "I", unmount)
         cpu.write(ops + close_file, "I", cpu.read(table + close_file, "I")[0])
         cpu.write(fs, "I", ops)
-        cpu.hook(unmount, lambda owner, *_, m=cpu:
-                 m.events.append((owner, m.read(MOUNTS, "II"))) or 0)
+        cpu.hook(unmount, cpu.unmount)
     before = pair.factory.load(first, 16)
     require(seek(pair, first, 3) == 0 and pair.factory.load(first, 16) == before,
             "Missing seek is a no-op")
