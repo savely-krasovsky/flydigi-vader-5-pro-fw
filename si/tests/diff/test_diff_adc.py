@@ -119,8 +119,15 @@ def test_trim(elf, app):
         samples = [sample for value in steps for sample in [ref]*10 + [value]*10]
         pair.setup_board()
         for cpu in pair.both:
+            # Stale history must not contribute to the first battery report.
+            cpu.store(HISTORY, b"\xa5" * 128)
+            cpu.write(SLOT, "B", 1)
+            cpu.write(at("reference_count"), "H", 7)
             cpu.start_adc(trim, samples)
         pair.check("adc_start")
+        require(pair.factory.load(HISTORY, 128) == bytes(128), "Reset all eight ADC histories")
+        require(pair.factory.read(SLOT, "B") == (1,) and
+                pair.factory.read(at("reference_count"), "H") == (7,), "Keep ADC scan phase")
         require(pair.factory.read(LEVEL, "B") == (expected,), "Trim threshold")
         require(pair.factory.read(at("power", "weak_level"), "B") == (expected,), "Sleep setting")
         counts.update(pair.counts)
