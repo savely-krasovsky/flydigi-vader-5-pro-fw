@@ -146,9 +146,9 @@ void application_message(const Message *message)
     }
 }
 
-/* The intent and the result are on the stack here, so wait until app_core has
- * handled the request, or take it back. */
-static void submit(const Intent *intent)
+/* The caller owns the intent and the result lives on this stack. Wait for
+ * app_core to handle the request or take it back before returning. */
+void application_submit(const Intent *intent)
 {
     int result = -MESSAGE_NO_TASK;
     if (!strcmp(task_current_name(), core_name)) {
@@ -187,10 +187,5 @@ void application_start(void)
     for (Application *app = applications; app < applications_end; app++)
         app->link.previous = app->link.next = &app->link;
     event_register(0, application_event);
-    Intent intent;
-    intent.data = NULL;
-    intent.extra = 0;
-    intent.name = dongle_name;
-    intent.action = ACTION_DONGLE;
-    submit(&intent);
+    app_main();
 }

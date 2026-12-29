@@ -37,6 +37,7 @@ _Static_assert(sizeof(ApplicationOps) == 8 && sizeof(Application) == 32 &&
                "application registry");
 
 void application_start(void);
+void application_submit(const Intent *intent);
 void application_message(const Message *message);
 int application_switch(const Intent *intent);
 
