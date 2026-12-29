@@ -43,7 +43,7 @@ uintptr_t page_limit;
 /* Startup installs one virtual window. Until then page numbers are physical. */
 #define PAGE_INDEX(address) (((address) - (mmu_enabled ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
 
-static unsigned page_count(unsigned bytes)
+static inline __attribute__((always_inline)) unsigned page_count(unsigned bytes)
 {
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
 }
@@ -122,7 +122,7 @@ void mmu_init(void)
         page_pool.used--;                                                                          \
     } while (0)
 
-uintptr_t mmu_map(uintptr_t base, unsigned size)
+KERNEL_RAM(mmu) uintptr_t mmu_map(uintptr_t base, unsigned size)
 {
     unsigned count = page_count(size);
     if (!count)
@@ -148,7 +148,7 @@ uintptr_t mmu_map(uintptr_t base, unsigned size)
     return base;
 }
 
-void mmu_unmap(uintptr_t base, unsigned size)
+KERNEL_RAM(mmu) void mmu_unmap(uintptr_t base, unsigned size)
 {
     unsigned index = PAGE_INDEX(base);
     for (unsigned i = 0; i < page_count(size); i++, index++) {
@@ -161,7 +161,7 @@ void mmu_unmap(uintptr_t base, unsigned size)
     }
 }
 
-uintptr_t mmu_extend(uintptr_t base, unsigned size)
+KERNEL_RAM(mmu) uintptr_t mmu_extend(uintptr_t base, unsigned size)
 {
     unsigned count = page_count(size);
     unsigned index = PAGE_INDEX(base);
@@ -183,7 +183,7 @@ uintptr_t mmu_extend(uintptr_t base, unsigned size)
     return base;
 }
 
-void mmu_trim(uintptr_t base, unsigned size)
+KERNEL_RAM(mmu) void mmu_trim(uintptr_t base, unsigned size)
 {
     unsigned index = PAGE_INDEX(base);
     uint16_t *entry = (uint16_t *)(page_table + index);
@@ -202,7 +202,7 @@ void mmu_trim(uintptr_t base, unsigned size)
  * leaves the count that is still to do in its operand, also for zero pages. */
 /* NOLINTBEGIN(readability-non-const-parameter,bugprone-infinite-loop): the
  * assembler code writes through both pointers and changes the count */
-static inline void move_tags(uint16_t *to, uint16_t *from, unsigned count)
+static KERNEL_RAM(mmu) void move_tags(uint16_t *to, uint16_t *from, unsigned count)
 {
     uint16_t tag;
     do {
@@ -220,7 +220,7 @@ static inline void move_tags(uint16_t *to, uint16_t *from, unsigned count)
 /* NOLINTEND(readability-non-const-parameter,bugprone-infinite-loop) */
 
 /* Transfer ownership of physical pages without copying stack data. */
-void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)
+KERNEL_RAM(mmu) void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)
 {
     uint16_t *to = (uint16_t *)(page_table + PAGE_INDEX(destination));
     uint16_t *from = (uint16_t *)(page_table + PAGE_INDEX(source));

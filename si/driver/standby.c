@@ -8,6 +8,9 @@
 
 StandbyState standby_state;
 
+/* Include the local helpers that run before flash fetches resume. */
+#pragma code_seg(".ram_code.standby")
+
 void standby_voltage(uint8_t level)
 {
     enum { AUTO_SETTING = 0x17, AUTO_LEVEL_SHIFT = 5 };

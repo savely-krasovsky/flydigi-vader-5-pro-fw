@@ -195,7 +195,7 @@ static inline unsigned frame_payload_length(unsigned header)
     return (header >> FRAME_LENGTH_SHIFT) & FRAME_LENGTH_MASK;
 }
 
-static inline unsigned frame_half_window(const RadioFrame *frame)
+static inline __attribute__((always_inline)) unsigned frame_half_window(const RadioFrame *frame)
 {
     return (frame->window & FRAME_WINDOW_MASK) >> 1;
 }

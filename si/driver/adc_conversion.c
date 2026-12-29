@@ -121,8 +121,7 @@ INTERRUPT void adc_irq(void)
     interrupt_unlock();
 }
 
-/* Timer 3 enters through RAM: ramcode.ld takes this section by its name. */
-__attribute__((section(".text.adc_timer_irq"))) INTERRUPT void adc_timer_irq(void)
+__attribute__((section(".ram_code.adc"))) INTERRUPT void adc_timer_irq(void)
 {
     TIMER3->control |= TIMER_CLEAR;
     if (adc_state.scan.exclusive.channel != UINT32_MAX || (ADC_CONTROL & ADC_ENABLE))

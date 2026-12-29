@@ -41,7 +41,7 @@ static inline __attribute__((always_inline)) unsigned sfc_read_mode(void)
 }
 
 /* The caller must run from RAM until it restores SFC_ENABLE. */
-static inline void sfc_stop(void)
+static inline __attribute__((always_inline)) void sfc_stop(void)
 {
     enum { CACHE_READY = 1u << 5 };
     while (!(CACHE_CONTROL & CACHE_READY)) {

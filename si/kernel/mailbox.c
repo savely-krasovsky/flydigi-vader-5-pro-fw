@@ -17,7 +17,7 @@ _Static_assert(offsetof(Mailbox, queue) == 12 && offsetof(Mailbox, words) == 92,
 
 static ListHead mailboxes;
 
-void mailbox_init(void)
+KERNEL_RAM(core) void mailbox_init(void)
 {
     mailboxes.next = &mailboxes;
     mailboxes.previous = &mailboxes;

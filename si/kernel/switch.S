@@ -1,7 +1,7 @@
 /* PI32v2 moves to SSP on the first interrupt. Save the complete preempted
  * context on its own stack before calling C on the interrupt stack. The
  * frame order also defines the initial stack in stack_prepare(). */
-    .section .text.context_irq,"ax",@progbits
+    .section .ram_code.os.context_irq,"ax",@progbits
     .globl context_irq
     .type context_irq,@function
 context_irq:
@@ -40,7 +40,7 @@ context_irq:
 
 /* An exception can interrupt either stack. Save all processor state
  * before calling the board's reset handler. Never return into the fault. */
-    .section .text.fault_entry,"ax",@progbits
+    .section .ram_code.fault,"ax",@progbits
     .globl fault_entry
     .type fault_entry,@function
 fault_entry:

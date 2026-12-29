@@ -11,12 +11,12 @@ enum { GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 
 /* The first page stays unmapped. The running task owns the whole pages from
  * the guard up to its saved context. */
-static inline uintptr_t spare_begin(const uint32_t *base)
+static inline __attribute__((always_inline)) uintptr_t spare_begin(const uint32_t *base)
 {
     return (uintptr_t)base + PAGE_SIZE;
 }
 
-static inline unsigned spare_size(Task *task, uintptr_t begin)
+static inline __attribute__((always_inline)) unsigned spare_size(Task *task, uintptr_t begin)
 {
     uintptr_t pointer = (uintptr_t)task->stack_pointer;
     return (pointer & ~(PAGE_SIZE - 1u)) - begin;
@@ -93,7 +93,7 @@ void stack_release(uint32_t *base)
     mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
 }
 
-static void transfer_stack(Task *running, Task *next)
+static KERNEL_RAM(core) void transfer_stack(Task *running, Task *next)
 {
     if (running == next)
         return;
@@ -132,7 +132,7 @@ static void transfer_stack(Task *running, Task *next)
  * RETS across the page transfers without spilling a second context to
  * SSP. The IRQ resumes directly with the selected task in r0, outside
  * the ordinary C return convention. */
-void stack_switch(void)
+KERNEL_RAM(core) void stack_switch(void)
 {
     unsigned resume;
     __asm__ volatile("%0 = rets" : "=r"(resume) : : "memory");

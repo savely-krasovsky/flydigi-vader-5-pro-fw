@@ -95,7 +95,7 @@ void scheduler_switched(void)
     SWI_CLEAR = 1;
 }
 
-void scheduler_suspend(void)
+KERNEL_RAM(core) void scheduler_suspend(void)
 {
     /* The corresponding resume releases this nested interrupt mask. */
     critical_enter();
@@ -139,7 +139,7 @@ KERNEL_RAM(core) bool scheduler_resume(void)
 
 /* A search walks the round-robin cursor, including one wrap past the
  * first task. This also changes the next selection at that priority. */
-static Task *find_in_list(TaskList *list, const char *name)
+static KERNEL_RAM(core) Task *find_in_list(TaskList *list, const char *name)
 {
     if (!list->count)
         return NULL;

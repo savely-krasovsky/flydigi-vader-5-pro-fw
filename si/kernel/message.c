@@ -54,7 +54,7 @@ KERNEL_RAM(core) void task_flush(void)
     interrupt_unlock();
 }
 
-MessageResult task_cancel(const char *name, uint32_t type)
+KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
 {
     uint32_t words[MESSAGE_ARGUMENTS];
     MessageHeader header;

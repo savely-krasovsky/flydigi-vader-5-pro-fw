@@ -10,7 +10,7 @@ void delay(unsigned count)
 
 /* The oscillator calibration supplies the loop count per microsecond.
  * Keep this timed delay independent of the suspended system timer. */
-void standby_delay(unsigned usec)
+__attribute__((section(".ram_code.standby"))) void standby_delay(unsigned usec)
 {
     unsigned cycles = power.delay_scale * usec;
     while (cycles--)

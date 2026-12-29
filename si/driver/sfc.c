@@ -1,6 +1,9 @@
 #include "driver/sfc.h"
 #include "driver/standby_state.h"
 
+/* The flash pins are unavailable during suspend. */
+#pragma code_seg(".ram_code.sfc")
+
 /* PD0 to PD3 are the lines of the flash, with the select on PD3. PD4 feeds
  * the chip. */
 enum { FLASH_LINES = 15u, FLASH_SELECT = 1u << 3, FLASH_SUPPLY = 1u << 4 };

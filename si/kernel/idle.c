@@ -64,7 +64,7 @@ static KERNEL_RAM(idle) void idle_run(void)
     }
 }
 
-void scheduler_start(void)
+KERNEL_RAM(idle) void scheduler_start(void)
 {
     if (task_create(idle_run, idle_name, IDLE_STACK_WORDS, 0, &idle_task) != 1)
         return;
@@ -76,8 +76,7 @@ void scheduler_start(void)
     context_start();
 }
 
-/* linker/ramcode.ld puts this in RAM. */
-void idle_advance(uint32_t ticks)
+KERNEL_RAM(idle) void idle_advance(uint32_t ticks)
 {
     kernel_assert(scheduler_ticks + ticks <= next_deadline);
     scheduler_ticks += ticks;

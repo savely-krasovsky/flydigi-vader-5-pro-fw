@@ -48,7 +48,7 @@ void pll_outputs_enable(void)
 
 /* This runs from internal RAM. Inlining it into pll_apply_dividers would
  * execute the flash-off interval from flash. */
-__attribute__((noinline)) void sfc_set_rate(uint8_t divider)
+__attribute__((noinline, section(".ram_code.sfc"))) void sfc_set_rate(uint8_t divider)
 {
     critical_enter();
     sfc_stop();

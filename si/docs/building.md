@@ -60,10 +60,11 @@ struct, `controller_memory`. Here each module [has its own](../README.md#state),
 and `.bss.modules` holds all of it in the memory of that struct. New state goes
 there, or to `.data.private` if it has an initial value.
 
-Code that runs while the flash controller cannot fetch must be in RAM: the
-serial flash driver, the clock divider, P33 and power-down. The interrupt
-masks, the context switch and the MMU routines are there as well. The
-[flash tests](../tests/flash.py) reject any fetch outside RAM while the
+The serial flash driver, clock divider, P33 and power-down run from RAM while
+flash cannot serve instruction fetches. The interrupt masks, context switch and
+MMU routines run there too. Each source selects a `.ram_code` section for the
+functions that need it, including local helpers. The [link test](../tests/test_layout.py)
+checks which of them can call flash. The [flash tests](../tests/flash.py) reject any fetch outside RAM while the
 controller is off.
 
 Two gaps in the main BSS have no known owner: 12 bytes at 0x8d48, before the

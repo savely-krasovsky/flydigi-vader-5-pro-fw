@@ -22,7 +22,7 @@ static uint8_t off_attempts;
 
 /* The final PMU writes run from RAM with the serial flash clock off.
  * On a powered board the loop ends when the PMU cuts the supply. */
-_Noreturn void shutdown_power_off(void)
+__attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(void)
 {
     shutdown_prepare();
     off_attempts = 0;
