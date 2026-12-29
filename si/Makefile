@@ -22,10 +22,11 @@ COMPILE_RULES := Makefile sdk/Makefile.inc
 SOURCE_LIST := $(OUT)/.sources
 include sdk/Makefile.inc
 
-# Registries follow link order. The crystal settings, event service and
-# SD file system run in that order. wildcard sorts each directory separately.
+# Registries follow link order. USB polls before the kernel idle targets.
+# Early init runs the crystal settings, event service and SD file system
+# in that order. wildcard sorts each directory separately.
 APP := apps/gamepad
-DIRS := base cpu/br23 driver kernel system storage usb $(APP) \
+DIRS := base cpu/br23 driver usb kernel system storage $(APP) \
         $(addprefix $(APP)/,board bt feedback input lighting link power profile settings switch usb)
 SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
 ALL_SOURCES := $(SOURCES) $(BT_SOURCES)

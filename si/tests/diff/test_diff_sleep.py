@@ -15,16 +15,15 @@ from test_diff_memory import MemoryPair
 
 
 def idle_registry(pair):
-    # Every target is asked, so the order in which the files register them
-    # makes no difference.
-    orders = (b"usb", b"otg", b"hi_systimer"), (b"otg", b"hi_systimer", b"usb")
-    for cpu, names in zip(pair.both, orders, strict=True):
+    targets = ((b"usb", "usb_idle"), (b"otg", "otg_idle"), (b"hi_systimer", "timer_high_idle"))
+    for cpu in pair.both:
         start = cpu.symbols["targets"]
         end = cpu.symbols["idle_targets_end"]
-        require(end-start == size("IdleTarget")*len(names), "Idle target registry")
-        for index, expected in enumerate(names):
+        require(end-start == size("IdleTarget")*len(targets), "Idle target registry")
+        for index, (expected, callback) in enumerate(targets):
             name, handler = cpu.read(start + size("IdleTarget")*index, "II")
             require(cpu.load(name, len(expected)+1) == expected+b"\0", "Idle target order")
+            require(handler == cpu.symbols[callback], f"Idle callback for {expected!r}")
 
             def poll(*_, machine=cpu, target=index):
                 machine.events.append(target)

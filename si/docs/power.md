@@ -41,6 +41,11 @@ system crystal divided by 64 for the wake timers. It selects 3.4 V on VDDIOM
 and 2.8 V on VDDIOW. The [BR23 driver](../cpu/br23/power.c) programs those
 two fields separately, preserving the other bits of `P3_ANA_CON5`.
 
+[The kernel](../kernel/sleep.c) asks [USB](../usb/mode.c), OTG and the
+high-resolution timer whether they are idle, in that order. It calls each
+handler twice and uses the second answer. The [sleep test](../tests/diff/test_diff_sleep.py)
+checks the names, callbacks and order against the factory image.
+
 The board starts with the system sleep flag (`0x04`) clear. No client
 registers and the emulated boots never enter standby. The
 [tests](../tests/diff/test_diff_power_cycle.py) set the flag themselves. Whether
@@ -59,7 +64,7 @@ from the byte at address 0. What writes that byte is not known.
 
 ## Charger
 
-The [board settings](../apps/gamepad/board/devices.c) select 4.2 V and an end
+The [board settings](../apps/gamepad/board/charge.c) select 4.2 V and an end
 current of 15 mA. At startup the [driver](../cpu/br23/charger_start.c) takes
 20 samples 1 ms apart. Six with a supply are enough.
 

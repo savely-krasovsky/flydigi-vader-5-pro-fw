@@ -80,10 +80,10 @@ void usb_mode(uint8_t port, unsigned classes)
         usb_state.workspace->device.setup = usb_standard;
 }
 
-static uint8_t usb_is_idle(void)
+static uint8_t usb_idle(void)
 {
     return usb_state.idle;
 }
 
 static const char usb_name[] = "usb";
-REGISTER_LP_TARGET(usb_idle_target) = {usb_name, usb_is_idle};
+REGISTER_LP_TARGET(usb_idle_target) = {usb_name, usb_idle};
