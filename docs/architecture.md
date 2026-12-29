@@ -41,7 +41,9 @@ layouts are in [protocol.h](../telink/common/protocol.h).
 
 [The board](../si/apps/gamepad/board/br23/board_config.h) selects SPI routes,
 charge limits and clocks. The SDK tracks Bluetooth channels and packets in
-flight. The gamepad sets [retry timers and report intervals](../si/apps/gamepad/state/).
+flight. The gamepad sets [retry timers and report intervals](../si/apps/gamepad/state/)
+and [reserves 3 KiB for Classic TX and 12 KiB for RX](../si/apps/gamepad/include/app_config.h).
+The monitor leaves both pools empty.
 
 In the [board's flash layout](../si/flash.ld), the application starts at
 offset `0x30c0`. The [SDK linker](../si/sdk/linker/image.ld) places the

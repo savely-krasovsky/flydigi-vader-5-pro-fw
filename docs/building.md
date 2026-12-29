@@ -67,7 +67,7 @@ the ROM map and two libraries. The [adapters](../si/compat/) still need
 For Earphone 0.2.1 stop after the header build.
 
 ```sh
-make -C si check-sdk-board SDK_ROOT=/path/to/ac63
+make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
 make TARGET=si SDK_ROOT=/path/to/ac63 SDK_HEADERS_ONLY=1 OUT=out/headers
 make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
@@ -85,8 +85,13 @@ and venv interpreter. To try a different application, see the
 [monitor](../si/tests/link/minimal/) and run
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 
-The board check compares SPI and charger settings and clock registrations.
-Check pin use separately. On this board SPI2 must drive only PB10 because
+`check-sdk-app` compiles [app_main.c](../si/apps/gamepad/app_main.c) with
+both sets of headers and compares the objects. SI keeps its own
+[event layout](../si/sdk/include_lib/system/event.h). Its `consumed` flag is
+at byte 1, while AC63 uses byte 2.
+
+`check-sdk-board` compares SPI and charger settings and clock callback
+registrations. Check pins separately. SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
 To pin new archives, update `F5_BR23_URL` and both hashes in

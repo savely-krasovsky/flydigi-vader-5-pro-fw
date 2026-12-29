@@ -59,7 +59,7 @@ jobs:
           make -j4 TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
           cmp out/si/si.bin out/ac63/si/si.bin
           git -C work/ac63 diff --exit-code
-      - name: Fetch the AC63 2.4 headers (February 2025 patch)
+      - name: Fetch the AC63 2.4 headers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Jieli-Tech/fw-AC63_BT_SDK
