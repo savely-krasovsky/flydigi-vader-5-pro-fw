@@ -28,4 +28,10 @@ typedef struct {
 _Static_assert(sizeof(AdvertisedName) == 21, "GAP complete local name");
 extern const AdvertisedName advertised_name;
 
+/* The application supplies the pairing state for Classic startup and the
+ * firmware version of Main for the GATT firmware revision. */
+enum { PAIRING_INITIAL = 3 };
+uint8_t board_pairing(void);
+uint16_t main_version(void);
+
 #endif

@@ -1,7 +1,7 @@
 #include "system/settings.h"
 #include "base/state.h"
-#include "feedback/rumble.h"
 #include "system/mode_state.h"
+#include "system/rumble_profile.h"
 #include <string.h>
 
 static SettingsState settings_values;

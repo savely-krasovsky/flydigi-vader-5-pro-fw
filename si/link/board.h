@@ -4,10 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { PAIRING_INITIAL = 3 };
-
 /* The pairing state that Main reads in the exchange. */
-uint8_t board_pairing(void);
 void board_set_pairing(uint8_t pairing);
 void board_update_pairing(void);
 

@@ -1,4 +1,5 @@
 #include "link/board.h"
+#include "bluetooth/product.h"
 #include "kernel/interrupt.h"
 #include "lighting/led.h"
 #include "lighting/patterns.h"

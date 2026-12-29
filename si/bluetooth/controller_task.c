@@ -1,6 +1,7 @@
 #include "bluetooth/controller_task.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/controller_update.h"
 #include "bluetooth/le_command.h"
 #include "bluetooth/lmp_command.h"
 #include "bluetooth/lmp_event.h"
@@ -10,7 +11,6 @@
 #include "kernel/heap.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
-#include "link/mode.h"
 
 void controller_launch(void)
 {

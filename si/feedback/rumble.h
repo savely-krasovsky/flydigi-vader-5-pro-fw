@@ -34,8 +34,6 @@ _Static_assert(sizeof(Rumble) == 13 && offsetof(Rumble, kick) == 0 &&
                    offsetof(Rumble, quiet) == 11,
                "rumble state");
 
-enum { RUMBLE_LOW = 96, RUMBLE_MEDIUM = 144, RUMBLE_DEFAULT = 184, RUMBLE_HIGH = 224 };
-
 bool rumble_left_level(uint8_t profile, unsigned amplitude, uint8_t *level);
 bool rumble_right_level(uint8_t profile, unsigned amplitude, uint8_t *level);
 
@@ -44,10 +42,6 @@ unsigned rumble_update(unsigned left, unsigned right);
 unsigned rumble_override(unsigned amplitude);
 void rumble_tick(void);
 
-/* The level selected by the user. The serial interface, a gesture and the
- * stored settings change it. */
-uint8_t rumble_profile(void);
-void rumble_set_profile(uint8_t profile);
 /* The level each motor runs at. */
 uint8_t rumble_motor(Motor side);
 void rumble_set_motor(Motor side, uint8_t level);

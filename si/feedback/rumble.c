@@ -1,6 +1,7 @@
 #include "feedback/rumble.h"
 #include "driver/motors.h"
 #include "feedback/rumble_state.h"
+#include "system/rumble_profile.h"
 #include <stddef.h>
 
 /* All times count calls of rumble_tick(). */

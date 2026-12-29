@@ -24,7 +24,7 @@ CLEAN = {
     "usb/device.h": '#include "system/flags.h"\n',
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
     "usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
-    "bluetooth/hci.c": '#include "bluetooth/hci.h"\n#include "link/bus.h"\n',
+    "bluetooth/hci.c": '#include "bluetooth/hci.h"\n#include "system/flags.h"\n',
     "input/reports.c": '#include "input/reports.h"\n#include "usb/device.h"\n',
     "switch/report.c": '#include "switch/report.h"\n#include "input/reports.h"\n',
     "profile/report.c": '#include "profile/report.h"\n#include "bluetooth/hci.h"\n',
@@ -57,7 +57,8 @@ def check_clean_tree():
 def check_layer_rules():
     for name, target in (("base/list.h", "driver/clock.h"), ("kernel/tick.h", "storage/records.h"),
                          ("storage/records.c", "system/flags.h"), ("system/flags.h", "link/bus.h"),
-                         ("link/bus.c", "usb/device.h"), ("bluetooth/hci.c", "input/reports.h"),
+                         ("system/flags.h", "feedback/rumble.h"),
+                         ("bluetooth/hci.c", "link/bus.h"), ("bluetooth/hci.c", "input/reports.h"),
                          ("input/reports.c", "switch/report.h"),
                          ("profile/report.c", "apps/gamepad/user.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
@@ -73,7 +74,7 @@ def check_layer_rules():
         expect({board: f'#include "apps/gamepad/{header}"\n'},
                (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
-    for name, target in (("storage/records.c", "lighting/patterns.h"),
+    for name, target in (("feedback/rumble.c", "lighting/patterns.h"),
                          ("usb/device.h", "bluetooth/hci.h"), ("bluetooth/hci.c", "usb/device.h"),
                          ("switch/report.c", "profile/report.h")):
         expect({name: f'#include "{target}"\n'},

@@ -1,5 +1,6 @@
 #include "link/identity.h"
 #include "base/state.h"
+#include "bluetooth/product.h"
 #include "link/frame.h"
 #include "system/settings.h"
 #include <string.h>

@@ -11,6 +11,7 @@
 #include "system/connection.h"
 #include "system/flags.h"
 #include "system/mode_state.h"
+#include "system/rumble_profile.h"
 #include "usb/hid.h"
 #include <stdint.h>
 

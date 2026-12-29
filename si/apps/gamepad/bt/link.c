@@ -2,6 +2,7 @@
 #include "apps/gamepad/bt/task.h"
 #include "apps/gamepad/task_state.h"
 #include "bluetooth/host_init.h"
+#include "bluetooth/product.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "link/board.h"

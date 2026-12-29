@@ -9,6 +9,5 @@ uint8_t identity_model(void);
 void identity_receive(const Frame *frame);
 
 const uint8_t *main_serial(void);
-uint16_t main_version(void);
 
 #endif

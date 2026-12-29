@@ -6,7 +6,6 @@
 #include "bluetooth/le_session.h"
 #include "bluetooth/notification.h"
 #include "bluetooth/product.h"
-#include "feedback/rumble.h"
 #include "kernel/task.h"
 #include "storage/update.h"
 #include "system/battery.h"
@@ -14,6 +13,7 @@
 #include "system/mode_state.h"
 #include "system/pacing.h"
 #include "system/peers.h"
+#include "system/rumble_profile.h"
 #include <string.h>
 
 MODULE_STATE struct {

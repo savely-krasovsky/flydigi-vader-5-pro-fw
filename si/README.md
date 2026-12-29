@@ -49,10 +49,11 @@ cannot depend on the tasks that run after startup.
 | --- | --- | --- |
 | base | `base` `sdk` | lists, byte access, headers of the vendor libraries |
 | board | `kernel` `cpu/br23` `driver` | the RTOS and its memory, registers, clocks, flash, power |
-| devices | `storage` `feedback` `lighting` | records in flash, motors, LEDs |
+| storage | `storage` | records in flash |
 | system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
-| link | `link` | the SPI exchange with Main |
 | transport | `usb` `bluetooth` | the ways to a host |
+| outputs | `feedback` `lighting` | motors and LEDs |
+| link | `link` | the SPI exchange with Main |
 | input | `input` | buttons, sticks, motion and the reports made of them |
 | protocol | `switch` `profile` | the Switch commands, Flashplay mappings |
 | gamepad | `apps/gamepad` | board wiring, peripheral settings, applications and tasks |

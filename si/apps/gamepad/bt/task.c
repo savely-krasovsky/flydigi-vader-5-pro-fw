@@ -24,6 +24,7 @@
 #include "system/mode_state.h"
 #include "system/pacing.h"
 #include "system/peers.h"
+#include "system/rumble_profile.h"
 #include "system/settings.h"
 #include <stdbool.h>
 

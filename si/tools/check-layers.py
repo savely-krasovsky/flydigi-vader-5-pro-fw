@@ -16,10 +16,11 @@ from pathlib import Path
 LAYERS = {
     "base": ["base", "sdk"],
     "board": ["kernel", "cpu", "driver"],
-    "devices": ["storage", "feedback", "lighting"],
+    "storage": ["storage"],
     "system": ["system"],
-    "link": ["link"],
     "transport": ["usb", "bluetooth"],
+    "outputs": ["feedback", "lighting"],
+    "link": ["link"],
     "input": ["input"],
     "protocol": ["switch", "profile"],
     "gamepad": ["apps"],
