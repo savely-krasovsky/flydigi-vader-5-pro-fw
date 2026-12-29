@@ -55,6 +55,12 @@ SECTIONS
 }
 __ram_load = __flash_end;
 
+/* An incompatible registration macro can leave a whole table empty even
+ * though the individual drivers compiled and linked successfully. */
+ASSERT(system_services_end > system_services, "Missing early initcalls")
+ASSERT(storage_services_end > storage_services, "Missing platform initcalls")
+ASSERT(clock_clients_end > clock_clients, "Missing clock change callbacks")
+
 /* The development image takes the place of cfg_tool.bin, which can move to
  * the end of the first write-protected range. */
 PROVIDE(__relocate_cfg = 0);
