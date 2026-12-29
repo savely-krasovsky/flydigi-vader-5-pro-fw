@@ -84,11 +84,11 @@ CHECK_verify := $(filter boot,$(T))
 CHECK_development := $(filter development,$(T))
 WITH_T := $(foreach suite,unit main development,$(if $(CHECK_$(suite)),check-$(suite))) \
           $(if $(CHECK_verify),verify)
-.PHONY: check check-unit check-main check-development check-named check-libs native FORCE
+.PHONY: check check-unit check-main check-development check-named check-sdk native FORCE
 check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
            No file test_$(T).py in tests, tests/main or tests/image))),$(if \
-           $(K),check-named,check-unit check-main check-development check-libs check-board-abi native))
-check-libs:
+           $(K),check-named,check-unit check-main check-development check-sdk native))
+check-sdk:
 	$(PYTHON) -B tools/test_sdk_build.py
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)

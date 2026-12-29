@@ -70,7 +70,8 @@ the candidate headers. It checks three things.
 
 * The [field types, offsets, sizes and alignment](../tests/sdk/board.c)
   must match, even if a wider field would fit in padding. The regular
-  `make check TARGET=si` also checks the local definitions.
+  `make check TARGET=si` also checks the local definitions and tries
+  [incompatible headers](../tools/test_sdk_build.py) in a temporary copy.
 * The [SPI](../apps/gamepad/board/spi.c) and [charger](../apps/gamepad/board/charge.c)
   settings must produce identical object files, including the numeric values
   the SDK assigns to the board options.

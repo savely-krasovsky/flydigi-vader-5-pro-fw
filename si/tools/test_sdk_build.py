@@ -1,4 +1,4 @@
-"""Move a source between the two BR23 archives and rebuild without cleaning."""
+"""Exercise the BR23 archive rules and board checks without a vendor SDK."""
 import os
 import shutil
 import subprocess
@@ -8,19 +8,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def check_archives(si):
-    clang = Path(os.environ["PI32_CLANG"]).absolute()
-    # Leave OUT, MAKEFLAGS and the installed vendor libraries out of this build.
-    subprocess.run(["make", "-s", "libs"], cwd=si, check=True,
-                   env={"PATH": os.environ["PATH"], "PI32_CLANG": str(clang)})
+def check_archives(si, env):
+    subprocess.run(["make", "-s", "libs"], cwd=si, check=True, env=env)
+    ar = Path(env["PI32_CLANG"]).with_name("ar")
     for name in ("btstack", "btctrler"):
         archive = si / "out/liba/br23" / f"{name}.a"
-        members = subprocess.check_output([clang.with_name("ar"), "t", archive], text=True)
+        members = subprocess.check_output([ar, "t", archive], text=True, env=env)
         expected = sorted(p.stem + ".o" for p in (si / "sdk" / name).glob("*.c"))
         assert members.splitlines() == expected, (archive, members, expected)
 
 
+def check_board(env):
+    with tempfile.TemporaryDirectory() as root:
+        sdk = Path(root) / "BR23 SDK"
+        headers = Path("include_lib/driver/cpu/br23/asm")
+        shutil.copytree(ROOT / "si" / headers, sdk / headers)
+        clock = sdk / headers / "clock.h"
+        original = clock.read_text()
+        command = ["make", "-s", "check-sdk-board", f"SDK_ROOT={sdk}", f"OUT={root}/out"]
+
+        def compare(error=None):
+            result = subprocess.run(command, cwd=ROOT / "si", env=env, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if error:
+                assert result.returncode and error in result.stdout, (error, result.stdout)
+            else:
+                assert result.returncode == 0, result.stdout
+
+        compare()
+        clock.write_text("struct clock_critical_handler { void (*exit)(void); void (*enter)(void); };\n")
+        compare("clock_critical_handler.enter")
+        clock.write_text(original.replace(".clock_critical_txt", ".wrong_section"))
+        compare("clock.sdk.o differ")
+
+
 def main():
+    # Leave OUT, MAKEFLAGS and the installed vendor libraries out of these builds.
+    clang = Path(os.environ["PI32_CLANG"]).absolute()
+    env = {"PATH": os.environ["PATH"], "PI32_CLANG": str(clang), "LC_ALL": "C"}
     with tempfile.TemporaryDirectory() as root:
         for name in ("si/Makefile", "si/sdk/Makefile.inc", "tools/toolchain.env"):
             path = Path(root) / name
@@ -32,9 +57,10 @@ def main():
             path = sdk / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(f"int {path.stem};\n")
-        check_archives(si)
+        check_archives(si, env)
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
-        check_archives(si)
+        check_archives(si, env)
+    check_board(env)
 
 
 if __name__ == "__main__":
