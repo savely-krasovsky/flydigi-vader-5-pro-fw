@@ -17,8 +17,6 @@ typedef struct {
 
 extern const SpiConfig spi_config[SPI_COUNT];
 
-uint8_t spi_group(int device);
-uint8_t spi_role(int device);
 int spi_open(int device);
 int spi_set_rate(int device, unsigned hz);
 void spi_interrupt(int device, uint8_t enabled);

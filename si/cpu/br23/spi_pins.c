@@ -68,7 +68,7 @@ void spi_pin(uint8_t pin, PinDirection direction)
 
 uint8_t spi_index(int device)
 {
-    if (device >= SPI_COUNT) {
+    if ((unsigned)device >= SPI_COUNT) {
         cpu_assert_debug();
         for (;;) {
         }
@@ -90,5 +90,8 @@ uint8_t spi_group(int device)
 
 uint8_t spi_role(int device)
 {
+    /* A role query with no selected device returns the same code as SPI0. */
+    if (device < 0)
+        return SPI_NO_ROLE;
     return spi_config[spi_index(device)].role;
 }

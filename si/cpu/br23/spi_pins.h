@@ -28,5 +28,7 @@ void spi_pin(uint8_t pin, PinDirection direction);
 extern void (*const spi_mux[SPI_COUNT])(uint8_t group);
 
 uint8_t spi_index(int device);
+uint8_t spi_group(int device);
+uint8_t spi_role(int device);
 
 #endif

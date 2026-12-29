@@ -157,7 +157,7 @@ def test_drivers(elf, app):
             require(factory.regs == rebuilt.regs, f"{name}({pin}, {on}) state diverged")
             counts["GPIO"] += 1
 
-    for device, role in enumerate((0xFF, 1, 0)):
+    for device, role in ((0, 0xFF), (1, 1), (2, 0), (0xFFFFFFFF, 0xFF)):
         require(factory.call("spi_role", device) == rebuilt.call("spi_role", device) == role,
                 f"SPI{device} board role")
         counts["SPI role"] += 1
