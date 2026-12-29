@@ -5,28 +5,7 @@
 #include <stdbool.h>
 
 typedef enum { QUEUE_DATA, QUEUE_MUTEX, QUEUE_COUNTING, QUEUE_TASK = 5 } QueueType;
-typedef enum { WAIT_OK, WAIT_IN_INTERRUPT = 3, WAIT_TIMEOUT = 11 } WaitResult;
 enum { QUEUE_UNLOCKED = -1, QUEUE_RECEIVED = 1 };
-
-typedef struct Queue {
-    uint8_t *head;
-    union {
-        uint8_t *end;
-        Task *holder;
-    };
-    uint8_t *write;
-    union {
-        uint8_t *last_read;
-        unsigned recursion;
-    };
-    TaskList senders, receivers;
-    volatile unsigned count;
-    unsigned capacity, item_size;
-    volatile int8_t read_lock, write_lock;
-    uint8_t is_static;
-    unsigned trace_id;
-    uint8_t type;
-} Queue;
 
 enum { QUEUE_CONTROL_BYTES = 80 };
 
