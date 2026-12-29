@@ -1,0 +1,239 @@
+#include "driver/usb.h"
+#include "driver/br23.h"
+#include "kernel/interrupt.h"
+#include <stdbool.h>
+
+enum { USB_RELEASE_RESET = 4, READ = 1u << 14, ACK = 1u << 15, RETRIES = 20000 };
+
+/* EP0 shares a DMA address between directions. */
+void usb_set_tx_dma(unsigned endpoint, uint8_t *buffer)
+{
+    if (!endpoint)
+        USB_CONTROL_ADDRESS = (uintptr_t)buffer;
+    else
+        USB_DMA[endpoint - 1].tx = (uintptr_t)buffer;
+}
+
+void usb_set_rx_dma(unsigned endpoint, uint8_t *buffer)
+{
+    if (!endpoint)
+        USB_CONTROL_ADDRESS = (uintptr_t)buffer;
+    else
+        USB_DMA[endpoint - 1].rx = (uintptr_t)buffer;
+}
+
+void usb_set_tx_count(unsigned endpoint, unsigned count)
+{
+    USB_COUNTS[endpoint] = count;
+}
+
+/* The disable bits for EP1..EP4 start at bit 20. */
+#define USB_EP_DISABLE(endpoint) (1u << (19 + (endpoint)))
+
+void usb_enable_endpoint(unsigned endpoint)
+{
+    USB_CONTROL &= ~USB_EP_DISABLE(endpoint);
+}
+
+void usb_disable_endpoint(unsigned endpoint)
+{
+    USB_CONTROL |= USB_EP_DISABLE(endpoint);
+}
+
+void usb_disable_data_endpoints(unsigned last)
+{
+    /* SI gates the endpoints one at a time, leaving EP0 available. */
+    for (unsigned endpoint = 1; endpoint <= last; endpoint++)
+        usb_disable_endpoint(endpoint);
+}
+
+void usb_write(unsigned reg, unsigned value)
+{
+    if (!(USB_CONTROL & USB_RELEASE_RESET))
+        return;
+    USB_CONTROL1 = (uint16_t)(reg << 8) | (uint8_t)value;
+    __builtin_pi32v2_csync();
+    unsigned retries = RETRIES;
+    while (!(USB_CONTROL1 & ACK))
+        if (!retries--)
+            return;
+}
+
+void usb_select(unsigned endpoint)
+{
+    usb_write(USB_INDEX, endpoint);
+}
+
+unsigned usb_read(unsigned reg)
+{
+    if (!(USB_CONTROL & USB_RELEASE_RESET))
+        return 0;
+    USB_CONTROL1 = READ | (uint16_t)(reg << 8);
+    __builtin_pi32v2_csync();
+    unsigned retries = RETRIES;
+    while (!(USB_CONTROL1 & ACK))
+        if (!retries--)
+            return 0;
+    return (uint8_t)USB_CONTROL1;
+}
+
+/* Access each pair low byte first, with the endpoint selected and
+ * interrupts masked until both bytes have been transferred. */
+static unsigned read_pair(unsigned reg)
+{
+    unsigned low = usb_read(reg);
+    return low | (usb_read(reg + 1) << 8);
+}
+
+static unsigned read_status(unsigned endpoint, unsigned reg)
+{
+    critical_enter();
+    usb_select(endpoint);
+    unsigned status = read_pair(reg);
+    interrupt_unlock();
+    return status;
+}
+
+unsigned usb_tx_status(unsigned endpoint)
+{
+    return read_status(endpoint, USB_TXCSR_L);
+}
+
+unsigned usb_rx_status(unsigned endpoint)
+{
+    return read_status(endpoint, USB_RXCSR_L);
+}
+
+unsigned usb_rx_count(unsigned endpoint)
+{
+    critical_enter();
+    usb_select(endpoint);
+    unsigned count = usb_read(USB_RXCSR_L) & USB_RX_READY ? read_pair(USB_RXCOUNT_L) : 0;
+    interrupt_unlock();
+    return count;
+}
+
+static void write_status(unsigned endpoint, unsigned reg, unsigned value)
+{
+    critical_enter();
+    usb_select(endpoint);
+    usb_write(reg, (uint8_t)value);
+    usb_write(reg + 1, value >> 8);
+    interrupt_unlock();
+}
+
+void usb_write_tx_csr(unsigned endpoint, unsigned value)
+{
+    write_status(endpoint, USB_TXCSR_L, value);
+}
+
+void usb_write_rx_csr(unsigned endpoint, unsigned value)
+{
+    write_status(endpoint, USB_RXCSR_L, value);
+}
+
+void usb_set_address(unsigned address)
+{
+    critical_enter();
+    usb_select(0);
+    usb_write(USB_FADDR, address);
+    interrupt_unlock();
+}
+
+void usb_write_power(unsigned value)
+{
+    critical_enter();
+    usb_write(USB_POWER, value);
+    interrupt_unlock();
+}
+
+void usb_enable_events(unsigned mask)
+{
+    critical_enter();
+    usb_write(USB_INTRUSBE, mask);
+    interrupt_unlock();
+}
+
+unsigned usb_read_power(void)
+{
+    critical_enter();
+    unsigned value = usb_read(USB_POWER);
+    interrupt_unlock();
+    return value;
+}
+
+unsigned usb_control_status(void)
+{
+    critical_enter();
+    usb_select(0);
+    unsigned status = usb_read(USB_CSR0);
+    interrupt_unlock();
+    return status;
+}
+
+void usb_control_write(unsigned command)
+{
+    critical_enter();
+    usb_select(0);
+    usb_write(USB_CSR0, command);
+    interrupt_unlock();
+}
+
+/* Both directions use a pair of indirect registers. Disabling -1 clears
+ * both bytes, but still reads the previous mask. */
+static void update_interrupt(unsigned reg, int endpoint, bool enable)
+{
+    critical_enter();
+    unsigned mask = read_pair(reg);
+    if (enable)
+        mask |= 1u << endpoint;
+    else if (endpoint == -1)
+        mask = 0;
+    else
+        mask &= ~(1u << endpoint);
+    usb_write(reg, (uint8_t)mask);
+    usb_write(reg + 1, (uint8_t)(mask >> 8));
+    interrupt_unlock();
+}
+
+void usb_enable_tx(unsigned endpoint)
+{
+    update_interrupt(USB_INTRTXE, (int)endpoint, true);
+}
+
+void usb_disable_tx(int endpoint)
+{
+    update_interrupt(USB_INTRTXE, endpoint, false);
+}
+
+void usb_enable_rx(unsigned endpoint)
+{
+    update_interrupt(USB_INTRRXE, (int)endpoint, true);
+}
+
+void usb_disable_rx(int endpoint)
+{
+    update_interrupt(USB_INTRRXE, endpoint, false);
+}
+
+static UsbInterrupts read_events(unsigned bus, unsigned tx, unsigned rx)
+{
+    UsbInterrupts flags;
+    critical_enter();
+    flags.bus = usb_read(bus);
+    flags.tx = read_pair(tx);
+    flags.rx = read_pair(rx);
+    interrupt_unlock();
+    return flags;
+}
+
+/* Read the latched events before sampling the interrupt enable masks. */
+UsbInterrupts usb_pending_events(void)
+{
+    return read_events(USB_INTRUSB, USB_INTRTX, USB_INTRRX);
+}
+
+UsbInterrupts usb_enabled_events(void)
+{
+    return read_events(USB_INTRUSBE, USB_INTRTXE, USB_INTRRXE);
+}

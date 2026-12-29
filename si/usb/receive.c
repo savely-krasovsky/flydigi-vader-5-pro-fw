@@ -1,8 +1,9 @@
 #include "usb/receive.h"
+#include "driver/usb.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
-#include "usb/controller.h"
 #include "usb/endpoint.h"
+#include "usb/endpoint_config.h"
 #include "usb/hid.h"
 #include "usb/usb_state.h"
 #include <string.h>
@@ -11,19 +12,6 @@ uint8_t hid_rx[USB_DMA_STRIDE] __attribute__((section(".usb_hid_dma")));
 uint8_t usb_aux_tx[USB_PACKET_SIZE + 2] __attribute__((section(".usb_hid_dma")));
 
 enum { RX_STATUS_CLEAR = 0x174 };
-
-static unsigned received(unsigned endpoint)
-{
-    critical_enter();
-    usb_select(endpoint);
-    unsigned count = 0;
-    if (usb_read(USB_RXCSR_L) & USB_RX_READY) {
-        count = usb_read(USB_RXCOUNT_L);
-        count |= usb_read(USB_RXCOUNT_H) << 8;
-    }
-    interrupt_unlock();
-    return count;
-}
 
 unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode)
 {
@@ -36,7 +24,7 @@ unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, Us
     do {
         if ((int32_t)deadline < (int32_t)uptime_ticks())
             return 0;
-        unsigned count = received(endpoint);
+        unsigned count = usb_rx_count(endpoint);
         if (count) {
             unsigned status = usb_rx_status(endpoint);
             uint8_t *packet = usb_take_rx(endpoint);

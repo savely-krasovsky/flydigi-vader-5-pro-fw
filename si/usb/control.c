@@ -1,10 +1,15 @@
 #include "usb/control.h"
-#include "driver/br23.h"
-#include "kernel/interrupt.h"
-#include "usb/controller.h"
+#include "driver/usb.h"
 #include "usb/endpoint.h"
 #include "usb/usb_state.h"
 #include <string.h>
+
+void usb_control_read(uint8_t *destination, unsigned length)
+{
+    UsbEndpoints *endpoints = usb_state.endpoints[0];
+    if (endpoints)
+        memcpy(destination, endpoints->control, length);
+}
 
 uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
 {
@@ -21,23 +26,6 @@ uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsi
     if (buffer != data && device->remaining)
         memcpy(buffer, data, device->remaining);
     return buffer;
-}
-
-unsigned usb_control_status(void)
-{
-    critical_enter();
-    usb_select(0);
-    unsigned status = usb_read(USB_CSR0);
-    interrupt_unlock();
-    return status;
-}
-
-void usb_control_write(unsigned command)
-{
-    critical_enter();
-    usb_select(0);
-    usb_write(USB_CSR0, command);
-    interrupt_unlock();
 }
 
 void usb_ack_status(void)
@@ -65,7 +53,7 @@ static void write_packet(const void *data, unsigned count)
     UsbEndpoints *endpoints = usb_state.endpoints[0];
     if (endpoints) {
         memcpy(endpoints->control, data, count);
-        USB_COUNTS[0] = count;
+        usb_set_tx_count(0, count);
     }
 }
 

@@ -1,5 +1,5 @@
 #include "usb/mass.h"
-#include "driver/br23.h"
+#include "driver/usb.h"
 #include "kernel/context.h"
 #include "kernel/heap.h"
 #include "kernel/mutex.h"
@@ -7,9 +7,9 @@
 #include "kernel/task.h"
 #include "kernel/task_config.h"
 #include "usb/control.h"
-#include "usb/controller.h"
 #include "usb/endpoint_config.h"
 #include "usb/mass_state.h"
+#include "usb/media.h"
 #include "usb/scsi.h"
 #include "usb/usb_state.h"
 #include <string.h>
@@ -22,6 +22,36 @@ static const uint8_t mass_interface[] = {
     USB_INTERFACE(0, 2, STORAGE_CLASS, SCSI_COMMANDS, BULK_ONLY, 0),
     USB_ENDPOINT(USB_IN | USB_MASS_ENDPOINT, USB_BULK, USB_PACKET_SIZE, 1),
     USB_ENDPOINT(USB_MASS_ENDPOINT, USB_BULK, USB_PACKET_SIZE, 1)};
+
+enum { SECTOR_BUFFER = 2 * BANK_SIZE };
+
+int mass_start(void)
+{
+    if (mass_state.storage)
+        return 0;
+
+    mass_state.storage = heap_zero(sizeof(MassStorage));
+    if (!mass_state.storage)
+        return -1;
+    mass_state.storage->buffer = malloc(SECTOR_BUFFER);
+    if (!mass_state.storage->buffer)
+        return -1;
+    mass_state.storage->media = NULL;
+    return 0;
+}
+
+int mass_stop(void)
+{
+    if (mass_state.storage) {
+        if (mass_state.storage->buffer) {
+            free(mass_state.storage->buffer);
+            mass_state.storage->buffer = NULL;
+        }
+        free(mass_state.storage);
+        mass_state.storage = NULL;
+    }
+    return 0;
+}
 
 unsigned mass_notify(MassNotify notify)
 {
@@ -46,7 +76,7 @@ void mass_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    USB_CONTROL |= USB_EP_DISABLE(USB_MASS_ENDPOINT);
+    usb_disable_endpoint(USB_MASS_ENDPOINT);
 }
 
 void mass_receive(UsbDevice *device, unsigned endpoint)
@@ -111,7 +141,7 @@ static void open_storage(UsbDevice *device, const UsbRequest *request)
     usb_open_endpoint(USB_IN | USB_MASS_ENDPOINT, USB_BULK, false, usb_bulk.tx);
     usb_open_endpoint(USB_MASS_ENDPOINT, USB_BULK, true, usb_bulk.rx);
     usb_state.rx[USB_MASS_ENDPOINT] = mass_receive;
-    USB_CONTROL &= ~USB_EP_DISABLE(USB_MASS_ENDPOINT);
+    usb_enable_endpoint(USB_MASS_ENDPOINT);
     *lun = 0;
     usb_stage(device, request->length, lun, 1);
 }

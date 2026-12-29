@@ -45,7 +45,7 @@ state, [gamepad](gamepad.md) and lights.
 A firmware update over the [serial profile](../bluetooth/serial.c) pauses the
 task. The pause ends 101 iterations of three ticks after the last packet, about
 3 seconds. Main still gets its SPI replies meanwhile. The task stops for any
-nonzero pause value, but [USB reports](../usb/endpoint.c) only for 1.
+nonzero pause value, but [USB reports](../apps/gamepad/usb/hid.c) only for 1.
 
 ## Battery
 

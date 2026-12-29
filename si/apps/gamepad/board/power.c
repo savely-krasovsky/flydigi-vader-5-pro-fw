@@ -6,11 +6,10 @@
 #include "driver/power.h"
 #include "driver/rtc_gpio.h"
 #include "driver/shutdown.h"
+#include "driver/usb.h"
 #include "driver/wakeup.h"
 #include "system/settings.h"
 #include "usb/bus.h"
-#include "usb/controller.h"
-#include "usb/device.h"
 
 const PowerConfig board_power = {
     .oscillator_hz = CRYSTAL_HZ,

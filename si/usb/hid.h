@@ -17,14 +17,17 @@ enum { HID_FIRST_READY = 1, HID_SECOND_READY = 2 };
 /* A bit of link_flags(). */
 enum { USB_ADDRESS_SET = 1u << 0 };
 
+unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface);
+void hid_reset(UsbDevice *device, unsigned interface);
+void hid_open_endpoints(void);
+void hid_expect_report(UsbDevice *device);
+
+/* Gamepad-specific report descriptors and SET_REPORT processing. */
 unsigned hid_descriptor_length(unsigned interface);
 const uint8_t *hid_descriptor(unsigned interface);
-void hid_expect_report(UsbDevice *device);
 unsigned hid_set_report(UsbDevice *device, UsbRequest *request);
 
 /* The options record that a pairing over USB marks as changed. */
 void features_load(void);
-
-void usb_control_read(uint8_t *destination, unsigned length);
 
 #endif

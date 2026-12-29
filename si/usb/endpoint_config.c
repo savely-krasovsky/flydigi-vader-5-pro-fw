@@ -1,7 +1,6 @@
 #include "usb/endpoint_config.h"
-#include "driver/br23.h"
+#include "driver/usb.h"
 #include "kernel/interrupt.h"
-#include "usb/controller.h"
 #include "usb/endpoint.h"
 #include "usb/usb_state.h"
 
@@ -10,33 +9,40 @@ UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
 
 enum { MAX_PACKET = 0x3ff };
 
-/* Both directions use a pair of indirect registers. Disabling -1 clears
- * both bytes, but still reads the previous mask. */
-#define UPDATE_INTERRUPT(reg, endpoint, enable)                                                    \
-    do {                                                                                           \
-        int line = (endpoint);                                                                     \
-        critical_enter();                                                                          \
-        unsigned mask = usb_read(reg);                                                             \
-        mask |= usb_read((reg) + 1) << 8;                                                          \
-        if (enable)                                                                                \
-            mask |= 1u << line;                                                                    \
-        else if (line == -1)                                                                       \
-            mask = 0;                                                                              \
-        else                                                                                       \
-            mask &= (uint16_t)~(1u << line);                                                       \
-        usb_write(reg, (uint8_t)mask);                                                             \
-        usb_write((reg) + 1, (uint8_t)(mask >> 8));                                                \
-        interrupt_unlock();                                                                        \
-    } while (0)
-
-void usb_enable_tx(unsigned endpoint)
+void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer)
 {
-    UPDATE_INTERRUPT(USB_INTRTXE, endpoint, true);
+    UsbEndpoints *endpoints = usb_state.endpoints[port];
+    if (!endpoints)
+        return;
+    usb_set_rx_dma(endpoint, buffer);
+    if (!endpoint)
+        endpoints->control = buffer;
+    else
+        endpoints->rx[endpoint - 1] = (uintptr_t)buffer;
 }
 
-void usb_disable_tx(int endpoint)
+uint8_t *usb_take_rx(unsigned endpoint)
 {
-    UPDATE_INTERRUPT(USB_INTRTXE, endpoint, false);
+    UsbEndpoints *endpoints = usb_state.endpoints[0];
+    if (!endpoints)
+        return NULL;
+    if (!endpoint)
+        return endpoints->control;
+    unsigned slot = endpoint - 1;
+    uintptr_t first = endpoints->rx_bank[slot];
+    uintptr_t active = endpoints->rx[slot];
+    if (!first)
+        return (uint8_t *)active;
+
+    /* The bank pair owns the returned address. Any assignment other
+     * than the first bank selects the second, including a cleared DMA
+     * address. Rearm the other bank before returning the completed one. */
+    if (active == first) {
+        usb_assign_rx(0, endpoint, (uint8_t *)(first + USB_DMA_STRIDE));
+        return (uint8_t *)usb_state.endpoints[0]->rx_bank[slot];
+    }
+    usb_assign_rx(0, endpoint, (uint8_t *)first);
+    return (uint8_t *)(usb_state.endpoints[0]->rx_bank[slot] + USB_DMA_STRIDE);
 }
 
 /* The SDK indexes data endpoint tables from one. In the EP0 path it
@@ -47,23 +53,12 @@ static inline uint32_t *endpoint_entry(uint32_t *table, unsigned endpoint)
     return (uint32_t *)((uintptr_t)table + (endpoint - 1) * sizeof *table);
 }
 
-void usb_set_rx_bank(unsigned endpoint, const uint8_t *buffer)
+static void usb_set_rx_bank(unsigned endpoint, const uint8_t *buffer)
 {
     UsbEndpoints *endpoints = usb_state.endpoints[0];
     if (endpoints)
         *endpoint_entry(endpoints->rx_bank, endpoint) = (uintptr_t)buffer;
 }
-
-void usb_enable_rx(unsigned endpoint)
-{
-    UPDATE_INTERRUPT(USB_INTRRXE, endpoint, true);
-}
-
-void usb_disable_rx(int endpoint)
-{
-    UPDATE_INTERRUPT(USB_INTRRXE, endpoint, false);
-}
-#undef UPDATE_INTERRUPT
 
 void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint8_t *buffer)
 {
@@ -71,14 +66,11 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
         UsbEndpoints *endpoints = usb_state.endpoints[0];
         unsigned endpoint = address & USB_ENDPOINT_MASK;
         if (endpoints) {
-            if (!endpoint) {
-                USB_CONTROL_ADDRESS = (uintptr_t)buffer;
+            usb_set_tx_dma(endpoint, buffer);
+            if (!endpoint)
                 endpoints->control = buffer;
-            } else {
-                unsigned slot = endpoint - 1;
-                USB_DMA[slot].tx = (uintptr_t)buffer;
-                endpoints->tx[slot] = (uintptr_t)buffer;
-            }
+            else
+                endpoints->tx[endpoint - 1] = (uintptr_t)buffer;
             *endpoint_entry(endpoints->tx_size, endpoint) = USB_PACKET_SIZE;
         }
         critical_enter();

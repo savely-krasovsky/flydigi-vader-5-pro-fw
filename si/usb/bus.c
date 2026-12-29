@@ -1,31 +1,16 @@
 #include "usb/bus.h"
-#include "driver/br23.h"
 #include "driver/p33.h"
+#include "driver/usb.h"
 #include "kernel/heap.h"
-#include "usb/controller.h"
 #include "usb/interface.h"
-#include "usb/mass.h"
-#include "usb/mass_state.h"
-#include "usb/media.h"
 #include "usb/usb_state.h"
 #include <string.h>
-
-void usb_set_address(unsigned address)
-{
-    critical_enter();
-    usb_select(0);
-    usb_write(USB_FADDR, address);
-    interrupt_unlock();
-}
 
 void usb_bus_reset(UsbDevice *device)
 {
     usb_state.workspace->device.state = USB_DEFAULT;
     usb_set_address(0);
-    /* The controller gates each data endpoint separately. EP0 remains
-     * available for setup packets while the interfaces reset. */
-    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; endpoint++)
-        USB_CONTROL |= USB_EP_DISABLE(endpoint);
+    usb_disable_data_endpoints(USB_ENDPOINTS);
 
     if (usb_state.workspace)
         for (unsigned i = 0; i < USB_INTERFACES; i++)
@@ -40,26 +25,10 @@ void usb_resume_reset(void)
 
 void usb_resume(void)
 {
-    USB_CONTROL |= USB_PHY_ON;
-    USB_IO &= ~USB_PIN_MODE;
+    usb_phy_resume();
     usb_set_address(usb_state.workspace->device.address);
     usb_state.workspace->device.state = USB_ADDRESSED;
 }
-
-void usb_suspend(void)
-{
-    enum { DP_PULLUP = 1u << 6, DP_PULLDOWN = 1u << 4, DP_INPUT = 1u << 2 };
-    USB_IO |= DP_PULLUP;
-    USB_IO &= ~DP_PULLDOWN;
-    USB_IO |= USB_PIN_MODE;
-    USB_CONTROL &= ~USB_PHY_ON;
-    USB_IO |= DP_INPUT;
-    USB_IO |= USB_PIN_MODE;
-    USB_CONTROL &= ~USB_PHY_ON;
-    usb_read(USB_INTRUSB);
-}
-
-enum { SECTOR_BUFFER = 2 * BANK_SIZE };
 
 bool usb_reserve_memory(UsbPort *port)
 {
@@ -74,34 +43,6 @@ void usb_free_memory(UsbPort *port)
         free(port->memory);
         port->memory = NULL;
     }
-}
-
-int mass_start(void)
-{
-    if (mass_state.storage)
-        return 0;
-
-    mass_state.storage = heap_zero(sizeof(MassStorage));
-    if (!mass_state.storage)
-        return -1;
-    mass_state.storage->buffer = malloc(SECTOR_BUFFER);
-    if (!mass_state.storage->buffer)
-        return -1;
-    mass_state.storage->media = NULL;
-    return 0;
-}
-
-int mass_stop(void)
-{
-    if (mass_state.storage) {
-        if (mass_state.storage->buffer) {
-            free(mass_state.storage->buffer);
-            mass_state.storage->buffer = NULL;
-        }
-        free(mass_state.storage);
-        mass_state.storage = NULL;
-    }
-    return 0;
 }
 
 static void bind_endpoints(uint8_t port, void *storage)

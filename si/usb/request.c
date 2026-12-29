@@ -1,10 +1,8 @@
 #include "usb/request.h"
-#include "driver/br23.h"
+#include "driver/usb.h"
 #include "usb/control.h"
-#include "usb/controller.h"
 #include "usb/descriptor.h"
 #include "usb/endpoint.h"
-#include "usb/hid.h"
 #include "usb/usb_state.h"
 
 enum { REMOTE_WAKEUP = 1, TEST_MODE = 2 };
@@ -92,8 +90,7 @@ static void set_configuration(uint8_t *phase, const UsbRequest *request)
         case 0:
             *phase = USB_IDLE;
             active->state = USB_ADDRESSED;
-            for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; endpoint++)
-                USB_CONTROL |= USB_EP_DISABLE(endpoint);
+            usb_disable_data_endpoints(USB_ENDPOINTS);
             break;
         case FIRST_CONFIGURATION:
             *phase = USB_IDLE;

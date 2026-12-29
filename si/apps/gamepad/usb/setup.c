@@ -1,19 +1,14 @@
 #include "usb/standard.h"
-#include "driver/br23.h"
+#include "driver/usb.h"
 #include "kernel/task.h"
 #include "system/cable.h"
 #include "system/connection.h"
 #include "system/flags.h"
 #include "system/mode_state.h"
 #include "usb/control.h"
-#include "usb/controller.h"
 #include "usb/device.h"
-#include "usb/endpoint_config.h"
 #include "usb/hid.h"
-#include "usb/interface.h"
 #include "usb/irq.h"
-#include "usb/receive.h"
-#include "usb/usb_state.h"
 
 /* Bits of link_flags(), and SECURITY_STRING of report_flags(). */
 enum { USB_ENUMERATED = 1u << 8, USB_DATA_READY = 1u << 21, SECURITY_STRING = 1u << 14 };
@@ -43,13 +38,7 @@ static void set_configuration(void)
     link_flags_set(USB_ADDRESS_SET);
     link_flags_set(USB_DATA_READY);
     cable_set_phase(CABLE_CONFIGURED);
-    usb_open_endpoint(USB_IN | USB_REPORT_IN, USB_INTERRUPT, false, usb_bulk.tx);
-    if (mode_state()->mode == MODE_USB_COMPOSITE)
-        usb_open_endpoint(USB_IN | USB_AUX_IN, USB_INTERRUPT, false, usb_aux_tx);
-    usb_state.rx[USB_REPORT_OUT] = hid_receive;
-    usb_open_endpoint(USB_REPORT_OUT, USB_INTERRUPT, true, hid_rx);
-    USB_CONTROL &= ~USB_EP_DISABLE(USB_REPORT_OUT);
-    USB_CONTROL &= ~USB_EP_DISABLE(USB_REPORT_IN);
+    hid_open_endpoints();
     if (mode_state()->mode == MODE_XINPUT)
         link_flags_set(PEER_LINKED);
 }
@@ -75,8 +64,7 @@ static unsigned endpoint_setup(UsbDevice *device, const UsbRequest *request)
     bool input = (request->index & USB_IN) != 0;
     unsigned endpoint = request->index & USB_ENDPOINT_MASK;
     uint8_t *buffer = device->buffer;
-    UsbEndpointRole role = usb_endpoint_role(endpoint);
-    if (role == EP_CONTROL)
+    if (!endpoint)
         return 0;
     /* Only GET_STATUS can succeed. */
     switch (request->request) {
@@ -88,7 +76,8 @@ static unsigned endpoint_setup(UsbDevice *device, const UsbRequest *request)
         case USB_GET_STATUS:
             if (!prepare_endpoint_request(device))
                 break;
-            if ((input && endpoint == USB_REPORT_IN) || usb_accepts_output(role, endpoint)) {
+            /* The board accepts EP2 in both directions, even outside composite mode. */
+            if ((input && endpoint == USB_REPORT_IN) || endpoint == USB_REPORT_OUT) {
                 buffer[0] = 0;
                 buffer[1] = 0;
                 usb_stage(device, request->length, buffer, 2);

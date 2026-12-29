@@ -30,6 +30,7 @@ _Static_assert(sizeof(MassTransfer) == 20 && offsetof(MassTransfer, sector) == 8
                    offsetof(MassTransfer, transferred) == 16,
                "bulk transfer");
 
+void mass_open_media(const char *name);
 void mass_close_media(void);
 unsigned mass_ready(Device *media);
 unsigned mass_send(const uint8_t *data, unsigned length);

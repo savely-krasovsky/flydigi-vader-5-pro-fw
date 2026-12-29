@@ -1,6 +1,6 @@
 #include "usb/scsi.h"
 #include "driver/boot.h"
-#include "usb/endpoint_config.h"
+#include "driver/usb.h"
 #include "usb/mass.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"

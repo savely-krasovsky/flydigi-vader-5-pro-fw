@@ -72,18 +72,11 @@ _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 
 
 unsigned usb_register_setup(unsigned interface, UsbHandler handler);
 unsigned usb_register_reset(unsigned interface, UsbReset handler);
-unsigned usb_read_power(void);
-void usb_write_power(unsigned value);
-void usb_enable_events(unsigned mask);
-void usb_disable(void);
-
-/* Provided by control/: ends the Bluetooth connection before a mode reset. */
+/* Provided by apps/gamepad/: ends the Bluetooth connection before a mode reset. */
 void usb_release_radio(void);
 
 void usb_events_reset(void);
 
 void usb_device_dispatch(SystemEvent *event, void *context);
-
-void mass_open_media(const char *name);
 
 #endif

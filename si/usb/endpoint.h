@@ -45,6 +45,7 @@ _Static_assert(offsetof(UsbBulkBuffers, rx) == 136 && sizeof(UsbBulkBuffers) == 
                "EP1 bulk DMA banks");
 
 unsigned usb_send(const uint8_t *buffer, unsigned length);
+/* The gamepad controls report pacing on EP1. */
 void usb_send_report(const uint8_t *buffer, uint8_t length);
 
 #endif

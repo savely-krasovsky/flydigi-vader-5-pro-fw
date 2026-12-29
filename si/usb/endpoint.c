@@ -1,23 +1,10 @@
 #include "usb/endpoint.h"
-#include "driver/br23.h"
-#include "kernel/interrupt.h"
+#include "driver/usb.h"
 #include "kernel/tick.h"
-#include "system/cable.h"
-#include "system/pacing.h"
-#include "usb/controller.h"
 #include "usb/usb_state.h"
-#include <stdbool.h>
 #include <string.h>
 
 enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
-
-void usb_send_report(const uint8_t *buffer, uint8_t length)
-{
-    if (pacing_state()->paused == 1)
-        return;
-    if (cable_state()->linked & 1)
-        usb_send(buffer, length);
-}
 
 static inline uint8_t *tx_buffer(void)
 {
@@ -31,16 +18,6 @@ static inline unsigned tx_capacity(void)
     return endpoints ? endpoints->tx_size[0] : 0;
 }
 
-static unsigned usb_tx_status(void)
-{
-    critical_enter();
-    usb_select(USB_REPORT_IN);
-    unsigned status = usb_read(USB_TXCSR_L);
-    status |= usb_read(USB_TXCSR_H) << 8;
-    interrupt_unlock();
-    return status;
-}
-
 unsigned usb_send(const uint8_t *buffer, unsigned length)
 {
     uint8_t *dma = tx_buffer();
@@ -50,7 +27,7 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
     for (;;) {
         if ((int32_t)deadline < (int32_t)uptime_ticks())
             return 0;
-        unsigned status = usb_tx_status();
+        unsigned status = usb_tx_status(USB_REPORT_IN);
         if (!(status & USB_CSR_ISO)) {
             if (status & UNDERRUN) {
                 usb_write_tx_csr(USB_REPORT_IN, status & ~(UNDERRUN | PACKET_READY));
@@ -68,8 +45,8 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
             memcpy(dma, buffer, count);
             buffer += count;
         }
-        USB_COUNTS[USB_REPORT_IN] = count;
-        usb_write_tx_csr(USB_REPORT_IN, usb_tx_status() | PACKET_READY);
+        usb_set_tx_count(USB_REPORT_IN, count);
+        usb_write_tx_csr(USB_REPORT_IN, usb_tx_status(USB_REPORT_IN) | PACKET_READY);
         remaining -= count;
         if (!remaining)
             return length;

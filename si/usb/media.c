@@ -1,10 +1,19 @@
 #include "usb/media.h"
+#include "driver/usb.h"
 #include "kernel/mutex.h"
-#include "usb/controller.h"
 #include "usb/endpoint.h"
 #include "usb/mass_state.h"
 
 const DiskInquiry disk_inquiry = {0, 0x80, 2, 2, 32, {0}, "BR23    ", "UDISK           ", "1.00"};
+
+void mass_open_media(const char *name)
+{
+    if (mass_state.storage && !mass_state.storage->media) {
+        mass_state.storage->media = device_open(name, NULL);
+        if (mass_state.storage->media)
+            mass_state.storage->ejected = 0;
+    }
+}
 
 void mass_close_media(void)
 {

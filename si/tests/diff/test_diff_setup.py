@@ -216,6 +216,12 @@ def test_config(elf, app):
         total, interfaces = pair.factory.read(DATA+2, "HB")
         require(total == length and interfaces == len(members)+(mode == 12 and "hid" in members),
                 "Configuration descriptor header")
+        # bMaxPower uses units of 2 mA. Composite mode advertises 350 mA
+        # regardless of which classes supplied the interface descriptors.
+        milliamps = 350 if mode == 12 else 500
+        for cpu in pair.both:
+            require(cpu.read(DATA+7, "BB") == (0x80, milliamps // 2),
+                    "Bus-powered gamepad configuration")
         offset = 0
         while offset < total:
             length, = pair.factory.read(DATA+offset, "B")

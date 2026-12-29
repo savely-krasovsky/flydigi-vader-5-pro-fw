@@ -48,6 +48,8 @@ typedef union {
     Semaphore *stopped;
 } MassPayload;
 
+int mass_start(void);
+int mass_stop(void);
 void mass_wake(UsbDevice *device);
 bool mass_launch(void);
 int mass_shutdown(void);

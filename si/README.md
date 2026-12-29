@@ -72,6 +72,11 @@ device settings and board hooks. For example, the
 [charger driver](cpu/br23/charger_start.c) reads the settings that the
 [board](apps/gamepad/board/devices.c) passes through the device node.
 
+The [Bluetooth task and profile](apps/gamepad/bt/) and the
+[USB descriptors and reports](apps/gamepad/usb/) belong to the gamepad.
+The [Bluetooth stack](bluetooth/) and [USB device stack](usb/) provide the
+transport interfaces and keep their buffers private.
+
 Elsewhere a `.c` file usually has a header of the same name. A header on its
 own holds types or local state. A source file can also implement a hook
 declared by another module or by a vendor library.

@@ -1,28 +1,12 @@
 #include "usb/irq.h"
-#include "driver/br23.h"
 #include "driver/p33.h"
+#include "driver/usb.h"
 #include "system/connection.h"
 #include "system/flags.h"
 #include "usb/bus.h"
 #include "usb/control.h"
-#include "usb/controller.h"
 #include "usb/request.h"
 #include "usb/usb_state.h"
-
-enum { ENABLE_IO = 1u << 12, INPUT_PINS = 3u << 2 };
-
-static UsbInterrupts enabled_events(void)
-{
-    UsbInterrupts flags;
-    critical_enter();
-    flags.bus = usb_read(USB_INTRUSBE);
-    flags.tx = usb_read(USB_INTRTXE);
-    flags.tx |= usb_read(USB_INTRTXE + 1) << 8;
-    flags.rx = usb_read(USB_INTRRXE);
-    flags.rx |= usb_read(USB_INTRRXE + 1) << 8;
-    interrupt_unlock();
-    return flags;
-}
 
 static void finish_setup(UsbDevice *device)
 {
@@ -44,10 +28,7 @@ static void finish_setup(UsbDevice *device)
             usb_stall();
             while (!(usb_control_status() & USB_SENT_STALL)) {
             }
-            /* The meaning of these bits is unknown. */
-            while (USB_CONTROL & 0x30000) {
-            }
-            USB_IO |= USB_PIN_MODE | INPUT_PINS;
+            usb_phy_input(true);
             usb_set_address(address);
             device->address = 0;
             break;
@@ -111,7 +92,7 @@ static void control_irq(UsbDevice *device)
             if (status & USB_RX_READY) {
                 device->phase = USB_IDLE;
                 usb_set_address(0);
-                USB_IO &= ~USB_PIN_MODE;
+                usb_phy_input(false);
             }
             break;
         default:
@@ -149,7 +130,7 @@ INTERRUPT void usb_irq(void)
     /* Drain pending stores before reading the controller status. */
     __asm__ volatile("ssync;");
     UsbInterrupts pending = usb_pending_events();
-    UsbInterrupts enabled = enabled_events();
+    UsbInterrupts enabled = usb_enabled_events();
     unsigned bus = pending.bus & enabled.bus;
     unsigned tx = pending.tx & enabled.tx;
     unsigned rx = pending.rx & enabled.rx;
@@ -158,7 +139,7 @@ INTERRUPT void usb_irq(void)
     UsbWorkspace *workspace = usb_state.workspace;
     UsbDevice *device =
         workspace ? &workspace->device : (UsbDevice *)offsetof(UsbWorkspace, device);
-    USB_IO |= ENABLE_IO;
+    usb_phy_enable_io();
     bus_events(device, bus);
     if ((tx & 1) && usb_state.workspace)
         control_irq(device);

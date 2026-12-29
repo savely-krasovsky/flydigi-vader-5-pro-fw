@@ -1,20 +1,18 @@
 #include "usb/device.h"
 #include "base/state.h"
-#include "driver/br23.h"
 #include "driver/clock.h"
-#include "kernel/interrupt.h"
+#include "driver/usb.h"
 #include "usb/bus.h"
-#include "usb/controller.h"
 #include "usb/mass.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"
 #include "usb/mode.h"
 #include "usb/usb_state.h"
-#include <string.h>
+
+UsbState usb_state;
 
 /* Both registration functions accept slot five, one beyond the dispatch
  * table. */
-
 unsigned usb_register_setup(unsigned interface, UsbHandler handler)
 {
     if (interface > USB_INTERFACES)
@@ -44,23 +42,6 @@ MODULE_STATE uint8_t connected_port;
 enum { SD_INSERT, SD_REMOVE };
 enum { USB_CLOCK_HZ = 192000000 };
 
-void usb_disable(void)
-{
-    USB_CONTROL = 0;
-    USB_CONTROL1 = 0;
-    USB_IO = 0;
-    USB_IO1 = 0;
-}
-
-void mass_open_media(const char *name)
-{
-    if (mass_state.storage && !mass_state.storage->media) {
-        mass_state.storage->media = device_open(name, NULL);
-        if (mass_state.storage->media)
-            mass_state.storage->ejected = 0;
-    }
-}
-
 static void connect(const char *port)
 {
     connected_port = port[2] - '0';
@@ -71,7 +52,7 @@ static void connect(const char *port)
 
 static void disconnect(void)
 {
-    USB_CONTROL &= ~USB_CONNECT;
+    usb_phy_disconnect();
     if (mass_notify(NULL)) {
         mass_close_media();
         mass_shutdown();
@@ -124,26 +105,4 @@ void usb_device_dispatch(SystemEvent *event, void *context)
 void usb_events_reset(void)
 {
     connected_port = 0;
-}
-
-void usb_write_power(unsigned value)
-{
-    critical_enter();
-    usb_write(USB_POWER, value);
-    interrupt_unlock();
-}
-
-void usb_enable_events(unsigned mask)
-{
-    critical_enter();
-    usb_write(USB_INTRUSBE, mask);
-    interrupt_unlock();
-}
-
-unsigned usb_read_power(void)
-{
-    critical_enter();
-    unsigned value = usb_read(USB_POWER);
-    interrupt_unlock();
-    return value;
 }

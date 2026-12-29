@@ -8,16 +8,7 @@
     9, 4, number, 0, endpoints, type, subclass, protocol, name
 #define USB_ENDPOINT(address, type, size, interval) 7, 5, address, type, size, 0, interval
 
-/* Endpoint roles used by the board's standard endpoint filter. */
-typedef enum { EP_OUT, EP_CONTROL, EP_UNAVAILABLE = -1 } UsbEndpointRole;
-
-UsbEndpointRole usb_endpoint_role(uint8_t endpoint);
-bool usb_accepts_output(UsbEndpointRole role, uint8_t endpoint);
-
 void usb_set_part(uint8_t port, unsigned slot, UsbPart builder);
 unsigned usb_configuration(unsigned port, uint8_t *output);
-
-unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface);
-void hid_reset(UsbDevice *device, unsigned interface);
 
 #endif

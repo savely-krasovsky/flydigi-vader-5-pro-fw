@@ -409,6 +409,8 @@ def test_enumeration(elf, app):
         require(pair.factory.read(controller("motors"), "BB") == (121, 255), "Control rumble")
         for cpu in pair.both:
             check_hid_dma(cpu)
+            aux = cpu.symbols["usb_aux_tx"] if mode == 12 else 0
+            require(cpu.regs[ADDRESS+12] == aux, "EP2 IN DMA only in composite mode")
             cpu.store(RX_DMA, bytes(range(64)))
             cpu.usb.update({(2, 20): 1, (2, 22): 64, (2, 23): 0})
         pair.pulse("HID interrupt OUT", tx=0, rx=4)

@@ -5,6 +5,19 @@
 #include <stddef.h>
 #include <string.h>
 
+/* Half the current in milliamperes that the pad may take from the port. */
+#define MAX_POWER(milliamperes) ((milliamperes) / 2)
+
+static const uint8_t configuration_headers[][USB_CONFIG_HEADER_SIZE] = {
+    {9, USB_DESC_CONFIGURATION, 0, 0, 2, 1, 0, 0x80, MAX_POWER(350)},
+    {9, USB_DESC_CONFIGURATION, 0, 0, 0, 1, 0, 0x80, MAX_POWER(500)}};
+
+const uint8_t *usb_configuration_header(void)
+{
+    return mode_state()->mode == MODE_USB_COMPOSITE ? configuration_headers[0]
+                                                    : configuration_headers[1];
+}
+
 /* A string descriptor holds UTF-16LE text without a terminator. */
 #define USB_STRING(symbol, value)                                                                  \
     static const struct {                                                                          \
