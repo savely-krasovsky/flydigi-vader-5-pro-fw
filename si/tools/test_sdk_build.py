@@ -290,8 +290,9 @@ def check_board(env):
         shutil.copytree(PLATFORM / headers, sdk / headers)
         clock = sdk / headers / "clock.h"
         original = clock.read_text()
+        relative = os.path.relpath(sdk, ROOT / "si")
         command = ["make", "-s", "check-sdk-board", f"PLATFORM={PLATFORM}",
-                   f"SDK_ROOT={sdk}", f"OUT={root}/out"]
+                   f"SDK_ROOT={relative}", f"OUT={root}/out"]
 
         def compare(error=None):
             result = subprocess.run(command, cwd=ROOT / "si", env=env, text=True,

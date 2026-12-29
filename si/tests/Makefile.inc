@@ -49,7 +49,9 @@ PARALLEL := -n $(TEST_JOBS) --dist worksteal
 # SDK comparison also checks their types and initializers against another kit.
 PROBE_CC := $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -isystem $(abspath $(BIN)../include)
 BOARD_CC := $(PROBE_CC) -std=c11
-SDK_PATH = $(abspath $(SDK_ROOT))
+# The SPI probe compiles in its output directory. Make's abspath splits
+# a quoted SDK name such as "BR23 SDK" into two paths.
+SDK_PATH := $(if $(filter /%,$(firstword $(SDK_ROOT))),,$(CURDIR)/)$(SDK_ROOT)
 SDK_INCLUDES = -I"$(SDK_PATH)" -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
                -I"$(SDK_PATH)/include_lib/system/generic" -I"$(SDK_PATH)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
