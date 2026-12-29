@@ -16,7 +16,7 @@ ASSERT(__irq_stack_top - __irq_stack_bottom == 2048, "BR23 interrupt stack")
     /* Leave the SDK RX/TX workspace before the pools. The radio sees
      * offsets relative to the exchange base in each frame. */
     . += 2048;
-    /* Applications without Classic leave both ranges empty. */
+    /* Applications that never start the controller leave both ranges empty. */
     PROVIDE(acl_tx_pool = .);
     *(.bss.acl_tx_pool)
     acl_tx_pool_end = .;

@@ -6,6 +6,8 @@ LinkQuota acl_rx_quotas[BR_EDR_LINKS];
 Semaphore acl_tx_ready;
 
 _Static_assert(sizeof acl_rx_quotas == 8 && sizeof acl_tx_ready == 80, "ACL flow control");
+_Static_assert(BT_ACL_MIN_POOL_SIZE == sizeof(BufferPool) + sizeof(FreeBlock),
+               "ACL pool and initial free block");
 
 static int tx_bytes(void)
 {

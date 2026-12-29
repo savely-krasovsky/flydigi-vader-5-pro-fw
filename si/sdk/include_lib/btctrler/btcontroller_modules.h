@@ -8,7 +8,9 @@ enum { BT_MODULE_CLASSIC = 1, BT_MODULE_LE = 2 };
 /* The application supplies this mask to the BR23 controller archive. */
 extern const int config_btctler_modules;
 
-/* A Classic profile supplies the storage. The controller manages its contents. */
+/* SI initializes both ACL pools whenever it starts the controller, even
+ * with an LE-only vendor mask. This minimum covers just the allocator. */
+enum { BT_ACL_MIN_POOL_SIZE = 56 };
 extern uint32_t acl_tx_pool[];
 extern uint32_t acl_rx_pool[];
 
