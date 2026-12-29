@@ -1,8 +1,8 @@
-#include "sdk/btctrler/sniff_offset.h"
+#include "btctrler/sniff_offset.h"
 #include "include_lib/btctrler/format.h"
-#include "sdk/btctrler/lmp_reply.h"
-#include "sdk/btctrler/sniff_schedule.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/lmp_reply.h"
+#include "btctrler/sniff_schedule.h"
+#include "btctrler/transport.h"
 #include "kernel/fault.h"
 #include <stdlib.h>
 

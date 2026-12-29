@@ -1,5 +1,5 @@
-#include "sdk/btctrler/le_queue.h"
-#include "sdk/btctrler/le_submit.h"
+#include "btctrler/le_queue.h"
+#include "btctrler/le_submit.h"
 #include "driver/ccm.h"
 #include "kernel/assert.h"
 #include "kernel/interrupt.h"

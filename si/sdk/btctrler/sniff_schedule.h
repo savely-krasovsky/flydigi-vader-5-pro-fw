@@ -1,10 +1,10 @@
 #ifndef SI_SNIFF_SCHEDULE_H
 #define SI_SNIFF_SCHEDULE_H
 
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/lmp_opcode.h"
-#include "sdk/btctrler/radio_idle.h"
-#include "sdk/btctrler/sniff.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/lmp_opcode.h"
+#include "btctrler/radio_idle.h"
+#include "btctrler/sniff.h"
 
 /* SniffConnection.state */
 enum {

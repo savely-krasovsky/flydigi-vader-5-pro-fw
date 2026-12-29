@@ -1,7 +1,7 @@
 #ifndef SI_ACCESS_CODE_H
 #define SI_ACCESS_CODE_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 
 void radio_access_parity(uint8_t parity[5], const uint8_t address[6]);
 void radio_fhs(const uint8_t address[6], uint32_t device_class, uint8_t lt_address,

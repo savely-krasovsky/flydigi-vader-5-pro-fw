@@ -1,7 +1,7 @@
 #ifndef SI_TWS_H
 #define SI_TWS_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 
 /* TwsChannel.id: how the peer addresses a channel. */
 enum TwsChannelId {

@@ -1,7 +1,7 @@
-#include "sdk/btctrler/scan_stop.h"
-#include "sdk/btctrler/discovery.h"
-#include "sdk/btctrler/radio_idle.h"
-#include "sdk/btctrler/slots.h"
+#include "btctrler/scan_stop.h"
+#include "btctrler/discovery.h"
+#include "btctrler/radio_idle.h"
+#include "btctrler/slots.h"
 
 void radio_stop_inquiry_scan(void)
 {

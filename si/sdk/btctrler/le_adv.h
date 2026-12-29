@@ -1,8 +1,8 @@
 #ifndef SI_LE_ADV_H
 #define SI_LE_ADV_H
 
-#include "sdk/btctrler/le_link.h"
-#include "sdk/btctrler/le_slot.h"
+#include "btctrler/le_link.h"
+#include "btctrler/le_slot.h"
 
 /* The parameters of the HCI command. The intervals are in radio slots. */
 typedef struct {

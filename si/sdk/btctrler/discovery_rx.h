@@ -1,8 +1,8 @@
 #ifndef SI_DISCOVERY_RX_H
 #define SI_DISCOVERY_RX_H
 
-#include "sdk/btctrler/baseband.h"
-#include "sdk/btctrler/discovery.h"
+#include "btctrler/baseband.h"
+#include "btctrler/discovery.h"
 #include <stdint.h>
 
 /* rx_bit of an ID or FHS packet that starts together with its slot. */

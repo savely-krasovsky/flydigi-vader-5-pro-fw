@@ -26,7 +26,7 @@ container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chi
 
 Keep board wiring, task priorities and host profiles in [apps/gamepad](apps/gamepad/).
 The platform declares callbacks for the application to implement. Use
-[include_lib](include_lib/) across the Bluetooth library boundary.
+[include_lib](sdk/include_lib/) across the Bluetooth library boundary.
 [The linter](tools/check-layers.py) enforces the include rules.
 
 See [building with another SDK or application](../docs/building.md#si-and-the-br23-sdk),

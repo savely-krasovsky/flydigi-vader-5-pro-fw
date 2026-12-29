@@ -1,7 +1,7 @@
 #ifndef SI_LE_SLOT_H
 #define SI_LE_SLOT_H
 
-#include "sdk/btctrler/le_radio.h"
+#include "btctrler/le_radio.h"
 
 LeSlot *le_slot_alloc(void);
 LeRadio *le_radio_alloc(void);

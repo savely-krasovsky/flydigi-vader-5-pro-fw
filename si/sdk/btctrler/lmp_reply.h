@@ -1,8 +1,8 @@
 #ifndef SI_LMP_REPLY_H
 #define SI_LMP_REPLY_H
 
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/lmp_opcode.h"
+#include "btctrler/lmp.h"
+#include "btctrler/lmp_opcode.h"
 
 /* The four answers of LMP. They repeat the number of the request without the
  * transaction bit, and an extended one with its escape opcode. */

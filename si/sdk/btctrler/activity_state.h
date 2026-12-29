@@ -2,7 +2,7 @@
 #define SI_BLUETOOTH_ACTIVITY_STATE_H
 
 #include "base/list.h"
-#include "sdk/btctrler/activity.h"
+#include "btctrler/activity.h"
 #include <stdint.h>
 
 /* Every activity that takes turns on the Classic radio, and the slot timer

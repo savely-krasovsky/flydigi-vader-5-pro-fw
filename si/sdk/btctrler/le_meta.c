@@ -1,8 +1,8 @@
-#include "sdk/btctrler/le_meta.h"
-#include "sdk/btctrler/capabilities.h"
+#include "btctrler/le_meta.h"
+#include "btctrler/capabilities.h"
 #include "include_lib/btctrler/format.h"
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/le_config.h"
+#include "btctrler/le_config.h"
 #include "kernel/assert.h"
 
 static const char update_fields[] = "1H222";

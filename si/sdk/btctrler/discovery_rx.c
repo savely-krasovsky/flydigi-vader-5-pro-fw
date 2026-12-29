@@ -1,10 +1,10 @@
-#include "sdk/btctrler/discovery_rx.h"
-#include "sdk/btctrler/access_code.h"
-#include "sdk/btctrler/discovery.h"
-#include "sdk/btctrler/discovery_port.h"
-#include "sdk/btctrler/exchange.h"
-#include "sdk/btctrler/fhs.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/discovery_rx.h"
+#include "btctrler/access_code.h"
+#include "btctrler/discovery.h"
+#include "btctrler/discovery_port.h"
+#include "btctrler/exchange.h"
+#include "btctrler/fhs.h"
+#include "btctrler/radio_sleep.h"
 #include "driver/br23.h"
 
 enum { ACCEPT_SLOTS = 50 };

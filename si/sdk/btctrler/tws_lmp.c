@@ -1,13 +1,13 @@
-#include "sdk/btctrler/tws_lmp.h"
+#include "btctrler/tws_lmp.h"
 #include "base/state.h"
-#include "sdk/btctrler/audio_queue.h"
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/controller_mail.h"
-#include "sdk/btctrler/lmp_event.h"
-#include "sdk/btctrler/slot_timer.h"
-#include "sdk/btctrler/slots.h"
-#include "sdk/btctrler/tws.h"
-#include "sdk/btctrler/tws_stream.h"
+#include "btctrler/audio_queue.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/controller_mail.h"
+#include "btctrler/lmp_event.h"
+#include "btctrler/slot_timer.h"
+#include "btctrler/slots.h"
+#include "btctrler/tws.h"
+#include "btctrler/tws_stream.h"
 #include <string.h>
 
 MODULE_STATE struct {

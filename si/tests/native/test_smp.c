@@ -1,9 +1,9 @@
 /* The block cipher and the pairing functions against the examples of their
  * specifications. */
-#include "sdk/btstack/aes128.h"
-#include "sdk/btstack/le_session.h"
-#include "sdk/btstack/smp.h"
-#include "sdk/btstack/smp_block.h"
+#include "btstack/aes128.h"
+#include "btstack/le_session.h"
+#include "btstack/smp.h"
+#include "btstack/smp_block.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

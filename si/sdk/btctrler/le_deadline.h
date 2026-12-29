@@ -1,7 +1,7 @@
 #ifndef SI_LE_DEADLINE_H
 #define SI_LE_DEADLINE_H
 
-#include "sdk/btctrler/le_radio.h"
+#include "btctrler/le_radio.h"
 
 uint16_t le_sleep_event(LeSlot *slot);
 uint16_t le_sleep_instant(LeSlot *slot);

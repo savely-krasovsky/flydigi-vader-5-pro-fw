@@ -1,9 +1,9 @@
 #ifndef SI_BLUETOOTH_BASEBAND_H
 #define SI_BLUETOOTH_BASEBAND_H
 
-#include "sdk/btctrler/activity.h"
-#include "sdk/btctrler/bulk.h"
-#include "sdk/btctrler/frame.h"
+#include "btctrler/activity.h"
+#include "btctrler/bulk.h"
+#include "btctrler/frame.h"
 #include "kernel/semaphore.h"
 #include <stdbool.h>
 

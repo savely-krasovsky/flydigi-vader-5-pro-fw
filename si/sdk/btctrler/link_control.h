@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_LINK_CONTROL_H
 #define SI_BLUETOOTH_LINK_CONTROL_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 
 /* The unit of the inquiry length. */
 enum { INQUIRY_UNIT_MS = 1280 };

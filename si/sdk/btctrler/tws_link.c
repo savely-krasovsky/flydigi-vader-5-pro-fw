@@ -1,14 +1,14 @@
-#include "sdk/btctrler/tws_link.h"
+#include "btctrler/tws_link.h"
 #include "base/state.h"
-#include "sdk/btctrler/access_code.h"
-#include "sdk/btctrler/afh.h"
-#include "sdk/btctrler/classic_clock.h"
+#include "btctrler/access_code.h"
+#include "btctrler/afh.h"
+#include "btctrler/classic_clock.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_receive.h"
-#include "sdk/btctrler/lmp_reply.h"
-#include "sdk/btctrler/radio_frame.h"
-#include "sdk/btctrler/radio_sleep.h"
-#include "sdk/btctrler/tws.h"
+#include "btctrler/lmp_receive.h"
+#include "btctrler/lmp_reply.h"
+#include "btctrler/radio_frame.h"
+#include "btctrler/radio_sleep.h"
+#include "btctrler/tws.h"
 #include <string.h>
 
 MODULE_STATE struct {

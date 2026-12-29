@@ -1,4 +1,4 @@
-#include "sdk/classic.h"
+#include "lib/classic.h"
 
 /* The definitions of the inline functions for calls that are not inlined. */
 extern void classic_encryption_key(uint8_t key[16], uint8_t random[16], uint8_t offset[12],

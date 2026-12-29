@@ -3,7 +3,7 @@
 #include "include_lib/btctrler/controller_port.h"
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/le_packet.h"
-#include "sdk/btstack/le_session.h"
+#include "btstack/le_session.h"
 #include "kernel/heap.h"
 #include "system/connection.h"
 #include <stddef.h>

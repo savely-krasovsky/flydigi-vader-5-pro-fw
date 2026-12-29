@@ -1,12 +1,12 @@
-#include "sdk/btctrler/lmp_vendor.h"
-#include "sdk/btctrler/capabilities.h"
-#include "sdk/btctrler/controller_mail.h"
+#include "btctrler/lmp_vendor.h"
+#include "btctrler/capabilities.h"
+#include "btctrler/controller_mail.h"
 #include "include_lib/btctrler/format.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_opcode.h"
-#include "sdk/btctrler/radio_config.h"
-#include "sdk/btctrler/radio_frame.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/lmp_opcode.h"
+#include "btctrler/radio_config.h"
+#include "btctrler/radio_frame.h"
+#include "btctrler/transport.h"
 
 enum { UPDATE_ACKNOWLEDGED = 1 << 1 };
 

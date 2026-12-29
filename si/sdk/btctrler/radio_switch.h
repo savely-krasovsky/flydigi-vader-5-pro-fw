@@ -1,7 +1,7 @@
 #ifndef SI_RADIO_SWITCH_H
 #define SI_RADIO_SWITCH_H
 
-#include "sdk/btctrler/radio_link.h"
+#include "btctrler/radio_link.h"
 
 /* How long either side waits for the other at each step of a role switch. */
 enum {

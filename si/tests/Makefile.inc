@@ -53,7 +53,7 @@ SDK_INCLUDES = -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/includ
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
 check-board-abi: tests/sdk/board.c tests/sdk/clock.c
-	$(BOARD_CC) -I. -fsyntax-only $^
+	$(BOARD_CC) -Isdk -fsyntax-only $^
 check-sdk-headers: tests/sdk/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@for header in spi charge clock; do \
@@ -67,7 +67,7 @@ check-sdk-charge: apps/gamepad/board/charge.c
 check-sdk-clock: tests/sdk/clock.c
 $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check
-	$(BOARD_CC) -I. -c $< -o $(OUT)/board-check/$*.o
+	$(BOARD_CC) -Isdk -c $< -o $(OUT)/board-check/$*.o
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
 
@@ -119,8 +119,7 @@ check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools" "$$root/si"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
-	    cp -R --parents Makefile base cpu driver include_lib kernel linker sdk storage \
-	        system tools usb tests/link/minimal "$$root/si/"; \
+	    cp -R --parents Makefile sdk.mk sdk tools tests/link/minimal "$$root/si/"; \
 	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image \
 	        $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))") \
 	        F5_TOOLS="$(abspath $(F5_TOOLS))" PI32_CLANG="$(abspath $(PI32_CLANG))" \
@@ -138,14 +137,14 @@ NATIVE := $(OUT)/native
 NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
 $(NATIVE)/test_axis: apps/gamepad/profile/axis.c
 $(NATIVE)/test_battery: apps/gamepad/power/battery.c
-$(NATIVE)/test_event_queue: system/event_queue.c
+$(NATIVE)/test_event_queue: sdk/system/event_queue.c
 $(NATIVE)/test_frame: apps/gamepad/link/frame.c
-$(NATIVE)/test_list: base/list.c
+$(NATIVE)/test_list: sdk/base/list.c
 $(NATIVE)/test_reports: apps/gamepad/usb/reports.c
 $(NATIVE)/test_smp: sdk/btstack/aes128.c sdk/btstack/smp_block.c
 $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	@mkdir -p $(@D)
-	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. $(filter %.c,$^) -o $@
+	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -Isdk $(filter %.c,$^) -o $@
 native: $(NATIVE_TESTS)
 	@set -e; for test in $(NATIVE_TESTS); do $$test; done
 

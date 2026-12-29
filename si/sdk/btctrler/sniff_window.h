@@ -1,7 +1,7 @@
 #ifndef SI_SNIFF_WINDOW_H
 #define SI_SNIFF_WINDOW_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include "include_lib/btctrler/radio_setup.h"
 
 typedef enum {

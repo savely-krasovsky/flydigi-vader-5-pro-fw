@@ -1,7 +1,7 @@
 #ifndef SI_LMP_EVENT_H
 #define SI_LMP_EVENT_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 
 typedef enum {
     LINK_OPEN = 1,

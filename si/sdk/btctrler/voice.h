@@ -1,7 +1,7 @@
 #ifndef SI_CLASSIC_VOICE_H
 #define SI_CLASSIC_VOICE_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 
 /* The link type of the HCI connection events. */
 enum LinkType { LINK_TYPE_SCO = 0, LINK_TYPE_ACL = 1, LINK_TYPE_ESCO = 2 };

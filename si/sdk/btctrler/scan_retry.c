@@ -1,6 +1,6 @@
-#include "sdk/btctrler/scan_retry.h"
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/scan_start.h"
+#include "btctrler/scan_retry.h"
+#include "btctrler/lmp.h"
+#include "btctrler/scan_start.h"
 #include "kernel/task_timer.h"
 
 ScanRequest pending_page_scan, pending_inquiry_scan;

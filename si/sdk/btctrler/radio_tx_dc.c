@@ -1,7 +1,7 @@
-#include "sdk/btctrler/radio_tx_dc.h"
-#include "sdk/btctrler/radio_analog.h"
-#include "sdk/btctrler/radio_measure_port.h"
-#include "sdk/btctrler/radio_trim.h"
+#include "btctrler/radio_tx_dc.h"
+#include "btctrler/radio_analog.h"
+#include "btctrler/radio_measure_port.h"
+#include "btctrler/radio_trim.h"
 
 enum { TX_DC_I_SHIFT = 0, SWEEP = 100, SETTLING = 5 };
 enum { FINAL_I, FINAL_Q, INITIAL_I, INITIAL_Q };

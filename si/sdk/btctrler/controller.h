@@ -1,8 +1,8 @@
 #ifndef SI_BLUETOOTH_CONTROLLER_H
 #define SI_BLUETOOTH_CONTROLLER_H
 
-#include "sdk/btctrler/worker.h"
-#include "sdk/btctrler/packet_pool.h"
+#include "btctrler/worker.h"
+#include "btctrler/packet_pool.h"
 
 typedef struct {
     const void *configuration;

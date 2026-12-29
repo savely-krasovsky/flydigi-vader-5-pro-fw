@@ -1,7 +1,7 @@
 #ifndef SI_LE_TIMING_H
 #define SI_LE_TIMING_H
 
-#include "sdk/btctrler/le_radio.h"
+#include "btctrler/le_radio.h"
 
 void le_set_channels(LeRadio *radio, const uint8_t channels[5]);
 void le_set_adv_channels(LeSlot *slot, uint8_t channels);

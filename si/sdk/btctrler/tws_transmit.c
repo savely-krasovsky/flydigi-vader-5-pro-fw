@@ -1,8 +1,8 @@
-#include "sdk/btctrler/tws_transmit.h"
+#include "btctrler/tws_transmit.h"
 #include "base/state.h"
-#include "sdk/btctrler/tws_media.h"
-#include "sdk/btctrler/tws_stream.h"
-#include "sdk/btctrler/tws_transfer.h"
+#include "btctrler/tws_media.h"
+#include "btctrler/tws_stream.h"
+#include "btctrler/tws_transfer.h"
 #include "kernel/assert.h"
 #include "kernel/buffer.h"
 #include <stdbool.h>

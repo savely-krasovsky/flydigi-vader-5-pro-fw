@@ -1,7 +1,7 @@
 #ifndef SI_LE_RX_H
 #define SI_LE_RX_H
 
-#include "sdk/btctrler/le_radio.h"
+#include "btctrler/le_radio.h"
 #include "kernel/interrupt.h"
 
 struct LeLink;

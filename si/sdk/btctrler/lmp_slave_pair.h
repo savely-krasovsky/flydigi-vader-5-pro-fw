@@ -1,8 +1,8 @@
 #ifndef SI_LMP_SLAVE_PAIR_H
 #define SI_LMP_SLAVE_PAIR_H
 
-#include "sdk/btctrler/bulk.h"
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/bulk.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 /* Simple pairing as its responder. */

@@ -1,8 +1,8 @@
-#include "sdk/btctrler/le_disconnect.h"
+#include "btctrler/le_disconnect.h"
 #include "include_lib/btctrler/hci_codes.h"
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/le_config.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/le_config.h"
+#include "btctrler/transport.h"
 
 void le_disconnect_complete(unsigned handle, uint8_t reason)
 {

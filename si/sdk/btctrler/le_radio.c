@@ -1,4 +1,4 @@
-#include "sdk/btctrler/le_radio.h"
+#include "btctrler/le_radio.h"
 #include "driver/br23.h"
 #include "kernel/assert.h"
 

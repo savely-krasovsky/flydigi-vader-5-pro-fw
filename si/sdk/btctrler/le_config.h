@@ -2,8 +2,8 @@
 #define SI_LE_CONFIG_H
 
 #include "base/list.h"
-#include "sdk/btctrler/le_link.h"
-#include "sdk/btctrler/le_rx.h"
+#include "btctrler/le_link.h"
+#include "btctrler/le_rx.h"
 #include <stddef.h>
 #include <stdint.h>
 

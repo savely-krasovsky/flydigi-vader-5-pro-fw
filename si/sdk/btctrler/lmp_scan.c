@@ -1,11 +1,11 @@
-#include "sdk/btctrler/lmp_scan.h"
-#include "sdk/btctrler/capabilities.h"
-#include "sdk/btctrler/discovery.h"
+#include "btctrler/lmp_scan.h"
+#include "btctrler/capabilities.h"
+#include "btctrler/discovery.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/scan_retry.h"
-#include "sdk/btctrler/scan_stop.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/lmp.h"
+#include "btctrler/scan_retry.h"
+#include "btctrler/scan_stop.h"
+#include "btctrler/transport.h"
 #include "kernel/task_timer.h"
 
 /* HCI Write Scan Enable */

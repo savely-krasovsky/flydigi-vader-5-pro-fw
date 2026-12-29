@@ -1,6 +1,6 @@
 #include "include_lib/btstack/hid_input.h"
 #include "include_lib/btstack/channels.h"
-#include "sdk/btstack/classic_session.h"
+#include "btstack/classic_session.h"
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/hid_packet.h"
 #include "include_lib/btstack/le_packet.h"

@@ -1,11 +1,11 @@
-#include "sdk/btstack/le_bonding.h"
-#include "sdk/btstack/aes128.h"
+#include "btstack/le_bonding.h"
+#include "btstack/aes128.h"
 #include "include_lib/btctrler/bytes.h"
 #include "include_lib/btstack/bond_store.h"
-#include "sdk/btstack/le_session.h"
-#include "sdk/btstack/smp.h"
-#include "sdk/btstack/smp_block.h"
-#include "sdk/btstack/smp_packets.h"
+#include "btstack/le_session.h"
+#include "btstack/smp.h"
+#include "btstack/smp_block.h"
+#include "btstack/smp_packets.h"
 #include "kernel/task.h"
 #include <stdbool.h>
 #include <string.h>

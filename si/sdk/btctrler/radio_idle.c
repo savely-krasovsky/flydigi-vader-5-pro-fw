@@ -1,10 +1,10 @@
-#include "sdk/btctrler/radio_idle.h"
+#include "btctrler/radio_idle.h"
 #include "base/state.h"
-#include "sdk/btctrler/activity.h"
-#include "sdk/btctrler/activity_state.h"
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/radio_sleep.h"
-#include "sdk/btctrler/slots.h"
+#include "btctrler/activity.h"
+#include "btctrler/activity_state.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/radio_sleep.h"
+#include "btctrler/slots.h"
 
 /* The turn of the idle activity, when it asks for sleep and for how long. */
 enum { IDLE_SLOTS = 336, SLEEP_DELAY_SLOTS = 8, SLEEP_SLOTS = 322 };

@@ -1,7 +1,7 @@
 #ifndef SI_LE_WATCHDOG_H
 #define SI_LE_WATCHDOG_H
 
-#include "sdk/btctrler/le_callbacks.h"
+#include "btctrler/le_callbacks.h"
 
 void le_supervision_expired(void *context);
 void le_cancel_supervision(LeLink *link);

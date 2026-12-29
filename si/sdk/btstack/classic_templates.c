@@ -1,6 +1,6 @@
-#include "sdk/btstack/classic_templates.h"
-#include "sdk/btstack/acl_reply.h"
-#include "sdk/btstack/services.h"
+#include "btstack/classic_templates.h"
+#include "btstack/acl_reply.h"
+#include "btstack/services.h"
 
 /* The low byte of the only connection handle. */
 enum { ACL_HANDLE = 0x32 };

@@ -1,8 +1,8 @@
 #ifndef SI_LMP_MACHINE_H
 #define SI_LMP_MACHINE_H
 
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/lmp_opcode.h"
+#include "btctrler/lmp.h"
+#include "btctrler/lmp_opcode.h"
 
 enum LmpStage {
     LMP_CONNECT,

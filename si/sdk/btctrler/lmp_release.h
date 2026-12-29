@@ -1,7 +1,7 @@
 #ifndef SI_LMP_RELEASE_H
 #define SI_LMP_RELEASE_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stddef.h>
 #include <stdint.h>
 

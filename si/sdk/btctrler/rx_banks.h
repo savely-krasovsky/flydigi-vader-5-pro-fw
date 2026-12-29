@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_RX_BANKS_H
 #define SI_BLUETOOTH_RX_BANKS_H
 
-#include "sdk/btctrler/exchange.h"
+#include "btctrler/exchange.h"
 
 /* The bank while neither of the two has a packet. */
 enum { NO_BANK = UINT8_MAX };

@@ -2,7 +2,7 @@
 #define SI_LE_RADIO_H
 
 #include "base/list.h"
-#include "sdk/btctrler/packet_pool.h"
+#include "btctrler/packet_pool.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

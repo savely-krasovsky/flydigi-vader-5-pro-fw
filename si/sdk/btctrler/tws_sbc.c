@@ -1,5 +1,5 @@
-#include "sdk/btctrler/tws_sbc.h"
-#include "sdk/btctrler/tws.h"
+#include "btctrler/tws_sbc.h"
+#include "btctrler/tws.h"
 #include <string.h>
 
 SbcMessage sbc_messages[2];

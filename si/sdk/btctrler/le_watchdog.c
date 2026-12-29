@@ -1,8 +1,8 @@
-#include "sdk/btctrler/le_watchdog.h"
+#include "btctrler/le_watchdog.h"
 #include "include_lib/btctrler/hci_codes.h"
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/le_disconnect.h"
-#include "sdk/btctrler/le_service.h"
+#include "btctrler/le_disconnect.h"
+#include "btctrler/le_service.h"
 #include "kernel/assert.h"
 
 void le_cancel_supervision(LeLink *link)

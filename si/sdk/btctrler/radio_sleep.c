@@ -1,8 +1,8 @@
-#include "sdk/btctrler/sniff_window.h"
+#include "btctrler/sniff_window.h"
 #include "kernel/interrupt.h"
 #include "driver/wake_timer.h"
 #include "driver/power.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/radio_sleep.h"
 #include "driver/rc_clock.h"
 
 uint32_t radio_elapsed(uint32_t usec)

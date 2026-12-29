@@ -1,7 +1,7 @@
-#include "sdk/btctrler/le_window.h"
-#include "sdk/btctrler/le_callbacks.h"
-#include "sdk/btctrler/le_control.h"
-#include "sdk/btctrler/le_service.h"
+#include "btctrler/le_window.h"
+#include "btctrler/le_callbacks.h"
+#include "btctrler/le_control.h"
+#include "btctrler/le_service.h"
 #include "kernel/assert.h"
 #include "kernel/task_timer.h"
 

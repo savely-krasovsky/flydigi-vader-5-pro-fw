@@ -1,9 +1,9 @@
-#include "sdk/btctrler/le_pdu.h"
+#include "btctrler/le_pdu.h"
 #include "include_lib/btctrler/bytes.h"
-#include "sdk/btctrler/capabilities.h"
+#include "btctrler/capabilities.h"
 #include "include_lib/btstack/commands.h"
-#include "sdk/btctrler/le_config.h"
-#include "sdk/btctrler/le_control.h"
+#include "btctrler/le_config.h"
+#include "btctrler/le_control.h"
 #include "driver/crypto.h"
 #include <string.h>
 

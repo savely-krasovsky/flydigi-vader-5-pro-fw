@@ -1,7 +1,7 @@
 #ifndef SI_LE_LINK_COMMAND_H
 #define SI_LE_LINK_COMMAND_H
 
-#include "sdk/btctrler/le_link.h"
+#include "btctrler/le_link.h"
 #include <stdint.h>
 
 void le_queue_procedure(LeLink *link, const uint16_t *actions);

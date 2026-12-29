@@ -1,11 +1,11 @@
 #ifndef SI_LMP_AUTHENTICATION_H
 #define SI_LMP_AUTHENTICATION_H
 
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/lmp_cipher.h"
-#include "sdk/btctrler/lmp_release.h"
+#include "btctrler/lmp.h"
+#include "btctrler/lmp_cipher.h"
+#include "btctrler/lmp_release.h"
 #include "kernel/fault.h"
-#include "sdk/classic.h"
+#include "lib/classic.h"
 #include <string.h>
 
 enum { AUTHENTICATION_TIMEOUT_MS = 200 };

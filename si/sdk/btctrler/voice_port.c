@@ -1,10 +1,10 @@
-#include "sdk/btctrler/voice_port.h"
-#include "sdk/btctrler/exchange.h"
-#include "sdk/btctrler/packet_type.h"
-#include "sdk/btctrler/slots.h"
-#include "sdk/btctrler/voice.h"
-#include "sdk/btctrler/voice_dma.h"
-#include "sdk/btctrler/voice_schedule.h"
+#include "btctrler/voice_port.h"
+#include "btctrler/exchange.h"
+#include "btctrler/packet_type.h"
+#include "btctrler/slots.h"
+#include "btctrler/voice.h"
+#include "btctrler/voice_dma.h"
+#include "btctrler/voice_schedule.h"
 #include "kernel/interrupt.h"
 
 /* Bits 13 and 14 of a schedule word belong to the voice channels. */

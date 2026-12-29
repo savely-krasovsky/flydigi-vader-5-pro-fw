@@ -51,7 +51,7 @@ def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
         headers = Path("include_lib/driver/cpu/br23/asm")
-        shutil.copytree(ROOT / "si" / headers, sdk / headers)
+        shutil.copytree(ROOT / "si/sdk" / headers, sdk / headers)
         clock = sdk / headers / "clock.h"
         original = clock.read_text()
         command = ["make", "-s", "check-sdk-board", f"SDK_ROOT={sdk}", f"OUT={root}/out"]
@@ -76,13 +76,14 @@ def main():
     clang = Path(os.environ["PI32_CLANG"]).absolute()
     env = {"PATH": os.environ["PATH"], "PI32_CLANG": str(clang), "LC_ALL": "C"}
     with tempfile.TemporaryDirectory() as root:
-        for name in ("si/Makefile", "si/sdk/Makefile.inc", "tools/toolchain.env"):
+        for name in ("si/Makefile", "si/sdk.mk", "tools/toolchain.env"):
             path = Path(root) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, path)
         si = Path(root) / "si"
         sdk = si / "sdk"
-        for name in ("base/list.c", "sdk/btstack/host.c", "sdk/btstack/hci.c", "sdk/btctrler/radio.c"):
+        sdk.mkdir()
+        for name in ("sdk/base/list.c", "sdk/btstack/host.c", "sdk/btstack/hci.c", "sdk/btctrler/radio.c"):
             path = si / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(f"int {path.stem};\n")

@@ -1,13 +1,13 @@
 #ifndef SI_LMP_ENCRYPTION_H
 #define SI_LMP_ENCRYPTION_H
 
-#include "sdk/btctrler/exchange.h"
+#include "btctrler/exchange.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_machine.h"
-#include "sdk/btctrler/lmp_role.h"
-#include "sdk/btctrler/lmp_slave.h"
-#include "sdk/btctrler/radio_frame.h"
-#include "sdk/classic.h"
+#include "btctrler/lmp_machine.h"
+#include "btctrler/lmp_role.h"
+#include "btctrler/lmp_slave.h"
+#include "btctrler/radio_frame.h"
+#include "lib/classic.h"
 
 static inline void lmp_set_frame_key(LmpConnection *connection, uint8_t *random)
 {

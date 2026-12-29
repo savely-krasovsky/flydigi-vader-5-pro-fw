@@ -1,11 +1,11 @@
-#include "sdk/btctrler/radio_test_rx.h"
-#include "sdk/btctrler/controller_mail.h"
-#include "sdk/btctrler/exchange.h"
-#include "sdk/btctrler/lmp_event.h"
-#include "sdk/btctrler/packet_type.h"
-#include "sdk/btctrler/radio_link.h"
-#include "sdk/btctrler/radio_test_tx.h"
-#include "sdk/btctrler/rx_banks.h"
+#include "btctrler/radio_test_rx.h"
+#include "btctrler/controller_mail.h"
+#include "btctrler/exchange.h"
+#include "btctrler/lmp_event.h"
+#include "btctrler/packet_type.h"
+#include "btctrler/radio_link.h"
+#include "btctrler/radio_test_tx.h"
+#include "btctrler/rx_banks.h"
 #include <string.h>
 
 typedef struct {

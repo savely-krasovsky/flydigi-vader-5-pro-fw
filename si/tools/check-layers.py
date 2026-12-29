@@ -1,26 +1,29 @@
 """Check the rules of "Layers" in si/README.md against the #include lines.
 
-    python check-layers.py [directory]    the default is si/
+    python check-layers.py [root] [--sdk directory]
+
+The application tree is root/apps and the SDK defaults to root/sdk.
+Paths in diagnostics match the names used in includes.
 
 Reads every .c, .h and .S under the directories named in LAYERS and assigns
 each file to the closest parent directory in the table. Prints
 file:line and the rule for each include that breaks one, and exits with 1 if
 there was any. The rules are the tables below; the code only applies them.
 """
-import posixpath
+import argparse
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # The layers from the bottom up and the directories of each. A file includes
 # from its own directory and from the layers below.
 LAYERS = {
-    "base": ["base", "sdk"],
+    "base": ["base", "lib"],
     "board": ["kernel", "cpu", "driver", "include_lib/driver"],
     "storage": ["storage"],
     "system": ["system"],
     "interfaces": ["include_lib"],
-    "transport": ["usb", "sdk/btstack", "sdk/btctrler"],
+    "transport": ["usb", "btstack", "btctrler"],
     "gamepad interfaces": ["apps/gamepad/include"],
     "gamepad state": ["apps/gamepad/state"],
     "settings": ["apps/gamepad/power", "apps/gamepad/settings"],
@@ -40,7 +43,8 @@ LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
 BOARD = "apps/gamepad/board/"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
-BT_PRIVATE = {"sdk/btstack", "sdk/btctrler"}
+BT_PRIVATE = {"btstack", "btctrler"}
+PATH_RULE = "include from the SDK or application root without sdk/ or .."
 API_RULE = "use the public Bluetooth headers in include_lib"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
@@ -76,15 +80,20 @@ def includes(text):
     """Yield (line, path) of each quoted include outside a comment."""
     text = without_comments(text)
     for found in INCLUDE.finditer(text):
-        yield text.count("\n", 0, found.start(1)) + 1, posixpath.normpath(found.group(1))
+        yield text.count("\n", 0, found.start(1)) + 1, str(PurePosixPath(found.group(1)))
 
 
-def sources(root, layers):
+def sources(root, sdk, layers):
     """Walk each tree once, even when its subdirectories have separate rules."""
     trees = {directory.split("/")[0] for directories in layers.values() for directory in directories}
-    return {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="replace")
-            for tree in sorted(trees) for path in sorted((root / tree).rglob("*.[chS]"))
-            if layer_of(directory_of(path.relative_to(root).as_posix(), layers), layers)}
+    files = {}
+    for tree in sorted(trees):
+        parent = root if tree == "apps" else sdk
+        for path in sorted((parent / tree).rglob("*.[chS]")):
+            name = path.relative_to(parent).as_posix()
+            if layer_of(directory_of(name, layers), layers):
+                files[name] = path.read_text(encoding="utf-8", errors="replace")
+    return files
 
 
 def state_headers(files, layers):
@@ -101,14 +110,15 @@ def state_headers(files, layers):
         found |= more
 
 
-def check(root, layers=None, mutual=None):
+def check(root, layers=None, mutual=None, *, sdk=None):
     """Return the findings for the tree at root, one line each."""
     layers = LAYERS if layers is None else layers
     mutual = MUTUAL if mutual is None else mutual
 
     findings = []
     order = list(layers)
-    files = sources(Path(root), layers)
+    root = Path(root)
+    files = sources(root, Path(sdk) if sdk else root / "sdk", layers)
     state = state_headers(files, layers)
     for name, text in files.items():
         directory = directory_of(name, layers)
@@ -116,6 +126,9 @@ def check(root, layers=None, mutual=None):
         for line, included in includes(text):
             target = directory_of(included, layers)
             where = f"{name}:{line}: includes {included}:"
+            if included.startswith("sdk/") or ".." in included.split("/"):
+                findings.append(f"{where} {PATH_RULE}")
+                continue
             if (name.startswith(BOARD) and target == "apps/gamepad"
                     and not included.startswith(BOARD) and included != "apps/gamepad/user_cfg.h"):
                 findings.append(f"{where} {BOARD_RULE}")
@@ -138,8 +151,13 @@ def check(root, layers=None, mutual=None):
 
 
 def main(arguments):
-    root = Path(arguments[0]) if arguments else Path(__file__).resolve().parent.parent
-    findings = check(root)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", nargs="?", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--sdk", type=Path)
+    args = parser.parse_args(arguments)
+    if args.sdk and not args.sdk.is_dir():
+        parser.error(f"no SDK directory at {args.sdk}")
+    findings = check(args.root, sdk=args.sdk)
     for finding in findings:
         print(finding)
     if findings:

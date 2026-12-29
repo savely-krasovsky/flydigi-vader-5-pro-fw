@@ -40,14 +40,14 @@ layouts are in [protocol.h](../telink/common/protocol.h).
 ## SI
 
 In the [factory flash layout](../si/tests/nor_boot.py), the application
-starts at offset `0x30c0`. The [linker](../si/linker/image.ld) places the
+starts at offset `0x30c0`. The [linker](../si/sdk/linker/image.ld) places the
 reset vector at its mapped address, `0x1e000c0`. The next file, `cfg_tool.bin`,
 starts at `0x3841c`. This leaves 217,948 bytes including the copy for RAM.
 `make -C si check-development` allows another 2,164 bytes by assuming that
 file can move. It leaves the real file and its directory untouched.
 
 The CPU fetches instructions through the serial flash controller (SFC).
-The [NOR driver](../si/cpu/br23/nor_bus.c) masks interrupts and runs from
+The [NOR driver](../si/sdk/cpu/br23/nor_bus.c) masks interrupts and runs from
 RAM while SPI0 owns the flash pins. [The emulator tests](../si/tests/flash.py)
 catch instruction fetches from flash while the SFC is off.
 

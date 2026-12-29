@@ -3,7 +3,7 @@
 
 #include "include_lib/btstack/att_packet.h"
 #include "include_lib/btstack/channels.h"
-#include "sdk/btstack/smp.h"
+#include "btstack/smp.h"
 
 enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };
 enum {

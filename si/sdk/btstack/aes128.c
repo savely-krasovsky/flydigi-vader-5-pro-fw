@@ -1,4 +1,4 @@
-#include "sdk/btstack/aes128.h"
+#include "btstack/aes128.h"
 #include <string.h>
 
 /* FIPS 197, tables 4 and 5. The schedule stores each column as a word

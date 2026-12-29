@@ -1,8 +1,8 @@
-#include "sdk/btctrler/le_control.h"
+#include "btctrler/le_control.h"
 #include "include_lib/btctrler/bytes.h"
-#include "sdk/btctrler/le_rx.h"
-#include "sdk/btctrler/le_timing.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/le_rx.h"
+#include "btctrler/le_timing.h"
+#include "btctrler/radio_sleep.h"
 #include "driver/br23.h"
 #include <stdarg.h>
 #include <string.h>

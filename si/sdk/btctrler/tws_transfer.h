@@ -1,10 +1,10 @@
 #ifndef SI_TWS_TRANSFER_H
 #define SI_TWS_TRANSFER_H
 
-#include "sdk/btctrler/tws_data.h"
-#include "sdk/btctrler/tws_media.h"
-#include "sdk/btctrler/tws_stream.h"
-#include "sdk/btctrler/tws_transmit.h"
+#include "btctrler/tws_data.h"
+#include "btctrler/tws_media.h"
+#include "btctrler/tws_stream.h"
+#include "btctrler/tws_transmit.h"
 
 /* TwsStream.rx_state */
 enum { RX_DRAINED = 1, RX_RESUMED = 2 };

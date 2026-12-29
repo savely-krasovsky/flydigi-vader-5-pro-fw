@@ -1,6 +1,6 @@
-#include "sdk/btctrler/le_sleep.h"
-#include "sdk/btctrler/le_deadline.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/le_sleep.h"
+#include "btctrler/le_deadline.h"
+#include "btctrler/radio_sleep.h"
 #include "kernel/assert.h"
 
 static void le_sleep_prepare(void *context)

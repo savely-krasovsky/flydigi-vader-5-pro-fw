@@ -1,7 +1,7 @@
 #ifndef SI_HANDOFF_H
 #define SI_HANDOFF_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 
 void discovery_cancel_alarm(void);
 

@@ -1,12 +1,12 @@
-#include "sdk/btctrler/lmp_voice.h"
-#include "sdk/btctrler/capabilities.h"
-#include "sdk/btctrler/controller_mail.h"
+#include "btctrler/lmp_voice.h"
+#include "btctrler/capabilities.h"
+#include "btctrler/controller_mail.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/lmp_feature.h"
-#include "sdk/btctrler/lmp_machine.h"
-#include "sdk/btctrler/lmp_opcode.h"
-#include "sdk/btctrler/lmp_reply.h"
+#include "btctrler/lmp.h"
+#include "btctrler/lmp_feature.h"
+#include "btctrler/lmp_machine.h"
+#include "btctrler/lmp_opcode.h"
+#include "btctrler/lmp_reply.h"
 
 /* The parameters of LMP_SCO_link_req and LMP_eSCO_link_req. */
 typedef struct {

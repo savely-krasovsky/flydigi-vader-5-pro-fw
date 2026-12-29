@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_ACL_RECEIVE_H
 #define SI_BLUETOOTH_ACL_RECEIVE_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 extern volatile uint8_t classic_rx_resumed;

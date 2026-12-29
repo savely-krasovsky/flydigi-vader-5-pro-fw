@@ -1,5 +1,5 @@
-#include "sdk/btctrler/le_queue.h"
-#include "sdk/btctrler/packet_pool.h"
+#include "btctrler/le_queue.h"
+#include "btctrler/packet_pool.h"
 #include "kernel/interrupt.h"
 #include <stddef.h>
 

@@ -1,11 +1,11 @@
-#include "sdk/btctrler/vendor.h"
+#include "btctrler/vendor.h"
 #include "include_lib/btctrler/bytes.h"
-#include "sdk/btctrler/capabilities.h"
+#include "btctrler/capabilities.h"
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/radio_test.h"
+#include "btctrler/radio_test.h"
 #include "include_lib/btctrler/search.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/transport.h"
 #include <string.h>
 
 /* The low ten bits of an HCI opcode, and the commands of the vendor group. */

@@ -1,7 +1,7 @@
 #ifndef SI_RANDOM_PAGE_H
 #define SI_RANDOM_PAGE_H
 
-#include "sdk/btctrler/discovery.h"
+#include "btctrler/discovery.h"
 
 /* RandomPage.found: what the search does, and so what the next alarm means. */
 enum SearchStep { SEARCH_PROBE = 0, SEARCH_LISTEN = 2, SEARCH_REPLY = 4, SEARCH_ACCEPT = 5 };

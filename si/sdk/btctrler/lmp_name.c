@@ -1,8 +1,8 @@
-#include "sdk/btctrler/lmp_name.h"
+#include "btctrler/lmp_name.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_machine.h"
-#include "sdk/btctrler/lmp_opcode.h"
-#include "sdk/btctrler/lmp_receive.h"
+#include "btctrler/lmp_machine.h"
+#include "btctrler/lmp_opcode.h"
+#include "btctrler/lmp_receive.h"
 #include "kernel/assert.h"
 
 void lmp_request_name(LmpConnection *connection)

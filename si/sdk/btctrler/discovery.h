@@ -1,7 +1,7 @@
 #ifndef SI_DISCOVERY_H
 #define SI_DISCOVERY_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include "driver/br23.h"
 
 typedef struct {

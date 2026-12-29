@@ -1,7 +1,7 @@
 #ifndef SI_RADIO_MEASURE_PORT_H
 #define SI_RADIO_MEASURE_PORT_H
 
-#include "sdk/btctrler/radio_control.h"
+#include "btctrler/radio_control.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
 

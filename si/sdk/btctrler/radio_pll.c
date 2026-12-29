@@ -1,7 +1,7 @@
-#include "sdk/btctrler/radio_pll.h"
-#include "sdk/btctrler/radio_config.h"
-#include "sdk/btctrler/radio_control.h"
-#include "sdk/btctrler/radio_trim.h"
+#include "btctrler/radio_pll.h"
+#include "btctrler/radio_config.h"
+#include "btctrler/radio_control.h"
+#include "btctrler/radio_trim.h"
 #include "driver/br23.h"
 
 /* The 48 MHz reference sees the doubled channel frequency. A 1 MHz

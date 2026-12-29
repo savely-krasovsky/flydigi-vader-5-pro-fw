@@ -1,9 +1,9 @@
-#include "sdk/btctrler/le_event.h"
-#include "sdk/btctrler/capabilities.h"
+#include "btctrler/le_event.h"
+#include "btctrler/capabilities.h"
 #include "include_lib/btctrler/format.h"
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/le_meta.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/le_meta.h"
+#include "btctrler/transport.h"
 
 void le_features_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {

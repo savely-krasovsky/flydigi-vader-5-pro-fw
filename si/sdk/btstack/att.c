@@ -3,9 +3,9 @@
 #include "include_lib/btctrler/controller_port.h"
 #include "include_lib/btstack/gatt.h"
 #include "include_lib/btstack/hci.h"
-#include "sdk/btstack/host_state.h"
+#include "btstack/host_state.h"
 #include "include_lib/btstack/le_packet.h"
-#include "sdk/btstack/le_session.h"
+#include "btstack/le_session.h"
 #include "system/connection.h"
 
 #pragma const_seg(".ble_att_const")

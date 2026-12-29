@@ -1,9 +1,9 @@
 #ifndef SI_LMP_ROLE_H
 #define SI_LMP_ROLE_H
 
-#include "sdk/btctrler/lmp_release.h"
-#include "sdk/btctrler/slot_timer.h"
-#include "sdk/btctrler/slots.h"
+#include "btctrler/lmp_release.h"
+#include "btctrler/slot_timer.h"
+#include "btctrler/slots.h"
 
 /* Reuse a pending timer. A new slot belongs to the switch record that is
  * current when allocation returns. */

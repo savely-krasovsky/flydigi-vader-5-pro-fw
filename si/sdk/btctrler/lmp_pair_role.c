@@ -1,12 +1,12 @@
-#include "sdk/btctrler/lmp_pair_role.h"
-#include "sdk/btctrler/capabilities.h"
+#include "btctrler/lmp_pair_role.h"
+#include "btctrler/capabilities.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_cipher.h"
-#include "sdk/btctrler/lmp_legacy.h"
-#include "sdk/btctrler/lmp_release.h"
-#include "sdk/btctrler/lmp_reply.h"
-#include "sdk/btctrler/transport.h"
-#include "sdk/ssp.h"
+#include "btctrler/lmp_cipher.h"
+#include "btctrler/lmp_legacy.h"
+#include "btctrler/lmp_release.h"
+#include "btctrler/lmp_reply.h"
+#include "btctrler/transport.h"
+#include "lib/ssp.h"
 
 /* A public key travels in blocks of this many bytes. */
 enum { KEY_FRAGMENT = 16 };

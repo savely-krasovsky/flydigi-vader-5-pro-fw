@@ -1,8 +1,8 @@
-#include "sdk/btstack/le_acl.h"
+#include "btstack/le_acl.h"
 #include "include_lib/btctrler/controller_port.h"
 #include "include_lib/btstack/att_packet.h"
 #include "include_lib/btstack/le_packet.h"
-#include "sdk/btstack/le_session.h"
+#include "btstack/le_session.h"
 
 LeSession le_session;
 

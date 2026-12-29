@@ -1,6 +1,6 @@
-#include "sdk/btctrler/inquiry_event.h"
-#include "sdk/btctrler/bulk.h"
-#include "sdk/btctrler/handoff.h"
+#include "btctrler/inquiry_event.h"
+#include "btctrler/bulk.h"
+#include "btctrler/handoff.h"
 
 static const char inquiry_fields[] = "1A11321";
 static const char extended_inquiry_fields[] = "1A11321C048";

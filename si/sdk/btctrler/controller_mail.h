@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_CONTROLLER_MAIL_H
 #define SI_BLUETOOTH_CONTROLLER_MAIL_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include "kernel/message.h"
 
 enum { CONTROLLER_MESSAGE_WORDS = 16, CONTROLLER_RETRY_TICKS = 2 };

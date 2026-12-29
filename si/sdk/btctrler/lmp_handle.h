@@ -1,7 +1,7 @@
 #ifndef SI_LMP_HANDLE_H
 #define SI_LMP_HANDLE_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 void classic_reset(void);

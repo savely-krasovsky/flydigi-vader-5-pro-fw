@@ -1,7 +1,7 @@
-#include "sdk/btctrler/lmp_authentication.h"
+#include "btctrler/lmp_authentication.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_encryption_timer.h"
-#include "sdk/btctrler/lmp_release.h"
+#include "btctrler/lmp_encryption_timer.h"
+#include "btctrler/lmp_release.h"
 
 void lmp_receive_response(LmpConnection *connection, const uint8_t *response)
 {

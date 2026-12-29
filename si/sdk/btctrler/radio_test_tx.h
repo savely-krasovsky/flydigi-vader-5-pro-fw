@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_RADIO_TEST_TX_H
 #define SI_BLUETOOTH_RADIO_TEST_TX_H
 
-#include "sdk/btctrler/radio_test.h"
+#include "btctrler/radio_test.h"
 #include <string.h>
 
 /* Both a loopback fragment and a generated pattern enter the user

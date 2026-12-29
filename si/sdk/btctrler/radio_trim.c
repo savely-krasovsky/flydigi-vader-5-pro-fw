@@ -1,5 +1,5 @@
-#include "sdk/btctrler/radio_trim.h"
-#include "sdk/btctrler/radio_analog.h"
+#include "btctrler/radio_trim.h"
+#include "btctrler/radio_analog.h"
 #include "driver/br23.h"
 
 RadioTrim radio_trim;

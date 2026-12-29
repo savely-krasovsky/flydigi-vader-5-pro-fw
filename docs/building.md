@@ -39,7 +39,7 @@ way.
 ## SI and the BR23 SDK
 
 Two archives share the name `btctrler.a`. SI builds its controller and
-`btstack.a` from [the reconstructed sources](../si/sdk/). The [link](../si/sdk/Makefile.inc)
+`btstack.a` from [the reconstructed sources](../si/sdk/). The [link](../si/sdk.mk)
 also takes selected routines from the AC63 controller and `crypto_toolbox_Osize.a`
 in `F5_TOOLS/br23/`. The vendor controllers have incompatible link structures.
 The Classic and LE sizes in bytes are 144/304 for SI, 136/300 for Earphone

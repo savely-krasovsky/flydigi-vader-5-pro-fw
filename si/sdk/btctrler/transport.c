@@ -1,4 +1,4 @@
-#include "sdk/btctrler/transport.h"
+#include "btctrler/transport.h"
 #include "include_lib/btctrler/format.h"
 #include "include_lib/btctrler/hci_codes.h"
 #include "include_lib/btctrler/hci_command.h"

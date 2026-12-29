@@ -1,7 +1,7 @@
 #ifndef SI_LMP_EXTENDED_H
 #define SI_LMP_EXTENDED_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 
 /* The payload follows the escape octet and the extended opcode. An answer to a
  * request of this side stores the number of that request in reason. */

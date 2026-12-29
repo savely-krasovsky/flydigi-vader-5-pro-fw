@@ -1,7 +1,7 @@
 #ifndef SI_LE_LENGTH_H
 #define SI_LE_LENGTH_H
 
-#include "sdk/btctrler/le_link.h"
+#include "btctrler/le_link.h"
 
 /* The host writes the suggested pair. The initial pair, which new connections
  * get, is made of it at the start of the link layer. */

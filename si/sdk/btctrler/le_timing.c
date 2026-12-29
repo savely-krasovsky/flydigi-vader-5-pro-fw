@@ -1,6 +1,6 @@
-#include "sdk/btctrler/le_timing.h"
-#include "sdk/btctrler/radio_config.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/le_timing.h"
+#include "btctrler/radio_config.h"
+#include "btctrler/radio_sleep.h"
 
 /* Offsets of the advertising channels from 2402 MHz. */
 static const uint8_t advertising_offsets[] = {0, 24, 78};

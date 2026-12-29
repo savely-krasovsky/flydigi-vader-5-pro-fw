@@ -1,8 +1,8 @@
-#include "sdk/btctrler/radio_frame.h"
-#include "sdk/btctrler/classic_port.h"
-#include "sdk/btctrler/exchange.h"
-#include "sdk/btctrler/radio_config.h"
-#include "sdk/btctrler/radio_link.h"
+#include "btctrler/radio_frame.h"
+#include "btctrler/classic_port.h"
+#include "btctrler/exchange.h"
+#include "btctrler/radio_config.h"
+#include "btctrler/radio_link.h"
 #include "kernel/assert.h"
 #include "kernel/interrupt.h"
 #include <string.h>

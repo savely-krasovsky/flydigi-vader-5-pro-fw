@@ -2,7 +2,7 @@
 #define SI_LE_EVENT_H
 
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/le_link.h"
+#include "btctrler/le_link.h"
 #include "kernel/assert.h"
 
 typedef enum {

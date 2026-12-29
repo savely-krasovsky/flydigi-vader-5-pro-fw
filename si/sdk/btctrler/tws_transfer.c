@@ -1,8 +1,8 @@
-#include "sdk/btctrler/tws_transfer.h"
-#include "sdk/btctrler/controller_mail.h"
-#include "sdk/btctrler/lmp_event.h"
-#include "sdk/btctrler/tws_stream.h"
-#include "sdk/btctrler/tws_transmit.h"
+#include "btctrler/tws_transfer.h"
+#include "btctrler/controller_mail.h"
+#include "btctrler/lmp_event.h"
+#include "btctrler/tws_stream.h"
+#include "btctrler/tws_transmit.h"
 
 typedef struct {
     uint8_t type, count;

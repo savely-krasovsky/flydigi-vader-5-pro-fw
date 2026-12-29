@@ -1,13 +1,13 @@
-#include "sdk/btctrler/lmp_slave_key.h"
+#include "btctrler/lmp_slave_key.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/link_control.h"
-#include "sdk/btctrler/lmp_cipher.h"
-#include "sdk/btctrler/lmp_encryption.h"
-#include "sdk/btctrler/lmp_event.h"
-#include "sdk/btctrler/lmp_legacy.h"
-#include "sdk/btctrler/lmp_opcode.h"
-#include "sdk/btctrler/lmp_release.h"
-#include "sdk/btctrler/lmp_reply.h"
+#include "btctrler/link_control.h"
+#include "btctrler/lmp_cipher.h"
+#include "btctrler/lmp_encryption.h"
+#include "btctrler/lmp_event.h"
+#include "btctrler/lmp_legacy.h"
+#include "btctrler/lmp_opcode.h"
+#include "btctrler/lmp_release.h"
+#include "btctrler/lmp_reply.h"
 #include <string.h>
 
 void lmp_cipher_close(LmpConnection *connection)

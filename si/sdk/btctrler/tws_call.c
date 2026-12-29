@@ -1,7 +1,7 @@
-#include "sdk/btctrler/tws_call.h"
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/radio_sleep.h"
-#include "sdk/btctrler/tws.h"
+#include "btctrler/tws_call.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/radio_sleep.h"
+#include "btctrler/tws.h"
 #include "kernel/task_timer.h"
 #include "kernel/timer.h"
 

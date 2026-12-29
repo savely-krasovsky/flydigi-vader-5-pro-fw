@@ -36,7 +36,7 @@ VENDOR_INPUTS := $(VENDOR_CONTROLLER) $(TOOLBOX) $(UECC_DIR)/uECC.c $(UECC_DIR)/
 $(filter-out $(wildcard $(VENDOR_INPUTS)),$(VENDOR_INPUTS)):
 	$(error Missing $@. Run tools/setup.sh or use "make doctor" to check the installation)
 
-SDK_OBJECTS := $(addprefix $(OUT)/sdk/,config.o classic.o curve.o)
+SDK_OBJECTS := $(addprefix $(OUT)/sdk/lib/,config.o classic.o curve.o)
 # The libraries test the settings in config.c. As LLVM IR they are constants,
 # and the link drops the assertions that they switch off.
 $(SDK_OBJECTS): CFLAGS += -flto
@@ -52,13 +52,13 @@ $(OUT)/sdk/params.o: $(VENDOR_CONTROLLER) $(COMPILE_RULES)
 
 # The routine for squaring is as large as the one for multiplication.
 UECC_FLAGS := -I$(UECC_DIR) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
-$(OUT)/sdk/curve.o: CFLAGS += $(UECC_FLAGS)
-$(OUT)/sdk/curve.o: $(UECC_DIR)/uECC.h
+$(OUT)/sdk/lib/curve.o: CFLAGS += $(UECC_FLAGS)
+$(OUT)/sdk/lib/curve.o: $(UECC_DIR)/uECC.h
 # Supply BR23 entropy in the bare-metal port. The downloaded source stays as it is.
-$(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/br23-random.patch $(TOOLS_FILE)
+$(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/lib/br23-random.patch $(TOOLS_FILE)
 	@mkdir -p $(@D)
-	patch --batch --fuzz=0 --silent -o $@ $< sdk/br23-random.patch
-$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h driver/br23.h $(COMPILE_RULES)
+	patch --batch --fuzz=0 --silent -o $@ $< sdk/lib/br23-random.patch
+$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h sdk/driver/br23.h $(COMPILE_RULES)
 	$(PI32_CLANG) $(CFLAGS) $(UECC_FLAGS) -MMD -MP -c $< -o $@
 
 -include $(SDK_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d

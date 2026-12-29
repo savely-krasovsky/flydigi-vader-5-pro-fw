@@ -1,7 +1,7 @@
-#include "sdk/btctrler/lmp_slave_mode.h"
-#include "sdk/btctrler/lmp_encryption.h"
-#include "sdk/btctrler/lmp_master.h"
-#include "sdk/btctrler/lmp_opcode.h"
+#include "btctrler/lmp_slave_mode.h"
+#include "btctrler/lmp_encryption.h"
+#include "btctrler/lmp_master.h"
+#include "btctrler/lmp_opcode.h"
 
 int lmp_slave_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended)
 {

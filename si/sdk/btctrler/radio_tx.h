@@ -1,9 +1,9 @@
 #ifndef SI_RADIO_TX_H
 #define SI_RADIO_TX_H
 
-#include "sdk/btctrler/baseband.h"
-#include "sdk/btctrler/lmp_opcode.h"
-#include "sdk/btctrler/radio_frame.h"
+#include "btctrler/baseband.h"
+#include "btctrler/lmp_opcode.h"
+#include "btctrler/radio_frame.h"
 
 /* encryption_before and encryption_after of a packet */
 static inline void radio_change_encryption(RadioFrame *frame, unsigned mode)

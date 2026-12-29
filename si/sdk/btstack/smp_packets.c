@@ -1,4 +1,4 @@
-#include "sdk/btstack/smp_packets.h"
+#include "btstack/smp_packets.h"
 
 /* What the values hold does not matter. smp_send replaces them. */
 #define SAMPLE_ADDRESS    0x1b, 0xf7, 0x9b, 0xed, 0x36, 0xe8, 0x7c

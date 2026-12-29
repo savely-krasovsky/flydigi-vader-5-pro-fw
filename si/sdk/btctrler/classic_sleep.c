@@ -1,10 +1,10 @@
-#include "sdk/btctrler/classic_sleep.h"
-#include "sdk/btctrler/classic_port.h"
-#include "sdk/btctrler/radio_control.h"
-#include "sdk/btctrler/radio_idle.h"
-#include "sdk/btctrler/radio_sleep.h"
-#include "sdk/btctrler/slot_timer.h"
-#include "sdk/btctrler/slots.h"
+#include "btctrler/classic_sleep.h"
+#include "btctrler/classic_port.h"
+#include "btctrler/radio_control.h"
+#include "btctrler/radio_idle.h"
+#include "btctrler/radio_sleep.h"
+#include "btctrler/slot_timer.h"
+#include "btctrler/slots.h"
 #include "kernel/fault.h"
 
 /* BT_SLEEP_CONTROL */

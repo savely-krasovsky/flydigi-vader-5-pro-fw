@@ -1,7 +1,7 @@
 #ifndef SI_LMP_SCAN_H
 #define SI_LMP_SCAN_H
 
-#include "sdk/btctrler/discovery.h"
+#include "btctrler/discovery.h"
 #include <stdbool.h>
 #include <stdint.h>
 

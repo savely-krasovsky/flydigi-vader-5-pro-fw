@@ -1,7 +1,7 @@
 #ifndef SI_LMP_RECEIVE_H
 #define SI_LMP_RECEIVE_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 
 /* Carries out what the packet asks for and stores what the role machines need
  * to know of it. An Accepted or Rejected PDU stores the opcode of the request in

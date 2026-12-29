@@ -1,7 +1,7 @@
 #ifndef SI_LMP_VOICE_H
 #define SI_LMP_VOICE_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 
 /* EscoConnection.state */
 enum EscoState {

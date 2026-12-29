@@ -1,7 +1,7 @@
 #ifndef SI_LE_SUBMIT_H
 #define SI_LE_SUBMIT_H
 
-#include "sdk/btctrler/le_tx.h"
+#include "btctrler/le_tx.h"
 #include "kernel/assert.h"
 
 /* Events without latency after a packet was queued. */

@@ -1,7 +1,7 @@
 #ifndef SI_RADIO_TEST_H
 #define SI_RADIO_TEST_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 
 /* Scenario is the octet in the LMP test control command. */
 enum TestScenario {

@@ -1,6 +1,6 @@
-#include "sdk/btctrler/agc.h"
-#include "sdk/btctrler/radio_analog.h"
-#include "sdk/btctrler/radio_control.h"
+#include "btctrler/agc.h"
+#include "btctrler/radio_analog.h"
+#include "btctrler/radio_control.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
 

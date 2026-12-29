@@ -1,9 +1,9 @@
 #ifndef SI_RADIO_LINK_H
 #define SI_RADIO_LINK_H
 
-#include "sdk/btctrler/baseband.h"
-#include "sdk/btctrler/discovery.h"
-#include "sdk/btctrler/radio_frame.h"
+#include "btctrler/baseband.h"
+#include "btctrler/discovery.h"
+#include "btctrler/radio_frame.h"
 
 /* Page.substate and PageScan.substate during a role switch. */
 enum { ROLE_PAGE_ACK = 0, ROLE_PAGE_REPLY = 1, ROLE_PAGE_DONE = 2 };

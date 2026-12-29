@@ -1,7 +1,7 @@
 #ifndef SI_CLASSIC_CLOCK_H
 #define SI_CLASSIC_CLOCK_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include "kernel/interrupt.h"
 
 /* The clock counts slots of 625 us and wraps after 23.3 hours. A target further

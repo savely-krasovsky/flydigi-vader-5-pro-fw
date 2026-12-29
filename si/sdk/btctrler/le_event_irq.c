@@ -1,6 +1,6 @@
-#include "sdk/btctrler/le_event_irq.h"
-#include "sdk/btctrler/le_timing.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/le_event_irq.h"
+#include "btctrler/le_timing.h"
+#include "btctrler/radio_sleep.h"
 #include "driver/br23.h"
 #include "driver/power.h"
 

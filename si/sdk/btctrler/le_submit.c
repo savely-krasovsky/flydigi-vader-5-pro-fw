@@ -1,5 +1,5 @@
-#include "sdk/btctrler/le_submit.h"
-#include "sdk/btctrler/le_queue.h"
+#include "btctrler/le_submit.h"
+#include "btctrler/le_queue.h"
 #include "kernel/interrupt.h"
 #include <string.h>
 

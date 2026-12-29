@@ -1,6 +1,6 @@
-#include "sdk/btctrler/discovery_port.h"
-#include "sdk/btctrler/classic_port.h"
-#include "sdk/btctrler/radio_test.h"
+#include "btctrler/discovery_port.h"
+#include "btctrler/classic_port.h"
+#include "btctrler/radio_test.h"
 
 void discovery_alarm(unsigned delay)
 {

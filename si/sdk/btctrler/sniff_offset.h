@@ -1,7 +1,7 @@
 #ifndef SI_SNIFF_OFFSET_H
 #define SI_SNIFF_OFFSET_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 uint16_t sniff_next(LmpConnection *connection);

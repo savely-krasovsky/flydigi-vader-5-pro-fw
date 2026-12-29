@@ -3,8 +3,8 @@
 
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/inquiry.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/inquiry.h"
+#include "btctrler/transport.h"
 
 int inquiry_complete(InquiryResult *result);
 void inquiry_cancel(void);

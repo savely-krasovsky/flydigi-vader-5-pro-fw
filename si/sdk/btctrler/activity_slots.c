@@ -1,6 +1,6 @@
-#include "sdk/btctrler/activity_slots.h"
-#include "sdk/btctrler/activity_state.h"
-#include "sdk/btctrler/bulk.h"
+#include "btctrler/activity_slots.h"
+#include "btctrler/activity_state.h"
+#include "btctrler/bulk.h"
 
 /* The length of a turn, in slots. */
 enum {

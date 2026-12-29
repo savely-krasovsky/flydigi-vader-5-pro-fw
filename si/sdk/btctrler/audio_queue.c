@@ -1,6 +1,6 @@
-#include "sdk/btctrler/audio_queue.h"
-#include "sdk/btctrler/acl_receive.h"
-#include "sdk/btctrler/voice_packet.h"
+#include "btctrler/audio_queue.h"
+#include "btctrler/acl_receive.h"
+#include "btctrler/voice_packet.h"
 #include "kernel/interrupt.h"
 
 enum { AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };

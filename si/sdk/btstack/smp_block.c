@@ -1,7 +1,7 @@
-#include "sdk/btstack/smp_block.h"
-#include "sdk/btstack/aes128.h"
+#include "btstack/smp_block.h"
+#include "btstack/aes128.h"
 #include "include_lib/btctrler/bytes.h"
-#include "sdk/btstack/le_session.h"
+#include "btstack/le_session.h"
 #include <string.h>
 
 void smp_reverse_block(uint8_t block[SMP_BLOCK_SIZE])

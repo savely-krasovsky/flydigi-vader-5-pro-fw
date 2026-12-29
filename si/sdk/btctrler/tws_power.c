@@ -1,7 +1,7 @@
-#include "sdk/btctrler/tws_power.h"
+#include "btctrler/tws_power.h"
 #include "base/state.h"
 #include "include_lib/btctrler/bytes.h"
-#include "sdk/btctrler/tws.h"
+#include "btctrler/tws.h"
 #include <string.h>
 
 MODULE_STATE struct {

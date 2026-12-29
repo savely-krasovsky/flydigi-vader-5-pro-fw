@@ -1,7 +1,7 @@
 #ifndef SI_CLASSIC_PORT_H
 #define SI_CLASSIC_PORT_H
 
-#include "sdk/btctrler/exchange.h"
+#include "btctrler/exchange.h"
 #include "driver/br23.h"
 
 /* BT_INTERRUPT_MASK, BT_INTERRUPT_STATUS and BT_INTERRUPT_CLEAR */

@@ -1,8 +1,8 @@
-#include "sdk/btctrler/lmp_encryption.h"
-#include "sdk/btctrler/link_control.h"
-#include "sdk/btctrler/lmp_cipher.h"
-#include "sdk/btctrler/lmp_encryption_timer.h"
-#include "sdk/btctrler/lmp_opcode.h"
+#include "btctrler/lmp_encryption.h"
+#include "btctrler/link_control.h"
+#include "btctrler/lmp_cipher.h"
+#include "btctrler/lmp_encryption_timer.h"
+#include "btctrler/lmp_opcode.h"
 #include "kernel/fault.h"
 
 void lmp_start_encryption(LmpConnection *connection)

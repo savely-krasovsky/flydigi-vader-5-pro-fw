@@ -1,8 +1,8 @@
-#include "sdk/btctrler/lmp_machine.h"
+#include "btctrler/lmp_machine.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp_cipher.h"
-#include "sdk/btctrler/lmp_event.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/lmp_cipher.h"
+#include "btctrler/lmp_event.h"
+#include "btctrler/transport.h"
 
 static const char stop_fields[] = "ev1";
 

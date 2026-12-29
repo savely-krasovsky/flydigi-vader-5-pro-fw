@@ -2,7 +2,7 @@
 #define SI_BLUETOOTH_CLASSIC_SESSION_H
 
 #include "include_lib/btstack/channels.h"
-#include "sdk/btstack/services.h"
+#include "btstack/services.h"
 
 typedef struct {
     Channels channels;

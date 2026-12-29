@@ -1,8 +1,8 @@
-#include "sdk/btctrler/activity.h"
-#include "sdk/btctrler/activity_slots.h"
-#include "sdk/btctrler/activity_state.h"
-#include "sdk/btctrler/radio_idle.h"
-#include "sdk/btctrler/slots.h"
+#include "btctrler/activity.h"
+#include "btctrler/activity_slots.h"
+#include "btctrler/activity_state.h"
+#include "btctrler/radio_idle.h"
+#include "btctrler/slots.h"
 #include "kernel/interrupt.h"
 
 ListHead radio_activities = {&radio_activities, &radio_activities};

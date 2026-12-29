@@ -1,7 +1,7 @@
 #ifndef SI_INQUIRY_H
 #define SI_INQUIRY_H
 
-#include "sdk/btctrler/discovery.h"
+#include "btctrler/discovery.h"
 
 typedef struct {
     FhsInfo remote;

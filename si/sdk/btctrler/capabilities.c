@@ -1,9 +1,9 @@
-#include "sdk/btctrler/capabilities.h"
+#include "btctrler/capabilities.h"
 #include "include_lib/btctrler/bytes.h"
-#include "sdk/btctrler/controller_log.h"
+#include "btctrler/controller_log.h"
 #include "include_lib/btctrler/controller_port.h"
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/transport.h"
 #include <string.h>
 
 enum { BLUETOOTH_5_1 = 10, JIELI = 0x05d6 };

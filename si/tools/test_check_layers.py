@@ -27,7 +27,7 @@ CLEAN = {
     "usb/device.h": '#include "system/connection.h"\n',
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
     "usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
-    "sdk/btstack/hci.c": '#include "include_lib/btstack/hci.h"\n#include "system/connection.h"\n',
+    "btstack/hci.c": '#include "include_lib/btstack/hci.h"\n#include "system/connection.h"\n',
     "apps/gamepad/usb/hid.c": '#include "usb/device.h"\n#include "apps/gamepad/feedback/rumble.h"\n',
     "apps/gamepad/input/reports.c": '#include "apps/gamepad/input/reports.h"\n#include "apps/gamepad/usb/reports.h"\n',
     "apps/gamepad/usb/reports.h": "#include <stdint.h>\n",
@@ -41,7 +41,7 @@ CLEAN = {
 def findings(changes, layers=None):
     with tempfile.TemporaryDirectory() as root:
         for name, text in {**CLEAN, **changes}.items():
-            path = Path(root, name)
+            path = Path(root, name) if name.startswith("apps/") else Path(root, "sdk", name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         return check_layers.check(root, layers)
@@ -60,23 +60,24 @@ def check_clean_tree():
 
 
 def check_layer_rules():
-    for name, target in (("base/list.h", "driver/clock.h"), ("kernel/tick.h", "storage/records.h"),
+    for name, target in (("lib/config.c", "driver/clock.h"), ("base/list.h", "driver/clock.h"),
+                         ("kernel/tick.h", "storage/records.h"),
                          ("storage/records.c", "system/connection.h"), ("system/connection.h", "apps/gamepad/link/bus.h"),
                          ("system/connection.h", "apps/gamepad/feedback/rumble.h"),
                          ("system/connection.h", "apps/gamepad/settings/settings.h"),
-                         ("sdk/btstack/hci.c", "apps/gamepad/state/peers.h"),
-                         ("sdk/btctrler/radio.c", "apps/gamepad/state/mode_state.h"),
+                         ("btstack/hci.c", "apps/gamepad/state/peers.h"),
+                         ("btctrler/radio.c", "apps/gamepad/state/mode_state.h"),
                          ("usb/device.c", "apps/gamepad/state/flags.h"),
                          ("include_lib/btstack/host.h", "apps/gamepad/include/bluetooth_events.h"),
                          ("driver/gpio.h", "apps/gamepad/include/buttons.h"),
-                         ("sdk/btstack/hci.c", "apps/gamepad/power/battery.h"),
-                         ("sdk/btstack/hci.c", "apps/gamepad/link/bus.h"), ("sdk/btstack/hci.c", "apps/gamepad/input/reports.h"),
+                         ("btstack/hci.c", "apps/gamepad/power/battery.h"),
+                         ("btstack/hci.c", "apps/gamepad/link/bus.h"), ("btstack/hci.c", "apps/gamepad/input/reports.h"),
                          ("apps/gamepad/input/reports.c", "apps/gamepad/switch/report.h"),
                          ("apps/gamepad/profile/report.c", "apps/gamepad/user.h"),
                          ("usb/device.c", "apps/gamepad/link/bus.h"),
-                         ("sdk/btctrler/controller.c", "apps/gamepad/profile/report.h"),
+                         ("btctrler/controller.c", "apps/gamepad/profile/report.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
-                         ("sdk/btstack/hci.c", "apps/gamepad/bt/task.h"),
+                         ("btstack/hci.c", "apps/gamepad/bt/task.h"),
                          ("apps/gamepad/usb/hid.c", "apps/gamepad/input/reports.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
         directory = check_layers.directory_of(name, check_layers.LAYERS)
@@ -90,14 +91,14 @@ def check_layer_rules():
                (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
     for name, target in (("apps/gamepad/feedback/rumble.c", "apps/gamepad/lighting/patterns.h"),
-                         ("usb/device.h", "sdk/btstack/att.h"), ("sdk/btstack/hci.c", "usb/device.h"),
-                         ("sdk/btctrler/transport.c", "sdk/btstack/host_state.h"),
+                         ("usb/device.h", "btstack/att.h"), ("btstack/hci.c", "usb/device.h"),
+                         ("btctrler/transport.c", "btstack/host_state.h"),
                          ("apps/gamepad/switch/report.c", "apps/gamepad/profile/report.h")):
         expect({name: f'#include "{target}"\n'},
                (f"{name}:1: includes {target}:", "are of one layer and do not include each other"))
-    expect({"apps/gamepad/bt/task.c": '#include "sdk/btstack/host_state.h"\n'},
+    expect({"apps/gamepad/bt/task.c": '#include "btstack/host_state.h"\n'},
            ("apps/gamepad/bt/task.c:1:", check_layers.API_RULE))
-    expect({"sdk/btctrler/transport.c": '#include "include_lib/btstack/hci.h"\n'})
+    expect({"btctrler/transport.c": '#include "include_lib/btstack/hci.h"\n'})
     print("Upward and sideways includes passed")
 
 
@@ -147,25 +148,38 @@ def check_parsing():
            ("base/list.h:4: includes apps/gamepad/link/bus.h:", "link is above it"))
     expect({"kernel/reset.S": '#include "tests/layout.h"\n'},
            ("kernel/reset.S:1: includes tests/layout.h:", "tests is a directory of no layer"))
-    for directive in ('#include"sdk/btstack/host_state.h"', '#include "sdk/./btstack/host_state.h"',
-                      '#include "sdk//btstack/host_state.h" // private'):
+    for directive in ('#include"btstack/host_state.h"', '#include "./btstack/host_state.h"',
+                      '#include "btstack//host_state.h" // private'):
         expect({"apps/gamepad/bt/task.c": f'#include <sys/types.h>\n{directive}\n'},
-               ("apps/gamepad/bt/task.c:2: includes sdk/btstack/host_state.h:", check_layers.API_RULE))
+               ("apps/gamepad/bt/task.c:2: includes btstack/host_state.h:", check_layers.API_RULE))
+    for path in ("sdk/system/connection.h", "sdk/btstack/hci.h", "../driver/clock.h", "driver/../driver/clock.h"):
+        expect({"apps/gamepad/bt/task.c": f'#include "{path}"\n'},
+               ("apps/gamepad/bt/task.c:1:", check_layers.PATH_RULE))
     print("Comments, include paths and unknown directories passed")
 
 
 def check_command_line():
-    with tempfile.TemporaryDirectory() as root:
-        Path(root, "base").mkdir()
-        Path(root, "base/list.h").write_text('#include "usb/device.h"\n', encoding="utf-8")
+    def finding(*arguments):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            status = check_layers.main([root])
+            status = check_layers.main(arguments)
         assert status == 1
         lines = output.getvalue().splitlines()
         assert len(lines) == 2
-        assert lines[0].startswith("base/list.h:1: includes usb/device.h: ")
         assert lines[-1] == "check-layers: 1 finding(s)"
+        return lines[0]
+
+    with tempfile.TemporaryDirectory() as root:
+        Path(root, "sdk/base").mkdir(parents=True)
+        Path(root, "sdk/base/list.h").write_text('#include "usb/device.h"\n', encoding="utf-8")
+        assert finding(root).startswith("base/list.h:1: includes usb/device.h: ")
+        # Only the selected SDK supplies headers or has its own layers checked.
+        Path(root, "apps/gamepad").mkdir(parents=True)
+        Path(root, "apps/gamepad/user.c").write_text('#include "usb/state.h"\n')
+        sdk = Path(root, "other SDK")
+        (sdk / "usb").mkdir(parents=True)
+        (sdk / "usb/state.h").write_text("extern int counter;\n")
+        assert "usb/state.h shows variables of usb" in finding(root, "--sdk", str(sdk))
     print("Exit status and output of the command passed")
 
 

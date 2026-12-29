@@ -2,7 +2,7 @@
 #define SI_BLUETOOTH_SMP_PACKETS_H
 
 #include "include_lib/btstack/le_packet.h"
-#include "sdk/btstack/smp.h"
+#include "btstack/smp.h"
 
 enum {
     PAIRING_REQUEST = 1,

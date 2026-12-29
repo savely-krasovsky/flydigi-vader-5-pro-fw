@@ -1,8 +1,8 @@
-#include "sdk/btctrler/afh.h"
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/exchange.h"
-#include "sdk/btctrler/slots.h"
-#include "sdk/btctrler/sniff.h"
+#include "btctrler/afh.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/exchange.h"
+#include "btctrler/slots.h"
+#include "btctrler/sniff.h"
 #include "driver/br23.h"
 #include "kernel/assert.h"
 #include <string.h>

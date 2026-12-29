@@ -1,6 +1,6 @@
-#include "sdk/btctrler/lmp_encryption_timer.h"
-#include "sdk/btctrler/lmp_cipher.h"
-#include "sdk/btctrler/lmp_machine.h"
+#include "btctrler/lmp_encryption_timer.h"
+#include "btctrler/lmp_cipher.h"
+#include "btctrler/lmp_machine.h"
 
 void lmp_request_encryption(LmpConnection *connection)
 {

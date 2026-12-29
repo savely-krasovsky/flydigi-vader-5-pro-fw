@@ -1,8 +1,8 @@
 #ifndef SI_RADIO_TEST_MODE_H
 #define SI_RADIO_TEST_MODE_H
 
-#include "sdk/btctrler/radio_control.h"
-#include "sdk/btctrler/radio_test.h"
+#include "btctrler/radio_control.h"
+#include "btctrler/radio_test.h"
 #include "driver/br23.h"
 
 /* TestMode.packet_type is a PacketGroup in the high four bits and the type code

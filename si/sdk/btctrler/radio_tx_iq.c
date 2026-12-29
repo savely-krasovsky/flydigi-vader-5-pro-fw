@@ -1,7 +1,7 @@
-#include "sdk/btctrler/radio_tx_iq.h"
-#include "sdk/btctrler/radio_analog.h"
-#include "sdk/btctrler/radio_measure_port.h"
-#include "sdk/btctrler/radio_trim.h"
+#include "btctrler/radio_tx_iq.h"
+#include "btctrler/radio_analog.h"
+#include "btctrler/radio_measure_port.h"
+#include "btctrler/radio_trim.h"
 
 enum { AMPLITUDE_FIRST = 30, AMPLITUDE_END = 90, PHASE_SWEEP = 30, SETTLING = 2 };
 

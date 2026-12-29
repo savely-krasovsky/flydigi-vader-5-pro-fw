@@ -1,7 +1,7 @@
 #ifndef SI_SCAN_START_H
 #define SI_SCAN_START_H
 
-#include "sdk/btctrler/activity.h"
+#include "btctrler/activity.h"
 #include <stdint.h>
 
 /* The general inquiry access code: LAP 0x9e8b33 and its parity. */

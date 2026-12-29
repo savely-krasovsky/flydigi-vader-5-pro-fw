@@ -1,7 +1,7 @@
 #ifndef SI_AFH_H
 #define SI_AFH_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 
 void afh_fill_channels(uint8_t *channels, const uint8_t *map);
 void afh_apply(RadioFrame *frame, const uint8_t *map);

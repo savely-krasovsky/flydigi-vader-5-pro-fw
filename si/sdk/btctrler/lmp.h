@@ -1,8 +1,8 @@
 #ifndef SI_BLUETOOTH_LMP_H
 #define SI_BLUETOOTH_LMP_H
 
-#include "sdk/btctrler/baseband.h"
-#include "sdk/btctrler/voice.h"
+#include "btctrler/baseband.h"
+#include "btctrler/voice.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>

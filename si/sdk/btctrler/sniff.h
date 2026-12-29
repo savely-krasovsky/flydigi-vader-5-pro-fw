@@ -2,7 +2,7 @@
 #define SI_SNIFF_H
 
 #include "include_lib/btctrler/hci_codes.h"
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

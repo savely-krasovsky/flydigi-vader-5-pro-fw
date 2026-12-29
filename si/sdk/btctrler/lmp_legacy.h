@@ -1,7 +1,7 @@
 #ifndef SI_LMP_LEGACY_H
 #define SI_LMP_LEGACY_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 extern const char lmp_block_fields[];

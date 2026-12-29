@@ -1,8 +1,8 @@
-#include "sdk/btctrler/le_scheduler.h"
-#include "sdk/btctrler/le_event_irq.h"
-#include "sdk/btctrler/le_rx.h"
-#include "sdk/btctrler/le_slot.h"
-#include "sdk/btctrler/packet_pool.h"
+#include "btctrler/le_scheduler.h"
+#include "btctrler/le_event_irq.h"
+#include "btctrler/le_rx.h"
+#include "btctrler/le_slot.h"
+#include "btctrler/packet_pool.h"
 #include "driver/br23.h"
 #include <string.h>
 

@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_BULK_POOL_H
 #define SI_BLUETOOTH_BULK_POOL_H
 
-#include "sdk/btctrler/bulk.h"
+#include "btctrler/bulk.h"
 #include "kernel/buffer.h"
 #include "kernel/semaphore.h"
 

@@ -1,7 +1,7 @@
 #ifndef SI_LE_CONTROL_H
 #define SI_LE_CONTROL_H
 
-#include "sdk/btctrler/le_link.h"
+#include "btctrler/le_link.h"
 #include <stdint.h>
 
 typedef enum {

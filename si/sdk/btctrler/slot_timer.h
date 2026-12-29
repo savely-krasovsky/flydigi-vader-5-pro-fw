@@ -1,7 +1,7 @@
 #ifndef SI_SLOT_TIMER_H
 #define SI_SLOT_TIMER_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include "kernel/interrupt.h"
 
 enum { TIMER_ACK = 8, TIMER_PENDING = 16, RELEASE_ON_FIRE = 1 };

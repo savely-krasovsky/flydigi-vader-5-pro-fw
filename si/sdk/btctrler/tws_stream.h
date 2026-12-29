@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_TWS_STREAM_H
 #define SI_BLUETOOTH_TWS_STREAM_H
 
-#include "sdk/btctrler/tws_data.h"
+#include "btctrler/tws_data.h"
 #include "kernel/buffer.h"
 
 typedef struct {

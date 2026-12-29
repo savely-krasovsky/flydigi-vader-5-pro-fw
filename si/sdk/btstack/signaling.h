@@ -1,7 +1,7 @@
 #ifndef SI_SIGNALING_H
 #define SI_SIGNALING_H
 
-#include "sdk/btstack/acl_reply.h"
+#include "btstack/acl_reply.h"
 #include "include_lib/btstack/channels.h"
 #include <stdint.h>
 

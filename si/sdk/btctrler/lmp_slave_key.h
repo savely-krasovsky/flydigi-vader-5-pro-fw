@@ -1,7 +1,7 @@
 #ifndef SI_LMP_SLAVE_KEY_H
 #define SI_LMP_SLAVE_KEY_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 void lmp_cipher_close(LmpConnection *connection);

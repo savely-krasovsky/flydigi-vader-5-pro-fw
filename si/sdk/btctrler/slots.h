@@ -1,7 +1,7 @@
 #ifndef SI_SLOTS_H
 #define SI_SLOTS_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include <stdint.h>
 
 /* The slots of a pair in which a frame may start. */

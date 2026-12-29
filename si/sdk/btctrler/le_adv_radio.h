@@ -1,7 +1,7 @@
 #ifndef SI_LE_ADV_RADIO_H
 #define SI_LE_ADV_RADIO_H
 
-#include "sdk/btctrler/le_radio.h"
+#include "btctrler/le_radio.h"
 
 typedef enum {
     ADV_IND,

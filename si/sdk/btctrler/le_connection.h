@@ -1,7 +1,7 @@
 #ifndef SI_LE_CONNECTION_H
 #define SI_LE_CONNECTION_H
 
-#include "sdk/btctrler/le_link.h"
+#include "btctrler/le_link.h"
 #include <stdint.h>
 
 int le_adv_disable(void);

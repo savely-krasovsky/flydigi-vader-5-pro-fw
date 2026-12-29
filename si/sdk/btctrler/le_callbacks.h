@@ -1,8 +1,8 @@
 #ifndef SI_LE_CALLBACKS_H
 #define SI_LE_CALLBACKS_H
 
-#include "sdk/btctrler/le_link.h"
-#include "sdk/btctrler/le_service.h"
+#include "btctrler/le_link.h"
+#include "btctrler/le_service.h"
 
 typedef void (*LeAction)(LeLink *link);
 

@@ -1,7 +1,7 @@
 #ifndef SI_TWS_LINK_H
 #define SI_TWS_LINK_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include <stdint.h>
 
 extern uint8_t tws_esco_countdown;

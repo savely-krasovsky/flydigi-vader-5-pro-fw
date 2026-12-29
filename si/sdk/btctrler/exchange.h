@@ -1,7 +1,7 @@
 #ifndef SI_CLASSIC_EXCHANGE_H
 #define SI_CLASSIC_EXCHANGE_H
 
-#include "sdk/btctrler/baseband.h"
+#include "btctrler/baseband.h"
 #include <stddef.h>
 #include <stdint.h>
 

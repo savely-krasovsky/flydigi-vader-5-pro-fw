@@ -1,8 +1,8 @@
-#include "sdk/btctrler/lmp_switch.h"
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/lmp_release.h"
-#include "sdk/btctrler/radio_switch.h"
-#include "sdk/btctrler/slots.h"
+#include "btctrler/lmp_switch.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/lmp_release.h"
+#include "btctrler/radio_switch.h"
+#include "btctrler/slots.h"
 
 enum {
     PREPARE_SLOTS = 2,

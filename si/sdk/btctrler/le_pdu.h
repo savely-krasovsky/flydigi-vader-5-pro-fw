@@ -2,8 +2,8 @@
 #define SI_LE_PDU_H
 
 #include "include_lib/btctrler/format.h"
-#include "sdk/btctrler/le_procedure.h"
-#include "sdk/btctrler/le_submit.h"
+#include "btctrler/le_procedure.h"
+#include "btctrler/le_submit.h"
 #include "kernel/assert.h"
 
 /* The body of the two variadic functions that send a control PDU. The format

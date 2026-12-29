@@ -1,7 +1,7 @@
-#include "sdk/btctrler/radio_dc.h"
-#include "sdk/btctrler/radio_analog.h"
-#include "sdk/btctrler/radio_control.h"
-#include "sdk/btctrler/radio_trim.h"
+#include "btctrler/radio_dc.h"
+#include "btctrler/radio_analog.h"
+#include "btctrler/radio_control.h"
+#include "btctrler/radio_trim.h"
 #include "driver/br23.h"
 #include <stdlib.h>
 

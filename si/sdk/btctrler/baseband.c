@@ -1,5 +1,5 @@
-#include "sdk/btctrler/baseband.h"
-#include "sdk/btctrler/radio_test.h"
+#include "btctrler/baseband.h"
+#include "btctrler/radio_test.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include <stdlib.h>

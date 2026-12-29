@@ -1,8 +1,8 @@
-#include "sdk/btctrler/access_code.h"
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/classic_device.h"
-#include "sdk/btctrler/exchange.h"
-#include "sdk/btctrler/fhs.h"
+#include "btctrler/access_code.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/classic_device.h"
+#include "btctrler/exchange.h"
+#include "btctrler/fhs.h"
 #include "driver/br23.h"
 #include "kernel/assert.h"
 

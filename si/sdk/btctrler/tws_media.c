@@ -1,6 +1,6 @@
-#include "sdk/btctrler/tws_media.h"
-#include "sdk/btctrler/tws.h"
-#include "sdk/btctrler/tws_transmit.h"
+#include "btctrler/tws_media.h"
+#include "btctrler/tws.h"
+#include "btctrler/tws_transmit.h"
 #include "kernel/interrupt.h"
 #include "kernel/message.h"
 #include <string.h>

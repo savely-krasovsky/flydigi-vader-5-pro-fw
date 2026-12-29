@@ -1,7 +1,7 @@
 #ifndef SI_TWS_DATA_H
 #define SI_TWS_DATA_H
 
-#include "sdk/btctrler/tws.h"
+#include "btctrler/tws.h"
 
 /* The clocks of missing packets that fit into one request. The count of
  * TWS_FLUSH_AUDIO asks to drop the audio packets instead. */

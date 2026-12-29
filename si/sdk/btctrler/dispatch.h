@@ -2,8 +2,8 @@
 #define SI_BLUETOOTH_DISPATCH_H
 
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/transport.h"
-#include "sdk/btctrler/worker.h"
+#include "btctrler/transport.h"
+#include "btctrler/worker.h"
 
 void controller_process(Worker *worker);
 

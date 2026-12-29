@@ -1,8 +1,8 @@
 #ifndef SI_AUDIO_QUEUE_H
 #define SI_AUDIO_QUEUE_H
 
-#include "sdk/btctrler/baseband.h"
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/baseband.h"
+#include "btctrler/lmp.h"
 #include <stdbool.h>
 
 void lmp_discard_audio(LmpConnection *connection);

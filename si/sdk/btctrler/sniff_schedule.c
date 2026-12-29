@@ -1,11 +1,11 @@
-#include "sdk/btctrler/sniff_schedule.h"
-#include "sdk/btctrler/classic_clock.h"
+#include "btctrler/sniff_schedule.h"
+#include "btctrler/classic_clock.h"
 #include "include_lib/btstack/commands.h"
-#include "sdk/btctrler/slots.h"
-#include "sdk/btctrler/sniff.h"
-#include "sdk/btctrler/sniff_cycle.h"
-#include "sdk/btctrler/sniff_window.h"
-#include "sdk/btctrler/transport.h"
+#include "btctrler/slots.h"
+#include "btctrler/sniff.h"
+#include "btctrler/sniff_cycle.h"
+#include "btctrler/sniff_window.h"
+#include "btctrler/transport.h"
 
 enum { MINIMUM_INTERVAL_SLOTS = 64 };
 

@@ -1,7 +1,7 @@
 #ifndef SI_LE_PROCEDURE_H
 #define SI_LE_PROCEDURE_H
 
-#include "sdk/btctrler/le_event.h"
+#include "btctrler/le_event.h"
 
 typedef enum {
     LL_CONNECTION_UPDATE_IND,

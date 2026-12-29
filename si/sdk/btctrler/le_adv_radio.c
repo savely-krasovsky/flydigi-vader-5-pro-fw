@@ -1,10 +1,10 @@
-#include "sdk/btctrler/le_adv_radio.h"
-#include "sdk/btctrler/le_control.h"
-#include "sdk/btctrler/le_rx.h"
-#include "sdk/btctrler/le_sleep.h"
-#include "sdk/btctrler/le_submit.h"
-#include "sdk/btctrler/le_timing.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/le_adv_radio.h"
+#include "btctrler/le_control.h"
+#include "btctrler/le_rx.h"
+#include "btctrler/le_sleep.h"
+#include "btctrler/le_submit.h"
+#include "btctrler/le_timing.h"
+#include "btctrler/radio_sleep.h"
 #include <string.h>
 
 enum { ADDRESS_SIZE = 6 };

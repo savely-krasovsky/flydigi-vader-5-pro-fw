@@ -1,9 +1,9 @@
 #ifndef SI_LE_LINK_H
 #define SI_LE_LINK_H
 
-#include "sdk/btctrler/le_radio.h"
-#include "sdk/btctrler/packet_pool.h"
-#include "sdk/btctrler/worker.h"
+#include "btctrler/le_radio.h"
+#include "btctrler/packet_pool.h"
+#include "btctrler/worker.h"
 #include <stddef.h>
 #include <stdint.h>
 

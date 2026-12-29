@@ -1,7 +1,7 @@
-#include "sdk/btctrler/lmp_role_result.h"
-#include "sdk/btctrler/controller_mail.h"
-#include "sdk/btctrler/lmp_event.h"
-#include "sdk/btctrler/lmp_release.h"
+#include "btctrler/lmp_role_result.h"
+#include "btctrler/controller_mail.h"
+#include "btctrler/lmp_event.h"
+#include "btctrler/lmp_release.h"
 #include "kernel/fault.h"
 
 /* The controller task owns the pending switch. Sample it once in the

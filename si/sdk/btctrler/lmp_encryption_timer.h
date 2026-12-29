@@ -1,7 +1,7 @@
 #ifndef SI_LMP_ENCRYPTION_TIMER_H
 #define SI_LMP_ENCRYPTION_TIMER_H
 
-#include "sdk/btctrler/lmp.h"
+#include "btctrler/lmp.h"
 #include "kernel/task_timer.h"
 
 void lmp_request_encryption(LmpConnection *connection);

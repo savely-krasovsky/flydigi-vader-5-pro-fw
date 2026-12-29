@@ -1,8 +1,8 @@
-#include "sdk/btctrler/le_length.h"
+#include "btctrler/le_length.h"
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btctrler/hci_command.h"
-#include "sdk/btctrler/le_control.h"
-#include "sdk/btctrler/le_meta.h"
+#include "btctrler/le_control.h"
+#include "btctrler/le_meta.h"
 
 #pragma data_seg(".ble_ll_data")
 uint16_t le_suggested_tx_octets = 0, le_suggested_tx_time = 0;

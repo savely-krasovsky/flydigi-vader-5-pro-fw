@@ -1,4 +1,4 @@
-#include "sdk/ssp.h"
+#include "lib/ssp.h"
 #include "uECC.h"
 
 _Static_assert(uECC_BYTES == sizeof local_private_key, "BR23 pairing key size");

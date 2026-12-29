@@ -1,5 +1,5 @@
-#include "sdk/btctrler/le_deadline.h"
-#include "sdk/btctrler/radio_sleep.h"
+#include "btctrler/le_deadline.h"
+#include "btctrler/radio_sleep.h"
 
 uint16_t le_sleep_event(LeSlot *slot)
 {

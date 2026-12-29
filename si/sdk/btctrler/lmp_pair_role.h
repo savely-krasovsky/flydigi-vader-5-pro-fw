@@ -1,9 +1,9 @@
 #ifndef SI_LMP_PAIR_ROLE_H
 #define SI_LMP_PAIR_ROLE_H
 
-#include "sdk/btctrler/lmp.h"
-#include "sdk/btctrler/lmp_machine.h"
-#include "sdk/btctrler/lmp_opcode.h"
+#include "btctrler/lmp.h"
+#include "btctrler/lmp_machine.h"
+#include "btctrler/lmp_opcode.h"
 
 /* PairingState.local_confirm and remote_confirm. Zero means no answer yet. */
 enum { CONFIRMED = 's', DECLINED = 'f' };

@@ -29,23 +29,23 @@ $(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
 	@mkdir -p $(@D)
 	@printf '%s\n' $(TOOL_PATHS) > $@
 
-COMPILE_RULES := Makefile sdk/Makefile.inc $(TOOLS_FILE)
+COMPILE_RULES := Makefile sdk.mk $(TOOLS_FILE)
 SOURCE_LIST := $(OUT)/.sources
-include sdk/Makefile.inc
+include sdk.mk
 
 # Registries follow link order. USB polls before the kernel idle targets.
 # Early init runs the crystal settings, event service and SD file system
 # in that order. wildcard sorts each directory separately.
 APP ?= apps/gamepad
-DIRS := base cpu/br23 driver usb kernel system storage
+DIRS := $(addprefix sdk/,base cpu/br23 driver usb kernel system storage)
 SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)) $(APP)/*.c $(APP)/*/*.c)
 ALL_SOURCES := $(strip $(SOURCES) $(BT_SOURCES))
-OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
+OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/sdk/kernel/switch.o $(OUT)/sdk/kernel/reset.o
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 CFLAGS := $(TARGET_FLAGS) -Oz -g -fdebug-prefix-map=$(abspath ..)=. -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
-          -Wall -Wextra -Wmissing-prototypes -Werror -I. -isystem $(BIN)../include
+          -Wall -Wextra -Wmissing-prototypes -Werror -I. -Isdk -isystem $(BIN)../include
 # Clang resolves its builtin headers through the toolchain's physical path.
 ifneq ($(realpath $(F5_TOOLS)),)
 CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/
@@ -56,7 +56,7 @@ endif
 $(addprefix $(OUT)/sdk/btctrler/,le_tx.o le_submit.o le_connection.o radio_test_rx.o radio_test_tx.o): \
     CFLAGS += -fallow-pointer-null
 # context_irq has saved every register, so stack_switch must save none.
-$(OUT)/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
+$(OUT)/sdk/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
 
 $(OUT)/%.o: %.c $(COMPILE_RULES)
 	@mkdir -p $(@D)
@@ -78,15 +78,15 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 # an overflow. tools/relocations.py checks where each of them really goes, from
 # the relocation records that the ELF retains. The raw image starts at the reset
 # vector, so no segment may include the ELF header.
-LINK = $(BIN)lto-wrapper -L$(OUT) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+LINK = $(BIN)lto-wrapper -L$(OUT) -Lsdk --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SOURCE_LIST) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard linker/*.ld)
+LINK_INPUTS := $(SOURCE_LIST) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard sdk/linker/*.ld)
 
 # $(1) is the objects. A changed list of sources links again, because the
 # list of an earlier build no longer matches.
 define link
-$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T linker/image.ld \
+$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T sdk/linker/image.ld \
     -Map $(@:.elf=.map) -o $@ $(1) \
     --whole-archive $(BT_LIBS) --no-whole-archive $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@
@@ -116,9 +116,9 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # plain pointer as here. tools/lint.h stands in for the compiler's builtins.
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
-LINTED := $(ALL_SOURCES) $(filter-out sdk/curve.c,$(wildcard sdk/*.c))
+LINTED := $(ALL_SOURCES) $(filter-out sdk/lib/curve.c,$(wildcard sdk/lib/*.c))
 TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
-              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. -include tools/lint.h \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. -Isdk -include tools/lint.h \
               -isystem $(abspath $(BIN)../include)
 LINT_TARGETS := $(addprefix lint/,$(LINTED))
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands

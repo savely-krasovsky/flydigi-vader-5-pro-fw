@@ -3,7 +3,7 @@
 
 #include "include_lib/btstack/att.h"
 #include "include_lib/btstack/product.h"
-#include "sdk/btstack/smp.h"
+#include "btstack/smp.h"
 
 typedef struct {
     uint16_t channel;

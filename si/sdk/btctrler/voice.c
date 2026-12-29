@@ -1,9 +1,9 @@
-#include "sdk/btctrler/voice.h"
-#include "sdk/btctrler/packet_type.h"
-#include "sdk/btctrler/slots.h"
-#include "sdk/btctrler/voice_dma.h"
-#include "sdk/btctrler/voice_packet.h"
-#include "sdk/btctrler/voice_port.h"
+#include "btctrler/voice.h"
+#include "btctrler/packet_type.h"
+#include "btctrler/slots.h"
+#include "btctrler/voice_dma.h"
+#include "btctrler/voice_packet.h"
+#include "btctrler/voice_port.h"
 #include "kernel/assert.h"
 #include <string.h>
 

@@ -1,11 +1,11 @@
-#include "sdk/btstack/smp.h"
-#include "sdk/btstack/acl_reply.h"
+#include "btstack/smp.h"
+#include "btstack/acl_reply.h"
 #include "include_lib/btctrler/bytes.h"
 #include "include_lib/btstack/bond_store.h"
 #include "include_lib/btctrler/controller_port.h"
-#include "sdk/btstack/le_session.h"
-#include "sdk/btstack/smp_block.h"
-#include "sdk/btstack/smp_packets.h"
+#include "btstack/le_session.h"
+#include "btstack/smp_block.h"
+#include "btstack/smp_packets.h"
 #include "system/connection.h"
 #include <string.h>
 

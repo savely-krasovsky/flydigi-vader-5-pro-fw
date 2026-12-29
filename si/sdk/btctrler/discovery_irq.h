@@ -1,8 +1,8 @@
 #ifndef SI_DISCOVERY_IRQ_H
 #define SI_DISCOVERY_IRQ_H
 
-#include "sdk/btctrler/classic_clock.h"
-#include "sdk/btctrler/discovery.h"
+#include "btctrler/classic_clock.h"
+#include "btctrler/discovery.h"
 bool discovery_receive(RadioFrame *frame);
 void discovery_timeout(void);
 
