@@ -42,6 +42,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: make -j4 check
+      - name: Fetch the BR23 headers, ROM table and libraries from AC63 0.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Jieli-Tech/fw-AC63_BT_SDK
+          ref: 00efdd41b474a85c259bbab5ce1992e54df3a354
+          path: work/ac63
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /include_lib/
+            /cpu/br23/maskrom_stubs.ld
+      - name: Compare the SI image built with the original SDK interfaces
+        run: |
+          make -j4 TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
+          cmp out/si/si.bin out/ac63/si/si.bin
+          git -C work/ac63 diff --exit-code
 
   # The image that times its passes is built only for a measurement on a
   # controller. This keeps it building, and its tests passing.
