@@ -3,7 +3,6 @@
 #include "apps/gamepad/bt/task.h"
 #include "apps/gamepad/task_state.h"
 #include "include_lib/btstack/host_init.h"
-#include "include_lib/btstack/product.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "apps/gamepad/link/board.h"

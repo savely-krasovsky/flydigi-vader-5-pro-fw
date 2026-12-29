@@ -6,13 +6,15 @@
 
 void host_task(void);
 
-/* Provided by apps/gamepad/switch/: an output report of the host on the HID interrupt
- * channel. The request holds its ID and the first two bytes after it. */
-void hid_output(const uint8_t *packet, ClassicRequest request);
+/* The profile handles connection responses, HID readiness and teardown. */
+void classic_channel_response(uint8_t result);
+void classic_hid_ready(void);
+void classic_control_closed(void);
 
-/* Provided by apps/gamepad/: the console has taken the pad over the radio while
- * its USB port is still in use. */
-void bluetooth_release_usb(void);
+/* The two HID channels. An interrupt request carries the report ID and
+ * the first two bytes after it. */
+void hid_control_request(uint8_t transaction, uint8_t report);
+void hid_output(const uint8_t *packet, ClassicRequest request);
 
 /* Derive the public LE address from the Classic one and set the name. */
 void le_identify(const uint8_t classic[6]);

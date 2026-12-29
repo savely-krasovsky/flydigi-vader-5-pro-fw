@@ -1,6 +1,6 @@
 #include "apps/gamepad/link/identity.h"
 #include "base/state.h"
-#include "include_lib/btstack/product.h"
+#include "apps/gamepad/link/board.h"
 #include "apps/gamepad/link/frame.h"
 #include "apps/gamepad/settings/settings.h"
 #include <string.h>

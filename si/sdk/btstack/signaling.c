@@ -8,16 +8,9 @@
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/host.h"
-#include "kernel/message.h"
-#include "kernel/task_config.h"
-#include "system/bluetooth_events.h"
-#include "system/cable.h"
+#include "kernel/task.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
 #include "system/pacing.h"
-#include "system/peers.h"
-#include <string.h>
 
 MODULE_STATE uint16_t source_channel;
 
@@ -105,13 +98,9 @@ static void open_channel(uint16_t *remote, uint16_t *local, const uint8_t destin
 
 static void outgoing_channel(uint8_t result, const uint8_t destination[2])
 {
-    enum { REFUSED_RETRY_TICKS = 5 };
-    if (result) {
-        connection_set_retry_phase(RETRY_WAIT);
-        connection_set_retry_ticks(REFUSED_RETRY_TICKS);
+    classic_channel_response(result);
+    if (result)
         return;
-    }
-    link_flags_clear(PEER_CONNECTING);
     unsigned service = classic_session.channel_service;
     Channels *channels = &classic_session.channels;
     switch (service) {
@@ -145,49 +134,7 @@ static void configuration_complete(void)
         connection_state()->control_ready != 1)
         return;
 
-    if (connection_state()->incoming == 1 && !(peers_state()->dirty & 1)) {
-        peers_set_dirty(1);
-        uint8_t unknown[sizeof peers_state()->link_key];
-        memset(unknown, NO_LINK_KEY, sizeof unknown);
-        peers_set_link_key(unknown);
-    }
-    connection_set_control_ready(2);
-    connection_set_wireless_ready(1);
-    connection_set_hid_ready(1);
-    connection_set_incoming(0);
-    connection_set_retry_phase(0);
-    connection_set_retry_ticks(0);
-    /* The USB interrupt can change ownership between these two checks. */
-    if (link_flags_test(VENDOR_SESSION) && link_flags_test(USB_HOST)) {
-        link_flags_clear(USB_HOST);
-        bluetooth_release_usb();
-    }
-}
-
-/* The host has closed the HID control channel, and with it the connection. */
-static void control_closed(void)
-{
-    enum { RETRY_DELAY_TICKS = 10 };
-    bluetooth_disconnect();
-    uint8_t linked = cable_state()->linked;
-    uint32_t flags = link_flags();
-    if (linked) {
-        if (flags & USB_HOST) {
-            mode_state_set_pending(IDLE_MODE);
-            task_post(bt_main_name, BT_CABLE, 0, NULL);
-        }
-        return;
-    }
-    connection_set_hid_ready(0);
-    connection_set_disconnect_pending(0);
-    connection_set_wireless_ready(0);
-    if (flags & SWITCH_PAGE) {
-        link_flags_set(RETRY_DISCONNECT);
-        connection_set_retry_action(RETRY_CONNECT);
-        connection_set_retry_delay(RETRY_DELAY_TICKS);
-    } else {
-        connection_set_wired_requested(1);
-    }
+    classic_hid_ready();
 }
 
 static void disconnect_channel(const uint8_t *source, ClassicRequest request, SignalPacket *reply)
@@ -207,11 +154,9 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
 
     uint16_t remote = source_channel;
     if (remote == classic_session.channels.remote_control) {
-        control_closed();
+        classic_control_closed();
     } else if (remote == classic_session.channels.remote_sdp && connection_state()->incoming != 1) {
-        channels_restart(&classic_session.channels);
-        classic_session.channel_service = PSM_HID_CONTROL;
-        channels_connect(PSM_HID_CONTROL);
+        channels_open_hid();
     }
 }
 

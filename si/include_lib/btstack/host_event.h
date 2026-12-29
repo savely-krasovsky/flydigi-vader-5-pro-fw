@@ -83,5 +83,8 @@ _Static_assert(sizeof(HciLeMeta) == 3 && offsetof(HciLeStatus, handle) == 4 &&
                "HCI LE connection events");
 
 void host_event(const void *event);
+/* The profile handles Classic link events after the host has accounted
+ * for completed packets and distinguished LE disconnections. */
+void classic_event(const void *event);
 
 #endif

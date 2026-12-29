@@ -5,20 +5,13 @@
 #include "sdk/btstack/classic_session.h"
 #include "sdk/btstack/classic_templates.h"
 #include "include_lib/btstack/hci.h"
-#include "include_lib/btstack/hid_input.h"
 #include "include_lib/btstack/host.h"
 #include "sdk/btstack/sdp.h"
 #include "sdk/btstack/services.h"
 #include "sdk/btstack/signaling.h"
-#include "system/connection.h"
-#include "system/mode_state.h"
 #include "system/pacing.h"
 
 enum { SERVICE_SEARCH = 2, SERVICE_ATTRIBUTE = 4, SEARCH_ATTRIBUTE = 6 };
-/* Transactions of the HID control channel, with their type in the high nibble. */
-enum { HID_GET_INPUT_REPORT = 0x41, HID_VIRTUAL_CABLE_UNPLUG = 0x15, HID_DATA = 0xa0 };
-enum { HANDSHAKE_SUCCESS = 0, HANDSHAKE_INVALID_REPORT_ID = 2, BATTERY_REPORT = 4 };
-
 /* Offsets in a received SDP request. Its fields are big endian. A search has a
  * sequence of UUIDs, and an attribute request the handle of a record. */
 enum {
@@ -159,19 +152,6 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
     }
 }
 
-static void hid_control(const uint8_t *packet, uint8_t report)
-{
-    if (packet[RX_CODE] == HID_VIRTUAL_CABLE_UNPLUG) {
-        connection_set_wired_requested(1);
-    } else if ((packet[RX_CODE] & HID_DATA) != HID_DATA) {
-        if (packet[RX_CODE] == HID_GET_INPUT_REPORT && report == BATTERY_REPORT &&
-            mode_state()->mode == MODE_BLUETOOTH)
-            hid_handshake(HANDSHAKE_INVALID_REPORT_ID);
-        else
-            hid_handshake(HANDSHAKE_SUCCESS);
-    }
-}
-
 void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *replies)
 {
     bt_copy16(&classic_session.channel, packet + RX_CHANNEL);
@@ -190,7 +170,7 @@ void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *r
     else if (channel == classic_session.channels.local_sdp)
         sdp_receive(packet, length, request, &replies->secondary->search);
     else if (channel == classic_session.channels.local_control)
-        hid_control(packet, request.identifier);
+        hid_control_request(packet[RX_CODE], request.identifier);
     else if (channel == classic_session.channels.local_interrupt)
         hid_output(packet, request);
 }

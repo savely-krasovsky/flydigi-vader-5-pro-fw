@@ -134,18 +134,10 @@ void host_initialize(void)
 
 /* After the end of an LE link the commands go out one after the other, without
  * a wait for their events. */
-void host_resume_advertising(const HciDisconnection *event)
+void host_advertise(void)
 {
     enum { ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
     uint8_t peer[BT_ADDRESS_BYTES];
-
-    if ((connection_state()->incoming == 1 || board_pairing() == PAIRING_INITIAL) &&
-        event->reason == HCI_CONNECTION_TIMEOUT)
-        connection_set_wired_requested(0);
-    uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
-    if (handle != connection_state()->le_handle.value)
-        return;
-    connection_set_wired_requested(0);
 
     uint8_t step = le_session.advertising_step;
     while (step < ADVERTISING_FINISHED) {

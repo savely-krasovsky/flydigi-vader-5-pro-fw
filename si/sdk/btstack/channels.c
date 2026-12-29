@@ -13,6 +13,13 @@ MODULE_STATE uint8_t signal_id;
 
 enum { HOST_MTU = 800, NO_HANDLE = 0x30 };
 
+void channels_open_hid(void)
+{
+    channels_restart(&classic_session.channels);
+    classic_session.channel_service = PSM_HID_CONTROL;
+    channels_connect(PSM_HID_CONTROL);
+}
+
 void channels_reset(void)
 {
     connection_set_disconnect_pending(0);

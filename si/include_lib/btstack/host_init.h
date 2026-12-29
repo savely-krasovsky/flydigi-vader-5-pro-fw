@@ -16,6 +16,8 @@ void host_start(void);
 void host_configured(void);
 void host_activate(void);
 void host_initialize(void);
+void host_advertise(void);
+/* After any disconnect the application decides whether to advertise again. */
 void host_resume_advertising(const HciDisconnection *event);
 
 #endif

@@ -39,6 +39,7 @@ typedef struct {
 typedef struct SignalPacket SignalPacket;
 
 void channels_reset(void);
+void channels_open_hid(void);
 void channels_connect(unsigned service);
 void channels_configure(unsigned service);
 /* The CID of the peer for a service, as it is in a packet, or NULL. */

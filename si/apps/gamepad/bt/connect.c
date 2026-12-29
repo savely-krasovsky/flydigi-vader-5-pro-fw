@@ -1,4 +1,5 @@
 #include "apps/gamepad/bt/connect.h"
+#include "apps/gamepad/link/board.h"
 #include "include_lib/btctrler/bytes.h"
 #include "include_lib/btctrler/hci_codes.h"
 #include "include_lib/btctrler/hci_command.h"
@@ -128,4 +129,16 @@ void host_restart(void)
     connection_set_reconnect_time(0);
     mode_state_set_pending(RECONNECT_MODE);
     host_start();
+}
+
+void host_resume_advertising(const HciDisconnection *event)
+{
+    if ((connection_state()->incoming == 1 || board_pairing() == PAIRING_INITIAL) &&
+        event->reason == HCI_CONNECTION_TIMEOUT)
+        connection_set_wired_requested(0);
+    uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
+    if (handle != connection_state()->le_handle.value)
+        return;
+    connection_set_wired_requested(0);
+    host_advertise();
 }

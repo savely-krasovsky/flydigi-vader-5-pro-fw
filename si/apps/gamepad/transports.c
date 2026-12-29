@@ -1,5 +1,5 @@
 #include "include_lib/btstack/hci.h"
-#include "include_lib/btstack/host.h"
+#include "apps/gamepad/bt/connect.h"
 #include "driver/usb.h"
 #include "apps/gamepad/usb/device.h"
 

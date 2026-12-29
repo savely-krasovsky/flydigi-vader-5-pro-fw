@@ -38,10 +38,4 @@ unsigned classic_device_class(void);
 /* The controller takes the first 240 bytes of the extended inquiry response. */
 const uint8_t *classic_inquiry_response(void);
 
-/* The application supplies the pairing state for Classic startup and the
- * firmware version of Main for the GATT firmware revision. */
-enum { PAIRING_INITIAL = 3 };
-uint8_t board_pairing(void);
-uint16_t main_version(void);
-
 #endif

@@ -2,7 +2,6 @@
 #include "apps/gamepad/bt/gatt_database.h"
 #include "apps/gamepad/link/board.h"
 #include "base/state.h"
-#include "include_lib/btstack/product.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "system/bluetooth_events.h"

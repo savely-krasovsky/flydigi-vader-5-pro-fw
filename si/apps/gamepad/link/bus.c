@@ -1,5 +1,4 @@
 #include "apps/gamepad/link/bus.h"
-#include "include_lib/btstack/product.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "driver/spi.h"

@@ -1,5 +1,4 @@
 #include "apps/gamepad/link/board.h"
-#include "include_lib/btstack/product.h"
 #include "kernel/interrupt.h"
 #include "apps/gamepad/lighting/led.h"
 #include "apps/gamepad/lighting/patterns.h"
