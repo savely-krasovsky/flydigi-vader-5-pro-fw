@@ -4,10 +4,13 @@ own, the animations that play once and the colours of the dock."""
 from hashlib import blake2b
 
 from addresses import at, size
-from arm_link import BLUETOOTH, MainLink, images
+from arm_link import BLUETOOTH, MainLink, images, processor
 from board import controller
+from boot_contract import prepare_loader
 from elf import sym
+from files import entry
 from machine import require
+from nor import MAPPED, VM_DATA
 from test_command import PACKET
 
 # Where the test leaves what Main sends, clear of the inputs of MainLink.
@@ -31,6 +34,22 @@ STATE = (("bank", 1), ("next_bank", 1), ("bank_pending", 1), ("animation_mode", 
          ("blend_end", 30), ("rendered", 30), ("leds", 30))
 # The longest animation that plays once: eight frames of 20 ticks.
 ONCE_TICKS = 170
+# A frame of the bus, and where its parts are.
+FRAME = 32
+SYNC_FIRST, SYNC_SECOND, COMMAND, LENGTH, PAYLOAD, CHECKSUM = 0, 1, 2, 3, 4, 31
+# What the pad can put together of a pattern and of the colours.
+PATTERN_LIMIT, COLOR_LIMIT = 400, 100
+# Action of the command to pair.
+CONNECT, PAIR = 1, 2
+# The models with a start of their own, and the version that Main reports.
+DRAGON_BALL_Z, ELYSIA = 144, 145
+MAIN_VERSION = b"\x28\x72"
+# The record of the settings, its last slot and its other wake.
+SETTINGS_RECORD, LAST_SLOT, ALTERNATE_WAKE = 123, 8, 0xC6
+# The records follow the marker of their bank.
+MARKER = 4
+# Where the pad asks its power chip for a reset.
+RESET_CONTROL, RESET = 0xA0, 16
 
 
 def pattern(first, last, interval, brightness):
@@ -75,9 +94,29 @@ class Strip:
     def read(self, name):
         return self.si.read(controller(name), "B")[0]
 
+    def damage(self, changes):
+        """Add to bytes of the next frame of Main, by their place in it. A
+        pad that has not taken the frame sends no answer, and Main reads a
+        line that nothing drives: the model gives it ones."""
+        si = self.si
+        clock, count = si.clock, 0
+
+        def noisy(value):
+            nonlocal count
+            value = (value + changes.get(count, 0)) & 255
+            count += 1
+            if count == 2 * FRAME:
+                del si.clock
+            if count > FRAME and not si.remaining:
+                return 0xFF
+            return clock(value)
+
+        si.clock = noisy
+
 
 def searches(strip):
     """The pad looks for its host, or for a new one, with each icon."""
+    require(strip.si.read(at("runtime", "startup_slot"), "B") == (0,), "Slot without settings")
     banks = []
     for transport in (XBOX, SWITCH, FLASHPLAY, OTHER):
         for link in (SEARCHING, UNPAIRED, LAST_LINK):
@@ -95,10 +134,10 @@ def searches(strip):
 def connected(strip):
     """A host is there. Only a low battery without a charger shows."""
     banks = []
-    for battery in (1, 4, 1 | CHARGING, 1 | CHARGED):
+    for battery in (1, 2, 4, 1 | CHARGING, 1 | CHARGED):
         strip.show(XBOX, CONNECTED, battery=battery, ticks=30)
         banks.append(strip.read("bank"))
-    require(banks == [9, 0, 0, 0], f"Banks of a connected pad: {banks}")
+    require(banks == [9, 0, 0, 0, 0], f"Banks of a connected pad: {banks}")
     strip.show(XBOX, CONNECTED, CALIBRATION, ticks=50)
     require(strip.read("bank") == 8, "Calibration")
     strip.show(XBOX, CONNECTED, PROFILE)
@@ -110,7 +149,9 @@ def connected(strip):
 def startup(strip):
     """The animation of a start plays once. A state that comes meanwhile
     waits for its end."""
-    strip.show(XBOX, CONNECTED, TRANSITION, ticks=45)
+    strip.show(XBOX, CONNECTED, TRANSITION, ticks=20)
+    # The same state again does not start the animation anew.
+    strip.show(XBOX, CONNECTED, TRANSITION, ticks=25)
     require((strip.read("bank"), strip.read("phase")) == (STARTUP_BANK, FINISHING), "Startup")
     strip.show(XBOX, SEARCHING, ticks=5)
     strip.show(XBOX, UNPAIRED, ticks=5)
@@ -131,6 +172,15 @@ def profiles(strip):
         require(strip.si.load(at("patterns"), len(data)) == data, "Stored pattern")
         strip.run(ticks)
     require(strip.read("bank") == 0, "The profile plays")
+    # A pattern as long as the pad can put together, and a longer one, which
+    # it refuses at the chunk that does not fit.
+    taken = []
+    for length in (PATTERN_LIMIT, PATTERN_LIMIT + 1):
+        data = pattern(1, 6, 2, 70).ljust(length, b"\x55")
+        taken.append(strip.call("upload_animation", data, len(data)))
+        strip.results.append(strip.si.load(at("patterns"), size("patterns")))
+        strip.run(10)
+    require(taken == [1, 0], f"Uploads at the limit of a pattern: {taken}")
     strip.show(XBOX, SEARCHING)
     data = pattern(0, 4, 3, 80)
     require(strip.call("upload_animation", data, len(data)) == 1, "Upload behind a search")
@@ -153,6 +203,8 @@ def charging(strip):
     require((strip.read("bank"), strip.read("phase")) == (CHARGED_BANK, WAITING), "Charged")
     frames = len(strip.frames)
     strip.run(10)
+    # The same state again does not play it anew.
+    strip.show(XBOX, CONNECTED, battery=4 | CHARGED, enabled=0, ticks=10)
     require(len(strip.frames) == frames, "The strip rests after the animation")
     strip.show(XBOX, CONNECTED, ticks=20)
     require((strip.read("bank"), strip.read("phase")) == (0, PLAYING), "The profile returns")
@@ -173,15 +225,80 @@ def dock(strip):
     require(strip.call("upload_colors", bytes(range(24)), 24) == 1, "Upload of a short strip")
     strip.run(3)
     require(strip.si.load(controller("leds"), 30) == bytes(30), "A short strip is ignored")
-    strip.results.append(strip.call("upload_colors", bytes(range(36)), 36))
-    strip.run(3)
-    strip.results.append(strip.si.load(controller("leds"), 30))
+    # More than the strip has, up to what the pad can put together and past it.
+    taken = []
+    for length in (36, COLOR_LIMIT, COLOR_LIMIT + 1):
+        taken.append(strip.call("upload_colors", bytes(range(length)), length))
+        strip.run(3)
+        strip.results.append(strip.si.load(controller("leds"), 30))
+    require(taken == [1, 1, 0], f"Uploads at the limit of the colours: {taken}")
     strip.show(XBOX, CONNECTED, ticks=30)
+
+
+def noise(strip):
+    """A frame that the line has damaged changes nothing, whichever of its
+    parts took the damage. The last two are damage that the checksum misses:
+    another length, and a command that the pad does not know."""
+    strip.show(XBOX, SEARCHING)
+    for changes in ({SYNC_FIRST: 1}, {SYNC_SECOND: 1}, {SYNC_FIRST: 1, SYNC_SECOND: 1},
+                    {PAYLOAD: 1}, {CHECKSUM: 1}, {LENGTH: 1, CHECKSUM: 1},
+                    {COMMAND: 64, CHECKSUM: 64}):
+        strip.damage(changes)
+        strip.show(SWITCH, UNPAIRED, ticks=4)
+        require(strip.read("bank") == 3, f"A damaged frame: {changes}")
+    strip.show(SWITCH, UNPAIRED)
+    require(strip.read("bank") == 4, "The frame that arrives whole")
+
+
+def models(strip):
+    """Main names the model of the pad, which picks the animations of a start
+    and of a full charge. The pad keeps the last model that it knows."""
+    banks = []
+    for model in (DRAGON_BALL_Z, ELYSIA, ELYSIA + 1):
+        require(strip.call("board_version", MAIN_VERSION, DATA + 16, model) == 1, "Identity")
+        strip.show(XBOX, CONNECTED, TRANSITION, ticks=ONCE_TICKS)
+        banks.append(strip.read("bank"))
+        strip.show(XBOX, CONNECTED, battery=4 | CHARGED, enabled=0, ticks=ONCE_TICKS)
+        banks.append(strip.read("bank"))
+        strip.show(XBOX, CONNECTED)
+    require(banks[2:] == banks[2:4] * 2 and len(set(banks)) == 4 and
+            not {STARTUP_BANK, CHARGED_BANK} & set(banks),
+            f"Banks of a start and of a full charge by model: {banks}")
+
+
+def pairing(strip):
+    """Main asks for a connection, which the pad only acknowledges, and then
+    for a new host, for which the pad restarts. It finds what it has stored:
+    the model, and settings that the test has put beside it."""
+    arm, si, link = strip.link.arm, strip.si, strip.link
+    resets = []
+    for action in (CONNECT, PAIR):
+        strip.results.append(arm.call(sym("board_pair"), action, limit=10000000))
+        resets.append(bool(si.p33.regs.get(RESET_CONTROL, 0) & RESET))
+        strip.results.append(si.requests[-1])
+    require(resets == [False, True], f"Only a new host restarts the pad: {resets}")
+
+    stored = bytearray(si.contents())
+    free = VM_DATA - MAPPED + MARKER
+    while (header := int.from_bytes(stored[free:free+4], "little")) != 0xFFFFFFFF:
+        free += 4 + (header >> 20)
+    settings = entry(SETTINGS_RECORD, bytes((0x55, 2, LAST_SLOT, 1, 0, ALTERNATE_WAKE)) + bytes(18))
+    stored[free:free+len(settings)] = settings
+    link.bus.si = link.si = strip.si = new = processor(link.source)
+    new.requests = si.requests
+    new.store(MAPPED, bytes(stored))
+    prepare_loader(new)
+    new.dispatch_without_peers(True, None)
+    strip.results.append(new.start_host(BLUETOOTH.si_mode, 1))
+    strip.show(XBOX, CONNECTED, TRANSITION, ticks=ONCE_TICKS)
+    kept = (new.read(at("runtime", "startup_slot"), "B")[0], strip.read("wake_variant"),
+            strip.read("bank"))
+    require(kept == (LAST_SLOT, ALTERNATE_WAKE, 20), f"What the pad has stored: {kept}")
 
 
 def run(main, source):
     strip = Strip(main, source)
-    for step in (searches, connected, startup, profiles, charging, dock):
+    for step in (searches, connected, startup, profiles, charging, dock, noise, models, pairing):
         step(strip)
     si, link = strip.si, strip.link
     return dict(requests=si.requests, replies=link.bus.replies, frames=strip.frames,
