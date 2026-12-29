@@ -3,6 +3,7 @@
 from struct import pack
 
 from addresses import at, field
+from controller_start import install_transport
 from machine import require
 from test_diff_discovery import DATA, READY, DiscoveryPort, intervals
 from test_diff_link_control import ROLE
@@ -19,8 +20,7 @@ def prepare(elf, app, port=DiscoveryPort):
     pair = setup(elf, app, port)
     for cpu in pair.both:
         cpu.write(PENDING, "II", PENDING, PENDING)
-        cpu.write(at("hci_transport"), "I", TRANSPORT)
-        cpu.write(TRANSPORT + field("HciTransport.write"), "I", WRITE)
+        install_transport(cpu, TRANSPORT, WRITE)
         cpu.hook(WRITE, lambda kind, ptr, length, _, m=cpu:
                  m.events.append((kind, m.origin(ptr), m.load(ptr, length))))
         cpu.write(classic("role_handler"), "I", ROLE)

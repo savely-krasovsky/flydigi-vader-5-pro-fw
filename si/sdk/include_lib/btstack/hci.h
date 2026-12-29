@@ -17,7 +17,7 @@ _Static_assert(sizeof(HciCommand) == 8 && offsetof(HciCommand, format) == 4, "HC
 /* The controller side sets this. Commands and ACL packets go through it. */
 void hci_set_sender(HciSend send);
 /* The controller delivers H4 events and ACL packets to the host task. */
-int h4_write(unsigned type, const uint8_t *packet, unsigned size);
+int h4_write(int type, const uint8_t *packet, int size);
 /* The packet begins with the handle, without its H4 type. */
 void hci_send_acl(const uint8_t *data, uint16_t size);
 /* The format has a letter for each argument:

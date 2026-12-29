@@ -6,7 +6,7 @@
 #include "btctrler/lmp_command.h"
 #include "btctrler/lmp_event.h"
 #include "btctrler/radio_start.h"
-#include "btctrler/transport.h"
+#include "btctrler/h4.h"
 #include "kernel/assert.h"
 #include "kernel/heap.h"
 #include "kernel/semaphore.h"

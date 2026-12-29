@@ -5,6 +5,7 @@ from struct import pack
 
 from addresses import at, field
 from context import JIFFIES
+from controller_start import install_transport
 from le_callbacks import LinkLayerPair
 from machine import require
 from test_diff_le import (EVENTS, EXCHANGE, PAYLOAD, RADIOS, SLOTS, LePort, le_radio, slot_pair,
@@ -129,8 +130,7 @@ def prepare_advertising(pair):
     for cpu in pair.both:
         cpu.write(NAME, "16s", b"app_core")
         cpu.write(at("le_info", "public_address"), "6s6s", LOCAL, LOCAL[::-1])
-        cpu.write(at("hci_transport"), "I", TRANSPORT)
-        cpu.write(TRANSPORT + field("HciTransport.write"), "I", CAPTURE)
+        install_transport(cpu, TRANSPORT, CAPTURE)
         cpu.hook(CAPTURE, lambda kind, data, length, _, m=cpu:
                  m.events.append((kind, m.load(data, length))))
     pair.call("task_launch", 0x1DF0700, NAME, budget=30000)

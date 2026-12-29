@@ -64,7 +64,7 @@ _Static_assert(sizeof(HostInbox) == 32 && offsetof(HostInbox, acl) == 4 &&
 
 /* Host and controller are tasks on the same CPU. An event is often on the stack
  * of its sender, so it is copied. An ACL packet changes its owner. */
-int h4_write(unsigned type, const uint8_t *packet, unsigned size)
+int h4_write(int type, const uint8_t *packet, int size)
 {
     uint16_t length = size;
     switch ((uint8_t)type) {

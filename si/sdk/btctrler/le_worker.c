@@ -10,6 +10,7 @@
 #include "btctrler/le_receive.h"
 #include "btctrler/le_rx.h"
 #include "btctrler/le_service.h"
+#include "btctrler/h4.h"
 #include "btctrler/transport.h"
 
 const char le_worker_name[] = "link_layer";
@@ -62,7 +63,7 @@ void le_process(Worker *worker)
 {
     uint8_t *event = packet_pop(le_layer.events);
     if (event) {
-        hci_transport->write(HCI_EVENT, event, event[1] + 2);
+        hci_transport->send_packet(HCI_EVENT, event, event[1] + 2);
         packet_release(event);
     }
     unsigned idle = 1;

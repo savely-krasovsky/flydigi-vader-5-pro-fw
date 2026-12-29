@@ -8,7 +8,7 @@
 #include "btctrler/le_link.h"
 #include "btctrler/lmp.h"
 #include "btctrler/lmp_handle.h"
-#include "btctrler/transport.h"
+#include "btctrler/h4.h"
 #include "kernel/assert.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
@@ -74,8 +74,8 @@ static void controller_prepare(void)
             hci_transport->init(NULL);
         if (hci_transport->open)
             hci_transport->open();
-        if (hci_transport->set_sender)
-            hci_transport->set_sender(controller_receive);
+        if (hci_transport->register_packet_handler)
+            hci_transport->register_packet_handler(controller_receive);
     }
     hci_controller.memory = command_memory;
     hci_controller.commands = packet_pool_init(command_memory, HCI_COMMAND_BYTES);

@@ -5,7 +5,7 @@ import random
 from addresses import at, field, size
 from baseband import FRAME, LINK as CLASSIC, USER, moved_pool_headers, radio_value, registers, transmit_bits
 from board import controller
-from controller_start import bind_controller_entry, bind_workers, check_transport
+from controller_start import bind_controller_entry, bind_workers, check_transport, install_transport
 from kernel import LOCK_DEPTH
 from machine import IRQ_CONTROL, VECTORS, require
 from memory import POOL_WINDOWS, Stacks
@@ -882,8 +882,7 @@ def test_commands(elf, app):
     for cpu in pair.both:
         register_link(cpu)
         cpu.store(LINK + field("LeLink.parameters.channels"), b"abcde")
-        cpu.write(at("hci_transport"), "I", table)
-        cpu.write(table + field("HciTransport.write"), "I", capture)
+        install_transport(cpu, table, capture)
         cpu.hook(capture, lambda kind, data, length, _, m=cpu:
                  m.events.append((kind, m.load(data, length))))
         cpu.write(at("le_info", "acl_packets"), "BxH", 8, 27)

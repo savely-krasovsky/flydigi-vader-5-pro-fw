@@ -16,6 +16,13 @@ def initial_workers(machine):
     return callbacks
 
 
+def install_transport(cpu, table, callback):
+    """Both images use the H4 send slot, each under its own field name."""
+    slot = "HciTransport.write" if cpu.image.is_reference else "hci_transport_t.send_packet"
+    cpu.write(at("hci_transport"), "I", table)
+    cpu.write(table + cpu.image.field(slot), "I", callback)
+
+
 def check_transport(pair):
     """Validate the H4 interface before registering its RAM pointer."""
     symbols = pair.rebuilt.symbols
