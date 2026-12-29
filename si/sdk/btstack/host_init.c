@@ -8,9 +8,9 @@
 #include "btstack/host_state.h"
 #include "btstack/le_session.h"
 #include "btstack/product.h"
-#include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "system/connection.h"
+#include "system/os/os_api.h"
 
 /* The events the controller reports, one bit each: all that the
  * specification defines. */
@@ -168,5 +168,5 @@ void host_advertise(void)
 
 void host_start(void)
 {
-    task_post(stack_name, HOST_START, 0, NULL);
+    os_taskq_post_type(stack_name, HOST_START, 0, NULL);
 }

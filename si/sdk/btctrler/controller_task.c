@@ -11,6 +11,7 @@
 #include "kernel/heap.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "system/os/os_api.h"
 
 void controller_launch(void)
 {
@@ -20,13 +21,16 @@ void controller_launch(void)
 
 bool controller_wait_ready(void)
 {
-    Semaphore *ready = malloc(sizeof *ready);
+    union {
+        Semaphore semaphore;
+        int word;
+    } *ready = malloc(sizeof *ready);
     BR23_ASSERT(ready);
-    /* task_post copies the first word of what it gets. In a new semaphore that is
+    /* The queue copies the first word of what it gets. In a new semaphore that is
      * its own address, so the controller receives a pointer to it. */
-    semaphore_create(ready, 0);
-    if (task_post(controller_name, CONTROLLER_READY, 1, ready) == MESSAGE_OK) {
-        semaphore_wait(ready, 0);
+    semaphore_create(&ready->semaphore, 0);
+    if (os_taskq_post_type(controller_name, CONTROLLER_READY, 1, &ready->word) == MESSAGE_OK) {
+        semaphore_wait(&ready->semaphore, 0);
         free(ready);
         return true;
     }

@@ -9,9 +9,9 @@
 #include <stdarg.h>
 #include <string.h>
 
-void controller_post(uint32_t type, int count, ...)
+void controller_post(int type, int count, ...)
 {
-    uint32_t words[CONTROLLER_MESSAGE_WORDS];
+    int words[CONTROLLER_MESSAGE_WORDS];
     BR23_ASSERT((unsigned)count < sizeof words / sizeof words[0]);
     va_list args;
     va_start(args, count);
@@ -19,7 +19,7 @@ void controller_post(uint32_t type, int count, ...)
         words[i] = va_arg(args, uint32_t);
     va_end(args);
 
-    while (task_post(controller_name, type, count, words) == MESSAGE_FULL) {
+    while (os_taskq_post_type(controller_name, type, count, words) == MESSAGE_FULL) {
         if (interrupt_active())
             break;
         os_time_dly(CONTROLLER_RETRY_TICKS);
@@ -35,16 +35,16 @@ static int post_command(LmpConnection *connection, int count, va_list args)
     if (!connection)
         return INVALID_ARGUMENT;
 
-    uint32_t words[LINK_COMMAND_WORDS];
+    int words[LINK_COMMAND_WORDS];
     BR23_ASSERT((unsigned)count + 1 < sizeof words / sizeof words[0]);
-    words[0] = (uintptr_t)connection;
-    uint32_t *command = &words[1];
+    words[0] = (intptr_t)connection;
+    int *command = &words[1];
     for (int i = 0; i < count; i++)
         command[i] = va_arg(args, uint32_t);
 
     MessageResult result;
-    while ((result = task_post(controller_name, CONTROLLER_LINK_COMMAND, count + 1, words)) ==
-           MESSAGE_FULL)
+    while ((result = os_taskq_post_type(controller_name, CONTROLLER_LINK_COMMAND, count + 1,
+                                        words)) == MESSAGE_FULL)
         os_time_dly(CONTROLLER_RETRY_TICKS);
     return result;
 }
@@ -71,9 +71,12 @@ void controller_voice_request(void)
 /* The link and up to four words. The last word takes the place of the cursor,
  * which is of no use once that word is read. */
 enum { LINK_PREFIX_WORDS = 4 };
-typedef struct {
-    uint32_t prefix[LINK_PREFIX_WORDS];
-    va_list cursor;
+typedef union {
+    struct {
+        uint32_t prefix[LINK_PREFIX_WORDS];
+        va_list cursor;
+    };
+    int words[LINK_PREFIX_WORDS + 1];
 } LinkEvent;
 
 _Static_assert(offsetof(LinkEvent, cursor) == 16 && sizeof(LinkEvent) == 20,
@@ -100,8 +103,8 @@ MessageResult controller_post_link(RadioLink *link, int count, ...)
     /* An interrupt cannot wait for space in the queue, nor can the task that
      * empties it. */
     MessageResult result;
-    while ((result = task_post(controller_name, CONTROLLER_LINK_EVENT, count + 1, &event)) ==
-           MESSAGE_FULL) {
+    while ((result = os_taskq_post_type(controller_name, CONTROLLER_LINK_EVENT, count + 1,
+                                        event.words)) == MESSAGE_FULL) {
         if (interrupt_active() || !strcmp(task_current_name(), controller_name))
             break;
         os_time_dly(CONTROLLER_RETRY_TICKS);

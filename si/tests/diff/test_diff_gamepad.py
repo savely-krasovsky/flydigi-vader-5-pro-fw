@@ -103,7 +103,7 @@ def test_gamepad(elf, app):
         def __init__(self, **kwargs):
             super().__init__(**kwargs)
             self.regs[0x1E5004] = 1 << 15
-            self.hook("task_post", self.post)
+            self.hook("os_taskq_post_type", self.post)
             self.hook(RANDOM, self.adjust)
             self.hook("att_notify_input", self.notify)
             self.hook("att_notify_touch", self.notify)

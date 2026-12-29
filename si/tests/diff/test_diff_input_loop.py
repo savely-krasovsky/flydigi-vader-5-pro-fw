@@ -54,7 +54,7 @@ class InputLoop(Lights, UsbPort, Startup):
         for address, count in self.spans(self.mailbox - field("Mailbox.queue"),
                                          size("Mailbox") + 768):
             require(start <= address <= start + length - count, "Mailbox outside observed pages")
-        result = self.call("task_post", NAME, USER_START, 0, 0)
+        result = self.call("os_taskq_post_type", NAME, USER_START, 0, 0)
         require(result == 0 and self.read(self.mailbox + field("Queue.count"), "I") == (1,),
                 "Post USER_START")
 

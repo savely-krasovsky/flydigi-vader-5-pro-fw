@@ -21,7 +21,7 @@ class TaskPort(RadioPort, ControllerPort):
         c.set_reg("sp", 0x19000)
         c.set_reg("rets", RETURN)
         c.pc = self.symbols["controller_wait_ready"]
-        post = self.symbols["task_post"]
+        post = self.symbols["os_taskq_post_type"]
         stops = (post, post + 0x2000000)
         for pc in stops:
             c.add_breakpoint(pc)
@@ -102,7 +102,7 @@ def test_controller_task(elf, app):
             cpu.store(WORDS, body.ljust(48, b"\0"))
             if kind == 0x400003:
                 cpu.write(WORDS, "I", at("connections"))
-        require(not pair.call("task_post", name, kind, (len(body)+3)//4, WORDS,
+        require(not pair.call("os_taskq_post_type", name, kind, (len(body)+3)//4, WORDS,
                               result=True), "Controller message")
     for cpu in pair.both:
         cpu.start()

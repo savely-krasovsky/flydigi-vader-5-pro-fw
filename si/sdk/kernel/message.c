@@ -5,6 +5,7 @@
 #include "kernel/mailbox.h"
 #include "kernel/semaphore.h"
 #include "kernel/task.h"
+#include "system/os/os_api.h"
 #include <stdarg.h>
 
 /* Take a message from the queue. Words that do not fit stay in it. */
@@ -30,9 +31,9 @@ static KERNEL_RAM(core) void cancel_callback(const uint32_t *words, uint32_t typ
 }
 
 KERNEL_RAM(core)
-MessageResult task_post(const char *name, uint32_t type, unsigned count, const void *args)
+int os_taskq_post_type(const char *name, int type, int argc, int *argv)
 {
-    return mailbox_send(name, type, count, args);
+    return mailbox_send(name, type, argc, argv);
 }
 
 KERNEL_RAM(core) void task_flush(void)

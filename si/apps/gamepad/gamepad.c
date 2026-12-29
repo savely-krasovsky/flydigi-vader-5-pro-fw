@@ -8,7 +8,6 @@
 #include "apps/gamepad/input/gamepad.h"
 #include "apps/gamepad/input/hid_reports.h"
 #include "apps/gamepad/input/reports.h"
-#include "kernel/message.h"
 #include "apps/gamepad/profile/frame.h"
 #include "apps/gamepad/profile/report.h"
 #include "apps/gamepad/switch/report.h"
@@ -24,6 +23,7 @@
 #include "usb/endpoint.h"
 #include "apps/gamepad/usb/hid.h"
 #include "usb/receive.h"
+#include "system/os/os_api.h"
 #include <stddef.h>
 
 MODULE_STATE struct {
@@ -105,7 +105,7 @@ static void home_button(void)
         !link_flags_test(HOME_CONNECT)) {
         link_flags_set(HOME_CONNECT);
         mode_state_set_pending(PENDING_CONNECT);
-        task_post(bt_main_name, BT_CONNECT, 0, NULL);
+        os_taskq_post_type(bt_main_name, BT_CONNECT, 0, NULL);
     }
     if (gamepad_previous.home_ticks == HOME_DOWN_TICKS) {
         if (connection_state()->disconnect_pending && mode_state()->mode == MODE_BLUETOOTH)

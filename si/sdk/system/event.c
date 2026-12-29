@@ -58,13 +58,13 @@ static void deliver(Listener *listener, Semaphore *completion)
 {
     enum { ARGUMENTS = 2, CALL_WORDS = CALLBACK_PREFIX + ARGUMENTS + 1, RETRY_TICKS = 2 };
     semaphore_create(completion, 0);
-    const uint32_t args[CALL_WORDS] = {
-        (uintptr_t)listener->callback, NOTIFY | ARGUMENTS,    (uintptr_t)&current_event,
-        (uintptr_t)listener->context,  (uintptr_t)completion,
+    int args[CALL_WORDS] = {
+        (intptr_t)listener->callback, NOTIFY | ARGUMENTS,   (intptr_t)&current_event,
+        (intptr_t)listener->context,  (intptr_t)completion,
     };
     while (!listener->available) {
         MessageResult result =
-            task_post(listener->task, MESSAGE_CALLBACK | listener->id, CALL_WORDS, args);
+            os_taskq_post_type(listener->task, MESSAGE_CALLBACK | listener->id, CALL_WORDS, args);
         if (result == MESSAGE_FULL) {
             os_time_dly(RETRY_TICKS);
             continue;

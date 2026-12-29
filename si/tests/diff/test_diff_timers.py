@@ -133,7 +133,7 @@ def test_tasks(elf, app):
         return a
 
     def drain():
-        pair.call("task_post", NAME, 0x400002, 0, 0, result=True)
+        pair.call("os_taskq_post_type", NAME, 0x400002, 0, 0, result=True)
         pair.call("task_wait", MESSAGE, result=True, budget=80000)
         require(pair.factory.events == pair.rebuilt.events, "Timer delivery")
         return pair.factory.events

@@ -422,7 +422,7 @@ def test_mail_retry(elf, app):
         attempts[cpu].append((data, destination, kind, cpu.read(data, f"{count}I")))
 
     for cpu in pair.both:
-        cpu.observe_call("task_post", lambda *a, c=cpu: observe(c, *a))
+        cpu.observe_call("os_taskq_post_type", lambda *a, c=cpu: observe(c, *a))
         cpu.entries[entry] = worker
         cpu.cpu.add_breakpoint(entry)
         stack, = cpu.read(worker + field("Task.stack"), "I")
@@ -454,7 +454,7 @@ def test_mail_retry(elf, app):
         for i in range(8):
             for cpu in pair.both:
                 cpu.write(STORAGE, "15I", i, *range(1, 15))
-            run(producer, "task_post", NAME, 0x400002, 15, STORAGE, status=0)
+            run(producer, "os_taskq_post_type", NAME, 0x400002, 15, STORAGE, status=0)
         require(pair.factory.read(queue+PENDING, "I") == (128,), "Full controller mailbox")
         for cpu in pair.both:
             attempts[cpu].clear()

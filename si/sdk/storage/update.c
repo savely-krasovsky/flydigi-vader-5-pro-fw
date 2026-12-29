@@ -1,7 +1,6 @@
 #include "storage/update.h"
 #include "driver/p33.h"
 #include "kernel/heap.h"
-#include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "kernel/task_timer.h"
 #include "storage/update_flash.h"
@@ -22,7 +21,7 @@ int update_submit(unsigned action, const void *data, unsigned length)
                 update_abort();
                 return 1;
             }
-            task_post(update_name, UPDATE_START, 0, NULL);
+            os_taskq_post_type(update_name, UPDATE_START, 0, NULL);
             semaphore_wait(&updater.session->ready, 0);
             return 0;
         }
@@ -34,7 +33,7 @@ int update_submit(unsigned action, const void *data, unsigned length)
                 session->begin_check = NULL;
                 session->compute = update_crc;
                 session->verified = update_checked;
-                task_post(update_name, UPDATE_VERIFY, 0, NULL);
+                os_taskq_post_type(update_name, UPDATE_VERIFY, 0, NULL);
             }
             return 0;
         }
@@ -101,7 +100,7 @@ int update_checked(int match)
         updater.status = IMAGE_ACCEPTED;
         if (updater.session) {
             updater.session->complete = update_complete;
-            task_post(update_name, UPDATE_COMMIT, 0, NULL);
+            os_taskq_post_type(update_name, UPDATE_COMMIT, 0, NULL);
         }
     } else {
         updater.status = IMAGE_REJECTED;
@@ -184,8 +183,8 @@ int update_write_chunk(const void *data, uint16_t length)
     updater.session->accepted = update_ack;
     /* The task finds the chunk in the session and does not use the arguments. */
     enum { UNUSED_WORDS = 2 };
-    uint32_t reserved[UNUSED_WORDS];
-    task_post(update_name, UPDATE_WRITE, UNUSED_WORDS, reserved);
+    int reserved[UNUSED_WORDS];
+    os_taskq_post_type(update_name, UPDATE_WRITE, UNUSED_WORDS, reserved);
     semaphore_wait(&updater.session->ready, 0);
     return 0;
 }

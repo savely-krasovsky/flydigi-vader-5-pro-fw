@@ -275,7 +275,7 @@ void user_task(void)
             /* Both requests can arrive during the delay. Any nonzero
              * stop request takes priority over an update pause. */
             if (task_state.stopping) {
-                task_post(user_name, USER_STOP, 0, NULL);
+                os_taskq_post_type(user_name, USER_STOP, 0, NULL);
                 continue;
             }
             if (report_timing()->paused) {
@@ -293,6 +293,6 @@ void user_task(void)
         } else {
             continue;
         }
-        task_post(user_name, USER_TICK, 0, NULL);
+        os_taskq_post_type(user_name, USER_TICK, 0, NULL);
     }
 }

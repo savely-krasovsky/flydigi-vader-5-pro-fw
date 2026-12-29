@@ -19,7 +19,7 @@ enum {
 };
 
 void controller_voice_request(void);
-void controller_post(uint32_t type, int count, ...);
+void controller_post(int type, int count, ...);
 /* Takes up to four words. */
 MessageResult controller_post_link(RadioLink *link, int count, ...);
 int controller_link_command(unsigned handle, int count, ...);

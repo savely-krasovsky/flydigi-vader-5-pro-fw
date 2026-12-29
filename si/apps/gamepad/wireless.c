@@ -2,7 +2,6 @@
 #include "btstack/hci.h"
 #include "driver/charger_detect.h"
 #include "driver/p33.h"
-#include "kernel/message.h"
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "apps/gamepad/state/cable.h"
@@ -53,7 +52,7 @@ void select_wireless(Group group, PendingMode pending)
         mode_state_set_request(INCOMING_CONNECTION);
         task_state.service_requested = 1;
         mode_state_set_pending(PENDING_PAIR);
-        task_post(bt_main_name, BT_PAIR, 0, NULL);
+        os_taskq_post_type(bt_main_name, BT_PAIR, 0, NULL);
         return;
     } else
         return;
@@ -66,6 +65,6 @@ void select_wireless(Group group, PendingMode pending)
         mode_state_set_request(OUTGOING_CONNECTION);
         task_state.service_requested = 1;
         mode_state_set_pending(PENDING_CONNECT);
-        task_post(bt_main_name, BT_CONNECT, 0, NULL);
+        os_taskq_post_type(bt_main_name, BT_CONNECT, 0, NULL);
     }
 }

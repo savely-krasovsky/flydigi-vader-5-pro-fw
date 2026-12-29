@@ -245,7 +245,7 @@ def test_messages(elf, app):
         address = args + offset
         for device in pair.both:
             device.write(address, "I" * len(words), *words)
-        return pair.call("task_post", NAME, kind, len(words), address, result=True)
+        return pair.call("os_taskq_post_type", NAME, kind, len(words), address, result=True)
 
     name(b"app_core")
     pair.call("task_launch", 0x1DF0100, NAME)

@@ -90,7 +90,7 @@ def compare(elf, app):
         send(first, (LINK_EVENT, b, ROLE_CHANGE, role), accepted=True)
 
     before = original.load(queue, size("Queue")+512)
-    run(first, "task_post", NAME, 255, 0, 0, status=FULL)
+    run(first, "os_taskq_post_type", NAME, 255, 0, 0, status=FULL)
     require(original.load(queue, size("Queue")+512) == before, "Full mailbox changed")
     long_event = (LINK_EVENT, a, ROLE_CHANGE, 1)
     short_event = (LINK_EVENT, b, RECEIVED)
@@ -107,7 +107,7 @@ def compare(elf, app):
         attempts[cpu][sender].append((now, (kind, *cpu.read(data, f"{count}I"))))
 
     for cpu in pair.both:
-        cpu.observe_call(cpu.symbols["task_post"], lambda *a, c=cpu: observe(c, *a))
+        cpu.observe_call(cpu.symbols["os_taskq_post_type"], lambda *a, c=cpu: observe(c, *a))
     send(second, long_event)
     send(receiver, short_event)
     run(receiver, "Before retry")

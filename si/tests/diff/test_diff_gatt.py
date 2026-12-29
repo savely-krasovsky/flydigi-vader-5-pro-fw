@@ -207,7 +207,7 @@ def test_reads(elf, app):
         cpu.events.append(("post", cpu.load(task, cpu.strlen(task)), code, count, pointer))
 
     for cpu in pair.both:
-        cpu.hook("task_post", lambda *args, c=cpu: post(c, *args))
+        cpu.hook("os_taskq_post_type", lambda *args, c=cpu: post(c, *args))
 
     def read(handle, template=None):
         for cpu in pair.both:

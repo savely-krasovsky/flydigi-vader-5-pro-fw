@@ -19,7 +19,6 @@
 #include "apps/gamepad/profile/frame.h"
 #include "apps/gamepad/profile/mapping.h"
 #include "apps/gamepad/switch/session.h"
-#include "kernel/message.h"
 #include "system/app_core.h"
 #include "apps/gamepad/power/battery.h"
 #include "apps/gamepad/include/bluetooth_events.h"
@@ -190,10 +189,10 @@ static int dongle_transition(struct application *app, enum app_state state, stru
     flashplay_reset();
     gamepad_sample();
     task_launch(user_task, user_name);
-    task_post(user_name, USER_START, 0, NULL);
+    os_taskq_post_type(user_name, USER_START, 0, NULL);
     task_launch(host_task, stack_name);
     task_launch(bluetooth_task, bt_main_name);
-    task_post(bt_main_name, BT_START, 0, NULL);
+    os_taskq_post_type(bt_main_name, BT_START, 0, NULL);
     return 0;
 }
 

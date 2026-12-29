@@ -14,8 +14,9 @@ static void post_timer(Timer *timer)
     timer->posting = 1;
     interrupt_unlock();
     enum { CALL_WORDS = 3 };
-    const uint32_t args[CALL_WORDS] = {(uintptr_t)timer->callback, 1, (uintptr_t)timer->argument};
-    MessageResult result = task_post(timer->task, MESSAGE_CALLBACK | timer->id, CALL_WORDS, args);
+    int args[CALL_WORDS] = {(intptr_t)timer->callback, 1, (intptr_t)timer->argument};
+    MessageResult result =
+        os_taskq_post_type(timer->task, MESSAGE_CALLBACK | timer->id, CALL_WORDS, args);
     timer->posting = 0;
 
     switch (result) {
@@ -29,7 +30,7 @@ static void post_timer(Timer *timer)
         case MESSAGE_NO_QUEUE:
             /* Leave the timer due even if the fallback post succeeds. */
             timer->task = core_name;
-            task_post(core_name, MESSAGE_CALLBACK | timer->id, CALL_WORDS, args);
+            os_taskq_post_type(core_name, MESSAGE_CALLBACK | timer->id, CALL_WORDS, args);
             break;
         case MESSAGE_FULL:
             break;

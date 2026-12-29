@@ -260,7 +260,7 @@ def deliver(pair, now):
     require(waits[0] == waits[1], "Timer wait")
     pair.bind_messages()
     pair.check("Discovery timer dispatch")
-    pair.call("task_post", pair.address("controller_name"),
+    pair.call("os_taskq_post_type", pair.address("controller_name"),
               0x400008, 0, 0, result=True)
     pair.call("task_wait", DESCRIPTOR, result=True, budget=100000)
     require(pair.factory.read(DESCRIPTOR, "I") == (0x400008,), "Controller mailbox drained")

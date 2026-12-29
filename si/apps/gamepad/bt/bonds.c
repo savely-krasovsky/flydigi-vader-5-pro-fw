@@ -1,12 +1,12 @@
 #include "btstack/bond_store.h"
 #include "base/state.h"
 #include "btctrler/bytes.h"
-#include "kernel/message.h"
 #include "apps/gamepad/include/records.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 MODULE_STATE struct {
@@ -29,7 +29,7 @@ void le_peer_ready(void)
     if (peers_state()->flashplay.connect == LE_CONNECT_KNOWN) {
         policy_set_wireless_ready(1);
         connection_set_peer(1);
-        task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
+        os_taskq_post_type(bt_main_name, BT_LE_CONNECTED, 0, NULL);
     }
 }
 

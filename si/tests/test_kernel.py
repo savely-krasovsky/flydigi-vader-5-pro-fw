@@ -38,7 +38,7 @@ def test_scheduler_ram(si, subtests):
                  "application_wait", "interrupt_masked", "mutex_lock", "task_current_name",
                  "mutex_unlock", "list_init", "queue_init", "mutex_create", "task_create",
                  "task_spawn", "queue_destroy", "mass_lock_destroy", "semaphore_create",
-                 "semaphore_wait", "task_release", "task_delete", "task_post", "task_flush",
+                 "semaphore_wait", "task_release", "task_delete", "os_taskq_post_type", "task_flush",
                  "task_wait"):
         with subtests.test(name=name):
             address = si.symbols[name]

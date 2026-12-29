@@ -70,7 +70,7 @@ def test_post_to_owner(elf):
     assert si.process() == 2
     si.write(JIFFIES, "I", 12)
     assert si.process() == 2
-    assert si.call("task_post", NAME, 0x400002, 0, 0) == 0
+    assert si.call("os_taskq_post_type", NAME, 0x400002, 0, 0) == 0
     assert si.call("task_wait", MESSAGE) == 13
     assert si.events == [3, 2]
     si.call("timer_cancel", timer)

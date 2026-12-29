@@ -239,7 +239,7 @@ class EventPort(Registry):
         self.call_stack = 0x18D00
         current, = self.read(RUNNING, "I")
         self.write(RUNNING, "I", task)
-        self.call(self.symbols["task_post"], NAME, 0x400001, 0, 0)
+        self.call(self.symbols["os_taskq_post_type"], NAME, 0x400001, 0, 0)
         self.call(self.symbols["task_wait"], NAME+40, budget=30000)
         require(self.read(NAME+40, "I") == (0x400001,), "Mailbox marker")
         self.write(RUNNING, "I", current)
@@ -443,7 +443,7 @@ def compare_timeout(elf, app):
 
     for cpu in pair.both:
         for _ in range(32):
-            require(cpu.invoke("task_post", NAME, 0x400001, 0, 0) == owner and
+            require(cpu.invoke("os_taskq_post_type", NAME, 0x400001, 0, 0) == owner and
                     cpu.cpu.r[0] == 0, "Fill event owner's mailbox")
         require(cpu.invoke("event_post", EVENT) == owner and
                 cpu.read(queue + field("Queue.count"), "I") == (32,), "Full mailbox before retry")

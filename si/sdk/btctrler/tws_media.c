@@ -2,7 +2,7 @@
 #include "btctrler/tws.h"
 #include "btctrler/tws_transmit.h"
 #include "kernel/interrupt.h"
-#include "kernel/message.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 /* The task number for tws_request(), and the frames that may wait for an answer. */
@@ -119,7 +119,7 @@ static void tws_media_event(LmpConnection *link, int event, void *context)
         case TWS_MEDIA_LAST: {
             TransmitPacket *packet = *(TransmitPacket **)context;
             tws_media_exchange(NULL, packet->data + offsetof(MediaFrame, sequence), 1, NULL);
-            task_post(tws_name, TWS_MEDIA_ACK, 0, NULL);
+            os_taskq_post_type(tws_name, TWS_MEDIA_ACK, 0, NULL);
             break;
         }
         case TWS_MEDIA_ACK:

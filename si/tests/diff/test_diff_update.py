@@ -154,7 +154,7 @@ class Download(UpdatePort):
         self.store(MAPPED, stored(directory(b"active", 0x12340001, 0x2000)))
         for name, handler in (
                 ("malloc", self.allocate), ("free", self.release), ("task_launch", self.launch),
-                ("task_terminate", self.stop), ("task_post", self.post),
+                ("task_terminate", self.stop), ("os_taskq_post_type", self.post),
                 ("timer_once", self.restart), ("semaphore_wait", self.wait)):
             self.hook(name, handler)
         self.receive = self.symbols["task_wait"]

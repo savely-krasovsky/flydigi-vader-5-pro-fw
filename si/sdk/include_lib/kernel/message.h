@@ -39,8 +39,6 @@ _Static_assert(sizeof(TaskInbox) == 128 && offsetof(TaskInbox, message) == 0 &&
 
 /* The arguments are words, at most MESSAGE_USER_ARGUMENTS of them. */
 MessageResult task_post_user(const char *name, int count, ...);
-/* count is in words. */
-MessageResult task_post(const char *name, uint32_t type, unsigned count, const void *args);
 /* Receive the type followed by the posted argument words. Each task
  * provides a word-aligned inbox large enough for its own messages. */
 MessageResult application_wait(void *message);

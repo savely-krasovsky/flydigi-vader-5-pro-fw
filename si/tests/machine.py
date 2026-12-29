@@ -90,6 +90,7 @@ class Machine:
         if self.factory:
             # si-reconstruction-v1 predates the identification of the JieLi API.
             self.symbols["os_time_dly"] = self.symbols["task_delay"]
+            self.symbols["os_taskq_post_type"] = self.symbols["task_post"]
         self.ram_size = DATA_SIZE if self.factory or not names else self.symbols["__ram_size"]
         if self.watched:
             from watched_ram import WatchedCore

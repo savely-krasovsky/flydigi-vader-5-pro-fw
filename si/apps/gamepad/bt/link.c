@@ -3,7 +3,6 @@
 #include "apps/gamepad/bt/task.h"
 #include "apps/gamepad/task_state.h"
 #include "btstack/host_init.h"
-#include "kernel/message.h"
 #include "apps/gamepad/link/board.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/connection_policy.h"
@@ -23,7 +22,7 @@ enum {
 
 void link_post(BluetoothEvent event)
 {
-    task_post(bt_main_name, event, 0, NULL);
+    os_taskq_post_type(bt_main_name, event, 0, NULL);
 }
 
 void link_request(bool pair)

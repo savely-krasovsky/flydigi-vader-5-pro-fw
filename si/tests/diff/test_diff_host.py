@@ -531,9 +531,9 @@ def test_full_inbox(elf, app):
         cpu.store(PACKET, packet)
     # Sixteen records of twelve words including the header fill all 768 bytes.
     for _ in range(16):
-        require(pair.call("task_post", name, EVENT, 11, PACKET, result=True) == 0,
+        require(pair.call("os_taskq_post_type", name, EVENT, 11, PACKET, result=True) == 0,
                 "Fill host mailbox")
-    require(pair.call("task_post", name, EVENT, 0, 0, result=True) == 21, "Full host mailbox")
+    require(pair.call("os_taskq_post_type", name, EVENT, 0, 0, result=True) == 21, "Full host mailbox")
 
     def post(cpu, target, kind, count, data):
         require(cpu.load(target, 8) == b"btstack\0", "H4 destination")
@@ -541,7 +541,7 @@ def test_full_inbox(elf, app):
         cpu.events.append((kind, *words))
 
     for cpu in pair.both:
-        cpu.observe_call("task_post", lambda *args, c=cpu: post(c, *args))
+        cpu.observe_call("os_taskq_post_type", lambda *args, c=cpu: post(c, *args))
     # The transport narrows the type and length before handing off to the host.
     for kind, length, message in ((0x102, 0x10005, (ACL, PACKET, 5)),
                                   (0x104, 0x10100, (EVENT,))):
@@ -603,7 +603,7 @@ def test_inbox(elf, app):
     signal = PACKET+112
     for cpu in pair.both:
         cpu.write(PACKET+96, "I", signal)
-    require(not pair.call("task_post", name, STOP, 1, PACKET+96, result=True),
+    require(not pair.call("os_taskq_post_type", name, STOP, 1, PACKET+96, result=True),
             "Queue host stop")
     mail.append((STOP, signal))
 

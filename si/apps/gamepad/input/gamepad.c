@@ -4,7 +4,6 @@
 #include "apps/gamepad/feedback/rumble.h"
 #include "apps/gamepad/input/pad_input.h"
 #include "apps/gamepad/input/sample.h"
-#include "kernel/message.h"
 #include "apps/gamepad/link/board.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
@@ -13,6 +12,7 @@
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/settings/rumble_profile.h"
 #include "apps/gamepad/usb/hid.h"
+#include "system/os/os_api.h"
 #include <stdint.h>
 
 PadInput pad_input;
@@ -79,7 +79,7 @@ void gamepad_sample(void)
         board_set_display(true);
         policy_set_wake_delay(POWER_OFF_DELAY);
         mode_state_set_pending(WAKE_MODE);
-        task_post(bt_main_name, BT_POWER_OFF, 0, NULL);
+        os_taskq_post_type(bt_main_name, BT_POWER_OFF, 0, NULL);
     }
 }
 

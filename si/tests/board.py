@@ -47,7 +47,7 @@ class Board(Stacks):
                       lambda ticks, *_: self.event("delay", ticks))
         self.queue_events = queue_events
         if not queue_events:
-            self.hook(self.symbols["task_post"], self.post)
+            self.hook(self.symbols["os_taskq_post_type"], self.post)
         self.hook(0x1127F0, lambda state, *_: self.event("boot", state))
         self.hook(COMPLETE, self.complete)
         self.pins = [0xFFFFFFFF] * 3

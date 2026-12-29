@@ -10,8 +10,8 @@
 #include "btctrler/lmp_handle.h"
 #include "btctrler/h4.h"
 #include "kernel/assert.h"
-#include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 /* The SDK reads this to see whether its channel of the log is on. */
@@ -53,7 +53,7 @@ static int controller_wake(void)
 {
     enum { WAKE = 255 };
     controller_pending = 1;
-    task_post(controller_name, WAKE, 0, NULL);
+    os_taskq_post_type(controller_name, WAKE, 0, NULL);
     return 0;
 }
 

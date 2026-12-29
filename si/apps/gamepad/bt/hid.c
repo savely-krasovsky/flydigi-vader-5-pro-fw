@@ -2,7 +2,6 @@
 #include "apps/gamepad/bt/connect.h"
 #include "btstack/hci.h"
 #include "btstack/hid_input.h"
-#include "kernel/message.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
@@ -10,6 +9,7 @@
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 /* Transactions of the HID control channel, with their type in the high nibble. */
@@ -71,7 +71,7 @@ void classic_control_closed(void)
     if (linked) {
         if (flags & USB_HOST) {
             mode_state_set_pending(IDLE_MODE);
-            task_post(bt_main_name, BT_CABLE, 0, NULL);
+            os_taskq_post_type(bt_main_name, BT_CABLE, 0, NULL);
         }
         return;
     }

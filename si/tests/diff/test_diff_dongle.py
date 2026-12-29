@@ -372,7 +372,7 @@ def request_idle_and_back(cpu):
     for seq, name, action, states in ((0, idle, 2, (2, 1)), (1, 0, 0xA1B2C00, (1, 5))):
         cpu.write(intent, "4I", name, action, 0, 0)
         cpu.write(result, "I", 0xFFFFFFFF)
-        status = cpu.call("task_post", core, 0x400000 | seq, 4, args)
+        status = cpu.call("os_taskq_post_type", core, 0x400000 | seq, 4, args)
         require(status == 0, "Post application request")
         wait = cpu.call("semaphore_wait", sem, 200, budget=200000)
         require(wait == 0 and cpu.read(result, "I") == (0,), "Application completion")

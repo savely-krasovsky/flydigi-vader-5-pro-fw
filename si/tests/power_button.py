@@ -40,7 +40,7 @@ def observe_queues(cpu):
         require(not header & 255, "Unexpected message arguments")
         events.append(("take", current(), count, header >> 8))
 
-    cpu.observe_call("task_post", post)
+    cpu.observe_call("os_taskq_post_type", post)
     cpu.observe_call("queue_receive_irq", dequeue)
     cpu.observe_call("shutdown_signal",
                      lambda *_: events.append(("signal", current())))

@@ -154,15 +154,15 @@ int start_app(struct intent *intent)
     if (!done)
         p33_reset();
     semaphore_create(done, 0);
-    const uint32_t args[REQUEST_WORDS] = {
+    int args[REQUEST_WORDS] = {
         [REQUEST_KIND] = APP_REQUEST,
-        [REQUEST_INTENT] = (uintptr_t)intent,
-        [REQUEST_DONE] = (uintptr_t)done,
-        [REQUEST_RESULT] = (uintptr_t)&result,
+        [REQUEST_INTENT] = (intptr_t)intent,
+        [REQUEST_DONE] = (intptr_t)done,
+        [REQUEST_RESULT] = (intptr_t)&result,
     };
     MessageResult status;
-    while ((status = task_post(core_name, APP_MESSAGE | app_state.sequence, REQUEST_WORDS, args)) ==
-           MESSAGE_FULL)
+    while ((status = os_taskq_post_type(core_name, APP_MESSAGE | app_state.sequence, REQUEST_WORDS,
+                                        args)) == MESSAGE_FULL)
         os_time_dly(1);
     if (status == MESSAGE_OK) {
         while (semaphore_wait(done, APP_TIMEOUT_TICKS) != WAIT_OK) {

@@ -2,11 +2,11 @@
 #include "apps/gamepad/bt/gatt_database.h"
 #include "apps/gamepad/link/board.h"
 #include "base/state.h"
-#include "kernel/message.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 /* Nothing reads it. The comparison with the factory image watches it. */
@@ -53,7 +53,7 @@ static void read_name(void)
     policy_set_wireless_ready(1);
     connection_set_peer(1);
     /* This can switch tasks, so the name and the bearer are read after it. */
-    task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
+    os_taskq_post_type(bt_main_name, BT_LE_CONNECTED, 0, NULL);
     att_reply_name();
 }
 

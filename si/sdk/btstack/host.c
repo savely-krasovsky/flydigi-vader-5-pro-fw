@@ -73,12 +73,12 @@ int h4_write(int type, const uint8_t *packet, int size)
             *event = length;
             memcpy(event + 1, packet, length);
             buffer_push(event);
-            task_post(stack_name, HOST_EVENT, 0, NULL);
+            os_taskq_post_type(stack_name, HOST_EVENT, 0, NULL);
             break;
         }
         case HCI_ACL: {
-            HostAcl acl = {(uint8_t *)packet, length};
-            task_post(stack_name, HOST_ACL, sizeof acl / sizeof(uint32_t), &acl);
+            int acl[] = {(intptr_t)packet, length};
+            os_taskq_post_type(stack_name, HOST_ACL, sizeof acl / sizeof acl[0], acl);
             break;
         }
         default:

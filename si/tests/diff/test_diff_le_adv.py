@@ -331,7 +331,7 @@ def test_timeout(elf, app):
 
     require(advance(137) == 1, "One tick before timeout")
     require(advance(138) == 128, "Directed timeout initially repeats")
-    pair.call("task_post", NAME, 0x400002, 0, 0, result=True)
+    pair.call("os_taskq_post_type", NAME, 0x400002, 0, 0, result=True)
     pair.call("task_wait", MESSAGE, result=True, budget=80000)
     require(pair.factory.read(CONTEXT, "I") == (0,), "Timeout released the slot")
     event = pair.call("packet_pop", EVENTS, result=True)

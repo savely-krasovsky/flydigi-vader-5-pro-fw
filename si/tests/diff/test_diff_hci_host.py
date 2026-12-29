@@ -171,7 +171,7 @@ def observe_host(cpu, reports):
         require(owner() == b"btstack", "Host DMA release")
         events.append(("release", cpu.origin(packet)))
 
-    for symbol, callback in (("h4_write", write), ("task_post", post),
+    for symbol, callback in (("h4_write", write), ("os_taskq_post_type", post),
                              ("controller_route_acl", route), ("host_acl", receive),
                              ("le_release_acl", release)):
         cpu.observe_call(symbol, callback)

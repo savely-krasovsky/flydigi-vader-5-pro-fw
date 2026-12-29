@@ -397,7 +397,7 @@ def test_media(elf, app):
     name = pair.address("tws_name")
     require(pair.factory.load(name.original, 4) == pair.rebuilt.load(name.linked, 4) == b"tws\0",
             "TWS task name")
-    require(pair.call("task_post", name, 53, 0, 0, result=True) == 14,
+    require(pair.call("os_taskq_post_type", name, 53, 0, 0, result=True) == 14,
             "Missing TWS task")
     n = pair.call("tws_media_exchange", 0, DATA, 1, OUTPUT, result=True)
     require(n == 2 and pair.factory.load(OUTPUT, 4) == b"\0\0ZZ", "Media reply")

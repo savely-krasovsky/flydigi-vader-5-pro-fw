@@ -142,7 +142,7 @@ def test_usb_events(elf, app):
         for cpu in pair.both:
             cpu.store(MESSAGE, b"\xa5" * 68)
             cpu.write(MESSAGE + 80, f"{count}I", *words)
-        require(pair.call("task_post", WORKER_NAME, 0x100000, count, MESSAGE + 80,
+        require(pair.call("os_taskq_post_type", WORKER_NAME, 0x100000, count, MESSAGE + 80,
                           result=True) == 0, "Post a mass-storage task frame")
         require(pair.call("application_wait", MESSAGE, result=True, budget=30000) == 13,
                 "Receive a mass-storage task frame")

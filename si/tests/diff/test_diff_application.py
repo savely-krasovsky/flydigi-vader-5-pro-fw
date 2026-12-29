@@ -217,7 +217,7 @@ class RemoteStart(Machine):
             ("task_current_name", lambda *_: self.symbols["idle_app_name"]),
             ("malloc", lambda size, *_: SEM if size == 80 else 0),
             ("semaphore_create", lambda *_: 0),
-            ("task_post", self.post),
+            ("os_taskq_post_type", self.post),
             ("os_time_dly", self.delay),
             ("semaphore_wait", self.wait),
             ("task_cancel", self.cancel),

@@ -55,7 +55,7 @@ def test_mailbox_header(si):
     storage, = si.read(queue, "I")
     args, message = NAME + 32, NAME + 64
     si.write(args, "3I", 17, 31, 47)
-    assert si.call("task_post", NAME, 0xAB1234, 3, args) == 0
+    assert si.call("os_taskq_post_type", NAME, 0xAB1234, 3, args) == 0
     assert si.read(storage, "4I") == (0xAB123403, 17, 31, 47)
     assert si.call("task_wait", message) == 13
     assert si.read(message, "4I") == (0xAB1234, 17, 31, 47)
@@ -63,11 +63,11 @@ def test_mailbox_header(si):
 
 def test_opaque_message_words(si):
     launch(si, b"app_core")
-    # task_post counts words while copying an arbitrary byte buffer.
+    # SI copies whole words even from an unaligned payload.
     args, message = NAME + 33, NAME + 64
     payload = bytes((0x80, 1, 0xFF, 0, 2, 3, 4, 5))
     si.store(args, payload)
-    assert si.call("task_post", NAME, 0x400001, 2, args) == 0
+    assert si.call("os_taskq_post_type", NAME, 0x400001, 2, args) == 0
     si.store(args, bytes(8))
     assert si.call("task_wait", message) == 13
     assert si.load(message + 4, 8) == payload
@@ -79,7 +79,7 @@ def test_cancel_keeps_fifo_order(si):
     message = NAME + 64
     for index, kind in enumerate((0x400004, 0x400007, 0x400004, 0x400008)):
         si.write(args, "I", index)
-        assert si.call("task_post", NAME, kind, 1, args) == 0
+        assert si.call("os_taskq_post_type", NAME, kind, 1, args) == 0
     assert si.call("task_cancel", NAME, 0x400004) == 0
     for kind, index in ((0x400007, 1), (0x400008, 3)):
         assert si.call("task_wait", message) == 13
