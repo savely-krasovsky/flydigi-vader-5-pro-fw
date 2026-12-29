@@ -134,9 +134,10 @@ The coverage above counts code of the factory image. Two more goals look at
 the sources of this image. They are for a module whose comparisons of
 functions are to give way to a scenario.
 
-`make -j8 lines D=profile` runs every scenario and prints how many lines of
-each directory of the sources they execute, and then the lines of `profile/`
-that none of them reached. `T=flashplay_profiles` runs one file of the
+`make -j8 lines D=profile` runs every scenario, prints totals for each
+top-level directory and lists the lines of `profile/` that no scenario
+reached. A nested path such as `D=apps/gamepad/board` limits that list to
+the board files. `T=flashplay_profiles` runs one file of the
 comparisons instead, as it does for `diff`. A line counts when the image has
 code for it. [lines.py](../tests/lines.py) says what that leaves out.
 

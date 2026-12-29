@@ -3,8 +3,8 @@
     python tests/lines.py out/si/si.elf out/si/lines.json [directory ...]
 
 The second file has the addresses that line_trace.py recorded. This prints
-the lines reached in each directory of the sources, and for the directories
-named also the lines of each file that no test reached.
+the totals for each top-level directory. For each named directory, such as
+cpu/br23, it also lists the missed lines in that directory and its subdirectories.
 
 A line counts when the image has an instruction for it, and is reached when
 one of its instructions ran. So a line of a function that the linker removed
@@ -72,6 +72,10 @@ def runs(missed, lines):
     return " ".join(str(first) if first == last else f"{first}-{last}" for first, last in result)
 
 
+def in_directory(file, directory):
+    return file.startswith(directory.rstrip("/") + "/")
+
+
 def report(lines, visited, listed):
     reached = {file: {line for line, code in of_file.items()
                       if not all(visited.isdisjoint(instructions) for instructions in code)}
@@ -85,14 +89,15 @@ def report(lines, visited, listed):
         yield f"{directory:<10} {count:>6}/{total:<6} {count / total:.1%}"
     for file, of_file in sorted(lines.items()):
         missed = of_file.keys() - reached[file]
-        if missed and file.split("/")[0] in listed:
+        if missed and any(in_directory(file, directory) for directory in listed):
             yield f"{file}: {len(missed)} of {len(of_file)} lines not reached: {runs(missed, of_file)}"
 
 
 def main(elf, record, *listed):
     with open(elf, "rb") as source:
         lines = source_lines(ELFFile(source))
-    unknown = set(listed) - {file.split("/")[0] for file in lines}
+    unknown = {directory for directory in listed
+               if not any(in_directory(file, directory) for file in lines)}
     if unknown:
         sys.exit(f"No code from {', '.join(sorted(unknown))} in {elf}")
     visited = set(json.loads(Path(record).read_text()))
