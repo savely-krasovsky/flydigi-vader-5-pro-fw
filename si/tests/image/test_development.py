@@ -24,11 +24,16 @@ def check_limits(symbols):
     for development, growth in ((0, 0), (1, 2164)):
         load = DATA + DATA_SIZE - ram_size + growth
         trial = dict(symbols, __relocate_cfg=development, __ram_load=load,
-                     __flash_end=load, __external_load=load + ram_size)
+                     __flash_end=load, __external_load=load + ram_size,
+                     __flash_limit=load + ram_size)
         check_geometry(trial, load + ram_size - FLASH)
         for key in ("__ram_load", "__flash_end", "__external_load"):
             trial[key] += 4
-        with pytest.raises(AssertionError):
+        with pytest.raises(AssertionError, match="BR23 RAM load"):
+            check_geometry(trial, load + ram_size - FLASH + 4)
+        # A linker limit one word too high would accept the same overflow.
+        trial["__flash_limit"] += 4
+        with pytest.raises(AssertionError, match="Flash limit"):
             check_geometry(trial, load + ram_size - FLASH + 4)
 
 

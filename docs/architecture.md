@@ -42,8 +42,8 @@ layouts are in [protocol.h](../telink/common/protocol.h).
 The SDK tracks Bluetooth channels and packets in flight. The gamepad sets
 [retry timers and report intervals](../si/apps/gamepad/state/).
 
-In the [factory flash layout](../si/tests/nor_boot.py), the application
-starts at offset `0x30c0`. The [linker](../si/sdk/linker/image.ld) places the
+In the [board's flash layout](../si/flash.ld), the application starts at
+offset `0x30c0`. The [SDK linker](../si/sdk/linker/image.ld) places the
 reset vector at its mapped address, `0x1e000c0`. The next file, `cfg_tool.bin`,
 starts at `0x3841c`. This leaves 217,948 bytes including the copy for RAM.
 `make -C si check-development` allows another 2,164 bytes by assuming that

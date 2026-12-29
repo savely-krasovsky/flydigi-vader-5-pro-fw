@@ -22,11 +22,14 @@ def check_archives(si, env):
 def check_tool_changes(si, env):
     # make -q returns 0 for an up-to-date target, 1 if it needs a rebuild.
     subprocess.run(["make", "-q", "libs"], cwd=si, env=env, check=True)
-    # Even an application we cannot compile must leave the SDK current.
+    # The archives were built without a board map. Adding one and changing
+    # the application must leave them current.
     other = si / "other"
     other.mkdir()
     (other / "app.c").write_text("#error not built by the SDK\n")
+    (si / "flash.ld").touch()
     subprocess.run(["make", "-q", "libs", "APP=other"], cwd=si, env=env, check=True)
+    (si / "flash.ld").unlink()
     for change in ("F5_TOOLS=..", "PI32_CLANG=/bin/false"):
         for obj in ("out/sdk/btstack/host.o", "out/sdk/btctrler/radio.o"):
             result = subprocess.run(["make", "-q", obj, change], cwd=si, env=env)

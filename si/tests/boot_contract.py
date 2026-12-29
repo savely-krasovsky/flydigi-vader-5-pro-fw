@@ -31,6 +31,7 @@ def check_geometry(symbols, length):
     # cfg_tool.bin follows the factory application.
     limit = (SDFILE_ROOT + PROTECTED_END - APP_OFFSET - CONFIG_SIZE if development
              else DATA + DATA_SIZE)
+    require(symbols["__flash_limit"] == limit, "Flash limit before cfg_tool.bin")
     load, ram_size = symbols["__ram_load"], symbols["__ram_size"]
     require(load == symbols["__flash_end"] and load > FLASH and load % 4 == 0 and
             ram_size % 4 == 0 and load + ram_size <= limit, "BR23 RAM load")

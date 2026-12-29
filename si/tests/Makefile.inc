@@ -103,10 +103,10 @@ kit_make = $(MAKE) -C "$$root/consumer" APP="$(1)" OUT=out SDK_ROOT="$$root/br23
     ROM_SCRIPT="$$root/br23-sdk/linker/rom.ld" SDK_HEADERS_ONLY=0 BT_LIB_DIR= \
     F5_TOOLS="$$root/tools" $(EXPORT_TOOLS)
 
-# Build application $(1) from package $(2) in a fresh directory.
+# Build application $(1) from package $(2) with the board's flash layout.
 define package_image
 mkdir "$$root/consumer"; \
-cp -R --parents Makefile sdk.mk tools "$(1)" "$$root/consumer/"; \
+cp -R --parents Makefile sdk.mk flash.ld tools "$(1)" "$$root/consumer/"; \
 tar xzf "$(2)" -C "$$root"; \
 $(call kit_make,$(1)) image
 endef
@@ -150,7 +150,7 @@ check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools" "$$root/si"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
-	    cp -R --parents Makefile sdk.mk tools compat tests/link/minimal "$$root/si/"; \
+	    cp -R --parents Makefile sdk.mk flash.ld tools compat tests/link/minimal "$$root/si/"; \
 	    cp -R "$(PLATFORM)" "$$root/$(if $(JIELI),si/sdk,kit)"; \
 	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image $(if $(PREBUILT),,sdk) \
 	        SDK_ROOT="$(or $(JIELI),$$root/kit)" \

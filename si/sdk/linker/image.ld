@@ -1,5 +1,5 @@
-/* The program of the SI: code and tables run from flash, and reset copies
- * the RAM image that follows them. */
+/* The board supplies __flash_start and __flash_limit. The code and tables
+ * run from flash and reset copies the RAM image that follows them. */
 ENTRY(si_reset)
 
 /* Both BR23 ROM maps supply these entry points. */
@@ -7,10 +7,6 @@ rom_copy = memcpy;
 rom_sfc_suspend = sfc_suspend;
 rom_sfc_resume = sfc_resume;
 
-/* The loader starts the program behind its header in the application area.
- * cfg_tool.bin follows the program in the file system of 3.6.0.5. */
-__flash_start = 0x1e000c0;
-__cfg_start = 0x1e3541c;
 __ram_code_start = 0;
 
 /* The BR23 loader contract. This board has no external RAM image. */
@@ -61,11 +57,7 @@ ASSERT(system_services_end > system_services, "Missing early initcalls")
 ASSERT(storage_services_end > storage_services, "Missing platform initcalls")
 ASSERT(clock_clients_end > clock_clients, "Missing clock change callbacks")
 
-/* The development image takes the place of cfg_tool.bin, which can move to
- * the end of the first write-protected range. */
-PROVIDE(__relocate_cfg = 0);
-ASSERT(__external_load <= (__relocate_cfg ? 0x1e36000 - 0x370 : __cfg_start),
-       "The program does not fit before cfg_tool.bin")
+ASSERT(__external_load <= __flash_limit, "The program exceeds the board's flash area")
 
 /* Reset copies and clears whole words. */
 ASSERT((__ram_size & 3) == 0 && (__bss_size & 3) == 0, "Unaligned BR23 reset range")

@@ -139,21 +139,22 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py \
+LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py flash.ld \
                $(ROM_SCRIPT) $(wildcard $(PLATFORM)/linker/*.ld)
 
 # $(1) holds the application objects. Keep startup between the controller
 # and support.a so the linker places the LTO output after the controller.
 define link
-$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T $(PLATFORM)/linker/image.ld \
-    -Map $(@:.elf=.map) -o $@ --whole-archive $(PLATFORM_LIB) --no-whole-archive $(1) \
+$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T flash.ld \
+    -T $(PLATFORM)/linker/image.ld -Map $(@:.elf=.map) -o $@ \
+    --whole-archive $(PLATFORM_LIB) --no-whole-archive $(1) \
     --whole-archive $(BT_LIBS) $(STARTUP) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS)
 $(PYTHON) tools/relocations.py $@
 endef
 
 # Replacing a board ROM map or an external archive can preserve its old
 # modification time. Only the link needs to see the new contents.
-LINK_ID := $(call input_id,$(wildcard $(ROM_SCRIPT) $(if $(strip $(BT_LIB_DIR)),$(BT_LIBS))))
+LINK_ID := $(call input_id,$(wildcard flash.ld $(ROM_SCRIPT) $(if $(strip $(BT_LIB_DIR)),$(BT_LIBS))))
 BUILD_LIST := $(strip $(APP_SOURCES) $(abspath $(BT_LIBS) $(ROM_SCRIPT)) $(LINK_ID))
 ifneq ($(BUILD_LIST),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
