@@ -1,16 +1,25 @@
 """Page-level NOR model for the flash and virtual memory record drivers."""
 
-from board import controller
+from addresses import at, default_image, field
 from machine import require
 from storage import Storage
 
-STATE = controller("flash")
-LOCK = controller("flash_lock")
+# Only the factory image embeds the flash driver in the gamepad controller.
+if default_image().is_reference:
+    STATE = at("controller_memory", "state.flash")
+    LOCK = at("controller_memory", "state.flash_lock")
+else:
+    STATE = at("spi_flash", "state")
+    LOCK = at("spi_flash", "lock")
+
+CACHE = 0x101000
+SFC = 0x1F0200
 BASE = 0x20000
 MAPPED = 0x1F80000
 LIMIT = 0x80000
 PARTITION = BASE + 0x4000
 VM_DATA = MAPPED + PARTITION - BASE
+CURRENT = 0x55AAAA55
 WINDOW = 0x1F0300
 GEOMETRY = ((STATE, 36), (LOCK, 80))
 
@@ -72,5 +81,5 @@ class Nor(Storage):
 
     def nor_read_id(self, *_):
         self.events.append(("read ID",))
-        self.write(controller("flash.jedec_id"), "I", self.jedec)
+        self.write(STATE + field("FlashState.jedec_id"), "I", self.jedec)
         return 0

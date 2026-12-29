@@ -11,7 +11,7 @@ from machine import DATA, OK, VECTORS, require
 from memory import BASE, POOL_WINDOWS, STACKS, TABLE, VALID
 from p33 import WRITE
 from pointers import moved_pointers
-from test_diff_boot import PARAMETERS
+from sd_boot import PARAMETERS
 from test_diff_clock import ClockPort
 from test_diff_reset import load_image, reset
 

@@ -11,7 +11,7 @@ from machine import require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
 from power_button import compare_button
 from power_cycle import ShutdownHardware
-from test_diff_boot import BTIF, CONFIG
+from sd_boot import BTIF, CONFIG
 from test_diff_dongle import compare_state
 from test_diff_usb_irq import UsbControl
 from usb import UsbRegisters

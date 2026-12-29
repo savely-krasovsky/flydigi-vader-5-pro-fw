@@ -18,9 +18,9 @@ from machine import IDLE, VECTORS, require
 from nor import VM_DATA
 from pointers import PointerBindings, moved_pointers
 from records import PartialRecords
+from sd_boot import BTIF
 from test_diff_application import ACTIVE, AppBoot
 from test_diff_board_start import compare_io
-from test_diff_boot import BTIF
 from test_diff_discovery import DiscoveryPort
 from test_diff_le import variables
 from test_diff_memory import MemoryPair

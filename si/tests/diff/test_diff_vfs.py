@@ -1,10 +1,7 @@
 """Mount a synthetic SDFILE image and issue operations through the real VFS."""
 
-from binascii import crc_hqx
-from struct import pack
-
 from addresses import at, field, size
-from files import entry
+from files import entry, header
 from machine import require
 from storage import BUFFER, Storage
 from test_diff_storage import StoragePair, WINDOWS
@@ -17,11 +14,6 @@ BTIF, CONFIG = MAPPED+0x1000, MAPPED+0x2000
 ROOT, TYPE, MODE, PATH = 0x18000, 0x18010, 0x18020, 0x18040
 INFO = PATH+80
 REFERENCES, LABEL = field("Mount.references"), field("Volume.name")
-
-
-def header(name, offset, length, flags=0, last=False, *, alignment=0):
-    fields = pack("<HIIBBH16s", 0, offset, length, flags, alignment, last, name)
-    return pack("<H", crc_hqx(fields, 0))+fields
 
 
 class FilePort(Storage):

@@ -2,10 +2,9 @@
 
 from addresses import at
 from board import controller
+from nor import CACHE, SFC
 from sleep import Peripherals
 
-CACHE = 0x101000
-SFC = 0x1F0200
 ROUTE = 0x1E5118
 PORT_D = 0x1E50C8
 PINS = controller("flash_pins")

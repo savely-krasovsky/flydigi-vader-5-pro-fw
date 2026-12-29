@@ -2,12 +2,11 @@
 
 from addresses import size
 from board import controller
-from nor import VM_DATA, Nor
+from nor import CURRENT, VM_DATA, Nor
 
 VM = controller("vm")
 BUSY = controller("vm_busy")
 EMPTY = 0xFFFFFFFF
-CURRENT = 0x55AAAA55
 COPYING = 0xDDEEBB77
 COPIED = 0xDDEEAA55
 

@@ -6,7 +6,7 @@ from elftools.elf.elffile import ELFFile
 
 from addresses import at, size
 from machine import FLASH, RETURN, Machine, require
-from test_diff_boot import BOOT, PARAMETERS
+from sd_boot import BOOT, PARAMETERS
 
 
 def copied_zeros(image, ram_size):

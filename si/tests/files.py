@@ -14,6 +14,11 @@ HANDLE = 0x1D100
 ERASED = bytes([255]) * 4096
 
 
+def header(name, offset, length, flags=0, last=False, *, alignment=0):
+    fields = pack("<HIIBBH16s", 0, offset, length, flags, alignment, last, name)
+    return pack("<H", crc_hqx(fields, 0))+fields
+
+
 def entry(key, body):
     return pack("<I", (len(body) << 20) | (key << 8) | (crc_hqx(body, 0) & 255)) + body
 

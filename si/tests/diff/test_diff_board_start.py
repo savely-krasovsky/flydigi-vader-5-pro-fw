@@ -12,11 +12,12 @@ from files import entry
 from kernel import READY, RUNNING, SCHEDULER, TASK_LISTS, members
 from machine import IDLE, VECTORS, require
 from memory import BASE, MMU_WINDOWS, PAGE, STACKS, TABLE, VALID
-from nor import PARTITION, VM_DATA
+from nor import MAPPED, PARTITION, VM_DATA
 from pointers import LinkedAddress
+from sd_boot import BOOT, BTIF, SECONDARY
 from sleep import POWER
 from storage import CRC
-from test_diff_boot import BOOT, BTIF, MAPPED, SECONDARY, BootPort
+from test_diff_boot import BootPort
 from test_diff_kernel import KernelPair
 from test_diff_reset import load_image
 from test_diff_startup import Startup, startup_io

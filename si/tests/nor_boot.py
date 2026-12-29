@@ -4,7 +4,7 @@ from addresses import at
 from board import controller
 from boot_contract import (APP_OFFSET, CONFIG_SIZE, PROTECTED_END, SDFILE_ROOT as ROOT,
                            check_board, prepare_loader)
-from files import entry
+from files import entry, header
 from first_boot import seed_peers
 from flash import SFC
 from flash_port import ACTIVE
@@ -12,12 +12,12 @@ from kernel import DEADLINE, LOCK_DEPTH, TICKS
 from machine import FLASH, VECTORS, require
 from nor import LIMIT, STATE, WINDOW
 from pointers import ALIAS
+from sd_boot import BOOT, PARAMETERS
 from sleep import CLIENT, SYSTEM
 from test_diff_adc import ADC, LAST, READY, RESULT
-from test_diff_boot import BOOT, PARAMETERS
 from test_diff_dongle import boot_model, compare_state
 from test_diff_user_config import BT
-from test_diff_vfs import IMAGE, header
+from test_diff_vfs import IMAGE
 from timers import HIGH_TICKS, LINE as TIMER1_IRQ
 from vm import CURRENT
 

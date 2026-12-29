@@ -1,9 +1,8 @@
 """Exercise the RAM-resident NOR driver below the flash controller."""
 
 from addresses import at
-from flash import CACHE, SFC
 from machine import require
-from nor import LIMIT, Nor
+from nor import CACHE, LIMIT, SFC, Nor
 
 TAGS = 0xFC000
 CLOCK = at("nor_clock")

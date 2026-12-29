@@ -31,21 +31,37 @@ outside this group.
 
 The [SI makefile](../Makefile) compiles the sources in `APP` and its
 immediate subdirectories. The default is [apps/gamepad](../apps/gamepad/).
-Use a separate output directory to keep both images.
+Use a separate output directory to keep both images. The small monitor
+in `tests/link/minimal` shows the entry points for a second application.
+
+| Interface | Gamepad implementation |
+| --- | --- |
+| [Early boot](../driver/boot.h) and [board setup](../system/init.h) | [board.c](../apps/gamepad/board/board.c) |
+| [Crystal and system frequency](../driver/clock.h) | [power.c](../apps/gamepad/board/power.c) |
+| [Charger events](../driver/charger.h) | [app_charge.c](../apps/gamepad/app_charge.c) |
+| [Task names, priorities, stacks and queues](../kernel/task_config.h) | [tasks.c](../apps/gamepad/tasks.c) |
+| [Application entry point](../system/apps.h) | [app_main.c](../apps/gamepad/app_main.c) |
+
+From the checkout root, build the monitor and run its isolated test.
 
 ```sh
 make -C si APP=tests/link/minimal OUT=out/minimal image
 make -C si check-minimal
 ```
 
-The [monitor](../tests/link/minimal/main.c) registers one application. It
-provides its own board startup, requests 96 MHz and records the system
-clock and charger events. The second command builds it in a temporary
-tree with no `apps/` directory and [boots the binary](../tests/image/test_minimal.py)
-in the emulator. The test checks registration, the application lifecycle,
-the clock reading and the transition to idle. It skips the two storage
-initcalls because the monitor has no SDFILE volume. Run it from the root
-with `make check TARGET=si T=minimal` or as part of `make check TARGET=si`.
+The [monitor](../tests/link/minimal/main.c) requests 96 MHz, registers one
+application and uses [three tasks](../tests/link/minimal/tasks.c). The
+second command builds it in a temporary tree with no `apps/` directory.
+The [boot test](../tests/image/test_minimal.py) runs the flat binary in
+the emulator with a [BR23 SDFILE volume](../tests/sd_boot.py). It checks
+flash detection, application registration, the clock reading and the
+transition to idle. Run it with `make check TARGET=si T=minimal` or as
+part of `make check TARGET=si`.
+
+The monitor uses the same bootloader interface, flash layout and BR23
+libraries. Adding a USB device or Bluetooth profile also requires the
+corresponding [USB](usb.md) or [host](host.md) callbacks. The gamepad
+implements these under [usb/](../apps/gamepad/usb/) and [bt/](../apps/gamepad/bt/).
 
 ## What the releases tell us
 
