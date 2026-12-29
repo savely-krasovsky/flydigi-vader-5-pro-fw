@@ -73,13 +73,15 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 
 # Compile the actual entry point with each SDK's app_core and task headers.
 # Check the candidate alone first. Only the task names need the SI path.
+# The BR23 HID project selects the PI32v2 port of FreeRTOS for task.h.
+SDK_APP_FLAGS = $(SDK_INCLUDES) -DCONFIG_FREE_RTOS_ENABLE -D__GCC_PI32V2__
 .PHONY: check-sdk-app
 check-sdk-app: apps/gamepad/app_main.c tests/sdk/application.c
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@mkdir -p $(OUT)/board-check
-	$(BOARD_CC) -I. $(SDK_INCLUDES) -DCONFIG_UCOS_ENABLE -fsyntax-only tests/sdk/application.c
+	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -fsyntax-only tests/sdk/application.c
 	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/app.o
-	$(BOARD_CC) -I. $(SDK_INCLUDES) -DCONFIG_UCOS_ENABLE -idirafter $(PLATFORM)/include_lib \
+	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -idirafter $(PLATFORM)/include_lib \
 	    -c $< -o $(OUT)/board-check/app.sdk.o
 	cmp $(OUT)/board-check/app.o $(OUT)/board-check/app.sdk.o
 
