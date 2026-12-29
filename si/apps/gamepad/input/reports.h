@@ -55,11 +55,10 @@ typedef struct {
 
 const PadReports *gamepad_reports(void);
 
+/* Build the report of each mode from the input. */
 void xinput_update(void);
-
-extern const uint8_t xbox_buttons[12];
-extern const uint8_t simple_buttons[12];
-extern const uint8_t switch_buttons[18];
+void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt);
+void switch_update(uint32_t buttons, uint8_t hat);
 
 /* The buffer in which a report is put together before it is sent. The Switch
  * handlers build their replies in it too. */

@@ -22,6 +22,10 @@ uint16_t stick_average(const int16_t samples[STICK_SAMPLES]);
 void stick_filter(void);
 void stick_update(void);
 
+/* The four axes as the reports take them, and the upper byte of each. */
+const uint16_t *stick_axes(void);
+const uint8_t *stick_bytes(void);
+
 void stick_load_calibration(void);
 
 #endif

@@ -6,8 +6,8 @@
 #include "btstack/hci.h"
 #include "feedback/rumble.h"
 #include "input/gamepad.h"
-#include "input/hid_reports.h"
 #include "input/reports.h"
+#include "input/stick.h"
 #include "profile/frame.h"
 #include "profile/report.h"
 #include "switch/report.h"
@@ -138,7 +138,7 @@ static PadControls input_changes(void)
     }
     /* Take one unaligned snapshot. A second change accepts all four
      * axes together, including the values that did not move. */
-    const uint8_t *axes = gamepad_state()->stick_bytes;
+    const uint8_t *axes = stick_bytes();
     uint32_t sticks =
         axes[0] | ((uint32_t)axes[1] << 8) | ((uint32_t)axes[2] << 16) | ((uint32_t)axes[3] << 24);
     if (sticks != gamepad_previous.sticks) {

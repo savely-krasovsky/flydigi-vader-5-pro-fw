@@ -2,8 +2,8 @@
 #include "base/state.h"
 #include "buttons.h"
 #include "feedback/rumble.h"
-#include "input/pad_input.h"
 #include "input/sample.h"
+#include "input/stick.h"
 #include "link/board.h"
 #include "bluetooth_events.h"
 #include "system/connection.h"
@@ -15,7 +15,7 @@
 #include "system/os/os_api.h"
 #include <stdint.h>
 
-PadInput pad_input;
+MODULE_STATE PadInput pad_input;
 
 /* Ticks from the request to the power-off itself. */
 enum { POWER_OFF_DELAY = 80 };
@@ -171,7 +171,8 @@ static void profile_gesture(void)
             level_gesture.changed = 0;
         return;
     }
-    unsigned y = pad_input.stick_bytes[1];
+    /* Left Y follows left X. */
+    unsigned y = stick_bytes()[1];
     if (level_gesture.latch != 0) {
         if (y >= STICK_CENTER_LOW && y <= STICK_CENTER_HIGH)
             level_gesture.latch = 0;

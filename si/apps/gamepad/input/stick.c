@@ -1,6 +1,5 @@
 #include "input/stick.h"
 #include "base/state.h"
-#include "input/pad_input.h"
 #include "input/sample.h"
 #include "records.h"
 #include "state/mode_state.h"
@@ -10,6 +9,8 @@ MODULE_STATE struct {
     uint8_t warmup;
     uint8_t calibrated;
     uint8_t index;
+    uint16_t axes[STICK_AXES];
+    uint8_t bytes[STICK_AXES];
     StickCalibration calibration;
     int16_t history[STICK_AXES][STICK_SAMPLES];
 } stick_state;
@@ -39,19 +40,19 @@ void stick_filter(void)
 {
     /* The SI board has no local stick input. The sampling path
      * feeds a fixed value into each channel before Main takes over. */
-    pad_input.axes[LX] = SAMPLE_IDLE;
-    pad_input.axes[LY] = SAMPLE_IDLE;
-    pad_input.axes[RX] = SAMPLE_IDLE;
-    pad_input.axes[RY] = SAMPLE_IDLE;
+    stick_state.axes[LX] = SAMPLE_IDLE;
+    stick_state.axes[LY] = SAMPLE_IDLE;
+    stick_state.axes[RX] = SAMPLE_IDLE;
+    stick_state.axes[RY] = SAMPLE_IDLE;
     unsigned index = stick_state.index;
-    stick_state.history[LX][index] = (int16_t)pad_input.axes[LX];
-    stick_state.history[LY][index] = (int16_t)pad_input.axes[LY];
-    stick_state.history[RX][index] = (int16_t)pad_input.axes[RX];
-    stick_state.history[RY][index] = (int16_t)pad_input.axes[RY];
-    pad_input.axes[LX] = stick_average(stick_state.history[LX]);
-    pad_input.axes[LY] = stick_average(stick_state.history[LY]);
-    pad_input.axes[RX] = stick_average(stick_state.history[RX]);
-    pad_input.axes[RY] = stick_average(stick_state.history[RY]);
+    stick_state.history[LX][index] = (int16_t)stick_state.axes[LX];
+    stick_state.history[LY][index] = (int16_t)stick_state.axes[LY];
+    stick_state.history[RX][index] = (int16_t)stick_state.axes[RX];
+    stick_state.history[RY][index] = (int16_t)stick_state.axes[RY];
+    stick_state.axes[LX] = stick_average(stick_state.history[LX]);
+    stick_state.axes[LY] = stick_average(stick_state.history[LY]);
+    stick_state.axes[RX] = stick_average(stick_state.history[RX]);
+    stick_state.axes[RY] = stick_average(stick_state.history[RY]);
     stick_state.index = (index + 1) % STICK_SAMPLES;
 }
 
@@ -79,7 +80,7 @@ static void defaults(void)
 static uint16_t normalize(unsigned axis)
 {
     StickCalibration *sticks = &stick_state.calibration;
-    unsigned value = pad_input.axes[axis];
+    unsigned value = stick_state.axes[axis];
     int center = sticks->center[axis];
     unsigned upper = center + DEAD_ZONE;
     int lower = center - DEAD_ZONE;
@@ -91,7 +92,7 @@ static uint16_t normalize(unsigned axis)
             return UINT16_MAX;
         }
         if (value >= high) {
-            pad_input.axes[axis] = high;
+            stick_state.axes[axis] = high;
             return UINT16_MAX;
         }
         unsigned scaled = (value - upper) * INT16_MAX / (high - upper);
@@ -105,13 +106,13 @@ static uint16_t normalize(unsigned axis)
             return 0;
         }
         if (value <= low) {
-            pad_input.axes[axis] = low;
+            stick_state.axes[axis] = low;
             return 0;
         }
         unsigned scaled = (lower - value) * INT16_MAX / (lower - low);
         if (scaled > INT16_MAX)
             scaled = INT16_MAX;
-        pad_input.axes[axis] = scaled;
+        stick_state.axes[axis] = scaled;
         return MIDPOINT - scaled;
     }
     return MIDPOINT;
@@ -124,35 +125,45 @@ void stick_update(void)
         if (!stick_state.calibrated)
             defaults();
         stick_filter();
-        pad_input.axes[LX] = MIDPOINT;
-        pad_input.axes[LY] = MIDPOINT;
-        pad_input.axes[RX] = MIDPOINT;
-        pad_input.axes[RY] = MIDPOINT;
-        pad_input.stick_bytes[LX] = MIDPOINT >> 8;
-        pad_input.stick_bytes[LY] = MIDPOINT >> 8;
-        pad_input.stick_bytes[RX] = MIDPOINT >> 8;
-        pad_input.stick_bytes[RY] = MIDPOINT >> 8;
+        stick_state.axes[LX] = MIDPOINT;
+        stick_state.axes[LY] = MIDPOINT;
+        stick_state.axes[RX] = MIDPOINT;
+        stick_state.axes[RY] = MIDPOINT;
+        stick_state.bytes[LX] = MIDPOINT >> 8;
+        stick_state.bytes[LY] = MIDPOINT >> 8;
+        stick_state.bytes[RX] = MIDPOINT >> 8;
+        stick_state.bytes[RY] = MIDPOINT >> 8;
         return;
     }
 
     stick_filter();
     for (unsigned axis = 0; axis < STICK_AXES; ++axis)
-        pad_input.axes[axis] = normalize(axis);
-    if (pad_input.axes[LY] != MIDPOINT)
-        pad_input.axes[LY] = ~pad_input.axes[LY];
-    if (pad_input.axes[RY] != MIDPOINT)
-        pad_input.axes[RY] = ~pad_input.axes[RY];
+        stick_state.axes[axis] = normalize(axis);
+    if (stick_state.axes[LY] != MIDPOINT)
+        stick_state.axes[LY] = ~stick_state.axes[LY];
+    if (stick_state.axes[RY] != MIDPOINT)
+        stick_state.axes[RY] = ~stick_state.axes[RY];
 
     /* Calibration still tracks the local extrema, but reports use the
      * four axes from the latest Main frame. */
-    pad_input.axes[LX] = sample_lx();
-    pad_input.axes[LY] = sample_ly();
-    pad_input.axes[RX] = sample_rx();
-    pad_input.axes[RY] = sample_ry();
-    pad_input.stick_bytes[LX] = pad_input.axes[LX] >> 8;
-    pad_input.stick_bytes[LY] = pad_input.axes[LY] >> 8;
-    pad_input.stick_bytes[RX] = pad_input.axes[RX] >> 8;
-    pad_input.stick_bytes[RY] = pad_input.axes[RY] >> 8;
+    stick_state.axes[LX] = sample_lx();
+    stick_state.axes[LY] = sample_ly();
+    stick_state.axes[RX] = sample_rx();
+    stick_state.axes[RY] = sample_ry();
+    stick_state.bytes[LX] = stick_state.axes[LX] >> 8;
+    stick_state.bytes[LY] = stick_state.axes[LY] >> 8;
+    stick_state.bytes[RX] = stick_state.axes[RX] >> 8;
+    stick_state.bytes[RY] = stick_state.axes[RY] >> 8;
+}
+
+const uint16_t *stick_axes(void)
+{
+    return stick_state.axes;
+}
+
+const uint8_t *stick_bytes(void)
+{
+    return stick_state.bytes;
 }
 
 typedef struct {

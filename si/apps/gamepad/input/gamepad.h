@@ -1,7 +1,6 @@
 #ifndef SI_GAMEPAD_H
 #define SI_GAMEPAD_H
 
-#include "input/stick.h"
 #include <stdint.h>
 
 /* Button positions in the SI gamepad state, after Main's mapping. */
@@ -34,8 +33,6 @@ typedef struct {
     uint8_t hat;
     volatile uint8_t lt;
     volatile uint8_t rt;
-    uint16_t axes[STICK_AXES];
-    uint8_t stick_bytes[STICK_AXES];
 } PadInput;
 
 const PadInput *gamepad_state(void);
