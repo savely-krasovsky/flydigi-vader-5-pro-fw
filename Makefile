@@ -69,7 +69,8 @@ PART_MAKE = $(MAKE) -C $(1) F5_TOOLS="$(abspath $(F5_TOOLS))" PYTHON="$(call ful
 MAIN_MAKE = $(call PART_MAKE,main) OUT="$(abspath $(OUT))/main"
 TELINK_MAKE = $(call PART_MAKE,telink) OUT="$(abspath $(OUT))" F5_SDK="$(abspath $(F5_SDK))" \
               F5_BIN="$(abspath $(F5_BIN))"
-SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si"
+SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si" \
+          $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))")
 
 each = $(addprefix $(1)-,$(CHOSEN))
 STEPS := build verify check lint
@@ -104,6 +105,7 @@ help:
 	@echo "Variables"
 	@echo "  TARGET=main            One image for build, verify, check, lint and diff: main, controller, dongle or si"
 	@echo "  OUT=out                Where the build products go"
+	@echo "  BT_LIB_DIR=path        Use btstack.a and btctrler.a from a separate SI build"
 	@echo "  local.mk               Untracked settings of this machine, such as F5_TOOLS"
 
 doctor:

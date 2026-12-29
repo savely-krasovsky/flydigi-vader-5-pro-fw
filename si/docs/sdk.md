@@ -27,6 +27,28 @@ so that even objects with no exported functions can register TWS channels.
 `--gc-sections` then drops unused sections. Keep the vendor archives
 outside this group.
 
+## Reusing the SI Bluetooth libraries
+
+To build the gamepad against a separate copy of the two reconstructed
+archives, run these commands from the checkout root.
+
+```sh
+make -C si libs OUT=out/sdk
+make TARGET=si BT_LIB_DIR=si/out/sdk/liba/br23 OUT=out/gamepad
+```
+
+`BT_LIB_DIR` selects a read-only pair of `btstack.a` and `btctrler.a`.
+Both files must exist. Use the pair built from the same SI revision and
+toolchain as the public headers. The AC63 distribution has a different
+interface. Its two vendor inputs in `F5_TOOLS` remain separate.
+
+The second build can omit `si/sdk/btstack/` and `si/sdk/btctrler/`. Keep
+`si/include_lib/`, the common platform sources and the files directly
+under `si/sdk/`. A relative directory starts at the root for `make` and
+under `si/` for `make -C si`. Switching directories relinks both the
+regular and development images even when the new archives are older.
+Omit `BT_LIB_DIR` to build the libraries from source again.
+
 ## Building another application
 
 The [SI makefile](../Makefile) compiles the sources in `APP` and its

@@ -27,6 +27,26 @@ def check_tool_changes(si, env):
             assert result.returncode == 1, (change, obj, result.returncode)
 
 
+def check_prebuilt(si, env):
+    libs = (si / "out/liba/br23").rename(si.parent / "prebuilt")
+    for name in ("btstack", "btctrler"):
+        (si / "sdk" / name).rename(si.parent / name)
+    command = ["make", "-s", "libs", f"BT_LIB_DIR={libs}"]
+
+    def snapshot():
+        return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in libs.glob("*.a")}
+
+    before = snapshot()
+    subprocess.run(command, cwd=si, env=env, check=True)
+    assert snapshot() == before, "make changed a prebuilt archive"
+    for archive in before:
+        saved = archive.rename(si.parent / archive.name)
+        result = subprocess.run(command, cwd=si, env=env, capture_output=True)
+        assert result.returncode and not archive.exists(), archive
+        saved.rename(archive)
+        assert snapshot() == before, "incomplete input pair changed"
+
+
 def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
@@ -70,6 +90,7 @@ def main():
         check_tool_changes(si, env)
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
         check_archives(si, env)
+        check_prebuilt(si, env)
     check_board(env)
 
 

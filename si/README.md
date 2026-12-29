@@ -27,7 +27,9 @@ make -j8 diff TARGET=si     # against the factory image
 selects tests by name. `make` inside `si/` has the same goals and builds into
 `si/out`. The [standalone build](docs/building.md#building-si-on-its-own)
 needs only the SI tree, the toolchain settings and the installed tools.
-Use `make -C si libs` to build just the two Bluetooth libraries.
+Use `make -C si libs` to build just the two Bluetooth libraries. A
+[separate application build](docs/sdk.md#reusing-the-si-bluetooth-libraries)
+can use these archives through `BT_LIB_DIR`.
 
 Nothing of Flydigi's is downloaded. The sources of the tag
 `si-reconstruction-v1` reproduce the factory application byte for byte, and

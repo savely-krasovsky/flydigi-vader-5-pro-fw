@@ -1,20 +1,30 @@
 # The two libraries built from SI sources. Some objects register TWS channels
 # but export no functions, so the link reads every member of these archives
 # before --gc-sections discards unused code.
+BT_ARCHIVES := btstack.a btctrler.a
+ifneq ($(strip $(BT_LIB_DIR)),)
+# A separate SI build owns these files. Never apply the archive recipe
+# to an input, even when the list of application sources has changed.
+BT_LIBS := $(addprefix $(abspath $(BT_LIB_DIR))/,$(BT_ARCHIVES))
+$(filter-out $(wildcard $(BT_LIBS)),$(BT_LIBS)):
+	$(error Missing SI archive $@. Build both with "make -C si libs" first)
+else
 BT_SOURCES := $(wildcard sdk/btstack/*.c sdk/btctrler/*.c)
 BT_OBJECTS := $(BT_SOURCES:%.c=$(OUT)/%.o)
-BT_LIBS := $(addprefix $(OUT)/liba/br23/,btstack.a btctrler.a)
-
-.PHONY: libs
-libs: $(BT_LIBS)
+BT_OUTPUTS := $(addprefix $(OUT)/liba/br23/,$(BT_ARCHIVES))
+BT_LIBS := $(BT_OUTPUTS)
 
 $(OUT)/liba/br23/btstack.a: $(filter $(OUT)/sdk/btstack/%,$(BT_OBJECTS))
 $(OUT)/liba/br23/btctrler.a: $(filter $(OUT)/sdk/btctrler/%,$(BT_OBJECTS))
 # Start with an empty archive so a renamed or removed member cannot survive.
-$(BT_LIBS): $(SOURCE_LIST)
+$(BT_OUTPUTS): $(SOURCE_LIST)
 	@mkdir -p $(@D)
 	$(RM) $@
 	$(BIN)ar rcsD $@ $(filter %.o,$^)
+endif
+
+.PHONY: libs
+libs: $(BT_LIBS)
 
 # What tools/setup.sh installs beside the compiler. The archives of the BR23
 # SDK contain PI32v2 LLVM IR. The host uses the single-curve micro-ecc

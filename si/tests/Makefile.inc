@@ -122,6 +122,7 @@ check-minimal: | $(EMU)
 	    cp -R --parents Makefile base cpu driver include_lib kernel linker sdk storage \
 	        system tools usb tests/link/minimal "$$root/si/"; \
 	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image \
+	        $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))") \
 	        F5_TOOLS="$(abspath $(F5_TOOLS))" PI32_CLANG="$(abspath $(PI32_CLANG))" \
 	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
 	    $(PYTHON) tests/addresses.py "$$root/si/out/si.elf" "$$root/si/out/si.layout.json"; \

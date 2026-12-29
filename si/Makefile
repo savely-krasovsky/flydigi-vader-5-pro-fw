@@ -81,7 +81,7 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard linker/*.ld)
+LINK_INPUTS := $(SOURCE_LIST) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard linker/*.ld)
 
 # $(1) is the objects. A changed list of sources links again, because the
 # list of an earlier build no longer matches.
@@ -92,18 +92,20 @@ $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T linker/image.ld \
 $(PYTHON) tools/relocations.py $@
 endef
 
-ifneq ($(ALL_SOURCES),$(strip $(file <$(SOURCE_LIST))))
+# A different pair of input archives can be older than either ELF.
+BUILD_LIST := $(strip $(ALL_SOURCES) $(abspath $(BT_LIBS)))
+ifneq ($(BUILD_LIST),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
 endif
 $(SOURCE_LIST):
 	@mkdir -p $(@D)
-	@printf '%s\n' $(ALL_SOURCES) > $@
+	@printf '%s\n' $(BUILD_LIST) > $@
 
 .PHONY: all image
 all: image
 image: $(OUT)/si.bin
 
-$(OUT)/si.elf: $(OBJECTS) $(LINK_INPUTS) $(SOURCE_LIST)
+$(OUT)/si.elf: $(OBJECTS) $(LINK_INPUTS)
 	$(call link,$(OBJECTS))
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
