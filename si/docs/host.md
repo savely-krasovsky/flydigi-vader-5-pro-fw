@@ -2,15 +2,19 @@
 
 [SI 3.6.0.5](../README.md)
 
-The [host library](sdk.md#which-archives-go-into-the-link) handles connections,
-HID and SDP for Classic, GATT and pairing for Low Energy. It talks to the
-[controller](radio.md#controller) through HCI packets in the same chip.
+The [host library](sdk.md#which-archives-go-into-the-link) exchanges HCI
+packets with the [controller](radio.md#controller) on the same chip. It
+maintains channels, processes ATT requests and runs the pairing protocol.
+The [gamepad](../apps/gamepad/bt/) supplies the profiles, decides how to
+respond to link events and stores peers.
 
 | Path | Files |
 | --- | --- |
 | Modes, pairing, reconnection, power off | [Bluetooth task](../apps/gamepad/bt/task.c) |
 | Scan parameters, outgoing pages and retries | [Gamepad link policy](../apps/gamepad/bt/connect.c) |
-| Startup commands, advertising after a disconnect | [host_init.c](../sdk/btstack/host_init.c) |
+| Classic events and HID channel changes | [Link events](../apps/gamepad/bt/events.c), [HID policy](../apps/gamepad/bt/hid.c) |
+| LE peers and persistent records | [Gamepad bond store](../apps/gamepad/bt/bonds.c) |
+| Startup and advertising commands | [host_init.c](../sdk/btstack/host_init.c) |
 | H4 packets and the host task | [host.c](../sdk/btstack/host.c) |
 | Commands | [hci.c](../sdk/btstack/hci.c), [commands.c](../sdk/btstack/commands.c) |
 | Incoming ACL packets | [host_acl.c](../sdk/btstack/host_acl.c), then [Classic](../sdk/btstack/classic_acl.c) or [LE](../sdk/btstack/le_acl.c) |
@@ -116,8 +120,11 @@ check the product IDs and HID report widths.
 
 ## Low Energy
 
-The kind of peer selects the [GATT](../sdk/btstack/gatt.c) profile, either
-HID with an MTU of 23 or serial with an MTU of 133. The answers are
+The [ATT server](../sdk/btstack/gatt.c) dispatches requests through
+[profile hooks](../include_lib/btstack/gatt.h). The gamepad handles
+[discovery](../apps/gamepad/bt/discovery.c), [reads](../apps/gamepad/bt/attributes.c)
+and [writes](../apps/gamepad/bt/write.c). The kind of peer selects HID
+with an MTU of 23 or serial with an MTU of 133. The answers are
 [prebuilt](../apps/gamepad/bt/profile.c), for the exact ranges of handles that
 a phone asks for. Any other range gives "not found".
 [Tests](../tests/diff/test_diff_gatt.py)
@@ -146,14 +153,20 @@ Several quirks of the factory image are visible to a peer.
 After the subscription the host asks for an interval of 11.25 ms, a latency of
 99 and a timeout of 6 s. It accepts every update that a peer asks for.
 
+The host asks the [bond store](../include_lib/btstack/bond_store.h)
+for one identity at a time. It samples the active address again for each
+slot. The gamepad decides when to announce a known connection and how to
+update its ten slots in flash. A short record read leaves the rest of the
+history buffer untouched. The [ACL tests](../tests/diff/test_diff_le_acl.py)
+cover both full and partial records.
+
 Pairing is the [legacy method](../sdk/btstack/smp.c), with
 [AES in software](../sdk/btstack/aes128.c). The [AES](../cpu/br23/crypto.c) and
 [CCM](../cpu/br23/ccm.c) hardware serves the controller.
-[Tests](../tests/diff/test_diff_le_acl.py)
 
 ## Serial profile
 
-A [frame](../include_lib/btstack/serial.h) is a prefix, a sequence number, an opcode, a
+A [frame](../apps/gamepad/bt/serial.h) is a prefix, a sequence number, an opcode, a
 length and the data. The [reply](../apps/gamepad/bt/serial.c) has the opcode plus
 one.
 

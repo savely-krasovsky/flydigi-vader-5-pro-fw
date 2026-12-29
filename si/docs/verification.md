@@ -75,7 +75,7 @@ about code behind a modelled call.
 | --- | --- | --- | --- |
 | Bytes after a legacy PIN of four digits | Twelve bytes of a neighbouring table | Zeros | The declared length is four. The factory reads past its constant |
 | The octet after an ATT fragment | Copied to the buffer, not sent | Not copied | It is outside the source |
-| [Read Blob](../sdk/btstack/attributes.c) past the LE report map | Reads beyond the map | ATT Invalid Offset | At offset 196 the value ends and both images return an empty fragment. [The boundary test](../tests/test_bluetooth.py) also checks offsets above it |
+| [Read Blob](../apps/gamepad/bt/attributes.c) past the LE report map | Reads beyond the map | ATT Invalid Offset | At offset 196 the value ends and both images return an empty fragment. [The boundary test](../tests/test_bluetooth.py) also checks offsets above it |
 | Motor levels for Main | Main's command writes both in one instruction group, which no interrupt can divide. The outputs of an Xbox host and of Flashplay write them one after the other, so that Main can get one new level and one old | Always written under an interrupt lock | The SPI interrupt must see both levels or neither, and the compiler does not promise the group |
 | Unsupported wake pad, if the requested reset does not happen | Routes the low byte of the caller's R4 | Routes line 0 | The register has no defined value |
 | Vendor search timeout | Six bytes of the P33 routine in an event | Six bytes of the code at the same address | The event is built from a pointer that has just been cleared |

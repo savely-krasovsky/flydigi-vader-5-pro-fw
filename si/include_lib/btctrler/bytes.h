@@ -30,6 +30,16 @@ uint16_t bt_read16(const uint8_t *packet, unsigned offset);
 uint32_t bt_read24(const uint8_t *packet, unsigned offset);
 uint32_t bt_read32(const uint8_t *packet, unsigned offset);
 
+/* Forward byte copies for live packets and records. A writer may change
+ * the following bytes while a previous byte is being published. */
+static inline void bt_copy_octets(void *output, const void *input, unsigned count)
+{
+    uint8_t *to = output;
+    const uint8_t *from = input;
+    for (unsigned i = 0; i < count; ++i)
+        to[i] = from[i];
+}
+
 static inline void bt_reverse_copy(const uint8_t *source, uint8_t *target, int length)
 {
     for (int i = 0; i < length; ++i)

@@ -94,7 +94,6 @@ _Static_assert(sizeof(AclSecondary) == CLASSIC_REPLY_CAPACITY && sizeof(AclTrans
 
 struct AclReplies {
     AclPrimary *primary;
-    uint8_t *history;
     AclSecondary *secondary;
 };
 

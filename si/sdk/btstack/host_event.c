@@ -1,5 +1,6 @@
 #include "include_lib/btstack/host_event.h"
 #include "include_lib/btctrler/bytes.h"
+#include "include_lib/btstack/bond_store.h"
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btctrler/controller_port.h"
 #include "include_lib/btctrler/hci_codes.h"
@@ -8,13 +9,9 @@
 #include "sdk/btstack/host_state.h"
 #include "sdk/btstack/le_bonding.h"
 #include "sdk/btstack/le_session.h"
-#include "kernel/message.h"
 #include "kernel/task.h"
-#include "kernel/task_config.h"
-#include "system/bluetooth_events.h"
 #include "system/connection.h"
 #include "system/pacing.h"
-#include "system/peers.h"
 
 static void disconnected(const HciDisconnection *event)
 {
@@ -48,15 +45,11 @@ static void completed_packets(const HciCompletedPackets *event)
 static void le_connected(const HciLeConnection *event)
 {
     le_session.peer_address_type = event->address_type;
-    peers_set_reversed_address(event->address);
+    le_peer_connected(event->address);
     le_bonding_select();
     connection_set_le_handle((LeHandle){bt_load16(event->link.handle) & HANDLE_MASK});
     task_delay(1);
-    if (peers_state()->flashplay.connect == LE_CONNECT_KNOWN) {
-        connection_set_wireless_ready(1);
-        connection_set_peer(1);
-        task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
-    }
+    le_peer_ready();
     host_state.driver->state = HOST_ACTIVE;
 }
 
@@ -77,7 +70,7 @@ static void le_event(const void *event)
             host_state.driver->state = HOST_ACTIVE;
             hci_command(&hci_commands[LE_LONG_TERM_KEY_REPLY], connection_state()->le_handle.value,
                         key);
-            if (peers_state()->flashplay.connect == LE_CONNECT_PAIR)
+            if (le_bond_requested())
                 le_bonding_distribute();
             break;
         }

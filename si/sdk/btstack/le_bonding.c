@@ -1,12 +1,12 @@
 #include "sdk/btstack/le_bonding.h"
 #include "sdk/btstack/aes128.h"
 #include "include_lib/btctrler/bytes.h"
+#include "include_lib/btstack/bond_store.h"
 #include "sdk/btstack/le_session.h"
 #include "sdk/btstack/smp.h"
 #include "sdk/btstack/smp_block.h"
 #include "sdk/btstack/smp_packets.h"
 #include "kernel/task.h"
-#include "system/peers.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -33,22 +33,23 @@ static bool address_matches(const uint8_t address[BT_ADDRESS_BYTES],
 
 void le_bonding_select(void)
 {
-    for (int i = 0; i < LE_PEERS; ++i) {
-        const LePeer *peer = &peers_state()->le[i];
+    for (unsigned i = 0;; ++i) {
+        const uint8_t *identity = le_bond_identity(i);
+        if (!identity)
+            return;
         uint8_t key[SMP_BLOCK_SIZE];
-        smp_copy_reversed(key, peer->peer_key);
+        smp_copy_reversed(key, identity);
         /* The address can change while an earlier peer is checked. */
         uint8_t address[BT_ADDRESS_BYTES];
+        const uint8_t *current = le_bond_address();
         for (unsigned j = 0; j < sizeof address; ++j)
-            address[j] = peers_state()->address[j];
+            address[j] = current[j];
         if (!address_matches(address, key))
             continue;
 
-        FlashplayProfile *profile = flashplay_profile();
-        smp_copy_reversed(profile->peer_key, key);
-        memcpy(le_session.local_key, peer->local_key, sizeof le_session.local_key);
-        memcpy(profile->local_key, le_session.local_key, sizeof profile->local_key);
-        memcpy(profile->identity_key, le_session.local_key, sizeof profile->identity_key);
+        uint8_t matched[SMP_BLOCK_SIZE];
+        smp_copy_reversed(matched, key);
+        le_bond_restore(i, matched, le_session.local_key);
         return;
     }
 }
@@ -62,15 +63,8 @@ static void send_key(uint8_t reply[SHORT_REPLY], const uint8_t *form, unsigned s
 
 void le_bonding_distribute(void)
 {
-    enum { SIGNATURE = 0x55, PAIRED = 0xaa, PUBLIC_IDENTITY = 0 };
-    FlashplayProfile *profile = flashplay_profile();
-    /* A task that reads the profile can see the signature before the flags. */
-    volatile FlashplayProfile *shared = profile;
-    shared->signature = SIGNATURE;
-    shared->flags = PAIRED;
-    memcpy(profile->local_key, le_session.local_key, sizeof profile->local_key);
-    memcpy(profile->identity_key, le_session.local_key, sizeof profile->identity_key);
-    peers_set_dirty(1);
+    enum { PUBLIC_IDENTITY = 0 };
+    le_bond_created(le_session.local_key);
 
     /* The same key serves for encryption and as the identity. The central
      * identification has a diversifier of zero and, as its random number, the

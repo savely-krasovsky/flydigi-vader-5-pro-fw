@@ -10,18 +10,15 @@
 #include "sdk/btstack/le_session.h"
 #include "sdk/btstack/smp.h"
 #include "system/connection.h"
-#include "system/peers.h"
 
 void host_acl(uint8_t *packet, uint16_t length)
 {
     AclSecondary secondary;
-    uint8_t history[sizeof(PeerHistory)];
     AclMain main;
     AclScratch scratch;
     AclPrimary primary = {&scratch, &main};
     AclReplies replies = {
         .primary = &primary,
-        .history = history,
         .secondary = &secondary,
     };
     uint8_t handle_low = packet[0];
