@@ -517,6 +517,49 @@ def test_host(elf, app):
     return pair.results()
 
 
+def test_full_inbox(elf, app):
+    """H4 posts once even when the host cannot accept another message."""
+    pair = boot(elf, app)
+    packet = bytes(range(256))
+    pair.windows += ((HOST, HOST_SIZE), (POOL, 512), (PACKET, len(packet)))
+    name = pair.address("stack_name")
+    pair.call("task_launch", 0x1DF0000, name)
+    pair.call("buffer_init", POOL, 512, result=True)
+    for cpu in pair.both:
+        cpu.write(controller("host"), "I", HOST)
+        cpu.write(HOST, "III", POOL, POOL, 2)
+        cpu.store(PACKET, packet)
+    # Sixteen records of twelve words including the header fill all 768 bytes.
+    for _ in range(16):
+        require(pair.call("task_post", name, EVENT, 11, PACKET, result=True) == 0,
+                "Fill host mailbox")
+    require(pair.call("task_post", name, EVENT, 0, 0, result=True) == 21, "Full host mailbox")
+
+    def post(cpu, target, kind, count, data):
+        require(cpu.load(target, 8) == b"btstack\0", "H4 destination")
+        words = cpu.read(data, f"{count}I") if count else ()
+        cpu.events.append((kind, *words))
+
+    for cpu in pair.both:
+        cpu.observe_call("task_post", lambda *args, c=cpu: post(c, *args))
+    # The transport narrows the type and length before handing off to the host.
+    for kind, length, message in ((0x102, 0x10005, (ACL, PACKET, 5)),
+                                  (0x104, 0x10100, (EVENT,))):
+        require(pair.call("h4_write", kind, PACKET, length, result=True) == 0,
+                "H4 ignores a failed post")
+        require(pair.factory.events == pair.rebuilt.events == [message], "Single H4 post")
+
+    # The failed wake leaves the copied event in the FIFO. Its one-byte length
+    # wraps to zero, but the copy uses all sixteen bits of the length.
+    for cpu in pair.both:
+        cpu.store(PACKET, bytes(len(packet)))
+    event = pair.call("buffer_pop", POOL, result=True)
+    require(event and pair.factory.load(event, 1+len(packet)) == b"\0"+packet, "Retained event")
+    pair.call("buffer_release", event)
+    require(not pair.call("buffer_pop", POOL, result=True), "Only events enter the FIFO")
+    return pair.results()
+
+
 def test_inbox(elf, app):
     """Drive H4, the task queue and the host together, including packet ownership."""
     class InboxMachine(Stacks):
