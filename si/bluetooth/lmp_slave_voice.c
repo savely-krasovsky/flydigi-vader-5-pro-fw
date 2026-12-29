@@ -121,16 +121,16 @@ static void request_esco(LmpConnection *connection, const LmpRequest *request)
     EscoParameters *parameters = local_parameters(connection, LINK_TYPE_ESCO);
     if (!parameters)
         return;
-    bool edr = (hci_info.features[0][5] & ESCO_2_MBPS) && (connection->features[5] & ESCO_2_MBPS);
+    const bool edr =
+        (hci_info.features[0][5] & ESCO_2_MBPS) && (connection->features[5] & ESCO_2_MBPS);
+    const uint8_t interval = edr ? ESCO_2_EV3_INTERVAL : ESCO_EV3_INTERVAL;
+    const uint8_t window = edr ? EDR_WINDOW : BASIC_WINDOW;
+    const uint8_t packet_type = edr ? ESCO_2_EV3 : ESCO_EV3;
+    const uint16_t length = edr ? 2 * VOICE_HALF : VOICE_HALF;
     clear_voice_address(parameters);
-    if (edr)
-        configure_voice(parameters, ESCO_2_EV3_INTERVAL, EDR_WINDOW, ESCO_2_EV3, 2 * VOICE_HALF,
-                        mode);
-    else
-        configure_voice(parameters, ESCO_EV3_INTERVAL, BASIC_WINDOW, ESCO_EV3, VOICE_HALF, mode);
+    configure_voice(parameters, interval, window, packet_type, length, mode);
     lmp_request(connection, esco_fields, LMP_ESCAPE_EXTENDED, LMP_EXT_ESCO_REQUEST, 0, 0, 0, 0,
-                parameters->interval, parameters->window, parameters->tx_type, parameters->rx_type,
-                parameters->tx_length, parameters->rx_length, mode, 0);
+                interval, window, packet_type, packet_type, length, length, mode, 0);
 }
 
 /* Offers other parameters if the radio cannot take these. */
