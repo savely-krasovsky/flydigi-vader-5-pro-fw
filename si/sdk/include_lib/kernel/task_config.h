@@ -1,8 +1,6 @@
 #ifndef SI_TASK_CONFIG_H
 #define SI_TASK_CONFIG_H
 
-#include "kernel/task.h"
-
 extern const char core_name[];
 extern const char event_name[];
 extern const char controller_name[];
@@ -13,7 +11,7 @@ extern const char update_name[];
 
 const char *task_name(const char *name);
 const char *task_current_name(void);
-void task_launch(TaskEntry entry, const char *name);
+void task_launch(void (*entry)(void), const char *name);
 int task_terminate(const char *name);
 
 #endif

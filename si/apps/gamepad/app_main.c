@@ -23,9 +23,7 @@ const struct task_info task_info_table[] = {
 
 void app_main(void)
 {
-    struct intent intent;
-    init_intent(&intent);
-    intent.name = dongle_name;
-    intent.action = ACTION_DONGLE;
+    /* Older init_intent macros leave exdata uninitialized. */
+    struct intent intent = {.name = dongle_name, .action = ACTION_DONGLE};
     start_app(&intent);
 }

@@ -3,6 +3,7 @@
 #include "kernel/context.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
+#include "kernel/task.h"
 #include "system/task.h"
 #include <string.h>
 
