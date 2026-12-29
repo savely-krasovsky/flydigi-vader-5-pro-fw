@@ -10,7 +10,6 @@
 #include "bluetooth/le_session.h"
 #include "bluetooth/product.h"
 #include "bluetooth/search.h"
-#include "bluetooth/transport.h"
 #include "kernel/message.h"
 #include "kernel/task.h"
 #include "kernel/task_config.h"

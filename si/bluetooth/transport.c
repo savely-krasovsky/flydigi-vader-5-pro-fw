@@ -2,10 +2,6 @@
 #include "bluetooth/format.h"
 #include "bluetooth/hci_codes.h"
 #include "bluetooth/hci_command.h"
-#include "bluetooth/host_state.h"
-#include "kernel/message.h"
-#include "kernel/task_config.h"
-#include <string.h>
 
 const HciTransport *hci_transport;
 
@@ -27,31 +23,6 @@ static int h4_close(void)
 static int h4_can_send(uint8_t type)
 {
     (void)type;
-    return 0;
-}
-
-/* Host and controller are tasks on the same CPU. An event is often on the stack
- * of its sender, so it is copied. An ACL packet changes its owner. */
-static int h4_write(unsigned type, const uint8_t *packet, unsigned size)
-{
-    uint16_t length = size;
-    switch ((uint8_t)type) {
-        case HCI_EVENT: {
-            uint8_t *event = buffer_alloc(host_state.driver->events, length + 1);
-            *event = length;
-            memcpy(event + 1, packet, length);
-            buffer_push(event);
-            task_post(stack_name, HOST_EVENT, 0, NULL);
-            break;
-        }
-        case HCI_ACL: {
-            HostAcl acl = {(uint8_t *)packet, length};
-            task_post(stack_name, HOST_ACL, sizeof acl / sizeof(uint32_t), &acl);
-            break;
-        }
-        default:
-            break;
-    }
     return 0;
 }
 

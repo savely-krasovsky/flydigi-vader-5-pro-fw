@@ -2,7 +2,6 @@
 #define SI_BLUETOOTH_TRANSPORT_H
 
 #include "bluetooth/hci.h"
-#include "kernel/buffer.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -12,23 +11,6 @@ typedef struct {
 } HciEvent;
 
 _Static_assert(sizeof(HciEvent) == 258 && offsetof(HciEvent, parameters) == 2, "HCI event packet");
-
-/* Messages of the host task. */
-enum { HOST_EVENT = 0x400001, HOST_ACL = 0x400002 };
-
-/* The arguments of HOST_ACL. The host task releases the packet. */
-typedef struct {
-    uint8_t *packet;
-    uint32_t length;
-} HostAcl;
-
-_Static_assert(sizeof(HostAcl) == 8 && offsetof(HostAcl, length) == 4, "H4 ACL mailbox arguments");
-
-typedef struct {
-    void *memory;
-    BufferPool *events;
-    uint8_t state, command;
-} HciHost;
 
 typedef struct {
     const char *name;
@@ -43,7 +25,6 @@ typedef struct {
     void (*sco_config)(uint16_t voice, int links);
 } HciTransport;
 
-_Static_assert(sizeof(HciHost) == 12 && offsetof(HciHost, command) == 9, "HCI host");
 _Static_assert(sizeof(HciTransport) == 40 && offsetof(HciTransport, write) == 24,
                "HCI transport callbacks");
 

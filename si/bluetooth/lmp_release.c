@@ -11,6 +11,7 @@
 #include "bluetooth/sniff.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/voice_port.h"
+#include "kernel/buffer.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include "kernel/task.h"
