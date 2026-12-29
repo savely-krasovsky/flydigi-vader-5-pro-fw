@@ -18,13 +18,17 @@ $(filter-out $(wildcard $(VENDOR_LIBS)),$(VENDOR_LIBS)):
 .PHONY: libs
 libs: $(BT_LIBS) $(BT_MANIFEST)
 
+# A kit unpacked over a previous release may still contain retired headers.
+# Check the file list as well as the hashes, even with an external BT_LIB_DIR.
+sdk_checksums = find -L include_lib liba linker -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+
 # Never apply a recipe to an input archive, even when sources have changed.
 ifneq ($(PREBUILT),)
 $(filter-out $(wildcard $(SDK_LIBS)),$(SDK_LIBS)):
 	$(error Incomplete SI SDK. Missing $@)
 # support.a is built against the vendor controller. A replacement can
 # still link with the old support library and produce a different image.
-ifneq ($(shell cd "$(PLATFORM)" && sha256sum --strict --quiet -c sdk.sha256 >&2 && echo ok),ok)
+ifneq ($(shell cd "$(PLATFORM)" && $(sdk_checksums) | cmp -s sdk.sha256 - && echo ok),ok)
 $(error Inconsistent SI SDK in $(PLATFORM). Extract a complete br23-sdk package)
 endif
 else
@@ -140,8 +144,7 @@ sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
 	    cp "$(ROM_SCRIPT)" "$$kit/linker/rom.ld"; \
 	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \
 	    cp $(VENDOR_LIBS) "$$kit/include_lib/liba/br23/"; \
-	    (cd "$$kit" && find include_lib liba linker -type f -print0 | \
-	        LC_ALL=C sort -z | xargs -0 sha256sum > sdk.sha256); \
+	    (cd "$$kit" && $(sdk_checksums) > sdk.sha256); \
 	    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
 	        -czf "$$root/sdk.tar.gz" -C "$$root" br23-sdk; \
 	    mv "$$root/sdk.tar.gz" "$(SDK_PACKAGE)"

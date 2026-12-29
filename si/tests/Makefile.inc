@@ -127,6 +127,8 @@ tar xzf "$(2)" -C "$$root"; \
 $(kit_make) image
 endef
 
+# A retired header left after unpacking can still match an older external
+# Bluetooth pair. The kit must reject it independently of the selected pair.
 check-package: $(OUT)/si.bin sdk
 	+@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools"; \
@@ -138,6 +140,14 @@ check-package: $(OUT)/si.bin sdk
 	        $(BOARD_CC) -iquote "$$kit/include_lib" -Wall -Wextra -Werror \
 	            -include "$$header" -x c -fsyntax-only /dev/null; \
 	    done; \
+	    mkdir "$$root/old"; ln "$$kit"/liba/br23/bt*.a "$$root/old"; \
+	    touch "$$kit/include_lib/retired.h"; \
+	    (cd "$$kit"; find include_lib -name '*.h' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | \
+	        sha256sum | sed 's/  -$$/  include_lib/'; tail -n +2 liba/br23/bluetooth.sha256) \
+	        > "$$root/old/bluetooth.sha256"; \
+	    if $(kit_make) BT_LIB_DIR="$$root/old" -n image > "$$root/log" 2>&1; then exit 1; fi; \
+	    grep -q 'Inconsistent SI SDK' "$$root/log"; \
+	    rm "$$kit/include_lib/retired.h"; \
 	    cp "$$kit/liba/br23/btctrler.a" "$$kit/include_lib/liba/br23/btctrler.a"; \
 	    if $(kit_make) -n image > "$$root/log" 2>&1; then exit 1; fi; \
 	    grep -q 'Inconsistent SI SDK' "$$root/log"
