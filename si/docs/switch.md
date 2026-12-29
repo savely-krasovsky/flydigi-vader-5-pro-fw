@@ -88,6 +88,9 @@ selector, which counts from one, returns a single page. The
 [tests](../tests/diff/test_diff_switch_report.py) use a synthetic tag. A
 [scenario](../tests/scenario/test_switch_console.py) reads and writes one over Bluetooth.
 
+The status of a write in progress, and the wait after it, need a flag that
+nothing sets. No tag is ever reported as being written.
+
 ## Vibration
 
 The console sends four bytes per motor: a high and a low band, each with a
