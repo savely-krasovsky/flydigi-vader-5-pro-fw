@@ -55,7 +55,7 @@ cannot depend on the tasks that run after startup.
 | system | `system` | application framework, events, connection state and report pacing |
 | interfaces | `include_lib/btstack` `include_lib/btctrler` | public Bluetooth headers and hooks |
 | transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
-| gamepad interfaces | `apps/gamepad/include` | button and motor interfaces, Bluetooth task messages |
+| gamepad interfaces | `apps/gamepad/include` | button and motor interfaces, record keys and Bluetooth task messages |
 | gamepad state | `apps/gamepad/state` | modes, cable, flags and paired devices |
 | settings | `apps/gamepad/power` `apps/gamepad/settings` | battery readings and stored gamepad preferences |
 | outputs | `apps/gamepad/feedback` `apps/gamepad/lighting` | motors and LEDs |

@@ -5,7 +5,7 @@
 #include "base/state.h"
 #include "driver/usb.h"
 #include "kernel/fault.h"
-#include "storage/router.h"
+#include "apps/gamepad/include/records.h"
 #include "apps/gamepad/state/cable.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"

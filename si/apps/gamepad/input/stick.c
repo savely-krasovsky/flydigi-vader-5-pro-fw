@@ -2,7 +2,7 @@
 #include "base/state.h"
 #include "apps/gamepad/input/pad_input.h"
 #include "apps/gamepad/input/sample.h"
-#include "storage/router.h"
+#include "apps/gamepad/include/records.h"
 #include "apps/gamepad/state/mode_state.h"
 #include <stddef.h>
 

@@ -55,7 +55,9 @@ unless the directory has a `vm` entry before its last one.
 | Other | The first of address slots, VM and file that has the key. Reads fall back to the file |
 
 For the address, key 102, a value from the bootloader comes first if its CRC is
-right. [router.h](../storage/router.h) names the keys.
+right. [router.h](../storage/router.h) defines the ranges and system keys.
+The [gamepad](../apps/gamepad/include/records.h) supplies its own keys for
+the model, profile, peers, calibration and settings.
 
 ### VM
 

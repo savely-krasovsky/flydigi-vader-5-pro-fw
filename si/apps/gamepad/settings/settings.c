@@ -1,6 +1,6 @@
 #include "apps/gamepad/settings/settings.h"
 #include "base/state.h"
-#include "storage/router.h"
+#include "apps/gamepad/include/records.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/settings/rumble_profile.h"
 #include <string.h>

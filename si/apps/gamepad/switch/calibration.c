@@ -1,4 +1,5 @@
 #include "apps/gamepad/switch/calibration.h"
+#include "apps/gamepad/include/records.h"
 #include "apps/gamepad/switch/color_record.h"
 #include "apps/gamepad/switch/session.h"
 #include <string.h>

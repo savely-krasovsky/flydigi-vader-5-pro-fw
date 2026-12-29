@@ -16,7 +16,7 @@
 #include "driver/shutdown.h"
 #include "apps/gamepad/feedback/rumble.h"
 #include "kernel/message.h"
-#include "storage/router.h"
+#include "apps/gamepad/include/records.h"
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
