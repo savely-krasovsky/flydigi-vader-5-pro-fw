@@ -11,7 +11,7 @@
 typedef struct LmpConnection LmpConnection;
 
 typedef struct {
-    uint8_t handle, state, link_type, reserved, reason, timer;
+    uint8_t handle, state, link_type, reserved, reason;
     EscoParameters parameters;
     const struct EscoCodec *codec;
     LmpConnection *owner;
