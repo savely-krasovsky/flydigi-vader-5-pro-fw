@@ -82,7 +82,8 @@ CHECK_unit := $(wildcard tests/test_$(T).py)
 CHECK_main := $(wildcard tests/main/test_$(T).py)
 CHECK_verify := $(filter boot,$(T))
 CHECK_development := $(filter development,$(T))
-WITH_T := $(foreach suite,unit main development,$(if $(CHECK_$(suite)),check-$(suite))) \
+CHECK_minimal := $(filter minimal,$(T))
+WITH_T := $(foreach suite,unit main development minimal,$(if $(CHECK_$(suite)),check-$(suite))) \
           $(if $(CHECK_verify),verify)
 .PHONY: check check-unit check-main check-development check-named check-sdk native FORCE
 check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
@@ -114,7 +115,7 @@ check-development: $(OUT)/tests/development.elf $(OUT)/tests/development.bin \
 # Build from a clean export so an include of a gamepad header also fails.
 # Keep this second build independent of the current image in OUT.
 .PHONY: check-minimal
-check-minimal:
+check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools" "$$root/si"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
@@ -123,10 +124,8 @@ check-minimal:
 	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image \
 	        F5_TOOLS="$(abspath $(F5_TOOLS))" PI32_CLANG="$(abspath $(PI32_CLANG))" \
 	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
-	    "$(BIN)nm" "$$root/si/out/si.elf" | awk '\
-	        $$3 == "applications" { first = $$1 } \
-	        $$3 == "monitor" { app = $$1 } \
-	        END { if (app == "" || app != first) { print "Missing monitor application"; exit 1 } }'
+	    $(PYTHON) tests/addresses.py "$$root/si/out/si.elf" "$$root/si/out/si.layout.json"; \
+	    SI_REFERENCE_ELF= SI_ELF="$$root/si/out/si.elf" $(PYTEST) tests/image/test_minimal.py
 
 # Tests of code that touches no hardware, built for the machine that runs
 # make and run there with the sanitizers on, as those of main/ are. Each names

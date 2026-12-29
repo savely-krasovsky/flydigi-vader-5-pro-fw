@@ -41,9 +41,11 @@ make -C si check-minimal
 The [monitor](../tests/link/minimal/main.c) registers one application. It
 provides its own board startup, requests 96 MHz and records the system
 clock and charger events. The second command builds it in a temporary
-tree with no `apps/` directory, then checks the application registry in
-the ELF. The full `make check TARGET=si` includes this check. The monitor
-is a link test and has no gamepad functions.
+tree with no `apps/` directory and [boots the binary](../tests/image/test_minimal.py)
+in the emulator. The test checks registration, the application lifecycle,
+the clock reading and the transition to idle. It skips the two storage
+initcalls because the monitor has no SDFILE volume. Run it from the root
+with `make check TARGET=si T=minimal` or as part of `make check TARGET=si`.
 
 ## What the releases tell us
 

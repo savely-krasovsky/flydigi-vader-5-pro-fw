@@ -1,0 +1,61 @@
+"""Boot the exported SDK's monitor application from the flat image."""
+
+from pi32v2_emu import IDLE
+
+from addresses import at, size
+from context import Contexts, SWITCH
+from machine import FLASH, RETURN, VECTORS, require
+from memory import BASE, TABLE, VALID
+
+TIMER0, DEBUG_KEY = 0x1E0400, 0x101044
+CACHE, SFC = 0x101000, 0x1F0200
+APP_CREATE, APP_START = 0, 1
+
+
+class MonitorBoard(Contexts):
+    def mmio(self, address, width, write, value):
+        # Plain BR23 registers, with immediate oscillator settling and debug unlock.
+        if 0x100000 <= address < 0x200000:
+            self.regs.setdefault(address, 0)
+        if address == TIMER0 and not write and self.regs[address] & 1:
+            self.regs[address] |= 0x8000
+        if address == DEBUG_KEY and write:
+            require(value == 0xE7, "Debug register key")
+            value = self.regs[address] ^ 1
+        return super().mmio(address, width, write, value)
+
+
+def test_minimal(elf, binary):
+    board = MonitorBoard(app=binary.read_bytes(), names=elf)
+    cpu, symbols = board.cpu, board.symbols
+    monitor = symbols["monitor"]
+    require(symbols["applications"] == monitor and
+            symbols["applications_end"] == monitor + size("Application"), "Monitor registry")
+
+    # No SDFILE volume accompanies this build. Skip its two storage initcalls.
+    for name in ("sd_start", "records_start"):
+        board.hook(name, lambda *_: 0)
+    calls = []
+    board.observe_call("app_main", lambda *_: calls.append("app_main"))
+    board.observe_call("monitor_start", lambda app, state, *_: calls.append((app, state)))
+
+    # Let reset initialize all RAM, including the clock rates prefilled by Contexts.
+    board.store(0, b"\xa5" * (symbols["__bss_start"] + symbols["__bss_size"]))
+    board.regs.update({CACHE: 32, SFC: 1})
+    params = 0x18500
+    board.write(params, "IIIHH8s", params + 32, 0xC0000, 0x1FC0000, 0, 0, bytes(8))
+    board.write(params + 40, "IBB", 0x6000, 3, 2)
+    cpu.mmu(BASE, 0x30000, TABLE, 7, VALID, VALID - 1)
+    cpu.irq_setup(VECTORS, SWITCH)
+    cpu.set_reg("icfg", 0x300)
+    cpu.set_reg("sp", board.call_stack)
+    cpu.set_reg("rets", RETURN)
+    cpu.set_reg(0, params)
+    cpu.pc = FLASH
+    board.terminated = False
+    board.resume(FLASH, 200000, allow_idle=True)
+    require(cpu.status == IDLE, "Kernel reached idle")
+    require(calls == ["app_main", (monitor, APP_CREATE), (monitor, APP_START)], "Monitor startup")
+    require(board.read(at("monitor", "state"), "B") == (APP_START,), "Monitor started")
+    require(board.read(at("active_apps"), "I") == (at("monitor", "link"),), "Monitor active")
+    require(board.read(at("readings", "system_hz"), "I") == (96000000,), "Monitor system clock")
