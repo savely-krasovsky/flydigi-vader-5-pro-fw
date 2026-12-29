@@ -13,9 +13,8 @@ STATE_ARGUMENTS = {
     "mapping_index": PROFILE,
     "mapping_press": PROFILE,
     "mapping_tick": PROFILE,
-    # The factory function takes the profile. Ours has it already, and the
-    # argument that follows is of no use to it.
-    "mapping_validate": PROFILE,
+    # The profile is an argument of the factory function too.
+    "mapping_validate": MAPPER,
     "track_clamp": MAPPER,
     "track_ease": MAPPER,
     "track_follow": PROFILE,
