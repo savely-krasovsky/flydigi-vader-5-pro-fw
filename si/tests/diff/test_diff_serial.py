@@ -122,6 +122,13 @@ def test_serial(elf, app):
     for cpu in pair.both:
         cpu.write(controller("le_reply.data[16]"), "B", 0xA7)
     require(pair.command(3)[4:] == b"0123456789abcdef\xa7", "Product metadata")
+
+    # Startup inlines this copy in the factory. READ_PRODUCT returns the
+    # label, the next packet's H4 type and a byte from the previous reply.
+    pair.factory.store(controller("product"), pair.factory.load(at("serial_literals"), 16))
+    pair.rebuilt.call("serial_identify")
+    require(pair.command(3)[4:] == b"\x14\x1a\x03\x1918F500-P-A\0\x02\xa7",
+            "Serial product reply after identification")
     for profile in range(8):
         require(pair.command(11, bytes([profile])) == bytes([HEADER, 0, 12, 16])+bytes(16),
                 "Set profile")

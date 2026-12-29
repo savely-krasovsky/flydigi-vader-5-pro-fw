@@ -111,8 +111,7 @@ class LePair(KernelPair):
         return self.factory.events
 
 
-def test_le_acl(elf, app):
-    pair = LePair(elf, app, RoutingHost)
+def check_signaling(pair):
     for handle, identifier, code in product((0x50, 0x2351, 0x4abc, 0xffff), (0, 1, 255),
                                             (0, 18, 19)):
         pair.prepare()
@@ -126,13 +125,16 @@ def test_le_acl(elf, app):
     # Like Classic signaling, the LE handler explicitly supplies its CID.
     # Give the constant template a distinctive channel in the emulator.
     pair.prepare()
-    template_channel = at("serial_literals", "accept_parameters") + 7
-    for cpu in pair.both:
-        cpu.write(template_channel, "H", 0x1234)
+    # In the factory the response follows the 15-byte product label.
+    templates = ((pair.factory, at("serial_literals", "accept_parameters")),
+                 (pair.rebuilt, pair.rebuilt.at("accept_parameters")))
+    for cpu, template in templates:
+        require(cpu.read(template + 7, "H") == (SIGNALING,), "LE template CID")
+        cpu.write(template + 7, "H", 0x1234)
     events = pair.receive(SIGNALING, pack("<BB5H", 18, 3, 8, 9, 9, 99, 600))
     require(events[0][1][6:8] == pack("<H", SIGNALING), "LE signaling CID")
-    for cpu in pair.both:
-        cpu.write(template_channel, "H", SIGNALING)
+    for cpu, template in templates:
+        cpu.write(template + 7, "H", SIGNALING)
 
     # The identifier and handle have been sampled when the request
     # channel becomes visible. The opcode is still on the wire.
@@ -152,6 +154,11 @@ def test_le_acl(elf, app):
             require(cpu.events == expected, "LE signaling parameter response snapshot")
             if expected:
                 require(cpu.read(SIGNAL_ID, "B") == (7,), "Original signaling identifier")
+
+
+def test_le_acl(elf, app):
+    pair = LePair(elf, app, RoutingHost)
+    check_signaling(pair)
 
     # The original seven-byte PDU is published before the peer features
     # are read. The request and the response then go through local copies.

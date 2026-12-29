@@ -4,20 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct {
-    uint8_t prefix[4];
-    char model[11];
-} ProductLabel;
-
-typedef struct {
-    ProductLabel label;
-    uint8_t following_type;
-} ProductInfo;
-
-_Static_assert(sizeof(ProductLabel) == 15 && sizeof(ProductInfo) == 16 &&
-                   offsetof(ProductInfo, following_type) == sizeof(ProductLabel),
-               "product information");
-
 /* The application supplies the complete advertising data element. The host
  * copies it at startup independently of the name stored in the VM. */
 typedef struct {

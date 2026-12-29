@@ -2,9 +2,7 @@
 #include "base/state.h"
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btstack/hci.h"
-#include "include_lib/btstack/le_packet.h"
 #include "apps/gamepad/profile/notification.h"
-#include "include_lib/btstack/product.h"
 #include "kernel/task.h"
 #include "storage/update.h"
 #include "apps/gamepad/power/battery.h"
@@ -15,6 +13,20 @@
 #include "apps/gamepad/settings/rumble_profile.h"
 #include <stdbool.h>
 #include <string.h>
+
+/* The factory copies 16 bytes from a 15-byte label. The next byte
+ * is the H4 type of the adjacent LE parameter response. */
+typedef struct {
+    uint8_t prefix[4];
+    char model[11];
+    uint8_t following_type;
+} ProductInfo;
+
+_Static_assert(sizeof(ProductInfo) == 16 && offsetof(ProductInfo, following_type) == 15,
+               "Serial product information");
+
+static const ProductInfo product_info = {
+    .prefix = {0x14, 0x1a, 0x03, 0x19}, .model = "18F500-P-A", .following_type = HCI_ACL};
 
 MODULE_STATE struct {
     SerialFrame reply;
@@ -260,5 +272,5 @@ void serial_receive(const SerialFrame *frame)
 
 void serial_identify(void)
 {
-    memcpy(&serial_link.product, &serial_literals, sizeof serial_link.product);
+    serial_link.product = product_info;
 }

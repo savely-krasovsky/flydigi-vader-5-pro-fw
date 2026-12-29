@@ -24,11 +24,6 @@ const uint8_t host_advertisement[] = {
 const uint8_t fallback_name[] = {
     12, COMPLETE_LOCAL_NAME, 'g', 'h', ' ', 'g', 'a', 'm', 'e', 'p', 'a', 'd', ' '};
 
-/* The serial product reply includes the H4 type of the next packet. */
-const SerialLiterals serial_literals = {
-    .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
-    .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};
-
 #define GROUP(first, last, uuid) WORD(first), WORD(last), WORD(uuid)
 #define CHARACTERISTIC(handle, properties, uuid)                                                   \
     WORD(handle), properties, WORD((handle) + 1), WORD(uuid)
