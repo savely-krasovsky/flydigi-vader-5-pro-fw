@@ -96,7 +96,7 @@ APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 ifdef JIELI
-DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/
+DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/ -fdebug-prefix-map=$(CURDIR)/compat/=compat/
 endif
 # Keep the same public include path for applications and the SDK itself.
 # Only the SDK compilation rule adds the directories with private headers.

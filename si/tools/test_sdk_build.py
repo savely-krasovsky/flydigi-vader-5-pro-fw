@@ -159,6 +159,10 @@ def check_vendor_headers(root, env):
     for header in targets.values():
         header.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PLATFORM / header.relative_to(kit), header)
+    # The vendor uses aliases declared by compat/asm/cpu.h. They make the
+    # compiler record the adapter directory in the debug line table.
+    spi = asm / "spi.h"
+    spi.write_text(spi.read_text().replace("uint8_t", "u8").replace("uint32_t", "u32"))
     with hci.open("a") as f:
         f.write("extern const hci_transport_t *hci_transport;\n")
     types = kit / "include_lib/system/generic/typedef.h"
@@ -171,6 +175,7 @@ def check_vendor_headers(root, env):
         deps = obj.with_suffix(".d").read_text().split()
         required = {str(header), str(types), str(ROOT / "si/compat" / header.relative_to(kit))}
         assert required.issubset(deps), (obj, required.difference(deps))
+        assert os.fsencode(ROOT / "si/compat") not in obj.read_bytes(), f"Adapter path in {obj}"
     hci.write_text("typedef struct { int register_packet_handler, send_packet; } hci_transport_t;\n")
     os.utime(hci, (1, 1))  # Extracting the next version may preserve an older timestamp.
     result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True, text=True)
