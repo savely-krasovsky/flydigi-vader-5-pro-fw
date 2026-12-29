@@ -3,8 +3,9 @@
 [SI 3.6.0.5](../README.md)
 
 Classic and Low Energy share one radio, its calibration and one controller
-task. The [BR23 library used in the build](building.md#the-br23-libraries)
-is from AC63 0.4.0. The exact SDK release in the controller is unknown.
+task. The [build](sdk.md#which-archives-go-into-the-link) compiles SI's
+`btctrler.a` from C and links selected routines from the AC63 0.4.0 archive
+of the same name. Flydigi's exact SDK release is unknown.
 Nothing here has been measured on hardware.
 
 ## Synthesizer
@@ -40,14 +41,14 @@ SI. It sets the threshold, attack and release registers to `20715d14`,
 
 ## Calibration
 
-[Startup](../sdk/btctrler/radio_start.c) reads two records from flash:
+[Startup](../sdk/btctrler/radio_start.c) reads two records from flash.
 
 | Record | Contents |
 | ---: | --- |
-| 110 | Oscillator offset: CRC16 and a signed word, from -200 to 200 |
-| 93 | DC and I/Q trim: 20 bytes with a CRC |
+| 110 | Oscillator offset stored as a CRC16 and a signed word from -200 to 200 |
+| 93 | DC and I/Q trim, 20 bytes with a CRC |
 
-If record 93 is short or damaged, the radio measures the trim and stores it:
+If record 93 is short or damaged, the radio measures the trim and stores it.
 
 | Step | Sweep |
 | --- | --- |
@@ -66,7 +67,7 @@ offset from before the change.
 
 ## Packet memory
 
-There are two allocators:
+The radio and host use two allocators.
 
 | | [kernel/buffer.c](../kernel/buffer.c) | [packet_pool.c](../sdk/btctrler/packet_pool.c) |
 | --- | --- | --- |
@@ -80,15 +81,28 @@ Queueing it again makes it available at its old place.
 
 ## Controller
 
-One [task](../sdk/btctrler/controller_task.c) starts the radio and both link
-layers, then serves a [mailbox](../sdk/btctrler/controller_mail.c) with events of
-the links, HCI commands and update requests. A message has at most 16 words.
-A task that finds the mailbox full tries again every two ticks. An interrupt
-and the controller itself give up, and the event is lost.
-[Tests](../tests/diff/test_diff_controller_task.py)
+The [controller task](../sdk/btctrler/controller_task.c) starts the radio
+and both link layers. Its [mailbox](../sdk/btctrler/controller_mail.c) takes
+link events, HCI commands and update requests of up to 16 words. When the
+mailbox fills, `controller_post_link` retries every two ticks unless the
+caller is an interrupt or the controller task itself.
+[Task tests](../tests/diff/test_diff_controller_task.py)
 
-Command and event fields are packed by [format strings](../sdk/btctrler/format.c),
-the `__vsprintf` of the library:
+Before launching the task, `controller_launch` installs the
+[H4 table](../sdk/btctrler/transport.c). Its [layout](../sdk/btctrler/transport.h)
+is 40 bytes long. The callback at offset 24 sends events and ACL packets
+to the host. The [transport and retry tests](../tests/diff/test_diff_hci.py)
+check the linked callbacks and the controller's retry timing.
+
+The same slot in [Earphone 0.2.1](sdk.md#what-the-releases-tell-us) points
+to `h4_controller_send_packet` in `h4_controller_interface.o`. Compiling its
+bitcode for PI32v2 R3 at `-Oz` gives a 14-byte adapter. It narrows the type
+and length, calls `hci_packet_handler` and returns zero. SI's slot calls
+`h4_write` directly. Keep the [host queue rules](host.md#queues) when
+changing this interface.
+
+The controller packs command and event fields with
+[format strings](../sdk/btctrler/format.c), the library's `__vsprintf`.
 
 | Letters | Field |
 | --- | --- |

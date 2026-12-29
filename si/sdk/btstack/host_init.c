@@ -6,7 +6,6 @@
 #include "include_lib/btctrler/hci_command.h"
 #include "sdk/btstack/host_advertising.h"
 #include "sdk/btstack/host_state.h"
-#include "sdk/btstack/inquiry_data.h"
 #include "sdk/btstack/le_session.h"
 #include "include_lib/btstack/product.h"
 #include "include_lib/btctrler/search.h"
@@ -20,18 +19,6 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 
-/* Types of EIR and advertising structures. */
-enum { COMPLETE_UUID16_LIST = 3, COMPLETE_NAME = 9, DEVICE_ID = 0x10 };
-
-/* Octet 3 of the Classic address. The console and a PC each see the pad
- * as a device of its own. */
-enum LocalProfile {
-    PROFILE_ALTERNATE = 0xe0,
-    PROFILE_PRIMARY = 0xe6,
-    PROFILE_BLUETOOTH = 0xe7,
-    PROFILE_SWITCH = 0xe9
-};
-
 enum { INQUIRY_AND_PAGE_SCAN = 3 };
 enum { INQUIRY_WITH_EXTENDED_RESPONSE = 2, INTERLACED_SCAN = 1 };
 /* 15 s and 29 s. */
@@ -39,65 +26,11 @@ enum { PAGE_TIMEOUT_SLOTS = 24000, ACCEPT_TIMEOUT_SLOTS = 46400 };
 enum { INQUIRY_SCAN_INTERVAL_SLOTS = 4096, INQUIRY_SCAN_WINDOW_SLOTS = 18 };
 enum { PAGE_SCAN_INTERVAL_SLOTS = 512, PAGE_SCAN_WINDOW_SLOTS = 19 };
 
-/* Class of device: the peripherals, with the kind in the low bits. */
-enum { CLASS_JOYSTICK = 0x0504, CLASS_GAMEPAD = 0x0508, CLASS_LIMITED_DISCOVERABLE = 0x2000 };
-
 /* The events the controller reports, one bit each: all that the
  * specification defines. */
 #define EVENT_MASK_LOW  UINT32_MAX
 #define EVENT_MASK_HIGH 0x3fffffff
 #define LE_EVENT_MASK   0x1ff
-
-#define XBOX_NAME    "Xbox Wireless Controller"
-#define SWITCH_NAME  "Pro Controller"
-#define GAMEPAD_NAME "Gamepad"
-#define BLANK_NAME   "       "
-
-static const char xbox_name[] = XBOX_NAME;
-static const char switch_name[] = SWITCH_NAME;
-static const char gamepad_name[] = GAMEPAD_NAME;
-static const char blank_name[] = BLANK_NAME;
-
-/* A length counts the type octet. This name goes without its terminator, the
- * others with it. */
-static const DeviceResponse xbox_response = {.service_length = 1 + 2 * sizeof(uint16_t),
-                                             .service_type = COMPLETE_UUID16_LIST,
-                                             .hid = {0x24, 0x11},
-                                             .pnp = {0, 0x12},
-                                             .name_length = sizeof XBOX_NAME,
-                                             .name_type = COMPLETE_NAME,
-                                             .name = XBOX_NAME,
-                                             .id_length = 9,
-                                             .id_type = DEVICE_ID,
-                                             .source = {2},
-                                             .vendor = {0x5e, 4},
-                                             .product = {0xe0, 2},
-                                             .version = {3, 9}};
-static const NameResponse gamepad_response = {1 + sizeof GAMEPAD_NAME, COMPLETE_NAME, GAMEPAD_NAME};
-static const NameResponse blank_response = {1 + sizeof BLANK_NAME, COMPLETE_NAME, BLANK_NAME};
-static const NameResponse switch_response = {1 + sizeof SWITCH_NAME, COMPLETE_NAME, SWITCH_NAME};
-
-const uint8_t host_advertisement[] = {
-    2, 1,    5,                      /* Limited discovery, no BR/EDR */
-    3, 0x19, 0xc2, 3,                /* HID mouse appearance */
-    5, 0x12, 9,    0,    9,    0,    /* Preferred connection interval */
-    5, 2,    0x12, 0x18, 0x0f, 0x18, /* HID and battery services */
-    2, 0x0a, 0                       /* TX power */
-};
-
-const uint8_t fallback_name[] = {12,  COMPLETE_NAME, 'g', 'h', ' ', 'g', 'a',
-                                 'm', 'e',           'p', 'a', 'd', ' '};
-
-static void select_address(void)
-{
-    if (mode_state()->mode == MODE_FIXED_CLOCK)
-        peers_set_local_profile(peers_state()->alternate ? PROFILE_ALTERNATE : PROFILE_PRIMARY);
-    else if (mode_state()->mode == MODE_BLUETOOTH)
-        peers_set_local_profile(PROFILE_BLUETOOTH);
-    else
-        peers_set_local_profile(PROFILE_SWITCH);
-    hci_set_address(peers_state()->local_address);
-}
 
 static void configure_scan(void)
 {
@@ -161,54 +94,6 @@ static void start_classic(void)
     }
 }
 
-static void write_local_name(void)
-{
-    switch (mode_state()->mode) {
-        case MODE_FIXED_CLOCK:
-            if (peers_state()->alternate) {
-                hci_command(&hci_commands[WRITE_LOCAL_NAME], blank_name);
-            } else {
-                hci_command(&hci_commands[WRITE_LOCAL_NAME], gamepad_name);
-            }
-            break;
-        case MODE_BLUETOOTH:
-            hci_command(&hci_commands[WRITE_LOCAL_NAME], xbox_name);
-            break;
-        default: /* Modes without a Classic identity use the Switch name. */
-            hci_command(&hci_commands[WRITE_LOCAL_NAME], switch_name);
-            break;
-    }
-}
-
-static void write_device_class(void)
-{
-    if (mode_state()->mode == MODE_BLUETOOTH) {
-        hci_command(&hci_commands[WRITE_DEVICE_CLASS], CLASS_GAMEPAD);
-    } else if (mode_state()->mode == MODE_FIXED_CLOCK) {
-        hci_command(&hci_commands[WRITE_DEVICE_CLASS], CLASS_JOYSTICK | CLASS_LIMITED_DISCOVERABLE);
-    } else {
-        hci_command(&hci_commands[WRITE_DEVICE_CLASS], CLASS_GAMEPAD | CLASS_LIMITED_DISCOVERABLE);
-    }
-}
-
-static void write_inquiry_response(void)
-{
-    if (mode_state()->mode == MODE_BLUETOOTH) {
-        hci_command(&hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
-                    (const uint8_t *)&xbox_response);
-    } else if (mode_state()->mode == MODE_FIXED_CLOCK) {
-        if (peers_state()->alternate)
-            hci_command(&hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
-                        (const uint8_t *)&blank_response);
-        else
-            hci_command(&hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
-                        (const uint8_t *)&gamepad_response);
-    } else {
-        hci_command(&hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
-                    (const uint8_t *)&switch_response);
-    }
-}
-
 /* An even step sends a command. The event that answers it advances the odd
  * step after it, in which the host waits. */
 enum StartupStep {
@@ -243,7 +128,8 @@ static void startup_command(unsigned step)
             host_state.pending = 0;
             break;
         case STEP_ADDRESS:
-            select_address();
+            peers_set_local_profile(classic_address_octet());
+            hci_set_address(peers_state()->local_address);
             hci_command(&hci_commands[READ_BT_ADDRESS]);
             break;
         case STEP_BUFFER_SIZE:
@@ -281,13 +167,14 @@ static void startup_command(unsigned step)
             connection_set_reconnect(0);
             break;
         case STEP_WRITE_NAME:
-            write_local_name();
+            hci_command(&hci_commands[WRITE_LOCAL_NAME], classic_local_name());
             break;
         case STEP_DEVICE_CLASS:
-            write_device_class();
+            hci_command(&hci_commands[WRITE_DEVICE_CLASS], classic_device_class());
             break;
         case STEP_INQUIRY_RESPONSE:
-            write_inquiry_response();
+            hci_command(&hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
+                        classic_inquiry_response());
             break;
         default:
             break;

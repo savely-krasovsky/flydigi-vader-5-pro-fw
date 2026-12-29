@@ -2,15 +2,15 @@
 
 [SI 3.6.0.5](../README.md)
 
-The host is the upper half of the Bluetooth stack: connections, HID and SDP
-for Classic, GATT and pairing for Low Energy. It talks to the
+The [host library](sdk.md#which-archives-go-into-the-link) handles connections,
+HID and SDP for Classic, GATT and pairing for Low Energy. It talks to the
 [controller](radio.md#controller) through HCI packets in the same chip.
 
 | Path | Files |
 | --- | --- |
 | Modes, pairing, reconnection, power off | [Bluetooth task](../apps/gamepad/bt/task.c) |
 | Startup commands, advertising after a disconnect | [host_init.c](../sdk/btstack/host_init.c) |
-| Events and connection state | [host.c](../sdk/btstack/host.c) |
+| H4 packets and the host task | [host.c](../sdk/btstack/host.c) |
 | Commands | [hci.c](../sdk/btstack/hci.c), [commands.c](../sdk/btstack/commands.c) |
 | Incoming ACL packets | [host_acl.c](../sdk/btstack/host_acl.c), then [Classic](../sdk/btstack/classic_acl.c) or [LE](../sdk/btstack/le_acl.c) |
 
@@ -18,17 +18,26 @@ for Classic, GATT and pairing for Low Energy. It talks to the
 
 | Mode | Use |
 | ---: | --- |
-| 10, 11, 12 | USB: XInput, HID, composite |
+| 10, 11, 12 | USB XInput, HID, composite |
 | 15 | Classic HID with a fixed clock offset |
 | 18 | Switch |
 | 19 | Classic, as an Xbox Wireless Controller |
 | 20 | Flashplay, over LE |
 
-Each identity has a local address of its own, which differs in the fourth octet:
-`e0` alternate, `e6` primary, `e7` Xbox, `e9` Switch. The LE address is the
-Classic one with 34 added to each of the last two octets.
+The gamepad selects the [Classic identity](../apps/gamepad/bt/identity.c).
+The fourth address octet is `e0` for the alternate peer, `e6` for the primary
+peer, `e7` for Xbox and `e9` for Switch. The LE address is the Classic one
+with 34 added to each of the last two octets.
 
-Create Connection depends on the mode:
+The mode can change during startup. The host asks the
+[application](../include_lib/btstack/product.h) for the address octet, local
+name, device class and extended inquiry response as it sends each command.
+The [LE profile](../apps/gamepad/bt/profile.c) supplies the
+advertising data and the fallback name for scan responses.
+[Startup tests](../tests/diff/test_diff_host_init.py) compare each HCI packet
+with the factory image.
+
+Create Connection uses the following parameters for each mode.
 
 | Mode | Packet types | Scan repetition | Clock offset |
 | ---: | --- | ---: | --- |
@@ -57,12 +66,28 @@ these letters mean something else.
 
 ## Queues
 
-The [controller transport](../sdk/btctrler/transport.c) calls
-[`h4_write`](../sdk/btstack/host.c) in the host. The host copies each event
-into its own pool. It takes ownership of each ACL packet by pointer and
-16-bit length, then gives the packet back. The connection handle tells whether it
-returns to the Classic or the LE pool, so the host reads the handle before it
-handles the packet.
+The [controller](radio.md#controller) calls [`h4_write`](../include_lib/btstack/hci.h).
+The [host](../sdk/btstack/host.c) uses the low eight bits of the type and
+the low 16 bits of the length. Its task has an eight-word receive buffer.
+
+| H4 packet | Message to `btstack` | Packet ownership |
+| --- | --- | --- |
+| Event (4) | `0x400001`, no arguments | Copy to the host FIFO before waking the task |
+| ACL (2) | `0x400002`, pointer and length | The host returns the original buffer after dispatch |
+
+Save the 12-bit ACL handle before dispatch. It selects the
+[release function](../include_lib/btctrler/controller_port.h) even if dispatch
+changes the header. Handles below `0x50` use the Classic pool. The rest use
+the LE pool. The [HCI test](../tests/diff/test_diff_hci_host.py) follows a
+packet across a queue wrap and checks that the host releases it once.
+
+In [Earphone 0.2.1](sdk.md#what-the-releases-tell-us), `hci_packet_handler`
+in `btstack_task.o` posts the event itself, rounded up to whole words.
+The task has a 12-word receive buffer and the sender can retry after two
+ticks. SI posts once and returns zero even if the mailbox is full.
+[`test_full_inbox`](../tests/diff/test_diff_host.py) checks that all 256 bytes
+of an event stay in the FIFO after a failed wakeup, even when its one-byte
+length prefix wraps to zero.
 
 ## Classic
 
@@ -79,13 +104,13 @@ fragments of 64 bytes. [Tests](../tests/diff/test_diff_signaling.py)
 
 ## Low Energy
 
-The kind of peer selects the [GATT](../sdk/btstack/gatt.c) profile: HID with an
-MTU of 23, or serial with an MTU of 133. The answers are
+The kind of peer selects the [GATT](../sdk/btstack/gatt.c) profile, either
+HID with an MTU of 23 or serial with an MTU of 133. The answers are
 [prebuilt](../apps/gamepad/bt/profile.c), for the exact ranges of handles that
 a phone asks for. Any other range gives "not found".
 [Tests](../tests/diff/test_diff_gatt.py)
 
-The HID profile, as [a peer finds it](../tests/hid_peer.py):
+A [peer](../tests/hid_peer.py) finds these services in the HID profile.
 
 | Handles | Service |
 | --- | --- |
@@ -97,7 +122,7 @@ The HID profile, as [a peer finds it](../tests/hid_peer.py):
 | 42–46 | `00010203-0405-0607-0809-0a0b0c0d1912` |
 | 47–50 | Battery |
 
-Quirks of the factory that a peer can see:
+Several quirks of the factory image are visible to a peer.
 
 * The battery characteristic returns the text "Img Block" with the level in
   place of the first letter. The level is always 0 or 100.

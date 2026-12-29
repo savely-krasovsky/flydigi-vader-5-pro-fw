@@ -13,6 +13,17 @@ const AdvertisedName advertised_name = {
     .length = 1 + NAME_BYTES, .type = COMPLETE_LOCAL_NAME, .text = {GAMEPAD_NAME}};
 _Static_assert(NAME_BYTES == sizeof advertised_name.text, "GAP name length");
 
+const uint8_t host_advertisement[] = {
+    2, 1,    5,                      /* Limited discovery, no BR/EDR */
+    3, 0x19, 0xc2, 3,                /* HID mouse appearance */
+    5, 0x12, 9,    0,    9,    0,    /* Preferred connection interval */
+    5, 2,    0x12, 0x18, 0x0f, 0x18, /* HID and battery services */
+    2, 0x0a, 0                       /* TX power */
+};
+
+const uint8_t fallback_name[] = {
+    12, COMPLETE_LOCAL_NAME, 'g', 'h', ' ', 'g', 'a', 'm', 'e', 'p', 'a', 'd', ' '};
+
 /* The serial product reply includes the H4 type of the next packet. */
 const SerialLiterals serial_literals = {
     .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},

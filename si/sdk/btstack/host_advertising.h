@@ -3,7 +3,7 @@
 
 #include "include_lib/btctrler/bytes.h"
 #include "include_lib/btstack/commands.h"
-#include "include_lib/btstack/host_init.h"
+#include "include_lib/btstack/product.h"
 #include "sdk/btstack/le_session.h"
 #include "driver/br23.h"
 #include <string.h>

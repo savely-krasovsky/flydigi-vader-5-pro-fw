@@ -15,7 +15,4 @@ void host_restart(void);
 void host_initialize(void);
 void host_resume_advertising(const HciDisconnection *event);
 
-extern const uint8_t fallback_name[13];
-extern const uint8_t host_advertisement[22];
-
 #endif
