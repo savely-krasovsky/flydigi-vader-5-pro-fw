@@ -1,6 +1,6 @@
 #include "apps/gamepad/board/io.h"
 #include "driver/br23.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/gpio.h"
 #include "driver/spi.h"
 #include "kernel/timer_clock.h"

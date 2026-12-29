@@ -1,5 +1,5 @@
 #include "apps/gamepad/profile/tick.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "apps/gamepad/profile/follow.h"
 #include "apps/gamepad/profile/mapping.h"
 #include "apps/gamepad/profile/sequence.h"

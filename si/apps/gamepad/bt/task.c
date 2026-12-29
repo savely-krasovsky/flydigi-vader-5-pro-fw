@@ -11,7 +11,7 @@
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btctrler/hci_codes.h"
 #include "include_lib/btctrler/search.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/charger_detect.h"
 #include "driver/shutdown.h"
 #include "apps/gamepad/feedback/rumble.h"

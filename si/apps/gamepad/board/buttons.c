@@ -1,4 +1,4 @@
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/rtc_gpio.h"

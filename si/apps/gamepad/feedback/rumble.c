@@ -1,5 +1,5 @@
 #include "apps/gamepad/feedback/rumble.h"
-#include "driver/motors.h"
+#include "apps/gamepad/include/motors.h"
 #include "apps/gamepad/feedback/rumble_state.h"
 #include "apps/gamepad/settings/rumble_profile.h"
 #include <stddef.h>

@@ -3,7 +3,7 @@
 #include "apps/gamepad/task_state.h"
 #include "include_lib/btstack/hci.h"
 #include "driver/br23.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/charger_detect.h"
 #include "driver/shutdown.h"
 #include "apps/gamepad/input/gamepad.h"

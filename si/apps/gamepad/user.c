@@ -7,7 +7,7 @@
 #include "base/state.h"
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btctrler/search.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/charger_detect.h"
 #include "apps/gamepad/input/motion.h"
 #include "kernel/message.h"

@@ -1,7 +1,7 @@
 #include "apps/gamepad/board/power.h"
 #include "apps/gamepad/board/io.h"
 #include "driver/br23.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/clock.h"
 #include "driver/gpio.h"
 #include "driver/p33.h"

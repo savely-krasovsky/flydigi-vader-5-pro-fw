@@ -1,6 +1,6 @@
 #include "apps/gamepad/input/gamepad.h"
 #include "base/state.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "apps/gamepad/feedback/rumble.h"
 #include "apps/gamepad/input/pad_input.h"
 #include "apps/gamepad/input/sample.h"

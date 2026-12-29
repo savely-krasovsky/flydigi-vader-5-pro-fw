@@ -1,5 +1,5 @@
 #include "apps/gamepad/link/exchange.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "driver/charger_detect.h"
 #include "apps/gamepad/feedback/rumble.h"
 #include "apps/gamepad/link/board.h"

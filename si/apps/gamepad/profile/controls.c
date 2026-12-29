@@ -1,5 +1,5 @@
 #include "apps/gamepad/profile/controls.h"
-#include "driver/buttons.h"
+#include "apps/gamepad/include/buttons.h"
 #include "apps/gamepad/profile/action.h"
 #include "apps/gamepad/profile/axis.h"
 #include "apps/gamepad/profile/report.h"
