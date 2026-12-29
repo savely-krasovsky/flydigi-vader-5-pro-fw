@@ -6,7 +6,8 @@ import random
 from addresses import at
 from board import CONTROLLER, controller
 from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
-from charging import Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
+from charging import (CONFIG, Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER,
+                      LDO5V, LVCMP, SOURCE)
 from kernel import LOCK_DEPTH
 from machine import require
 from test_diff_memory import MemoryPair
@@ -131,9 +132,8 @@ def compare_cancellation(pair):
 
 
 def test_start(elf, app):
-    pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 8), (at("board_pins"), 8),
-                                 *CONTROL,
-                                 (CONTROLLER, 412),
+    pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 8), (CONFIG, 8),
+                                 (at("board_pins"), 8), *CONTROL, (CONTROLLER, 412),
                                  (controller("charger"), 16), *WAKE_WINDOWS), ChargerStart)
     bind_charger_wake(pair)
     rng = random.Random(0x1E0C5F0)
@@ -147,12 +147,15 @@ def test_start(elf, app):
         settings = (1, 0, target, rng.randrange(8), rng.randrange(16), i % 2, 100)
         for device in pair.both:
             device.write(at("timer_rate"), "I", rate)
-            device.write(BOARD_CHARGER, "6BH", *settings)
+            # Leave the board defaults intact so a driver reading them directly fails.
+            device.write(CONFIG, "6BH", *settings)
             device.prepare(samples, trim | 0xAD00, next_rate)
-        pair.call("charger_start", 0, BOARD_CHARGER, result=True, budget=30000)
+        pair.call("charger_start", 0, CONFIG, result=True, budget=30000)
         a, b = pair.both
         require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
         for device in pair.both:
+            require(device.read(controller("charger"), "I") == (CONFIG,),
+                    "Charger retains the supplied configuration")
             # Each sample tests sys, lsb, uart and timer in order.
             query = [(b"timer", name) for name in (b"sys", b"lsb", b"uart", b"timer")]
             clocks = [tuple(map(device.text, pair)) for pair in device.clocks]

@@ -1,19 +1,7 @@
 #ifndef SI_DRIVER_CHARGER_STATE_H
 #define SI_DRIVER_CHARGER_STATE_H
 
-#include "driver/charger.h"
-
-/* Codes of the charger registers. */
-enum { CHARGE_4202_MV = 8, CHARGE_FULL_15_MA = 4 };
-
-/* off_filter counts periods of the input timer without a supply. */
-typedef struct {
-    uint8_t enabled, power_on, full_voltage, full_current, current, pulldown;
-    uint16_t off_filter;
-} ChargerConfig;
-
-_Static_assert(sizeof(ChargerConfig) == 8 && offsetof(ChargerConfig, off_filter) == 6,
-               "charger settings");
+#include "driver/charger_start.h"
 
 typedef struct {
     const ChargerConfig *config;
@@ -35,7 +23,6 @@ typedef struct {
 } ChargerState;
 
 extern ChargerState charger_state;
-extern ChargerConfig charger_config;
 extern uint8_t charger_control;
 
 #endif

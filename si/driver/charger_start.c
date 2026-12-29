@@ -83,7 +83,7 @@ static void start_comparators(void)
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_REFERENCE), 0);
 }
 
-int charger_start(const struct DeviceNode *node, const void *config)
+static int charger_start(const DeviceNode *node, const void *config)
 {
     (void)node;
     /* Wake interrupts and sample timers share the online and ready flags. */
@@ -126,3 +126,5 @@ int charger_start(const struct DeviceNode *node, const void *config)
     charger_state.ready = 1;
     return 0;
 }
+
+const DeviceOps charger_ops = {.init = charger_start};

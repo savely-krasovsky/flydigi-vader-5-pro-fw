@@ -34,9 +34,3 @@ void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t val
             break;
     }
 }
-
-/* 4.2 V, 15 mA at the end of the charge. */
-ChargerConfig charger_config = {.enabled = 1,
-                                .full_voltage = CHARGE_4202_MV,
-                                .full_current = CHARGE_FULL_15_MA,
-                                .off_filter = 100};
