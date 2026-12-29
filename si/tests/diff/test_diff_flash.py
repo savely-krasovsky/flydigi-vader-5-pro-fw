@@ -32,7 +32,7 @@ def test_flash(elf, app):
                 device.regs[ROUTE] = route << 16
                 device.regs.update(zip(range(PORT_D, PORT_D + 28, 4), pins))
                 device.io.clear()
-            pair.call("sfc_suspend")
+            pair.call("sfc_sleep", stage="sfc_suspend")
             require(pair.factory.io == pair.rebuilt.io, "Pin save order")
             require(not pair.rebuilt.regs[SFC] & 1, "Flash still enabled")
     return pair.results()

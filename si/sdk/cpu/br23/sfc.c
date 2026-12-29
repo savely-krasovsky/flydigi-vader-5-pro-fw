@@ -33,7 +33,7 @@ void sfc_set_rate(uint8_t divider)
     interrupt_unlock();
 }
 
-void sfc_suspend(void)
+void sfc_sleep(void)
 {
     sfc_stop();
     if (!flash_route()) {

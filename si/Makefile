@@ -126,6 +126,7 @@ $(STARTUP): $(OUT)/sdk/%.o: $(PLATFORM)/%.S $(COMPILE_RULES)
 
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
+ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 
@@ -137,12 +138,13 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard $(PLATFORM)/linker/*.ld)
+LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py \
+               $(ROM_SCRIPT) $(wildcard $(PLATFORM)/linker/*.ld)
 
 # $(1) is the objects. A changed list of sources links again, because the
 # list of an earlier build no longer matches.
 define link
-$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(PLATFORM)/linker/image.ld \
+$(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T $(PLATFORM)/linker/image.ld \
     -Map $(@:.elf=.map) -o $@ $(1) \
     --whole-archive $(BT_LIBS) --no-whole-archive $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@

@@ -44,7 +44,7 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
         PLL_CONTROL = 0;
         PLL_CONTROL1 = 0;
         board_disconnect_usb();
-        sfc_suspend();
+        sfc_sleep();
         PMU_CONTROL &= ~PMU_HOLD_FLASH_PINS;
         p33_write(P3_FSPG_CON, 0);
         GPIO_D->direction = 0xffff;

@@ -11,7 +11,7 @@ def test_flash_pins(elf):
         si.regs[ROUTE] = route << 16
         pins = {PORT_D + i * 4: i + 0x30 for i in range(7)}
         si.regs.update(pins)
-        si.call("sfc_suspend")
+        si.call("sfc_sleep")
         assert si.regs[SFC] & 1 == 0
         assert si.regs[PORT_D] == (0x30 if route else 0x3F)
         # Resume runs inside the standby sequence. Verify a full cycle
@@ -28,7 +28,7 @@ def test_flash_pins(elf):
 
 def test_serial_divider(elf):
     si = Flash(elf=elf)
-    for name in ("sfc_set_rate", "sfc_suspend", "standby_enter"):
+    for name in ("sfc_set_rate", "sfc_sleep", "standby_enter"):
         assert si.symbols[name] < 0x30000, name
     si.cache_delay, si.busy_delay = 1, 2
     si.call("sfc_set_rate", 4)

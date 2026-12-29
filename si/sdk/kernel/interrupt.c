@@ -25,13 +25,13 @@ KERNEL_RAM(unlock) void interrupt_unlock(void)
 
 /* The vectors are the last 256 bytes of the low RAM bank. A control word has
  * four bits for each of eight sources: the enable bit, then the priority. */
-#define VECTORS     ((InterruptHandler volatile *)0x2bf00)
+extern InterruptHandler volatile _IRQ_MEM_ADDR[];
 #define IRQ_CONTROL ((volatile unsigned *)0x10f100)
 
 void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handler)
 {
     enum { SOURCES_PER_WORD = 8, SLOT_BITS = 4, SLOT_MASK = 15, PRIORITY_MASK = 7 };
-    VECTORS[source] = handler;
+    _IRQ_MEM_ADDR[source] = handler;
     unsigned shift = SLOT_BITS * (source % SOURCES_PER_WORD);
     volatile unsigned *control = &IRQ_CONTROL[source / SOURCES_PER_WORD];
     unsigned slot = ((priority & PRIORITY_MASK) << 1) | 1;

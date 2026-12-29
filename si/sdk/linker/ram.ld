@@ -45,6 +45,7 @@ ASSERT(. <= __heap_start, "BR23 static data overlaps the page pool")
 __heap_end = ADDR(.mmu_tlb) - 0x100;
 __heap_high_start = ALIGN(32);
 __heap_high_end = 0x30000 - 0x80;
+ASSERT(__heap_end == _IRQ_MEM_ADDR, "BR23 interrupt vectors")
 ASSERT((ADDR(.mmu_tlb) & 0x3fff) == 0, "BR23 MMU table alignment")
 ASSERT(__heap_start <= __heap_end, "BR23 buffers overlap interrupt vectors")
 ASSERT(__heap_high_start <= __heap_high_end, "BR23 MMU table overlaps update state")

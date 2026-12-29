@@ -26,7 +26,7 @@ void standby_override(bool enable)
         p33_or(P3_IVS_CLR, WLDO06_OVERRIDE);
 }
 
-static void sfc_resume(void)
+static void sfc_wake(void)
 {
     PMU_CONTROL &= ~PMU_HOLD_FLASH_PINS;
     if (!flash_route()) {
@@ -45,7 +45,7 @@ static void sfc_resume(void)
 void standby_enter(void)
 {
     enum { VDC13_SETTLE_US = 10 };
-    sfc_suspend();
+    sfc_sleep();
     p33_write(P3_PMU_CON4, 1);
     if (PMU_CONTROL & (1u << 6))
         power.reset_on_wake = 1;
@@ -63,5 +63,5 @@ void standby_enter(void)
     __builtin_pi32v2_nop();
     p33_update(P3_ANA_CON6, P33_FIELD(VDC13_LEVEL), standby_state.vd13_level);
     standby_delay(VDC13_SETTLE_US);
-    sfc_resume();
+    sfc_wake();
 }

@@ -42,6 +42,6 @@ static inline __attribute__((always_inline)) unsigned sfc_read_mode(void)
 /* Zero when the flash is on port D. */
 unsigned flash_route(void);
 void sfc_set_rate(uint8_t divider);
-void sfc_suspend(void);
+void sfc_sleep(void);
 
 #endif

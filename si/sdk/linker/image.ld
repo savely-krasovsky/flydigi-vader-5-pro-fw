@@ -1,7 +1,11 @@
 /* The program of the SI: code and tables run from flash, and reset copies
  * the RAM image that follows them. */
-INCLUDE linker/rom.ld
 ENTRY(si_reset)
+
+/* Both BR23 ROM maps supply these entry points. */
+rom_copy = memcpy;
+rom_sfc_suspend = sfc_suspend;
+rom_sfc_resume = sfc_resume;
 
 /* The loader starts the program behind its header in the application area.
  * cfg_tool.bin follows the program in the file system of 3.6.0.5. */

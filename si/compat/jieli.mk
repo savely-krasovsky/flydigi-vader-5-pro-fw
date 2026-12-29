@@ -29,5 +29,9 @@ BR23_LIB := $(patsubst %/,%,$(BR23_LIB))
 ifeq ($(wildcard $(BR23_LIB)/crypto_toolbox_Osize.a),)
 $(error Missing BR23 archives under $(JIELI). Set SDK_HEADERS_ONLY=1 to keep the installed pair)
 endif
-KIT_INPUTS += $(BR23_LIB)/btctrler.a $(BR23_LIB)/crypto_toolbox_Osize.a
+JIELI_ROM := $(JIELI)/cpu/br23/maskrom_stubs.ld
+ifeq ($(wildcard $(JIELI_ROM)),)
+$(error Missing $(JIELI_ROM). Set SDK_HEADERS_ONLY=1 to keep the installed libraries and ROM map)
+endif
+KIT_INPUTS += $(BR23_LIB)/btctrler.a $(BR23_LIB)/crypto_toolbox_Osize.a $(JIELI_ROM)
 endif
