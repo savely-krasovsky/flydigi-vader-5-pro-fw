@@ -1,7 +1,8 @@
 #ifndef SI_KERNEL_INIT_H
 #define SI_KERNEL_INIT_H
 
-typedef int (*StartupFunction)(void);
+#include "include_lib/system/init.h"
+
 typedef int (*VersionFunction)(int);
 
 /* The startup calls each of these before the early initcalls. Nothing prints
@@ -15,19 +16,14 @@ typedef int (*VersionFunction)(int);
     const VersionFunction __version_##module __attribute__((section(".lib_version"), used)) =      \
         module##_version
 
-#define early_initcall(fn)                                                                         \
-    const StartupFunction __initcall_##fn __attribute__((section(".early.initcall"), used)) = fn
-#define platform_initcall(fn)                                                                      \
-    const StartupFunction __initcall_##fn __attribute__((section(".platform.initcall"), used)) = fn
-
 extern const VersionFunction lib_version_begin[], lib_version_end[];
 
-extern const StartupFunction system_services[];
-extern const StartupFunction storage_services[];
+extern const initcall_t system_services[];
+extern const initcall_t storage_services[];
 
-extern const StartupFunction system_services_end[], storage_services_end[];
-extern const StartupFunction initcall_begin[], initcall_end[];
-extern const StartupFunction module_initcall_begin[], module_initcall_end[];
-extern const StartupFunction late_initcall_begin[], late_initcall_end[];
+extern const initcall_t system_services_end[], storage_services_end[];
+extern const initcall_t initcall_begin[], initcall_end[];
+extern const initcall_t module_initcall_begin[], module_initcall_end[];
+extern const initcall_t late_initcall_begin[], late_initcall_end[];
 
 #endif

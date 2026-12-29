@@ -10,9 +10,9 @@ int app_version_check(void)
     return 0;
 }
 
-static void run_initcalls(const StartupFunction *begin, const StartupFunction *end)
+static void run_initcalls(const initcall_t *begin, const initcall_t *end)
 {
-    for (const StartupFunction *service = begin; service < end; ++service)
+    for (const initcall_t *service = begin; service < end; ++service)
         (*service)();
 }
 

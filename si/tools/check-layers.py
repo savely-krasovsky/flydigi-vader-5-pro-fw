@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 # from its own directory and from the layers below.
 LAYERS = {
     "base": ["base", "lib"],
-    "board": ["kernel", "cpu", "driver", "include_lib/driver"],
+    "board": ["kernel", "cpu", "driver", "include_lib/driver", "include_lib/system"],
     "storage": ["storage"],
     "system": ["system"],
     "interfaces": ["include_lib"],

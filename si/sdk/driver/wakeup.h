@@ -1,6 +1,7 @@
 #ifndef SI_WAKEUP_H
 #define SI_WAKEUP_H
 
+#include "include_lib/driver/cpu/br23/asm/gpio.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -11,7 +12,9 @@ enum { WAKE_BLUETOOTH = 1u << 1 };
 enum { WAKE_CHARGER = 7 };
 
 /* Pads past the GPIO banks and the USB pair. */
-enum { WAKE_LDO_INPUT = 63, WAKE_AUX_INPUT = 64 };
+enum { WAKE_LDO_INPUT = IO_LDOIN_DET, WAKE_AUX_INPUT = IO_LVCMP_DET };
+
+_Static_assert(WAKE_LDO_INPUT == 63 && WAKE_AUX_INPUT == 64, "BR23 P33 wake inputs");
 
 typedef struct {
     uint8_t pull, falling, attributes, pin;

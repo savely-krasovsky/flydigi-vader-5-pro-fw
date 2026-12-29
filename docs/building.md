@@ -47,8 +47,8 @@ make TARGET=si SDK_ROOT=/path/to/earphone/sdk SDK_HEADERS_ONLY=1
 ```
 
 With an unpacked [AC63 0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354),
-SI uses the original SPI, charger, clock and HCI transport headers, ROM
-map and two BR23 archives. The [adapters](../si/compat/) keep the rest of the
+SI uses the original GPIO, SPI, charger, clock, initcall and HCI transport
+headers, ROM map and two BR23 archives. The [adapters](../si/compat/) keep the rest of the
 platform in [`si/sdk/`](../si/sdk/). For Earphone 0.2.1 and AC63
 `fdc018de`, use `SDK_HEADERS_ONLY=1` to keep the installed libraries and ROM map.
 A separate copy of `si/sdk/` as `SDK_ROOT` replaces the whole platform.

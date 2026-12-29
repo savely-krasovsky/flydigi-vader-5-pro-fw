@@ -71,9 +71,11 @@ def check_vendor_headers(root, env):
     asm = kit / "include_lib/driver/cpu/br23/asm"
     hci = kit / "include_lib/btctrler/hci_transport.h"
     targets = {
+        out / "apps/gamepad/board/io.o": asm / "gpio.h",
         out / "apps/gamepad/board/spi.o": asm / "spi.h",
         out / "apps/gamepad/board/charge.o": asm / "charge.h",
         out / "sdk/kernel/tick.o": asm / "clock.h",
+        out / "sdk/system/init.o": kit / "include_lib/system/init.h",
         out / "sdk/btctrler/transport.o": hci,
     }
     for header in targets.values():
