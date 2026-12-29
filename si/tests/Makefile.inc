@@ -2,8 +2,11 @@
 # which tools/reference.sh builds from the tag si-reconstruction-v1. Each suite
 # is a target of its own, so that -j runs them side by side.
 REF ?= ../work/si-reconstruction-v1.bin
+# The tag checks its own library hashes. A relative REF_TOOLS is read by
+# reference.sh from the root of the checkout.
+REF_TOOLS ?= $(abspath $(F5_TOOLS))
 ../work/si-reconstruction-v1.bin:
-	F5_TOOLS="$(abspath $(F5_TOOLS))" PYTHON="$(PYTHON)" sh tools/reference.sh work/si-reconstruction-v1.bin
+	REF_TOOLS="$(REF_TOOLS)" PYTHON="$(PYTHON)" sh tools/reference.sh work/si-reconstruction-v1.bin
 
 # The emulator with our change to it. It compiles itself when it is first
 # used, which must not happen in several tests at once.
