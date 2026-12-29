@@ -111,6 +111,37 @@ class LePair(KernelPair):
         return self.factory.events
 
 
+def check_history_after_att(pair, request, opcode):
+    # A full update leaves the record in the ACL workspace. The next
+    # read only supplies its header, so the intervening ATT reply must
+    # leave every other slot intact. Never seed the stack directly here.
+    pair.prepare()
+    header = b"\x55\x03"
+    history = header + pair.rng.randbytes(HISTORY_SIZE-2)
+    for cpu in pair.both:
+        cpu.records[HISTORY] = history
+    address = b"\x09\x01ABCDEF"
+    pair.receive(SECURITY, address)
+    previous = pair.factory.records[HISTORY]
+    (_, reply), = pair.receive(4, request)
+    require(reply[8] == opcode, "Intervening ATT reply")
+    for cpu in pair.both:
+        cpu.records[HISTORY] = header
+    events = pair.receive(SECURITY, address)
+    require(events == [("read", HISTORY, HISTORY_SIZE), ("write", HISTORY, previous)],
+            "LE history preserved across ATT replies")
+
+
+def test_history_after_att(elf, app):
+    pair = LePair(elf, app, RoutingHost)
+    for cpu in pair.both:
+        cpu.hook("hci_send_acl", lambda addr, length, *_, c=cpu:
+                 c.events.append(("hci", c.load(addr, length))))
+    check_history_after_att(pair, pack("<BH", 2, 127), 3)       # Exchange MTU
+    check_history_after_att(pair, pack("<BHH", 12, 21, 44), 13)  # Read Blob
+    return pair.results()
+
+
 def check_signaling(pair):
     for handle, identifier, code in product((0x50, 0x2351, 0x4abc, 0xffff), (0, 1, 255),
                                             (0, 18, 19)):

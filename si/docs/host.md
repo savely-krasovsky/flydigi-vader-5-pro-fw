@@ -156,9 +156,12 @@ After the subscription the host asks for an interval of 11.25 ms, a latency of
 The host asks the [bond store](../include_lib/btstack/bond_store.h)
 for one identity at a time. It samples the active address again for each
 slot. The gamepad decides when to announce a known connection and how to
-update its ten slots in flash. A short record read leaves the rest of the
-history buffer untouched. The [ACL tests](../tests/diff/test_diff_le_acl.py)
-cover both full and partial records.
+update its ten slots in flash. The [ACL dispatcher](../sdk/btstack/host_acl.c)
+reserves 382 bytes for the record on every dispatch. An intervening ATT
+request leaves this area alone. A short read overwrites only its prefix,
+so the next write can include bytes from the earlier record. The
+[ACL tests](../tests/diff/test_diff_le_acl.py) check both full and partial
+reads.
 
 Pairing is the [legacy method](../sdk/btstack/smp.c), with
 [AES in software](../sdk/btstack/aes128.c). The [AES](../cpu/br23/crypto.c) and

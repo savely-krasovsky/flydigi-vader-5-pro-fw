@@ -82,9 +82,11 @@ static inline void save_peer(LePeer *peer, const uint8_t local_key[16])
     bt_copy_octets(peer->local_key, local_key, sizeof peer->local_key);
 }
 
-void le_bond_save(const uint8_t address[6], const uint8_t local_key[16])
+_Static_assert(sizeof(PeerHistory) == LE_BOND_WORKSPACE, "LE peer record workspace");
+
+void le_bond_save(const uint8_t address[6], const uint8_t local_key[16],
+                  uint8_t history[LE_BOND_WORKSPACE])
 {
-    uint8_t history[sizeof(PeerHistory)];
     /* If the record is short, the rest of the buffer keeps what it had. */
     enum { STORED = 0x55 };
     enum {

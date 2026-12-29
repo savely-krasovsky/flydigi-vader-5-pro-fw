@@ -4,6 +4,7 @@
 #include "include_lib/btctrler/bytes.h"
 #include "sdk/btstack/classic_acl.h"
 #include "include_lib/btctrler/controller_port.h"
+#include "include_lib/btstack/bond_store.h"
 #include "include_lib/btstack/gatt.h"
 #include "sdk/btstack/le_acl.h"
 #include "include_lib/btstack/le_packet.h"
@@ -14,11 +15,15 @@
 void host_acl(uint8_t *packet, uint16_t length)
 {
     AclSecondary secondary;
+    /* Keep the record area out of every handler's call stack. Even a
+     * request that never uses it must leave the previous contents alone. */
+    uint8_t bond_workspace[LE_BOND_WORKSPACE];
     AclMain main;
     AclScratch scratch;
     AclPrimary primary = {&scratch, &main};
     AclReplies replies = {
         .primary = &primary,
+        .bond_workspace = bond_workspace,
         .secondary = &secondary,
     };
     uint8_t handle_low = packet[0];

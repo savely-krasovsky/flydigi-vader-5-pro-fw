@@ -102,7 +102,7 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
             le_bond_set_identity(value);
             break;
         case IDENTITY_ADDRESS_INFORMATION:
-            le_bond_save(value + 1, le_session.local_key);
+            le_bond_save(value + 1, le_session.local_key, replies->bond_workspace);
             break;
         default:
             break;

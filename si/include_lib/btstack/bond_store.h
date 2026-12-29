@@ -20,6 +20,11 @@ void le_bond_restore(unsigned slot, const uint8_t identity[16], uint8_t local_ke
 bool le_bond_requested(void);
 void le_bond_created(const uint8_t local_key[16]);
 void le_bond_set_identity(const uint8_t identity[16]);
-void le_bond_save(const uint8_t address[6], const uint8_t local_key[16]);
+/* Each ACL dispatch reserves this much scratch space for a record. The
+ * application chooses its layout. A short read can leave the tail intact
+ * across intervening ATT requests. */
+enum { LE_BOND_WORKSPACE = 382 };
+void le_bond_save(const uint8_t address[6], const uint8_t local_key[16],
+                  uint8_t history[LE_BOND_WORKSPACE]);
 
 #endif
