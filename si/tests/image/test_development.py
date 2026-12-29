@@ -7,7 +7,7 @@ import pytest
 from addresses import field, size
 from boot_contract import check_geometry
 from image_boot import load_flat
-from kernel import DEADLINE, SCHEDULER, seed_scheduler
+from kernel import DEADLINE, MASK, RUNNING, TICKS
 from machine import DATA, DATA_SIZE, FLASH, require
 from nor_boot import VolumeBoot
 from sleep import USB_IDLE
@@ -37,11 +37,33 @@ def check_limits(symbols):
             check_geometry(trial, load + ram_size - FLASH + 4)
 
 
+def sleep_window(cpu):
+    # Give idle three ticks, keeping the tasks and their queues intact for
+    # subsequent requests from user_main.
+    idle, = cpu.read(cpu.symbols["idle_task"], "I")
+    now, = cpu.read(TICKS, "I")
+    window = {RUNNING: idle, MASK: 1, DEADLINE: now + 3}
+    saved = {address: cpu.read(address, "I")[0] for address in window}
+    for address, value in window.items():
+        cpu.write(address, "I", value)
+    result = cpu.call("sleep_timeout", 0)
+    for address, value in saved.items():
+        cpu.write(address, "I", value)
+    return result
+
+
+def select_sample(cpu, enable):
+    owner, = cpu.read(RUNNING, "I")
+    result = cpu.call("sample_select", enable, budget=200000)
+    require(cpu.read(RUNNING, "I") == (owner,), "Application switch returned to its caller")
+    return result
+
+
 def test_development_image(elf, binary):
     image, symbols = load_flat(elf, binary)
     require(symbols["__relocate_cfg"] == 1, "Development profile")
     check_limits(symbols)
-    link = symbols["sample_app"] + field("Application.link")
+    link = symbols["sample_app"] + field("application.entry")
     timer = symbols["static_hi_timer_begin"]
     require(symbols["static_hi_timer_end"] == timer + size("StaticTimer") ==
             symbols["applications"], "One high timer before the application registry")
@@ -50,6 +72,8 @@ def test_development_image(elf, binary):
     for ticks, deadline in ((1, 14), (0, 0)):
         cpu = VolumeBoot(app=image, names=elf)
         saved = cpu.launch_volume(saved)
+        # Keep user_main's live stack while start_app waits for app_core.
+        cpu.call_stack = cpu.cpu.get_reg("sp") - size("intent")
         require(cpu.read(symbols["sample_ticks"], "I") == (ticks,), "Timer 1 callback count")
         require(cpu.read(timer, "4I") ==
                 (symbols["sample_tick"], symbols["sample_ticks"], 6, deadline),
@@ -60,7 +84,11 @@ def test_development_image(elf, binary):
         require(cpu.read(link, "3I") == (link, link, 0), "Sample list and context at startup")
         require(cpu.call("sample_report", 0) == 0, "Inactive sample application")
         available, = cpu.read(symbols["heap_available"], "I")
-        require(cpu.call("sample_select", 1) == 0, "Start sample application")
+        # An intent without a name or action class selects no application.
+        cpu.store(cpu.call_stack, bytes(size("intent")))
+        result = cpu.call("start_app", cpu.call_stack, budget=200000)
+        require(result == (-22 & 0xFFFFFFFF), "Missing application status from app_core")
+        require(select_sample(cpu, 1) == 0, "Start sample application")
         require(cpu.read(symbols["heap_available"], "I")[0] < available, "History allocated")
         require(cpu.read(symbols["active_apps"], "I") == (link,), "Sample application selected")
 
@@ -69,12 +97,8 @@ def test_development_image(elf, binary):
         cpu.interrupt(TIMER1_IRQ)
         require(cpu.read(symbols["sample_ticks"], "I") == (count,), "Static timer period")
 
-    # Give the idle task a 30 ms window. Nonzero history must veto sleep.
-    seed_scheduler(cpu, (0,))
-    cpu.write(SCHEDULER, "I", 2)
-    cpu.write(DEADLINE, "I", 3)
     cpu.write(USB_IDLE, "B", 1)
-    require(cpu.call("sleep_timeout", 0) == 30000, "Empty sample history allows sleep")
+    require(sleep_window(cpu) == 30000, "Empty sample history allows sleep")
 
     # The serial number starts at one, the history at zero. Cross the
     # ring boundary and exercise both ends of the lookup table.
@@ -91,17 +115,17 @@ def test_development_image(elf, binary):
         require(mean == sum(history[-3:]) // 3, "History after report")
         packet = cpu.call("sample_notification", 0x1234, report, mean)
         require(cpu.load(packet, 9) == pack("<BHIH", 0x1B, 0x1234, report, mean), "ATT report")
-    require(cpu.call("sleep_timeout", 0) == 0, "Active sample history prevents sleep")
-    require(cpu.call("sample_select", 0) == 0, "Leave sample application")
-    require(cpu.call("sample_select", 0) == 0, "Leave inactive sample application")
+    require(sleep_window(cpu) == 0, "Active sample history prevents sleep")
+    require(select_sample(cpu, 0) == 0, "Leave sample application")
+    require(select_sample(cpu, 0) == 0, "Leave inactive sample application")
     require(cpu.read(symbols["heap_available"], "I") == (available,), "History freed")
     require(cpu.read(link, "3I") == (link, link, 0), "Sample list and context after exit")
     require(cpu.read(symbols["active_apps"], "I") ==
-            (symbols["dongle_app"] + field("Application.link"),) and
+            (symbols["dongle_app"] + field("application.entry"),) and
             cpu.call("sample_report", 0) == 0, "Return to dongle")
-    require(cpu.call("sleep_timeout", 0) == 30000, "Released history allows sleep")
-    require(cpu.call("sample_select", 1) == 0 and cpu.call("sample_report", 0) == (1 << 16 | 7),
+    require(sleep_window(cpu) == 30000, "Released history allows sleep")
+    require(select_sample(cpu, 1) == 0 and cpu.call("sample_report", 0) == (1 << 16 | 7),
             "Restart clears sample history and restores the sequence")
-    require(cpu.call("sample_select", 0) == 0 and
+    require(select_sample(cpu, 0) == 0 and
             cpu.read(symbols["heap_available"], "I") == (available,),
             "Restarted sample releases its history")

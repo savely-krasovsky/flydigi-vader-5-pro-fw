@@ -2,7 +2,7 @@
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "apps/gamepad/user.h"
 #include "kernel/task_config.h"
-#include "system/apps.h"
+#include "system/app_core.h"
 
 const char user_name[] = "user_main";
 const char bt_main_name[] = "btmainstack";
@@ -17,6 +17,9 @@ const TaskConfig task_configs[] = {
 
 void app_main(void)
 {
-    Intent intent = {.name = dongle_name, .action = ACTION_DONGLE};
-    application_submit(&intent);
+    struct intent intent;
+    init_intent(&intent);
+    intent.name = dongle_name;
+    intent.action = ACTION_DONGLE;
+    start_app(&intent);
 }

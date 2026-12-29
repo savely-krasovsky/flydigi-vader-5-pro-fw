@@ -1,7 +1,7 @@
 /* A small link client with a sparse ten-bit lookup table and a running
  * history. Only the check-development image includes this module. */
 #include "driver/devices.h"
-#include "system/apps.h"
+#include "system/app_core.h"
 #include "kernel/heap.h"
 #include "system/init.h"
 #include "kernel/sleep.h"
@@ -49,25 +49,25 @@ static const DeviceOps sample_ops = {.init = sample_init};
 REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, sample_table};
 REGISTER_IDLE_TARGET(sample_target) = {"sample", sample_idle};
 
-static int sample_transition(Application *app, AppState state, const Intent *intent)
+static int sample_transition(struct application *app, enum app_state state, struct intent *intent)
 {
     (void)intent;
-    if (state == APP_CREATE) {
-        app->context = heap_zero(WINDOW * sizeof(uint16_t));
-        if (!app->context)
+    if (state == APP_STA_CREATE) {
+        app->private_data = heap_zero(WINDOW * sizeof(uint16_t));
+        if (!app->private_data)
             return -1;
-    } else if (state == APP_DESTROY) {
-        free(app->context);
-        app->context = NULL;
+    } else if (state == APP_STA_DESTROY) {
+        free(app->private_data);
+        app->private_data = NULL;
         sequence = 1;
         total = 0;
     }
     return 0;
 }
 
-static const ApplicationOps sample_app_ops = {.transition = sample_transition};
+static const struct application_operation sample_app_ops = {.state_machine = sample_transition};
 REGISTER_APPLICATION(sample_app) = {
-    .state = APP_DESTROY,
+    .state = APP_STA_DESTROY,
     .action = ACTION_SAMPLE,
     .name = "sample",
     .ops = &sample_app_ops,
@@ -75,15 +75,15 @@ REGISTER_APPLICATION(sample_app) = {
 
 int sample_select(int enable)
 {
-    if (!enable && current_app() != &sample_app)
+    if (!enable && get_current_app() != &sample_app)
         return 0;
-    Intent intent = {.name = "sample", .action = enable ? ACTION_SAMPLE : ACTION_BACK};
-    return application_switch(&intent);
+    struct intent intent = {.name = "sample", .action = enable ? ACTION_SAMPLE : ACTION_BACK};
+    return start_app(&intent);
 }
 
 uint32_t sample_report(unsigned index)
 {
-    uint16_t *samples = sample_app.context;
+    uint16_t *samples = sample_app.private_data;
     if (!samples || !sample_levels || index >= sizeof sample_table / sizeof sample_table[0])
         return 0;
 
@@ -96,7 +96,7 @@ uint32_t sample_report(unsigned index)
 
 unsigned sample_mean(unsigned count)
 {
-    const uint16_t *samples = sample_app.context;
+    const uint16_t *samples = sample_app.private_data;
     if (!samples || count == 0 || count > WINDOW)
         return 0;
 

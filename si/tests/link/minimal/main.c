@@ -3,7 +3,7 @@
 #include "driver/charger.h"
 #include "driver/clock.h"
 #include "driver/gpio.h"
-#include "system/apps.h"
+#include "system/app_core.h"
 
 const ClockConfig board_clocks = {.crystal_hz = 24000000, .system_hz = 96000000};
 
@@ -23,28 +23,29 @@ void board_init(void)
 /* The emulator can inspect the clock at startup and the last charger event. */
 static volatile struct {
     int system_hz;
+    int start_status;
     ChargeEvent charge;
-} readings;
+} readings = {.start_status = -1};
 
 void charger_notify(ChargeEvent code)
 {
     readings.charge = code;
 }
 
-static int monitor_start(Application *app, AppState state, const Intent *intent)
+static int monitor_start(struct application *app, enum app_state state, struct intent *intent)
 {
     (void)app;
     (void)intent;
-    if (state == APP_START)
+    if (state == APP_STA_START)
         readings.system_hz = clock_lookup("sys");
     return 0;
 }
 
-static const ApplicationOps monitor_ops = {.transition = monitor_start};
-REGISTER_APPLICATION(monitor) = {.state = APP_DESTROY, .name = "monitor", .ops = &monitor_ops};
+static const struct application_operation monitor_ops = {.state_machine = monitor_start};
+REGISTER_APPLICATION(monitor) = {.state = APP_STA_DESTROY, .name = "monitor", .ops = &monitor_ops};
 
 void app_main(void)
 {
-    Intent start = {.name = monitor.name};
-    application_submit(&start);
+    struct intent start = {.name = monitor.name};
+    readings.start_status = start_app(&start);
 }

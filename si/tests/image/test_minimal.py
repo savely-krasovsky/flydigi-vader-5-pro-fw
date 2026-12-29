@@ -34,7 +34,7 @@ def test_minimal(elf, binary):
             symbols["acl_rx_pool"] == symbols["acl_rx_pool_end"], "Monitor reserves no ACL pools")
     monitor = symbols["monitor"]
     require(symbols["applications"] == monitor and
-            symbols["applications_end"] == monitor + size("Application"), "Monitor registry")
+            symbols["applications_end"] == monitor + size("application"), "Monitor registry")
 
     calls = []
     board.observe_call("app_main", lambda *_: calls.append("app_main"))
@@ -56,5 +56,6 @@ def test_minimal(elf, binary):
     require(board.read(at("addresses"), "I") == (BTIF,), "Address volume loaded")
     require(calls == ["app_main", (monitor, APP_CREATE), (monitor, APP_START)], "Monitor startup")
     require(board.read(at("monitor", "state"), "B") == (APP_START,), "Monitor started")
-    require(board.read(at("active_apps"), "I") == (at("monitor", "link"),), "Monitor active")
+    require(board.read(at("active_apps"), "I") == (at("monitor", "entry"),), "Monitor active")
     require(board.read(at("readings", "system_hz"), "I") == (96000000,), "Monitor system clock")
+    require(board.read(at("readings", "start_status"), "i") == (0,), "Monitor start result")

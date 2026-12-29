@@ -19,7 +19,8 @@
 #include "apps/gamepad/profile/frame.h"
 #include "apps/gamepad/profile/mapping.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/apps.h"
+#include "kernel/message.h"
+#include "system/app_core.h"
 #include "apps/gamepad/power/battery.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "apps/gamepad/state/cable.h"
@@ -163,10 +164,10 @@ static int dongle_random(uint8_t *output, uint8_t length)
     return 1;
 }
 
-static int dongle_transition(Application *app, AppState state, const Intent *intent)
+static int dongle_transition(struct application *app, enum app_state state, struct intent *intent)
 {
     (void)app;
-    if (state != APP_START || !intent || intent->action != ACTION_DONGLE)
+    if (state != APP_STA_START || !intent || intent->action != ACTION_DONGLE)
         return 0;
 
     clock_set("sys", SYSTEM_HZ);
@@ -195,7 +196,7 @@ static int dongle_transition(Application *app, AppState state, const Intent *int
     return 0;
 }
 
-static int dongle_event(Application *app, SystemEvent *event)
+static int dongle_event(struct application *app, SystemEvent *event)
 {
     (void)app;
     if (event->type == EVENT_DEVICE && event->source == SOURCE_CHARGER)
@@ -204,10 +205,13 @@ static int dongle_event(Application *app, SystemEvent *event)
 }
 
 const char dongle_name[] = "dongle";
-static const ApplicationOps dongle_ops = {dongle_transition, dongle_event};
+static const struct application_operation dongle_ops = {
+    .state_machine = dongle_transition,
+    .event_handler = dongle_event,
+};
 
 REGISTER_APPLICATION(dongle_app) = {
-    .state = APP_DESTROY,
+    .state = APP_STA_DESTROY,
     .action = ACTION_DONGLE,
     .name = dongle_name,
     .ops = &dongle_ops,

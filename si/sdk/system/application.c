@@ -5,7 +5,6 @@
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "system/app_state.h"
-#include "system/apps.h"
 #include <string.h>
 
 AppRegistry app_state;
@@ -14,92 +13,89 @@ enum { NO_APP = -22 };
 
 ListHead active_apps = {&active_apps, &active_apps};
 
-static Application *application_from_link(ListHead *link)
+static struct application *application_from_link(ListHead *link)
 {
-    return (Application *)((char *)link - offsetof(Application, link));
+    return (struct application *)((char *)link - offsetof(struct application, entry));
 }
 
-Application *current_app(void)
+struct application *get_current_app(void)
 {
     ListHead *first = active_apps.next;
     return first == &active_apps ? NULL : application_from_link(first);
 }
 
-/* These bits mean something to the application only and do not select one. */
-#define LOCAL_ACTIONS 0xfffu
-
-static Application *lookup(const Intent *intent, unsigned action)
+static struct application *lookup(const struct intent *intent, unsigned action)
 {
-    for (Application *app = applications; app < applications_end; app++) {
+    for (struct application *app = applications; app < applications_end; app++) {
         if (intent->name ? !strcmp(app->name, intent->name)
-                         : (app->action & action & ~LOCAL_ACTIONS) != 0)
+                         : (app->action & action & ACTION_CLASS_MASK) != 0)
             return app;
     }
     return NULL;
 }
 
-static void destroy_app(Application *app)
+static void destroy_app(struct application *app)
 {
-    list_unlink(&app->link);
-    app->ops->transition(app, APP_STOP, NULL);
-    app->ops->transition(app, APP_DESTROY, NULL);
-    app->state = APP_DESTROY;
+    list_unlink(&app->entry);
+    app->ops->state_machine(app, APP_STA_STOP, NULL);
+    app->ops->state_machine(app, APP_STA_DESTROY, NULL);
+    app->state = APP_STA_DESTROY;
 }
 
 /* Create or resume an application that does not run, and start it if there is
  * an intent for it. */
-static int run_app(Application *app, const Intent *intent)
+static int run_app(struct application *app, struct intent *intent)
 {
     int result = 0;
-    if (app->state == APP_DESTROY)
-        result = app->ops->transition(app, APP_CREATE, NULL);
-    else if (app->state == APP_PAUSE) {
-        result = app->ops->transition(app, APP_RESUME, NULL);
-        app->state = APP_START;
+    if (app->state == APP_STA_DESTROY)
+        result = app->ops->state_machine(app, APP_STA_CREATE, NULL);
+    else if (app->state == APP_STA_PAUSE) {
+        result = app->ops->state_machine(app, APP_STA_RESUME, NULL);
+        app->state = APP_STA_START;
     }
     if (!result && intent)
-        result = app->ops->transition(app, APP_START, intent);
+        result = app->ops->state_machine(app, APP_STA_START, intent);
     if (!result)
-        app->state = APP_START;
+        app->state = APP_STA_START;
     return result;
 }
 
-static void move_to_front(Application *app)
+static void move_to_front(struct application *app)
 {
-    list_unlink(&app->link);
+    list_unlink(&app->entry);
     ListHead *first = active_apps.next;
-    first->previous = &app->link;
-    app->link.next = first;
-    app->link.previous = &active_apps;
-    active_apps.next = &app->link;
+    first->previous = &app->entry;
+    app->entry.next = first;
+    app->entry.previous = &active_apps;
+    active_apps.next = &app->entry;
 }
 
-static int change_app(const Intent *intent)
+static int change_app(struct intent *intent)
 {
-    Application *current = current_app();
-    Application *next;
+    struct application *current = get_current_app();
+    struct application *next;
     if (intent->action == ACTION_BACK) {
         if (!current)
             return NO_APP;
         destroy_app(current);
-        next = current_app();
+        next = get_current_app();
         if (!next)
             return 0;
     } else if (intent->action == ACTION_STOP) {
-        current->ops->transition(current, APP_STOP, NULL);
-        current->state = APP_STOP;
+        current->ops->state_machine(current, APP_STA_STOP, NULL);
+        current->state = APP_STA_STOP;
         return 0;
     } else {
         next = lookup(intent, intent->action);
         if (!next)
             return NO_APP;
         if (current == next)
-            return current->ops->transition(current, APP_START, intent);
+            return current->ops->state_machine(current, APP_STA_START, intent);
         if (current) {
-            int result = current->ops->transition(current, APP_PAUSE, intent);
+            int result = current->ops->state_machine(current, APP_STA_PAUSE, intent);
             if (result)
                 return result;
-            current->state = APP_PAUSE;
+            current->state = APP_STA_PAUSE;
         }
     }
 
@@ -107,13 +103,13 @@ static int change_app(const Intent *intent)
     if (!result) {
         move_to_front(next);
     } else if (current) {
-        current->ops->transition(current, APP_RESUME, NULL);
-        current->state = APP_START;
+        current->ops->state_machine(current, APP_STA_RESUME, NULL);
+        current->state = APP_STA_START;
     }
     return result;
 }
 
-int application_switch(const Intent *intent)
+int application_switch(struct intent *intent)
 {
     mutex_lock(&app_state.lock, 0);
     int result = change_app(intent);
@@ -129,16 +125,16 @@ enum { REQUEST_KIND, REQUEST_INTENT, REQUEST_DONE, REQUEST_RESULT, REQUEST_WORDS
 static void application_event(SystemEvent *event, void *context)
 {
     (void)context;
-    Application *app = current_app();
-    if (app && app->ops->event)
-        app->ops->event(app, event);
+    struct application *app = get_current_app();
+    if (app && app->ops->event_handler)
+        app->ops->event_handler(app, event);
 }
 
 void application_message(const Message *message)
 {
     const uint32_t *args = message->arguments;
     if (args[REQUEST_KIND] == APP_REQUEST) {
-        const Intent *intent = (const Intent *)args[REQUEST_INTENT];
+        struct intent *intent = (struct intent *)args[REQUEST_INTENT];
         int status = application_switch(intent);
         int *result = (int *)args[REQUEST_RESULT];
         *result = status;
@@ -148,13 +144,11 @@ void application_message(const Message *message)
 
 /* The caller owns the intent and the result lives on this stack. Wait for
  * app_core to handle the request or take it back before returning. */
-void application_submit(const Intent *intent)
+int start_app(struct intent *intent)
 {
     int result = -MESSAGE_NO_TASK;
-    if (!strcmp(task_current_name(), core_name)) {
-        application_switch(intent);
-        return;
-    }
+    if (!strcmp(task_current_name(), core_name))
+        return application_switch(intent);
     Semaphore *done = malloc(sizeof *done);
     if (!done)
         p33_reset();
@@ -178,14 +172,15 @@ void application_submit(const Intent *intent)
         free(done);
     }
     app_state.sequence++;
+    return result;
 }
 
 void application_start(void)
 {
     active_apps.previous = active_apps.next = &active_apps;
     mutex_create(&app_state.lock);
-    for (Application *app = applications; app < applications_end; app++)
-        app->link.previous = app->link.next = &app->link;
+    for (struct application *app = applications; app < applications_end; app++)
+        app->entry.previous = app->entry.next = &app->entry;
     event_register(0, application_event);
     app_main();
 }

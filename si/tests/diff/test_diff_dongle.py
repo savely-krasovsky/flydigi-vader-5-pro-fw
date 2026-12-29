@@ -379,7 +379,7 @@ def request_idle_and_back(cpu):
         require(cpu.read(RUNNING, "I") == (task,), "Return to requesting task")
         require(tuple(cpu.read(app, "B")[0] for app in applications) == states,
                 "Pause dongle for idle, then resume it")
-        active = at("idle_app" if name else "dongle_app", "link")
+        active = at("idle_app" if name else "dongle_app") + field("Application.link")
         require(cpu.read(ACTIVE, "I") == (cpu.at(active),), "Active application")
     cpu.call("free", sem)
 
