@@ -1,6 +1,6 @@
 #include "usb/hid.h"
 #include "base/state.h"
-#include "feedback/rumble.h"
+#include "apps/gamepad/feedback/rumble.h"
 #include "storage/router.h"
 #include "system/cable.h"
 #include "system/flags.h"

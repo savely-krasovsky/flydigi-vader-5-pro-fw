@@ -20,11 +20,11 @@ LAYERS = {
     "system": ["system"],
     "interfaces": ["include_lib"],
     "transport": ["usb", "sdk/btstack", "sdk/btctrler"],
-    "outputs": ["feedback", "lighting"],
-    "link": ["link"],
-    "input": ["input"],
-    "protocol": ["switch", "profile"],
-    "gamepad": ["apps"],
+    "outputs": ["apps/gamepad/feedback", "apps/gamepad/lighting"],
+    "link": ["apps/gamepad/link"],
+    "input": ["apps/gamepad/input"],
+    "protocol": ["apps/gamepad/switch", "apps/gamepad/profile"],
+    "gamepad": ["apps/gamepad"],
 }
 
 # The layers whose directories include each other. The kernel and the drivers
@@ -111,7 +111,7 @@ def check(root, layers=None, mutual=None):
         for line, included in includes(text):
             target = directory_of(included, layers)
             where = f"{name}:{line}: includes {included}:"
-            if (name.startswith(BOARD) and target == "apps"
+            if (name.startswith(BOARD) and target == "apps/gamepad"
                     and not included.startswith(BOARD) and included != "apps/gamepad/user_cfg.h"):
                 findings.append(f"{where} {BOARD_RULE}")
             if "/" not in included or target == directory:

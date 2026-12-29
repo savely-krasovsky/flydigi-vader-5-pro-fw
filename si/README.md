@@ -53,10 +53,10 @@ cannot depend on the tasks that run after startup.
 | system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
 | interfaces | `include_lib` | public Bluetooth headers and hooks |
 | transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
-| outputs | `feedback` `lighting` | motors and LEDs |
-| link | `link` | the SPI exchange with Main |
-| input | `input` | buttons, sticks, motion and the reports made of them |
-| protocol | `switch` `profile` | the Switch commands, Flashplay mappings |
+| outputs | `apps/gamepad/feedback` `apps/gamepad/lighting` | motors and LEDs |
+| link | `apps/gamepad/link` | the SPI exchange with Main |
+| input | `apps/gamepad/input` | buttons, sticks, motion and the reports made of them |
+| protocol | `apps/gamepad/switch` `apps/gamepad/profile` | the Switch commands, Flashplay mappings |
 | gamepad | `apps/gamepad` | board wiring, peripheral settings, applications and tasks |
 
 **To call upwards**, the lower directory declares the function in its header
@@ -114,7 +114,7 @@ tests find its fields.
 | Startup | [Reset](kernel/reset.S), [board and application](docs/startup.md), [RAM layout](linker/ram.ld) |
 | RTOS | [Tasks, interrupts and memory](docs/kernel.md), [clocks and power](docs/power.md) |
 | Storage | [Serial flash, VM and records](docs/storage.md) |
-| Main link | [SPI interrupts](link/bus.c), [exchange](link/exchange.c), [output changes and pins](docs/main-link.md), [protocol](../docs/protocol.md#main-and-si) |
+| Main link | [SPI interrupts](apps/gamepad/link/bus.c), [exchange](apps/gamepad/link/exchange.c), [output changes and pins](docs/main-link.md), [protocol](../docs/protocol.md#main-and-si) |
 | Input | [Gamepad service](apps/gamepad/gamepad.c), [lighting and feedback](docs/gamepad.md), [Switch reports](docs/switch.md) |
 | Host transports | [USB](docs/usb.md), [Bluetooth host](docs/host.md), [Flashplay mappings](docs/flashplay.md) |
 | Bluetooth controller | [Radio and packet memory](docs/radio.md), [Classic](docs/classic.md), [Low Energy](docs/le.md) |

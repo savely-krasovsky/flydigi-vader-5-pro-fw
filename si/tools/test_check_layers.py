@@ -20,16 +20,16 @@ CLEAN = {
     "storage/records.c": '#include "storage/records.h"\n#include "driver/clock.h"\n',
     "system/flags.h": "const struct Flags *flags(void);\n",
     "system/flags.c": '#include "system/flags.h"\n#include "storage/records.h"\n',
-    "link/bus.c": '#include "link/bus.h"\n#include "system/flags.h"\n',
+    "apps/gamepad/link/bus.c": '#include "apps/gamepad/link/bus.h"\n#include "system/flags.h"\n',
     "usb/device.h": '#include "system/flags.h"\n',
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
     "usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
     "sdk/btstack/hci.c": '#include "include_lib/btstack/hci.h"\n#include "system/flags.h"\n',
-    "input/reports.c": '#include "input/reports.h"\n#include "usb/device.h"\n',
-    "switch/report.c": '#include "switch/report.h"\n#include "input/reports.h"\n',
-    "profile/report.c": '#include "profile/report.h"\n#include "include_lib/btstack/hci.h"\n',
+    "apps/gamepad/input/reports.c": '#include "apps/gamepad/input/reports.h"\n#include "usb/device.h"\n',
+    "apps/gamepad/switch/report.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/input/reports.h"\n',
+    "apps/gamepad/profile/report.c": '#include "apps/gamepad/profile/report.h"\n#include "include_lib/btstack/hci.h"\n',
     "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
-    "apps/gamepad/user.c": '#include "switch/report.h"\n#include "profile/report.h"\n',
+    "apps/gamepad/user.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/profile/report.h"\n',
 }
 
 
@@ -56,11 +56,13 @@ def check_clean_tree():
 
 def check_layer_rules():
     for name, target in (("base/list.h", "driver/clock.h"), ("kernel/tick.h", "storage/records.h"),
-                         ("storage/records.c", "system/flags.h"), ("system/flags.h", "link/bus.h"),
-                         ("system/flags.h", "feedback/rumble.h"),
-                         ("sdk/btstack/hci.c", "link/bus.h"), ("sdk/btstack/hci.c", "input/reports.h"),
-                         ("input/reports.c", "switch/report.h"),
-                         ("profile/report.c", "apps/gamepad/user.h"),
+                         ("storage/records.c", "system/flags.h"), ("system/flags.h", "apps/gamepad/link/bus.h"),
+                         ("system/flags.h", "apps/gamepad/feedback/rumble.h"),
+                         ("sdk/btstack/hci.c", "apps/gamepad/link/bus.h"), ("sdk/btstack/hci.c", "apps/gamepad/input/reports.h"),
+                         ("apps/gamepad/input/reports.c", "apps/gamepad/switch/report.h"),
+                         ("apps/gamepad/profile/report.c", "apps/gamepad/user.h"),
+                         ("usb/device.c", "apps/gamepad/link/bus.h"),
+                         ("sdk/btctrler/controller.c", "apps/gamepad/profile/report.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
                          ("sdk/btstack/hci.c", "apps/gamepad/bt/task.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
@@ -74,10 +76,10 @@ def check_layer_rules():
         expect({board: f'#include "apps/gamepad/{header}"\n'},
                (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
-    for name, target in (("feedback/rumble.c", "lighting/patterns.h"),
+    for name, target in (("apps/gamepad/feedback/rumble.c", "apps/gamepad/lighting/patterns.h"),
                          ("usb/device.h", "sdk/btstack/att.h"), ("sdk/btstack/hci.c", "usb/device.h"),
                          ("sdk/btctrler/transport.c", "sdk/btstack/host_state.h"),
-                         ("switch/report.c", "profile/report.h")):
+                         ("apps/gamepad/switch/report.c", "apps/gamepad/profile/report.h")):
         expect({name: f'#include "{target}"\n'},
                (f"{name}:1: includes {target}:", "are of one layer and do not include each other"))
     expect({"apps/gamepad/bt/task.c": '#include "sdk/btstack/host_state.h"\n'},
@@ -90,15 +92,15 @@ def check_state():
     expect({"cpu/br23/clock_plan.h": "extern unsigned rate;\n",
             "apps/gamepad/board/board.c": '#include "cpu/br23/clock_plan.h"\n'},
            ("apps/gamepad/board/board.c:1:", "clock_plan.h shows variables of cpu"))
-    reach = {"input/reports.c": '#include "usb/usb_state.h"\n'}
+    reach = {"apps/gamepad/input/reports.c": '#include "usb/usb_state.h"\n'}
     rule = "usb/usb_state.h shows variables of usb"
-    expect(reach, ("input/reports.c:1: includes usb/usb_state.h:", rule))
+    expect(reach, ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
     expect({**reach, "usb/usb_state.h": "extern const uint8_t *usb_descriptor;\n"},
-           ("input/reports.c:1: includes usb/usb_state.h:", rule))
+           ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
     # A header that passes the variables on shows them as well.
     expect({**reach, "usb/usb_state.h": '#include "usb/inner.h"\n',
             "usb/inner.h": "extern volatile unsigned usb_idle;\n"},
-           ("input/reports.c:1: includes usb/usb_state.h:", rule))
+           ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
     # What nobody writes is no state: functions, constants, the addresses of
     # registers and of the linker script.
     expect({**reach, "usb/usb_state.h": "extern int usb_read(void *data);\n"
@@ -128,8 +130,8 @@ def check_nested_directories():
 def check_parsing():
     # Includes in comments do not count, and the lines after a comment keep their numbers.
     expect({"base/list.h": '/* #include "driver/clock.h"\n   more */\n// #include "usb/device.h"\n'
-                           '  #  include "link/bus.h" /* why */\n'},
-           ("base/list.h:4: includes link/bus.h:", "link is above it"))
+                           '  #  include "apps/gamepad/link/bus.h" /* why */\n'},
+           ("base/list.h:4: includes apps/gamepad/link/bus.h:", "link is above it"))
     expect({"kernel/reset.S": '#include "tests/layout.h"\n'},
            ("kernel/reset.S:1: includes tests/layout.h:", "tests is a directory of no layer"))
     print("Comments and unknown directories passed")

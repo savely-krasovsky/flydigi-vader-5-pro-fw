@@ -4,7 +4,7 @@
 #include "driver/p33.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
-#include "link/mode.h"
+#include "apps/gamepad/link/mode.h"
 #include "system/bluetooth_events.h"
 #include "system/cable.h"
 #include "system/connection.h"

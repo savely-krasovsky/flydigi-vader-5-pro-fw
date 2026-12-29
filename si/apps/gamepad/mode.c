@@ -1,7 +1,7 @@
 #include "driver/boot.h"
 #include "driver/charger_detect.h"
 #include "driver/p33.h"
-#include "link/mode.h"
+#include "apps/gamepad/link/mode.h"
 #include "system/connection.h"
 #include "system/flags.h"
 

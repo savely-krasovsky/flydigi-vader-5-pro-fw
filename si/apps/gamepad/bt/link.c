@@ -5,7 +5,7 @@
 #include "include_lib/btstack/product.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
-#include "link/board.h"
+#include "apps/gamepad/link/board.h"
 #include "system/connection.h"
 #include "system/flags.h"
 #include "system/mode_state.h"

@@ -1,4 +1,4 @@
-"""What the comparisons of single functions of si/profile share."""
+"""What the comparisons of single functions of si/apps/gamepad/profile share."""
 
 from addresses import at, size
 from board import CONTROLLER, CONTROLLER_SIZE, controller

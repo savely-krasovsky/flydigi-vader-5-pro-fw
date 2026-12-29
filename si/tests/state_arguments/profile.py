@@ -1,4 +1,4 @@
-"""The state of si/profile, which frame.c owns."""
+"""The state of si/apps/gamepad/profile, which frame.c owns."""
 
 MAPPER = ("mapper",)
 PROFILE = ("mapper", "mapping")

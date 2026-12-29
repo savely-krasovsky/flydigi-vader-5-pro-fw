@@ -1,7 +1,7 @@
 /* The arithmetic of the profile's axes: the integer root over its whole
  * range, the limits of a normalized stick and the speed of a new contact. */
-#include "profile/axis.h"
-#include "profile/mapping.h"
+#include "apps/gamepad/profile/axis.h"
+#include "apps/gamepad/profile/mapping.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

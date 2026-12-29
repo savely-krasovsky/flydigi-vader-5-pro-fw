@@ -90,10 +90,10 @@ HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-
              -fsanitize=address,undefined -fno-sanitize-recover=all
 NATIVE := $(OUT)/native
 NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
-$(NATIVE)/test_axis: profile/axis.c
+$(NATIVE)/test_axis: apps/gamepad/profile/axis.c
 $(NATIVE)/test_battery: system/battery.c
 $(NATIVE)/test_event_queue: system/event_queue.c
-$(NATIVE)/test_frame: link/frame.c
+$(NATIVE)/test_frame: apps/gamepad/link/frame.c
 $(NATIVE)/test_list: base/list.c
 $(NATIVE)/test_reports: apps/gamepad/usb/reports.c
 $(NATIVE)/test_smp: sdk/btstack/aes128.c sdk/btstack/smp_block.c
@@ -119,7 +119,7 @@ diff-suites:
 
 # The lines of the sources that the comparisons execute in this image, see
 # tests/lines.py. T names one file as for diff, and without it every scenario
-# runs. D=profile also lists the lines of that directory which none reached.
+# runs. D=apps/gamepad/profile also lists the lines of that directory which none reached.
 D ?=
 LINES := $(OUT)/lines.json
 .PHONY: lines

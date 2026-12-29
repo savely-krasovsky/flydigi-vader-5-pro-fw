@@ -1,4 +1,4 @@
-"""The state of si/switch, which session.c owns."""
+"""The state of si/apps/gamepad/switch, which session.c owns."""
 
 SESSION = ("switch_session",)
 # The session and the last low amplitude of a vibration on each transport.

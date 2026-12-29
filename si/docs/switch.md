@@ -2,12 +2,12 @@
 
 [SI 3.6.0.5](../README.md)
 
-The [Switch code](../switch/) serves the cable and Bluetooth with the same
+The [Switch code](../apps/gamepad/switch/) serves the cable and Bluetooth with the same
 formats. A command over Bluetooth has nine bytes in front of the report. The
 names of the commands follow the
 [notes of dekuNukem](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md).
 
-[session.c](../switch/session.c) has all that the pad remembers of a console,
+[session.c](../apps/gamepad/switch/session.c) has all that the pad remembers of a console,
 and the calls that the rest of the firmware makes. The other files get a
 pointer to the session, and the vibration also to the last low amplitude of
 each transport.
@@ -54,11 +54,11 @@ one in a periodic report the filtered state.
 All other IDs only get an acknowledgement with the data byte 3. That includes
 erasing the SPI flash and reading GPIO.
 
-The SPI flash is emulated by [two pages in RAM](../switch/spi_page.c): factory
+The SPI flash is emulated by [two pages in RAM](../apps/gamepad/switch/spi_page.c): factory
 data at `0x6000` and user calibration at `0x8000`. Only the low two bytes of the
 address count.
 
-[Pairing](../switch/pairing.c) over the cable has four steps: the addresses, the
+[Pairing](../apps/gamepad/switch/pairing.c) over the cable has four steps: the addresses, the
 link key (each byte XOR `aa`, in reverse order), the confirmation, and a
 reconnection. The last compares the console's address with the stored peer, and
 starts over if they differ. Only the second step saves the peer. Over Bluetooth
@@ -70,8 +70,8 @@ starts with `55 aa`, then `a1` to read or `a0` to write, page `60` and offset
 
 ## NFC
 
-The [MCU emulation](../switch/mcu.c) reports version 5.24. A
-[request](../switch/request.c) selects one of these operations:
+The [MCU emulation](../apps/gamepad/switch/mcu.c) reports version 5.24. A
+[request](../apps/gamepad/switch/request.c) selects one of these operations:
 
 | Value | Operation |
 | ---: | --- |
@@ -95,9 +95,9 @@ nothing sets. No tag is ever reported as being written.
 
 The console sends four bytes per motor: a high and a low band, each with a
 frequency and an amplitude. SI only decides whether one of them is
-[active](../switch/rumble.c). If so, it asks for full strength. See
+[active](../apps/gamepad/switch/rumble.c). If so, it asks for full strength. See
 [Motors](gamepad.md#motors) for what follows.
 
-The [cable](../switch/rumble_usb.c) and Bluetooth have different lists of
+The [cable](../apps/gamepad/switch/rumble_usb.c) and Bluetooth have different lists of
 frequencies that do not count. Both motors of a transport share the last low
 amplitude, which some special values depend on. The factory does the same.

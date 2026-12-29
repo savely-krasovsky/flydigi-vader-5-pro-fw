@@ -14,11 +14,11 @@ can mix two samples. The factory does the same.
 
 Some code has no use on this board but still runs:
 
-* The [stick filter](../input/stick.c) learns the range of local sticks. The
+* The [stick filter](../apps/gamepad/input/stick.c) learns the range of local sticks. The
   board has none, and Main's values replace the result.
 * In XInput mode the service builds the report nine times before it takes the
   sample.
-* The [profile gesture](../input/gamepad.c) changes the vibration strength with
+* The [profile gesture](../apps/gamepad/input/gamepad.c) changes the vibration strength with
   a held button and stick Y. Main's button map never sets that button.
 
 An Xbox host sees a press of Home from the second tick to the tenth, or to the
@@ -29,13 +29,13 @@ is up.
 
 ## Lights
 
-The strip has ten LEDs. SI holds [22 patterns](../lighting/patterns.h). A
+The strip has ten LEDs. SI holds [22 patterns](../apps/gamepad/lighting/patterns.h). A
 pattern is a 20-byte header and ten frames of ten RGB colours. Main can replace
 the first one with command `31`, or send colours directly with `33`. The
 [protocol](../../docs/protocol.md#main-and-si) has the header and the pulses on
 the wire.
 
-The [strip](../lighting/led.c) gets its data from SPI2 by DMA at 8 MHz. The
+The [strip](../apps/gamepad/lighting/led.c) gets its data from SPI2 by DMA at 8 MHz. The
 buffer must be word aligned. A semaphore owns it: a task takes the semaphore
 before a transfer, and the DMA interrupt gives it back. Command `33` runs in an
 interrupt, where it cannot wait, so it starts the transfer at once.
@@ -43,7 +43,7 @@ interrupt, where it cannot wait, so it starts the transfer at once.
 ## Motors
 
 SI does not drive the motors: [motor_output](../apps/gamepad/board/motors.c) is empty in
-this version. [rumble.c](../feedback/rumble.c) computes two levels, and Main
+this version. [rumble.c](../apps/gamepad/feedback/rumble.c) computes two levels, and Main
 reads them over SPI.
 
 | Strength | Minimum | Maximum | Kick left | Kick right |
@@ -58,7 +58,7 @@ the level is `minimum + request * (maximum - minimum) / 255`. It stops after
 three ticks without a request. A Switch request lasts 20 ticks unless the
 console repeats it.
 
-Only in [Switch mode](../link/exchange.c) do these levels go to Main, on each
+Only in [Switch mode](../apps/gamepad/link/exchange.c) do these levels go to Main, on each
 full exchange. The Xbox and Flashplay outputs set Main's levels directly, and
 they stay until the host changes them.
 

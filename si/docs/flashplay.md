@@ -6,9 +6,9 @@ In mode 20 the SI is a touch screen for a phone. A profile from the Flashplay
 application says which button, stick or motion moves which finger. Main sends
 raw input over SPI, and the SI does the rest.
 
-Each input frame runs through [frame.c](../profile/frame.c): feedback,
-[buttons and sticks](../profile/controls.c), [motion](../profile/motion.c),
-[contacts](../profile/tick.c), [report](../profile/report.c). A frame that
+Each input frame runs through [frame.c](../apps/gamepad/profile/frame.c): feedback,
+[buttons and sticks](../apps/gamepad/profile/controls.c), [motion](../apps/gamepad/profile/motion.c),
+[contacts](../apps/gamepad/profile/tick.c), [report](../apps/gamepad/profile/report.c). A frame that
 finds a command from the phone handles the command and sends no input.
 frame.c has the mapping and all that the mapper remembers. The other files get
 pointers to what they use.
@@ -49,7 +49,7 @@ and its sum, even an unknown one.
 
 ## Profile
 
-A [mapping](../profile/mapping.h) has 900 bytes: 3 axis bindings, 15 motion
+A [mapping](../apps/gamepad/profile/mapping.h) has 900 bytes: 3 axis bindings, 15 motion
 bindings, 60 button bindings and 60 sequence steps. It stays in RAM and is lost
 at power off. A block has the offset `page * 128 + block * 16`.
 
@@ -84,7 +84,7 @@ frames with nothing to send the count starts again. The first
 
 ## Contacts
 
-At most six [contacts](../profile/track.c) are down at once. A released one
+At most six [contacts](../apps/gamepad/profile/track.c) are down at once. A released one
 keeps its place until the release has been sent.
 
 A binding names its source by number:
@@ -114,5 +114,5 @@ profiles with every kind of binding and plays them with buttons, sticks and
 motion. It compares what the factory image and this one send to the phone and
 to Main.
 
-`make diff TARGET=si T=sweeps` compares the [stick curve](../profile/axis.c) for
+`make diff TARGET=si T=sweeps` compares the [stick curve](../apps/gamepad/profile/axis.c) for
 all 65,536 positions.

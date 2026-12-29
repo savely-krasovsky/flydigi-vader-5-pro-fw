@@ -104,9 +104,9 @@ connection read or write memory out of bounds:
 
 * A block of an update over [the serial profile](../apps/gamepad/bt/serial.c) is copied
   to the place that its number gives, up to 4 KiB into a buffer of 1 KiB.
-* A [Flashplay command](../profile/command.c) of up to 255 bytes is copied into a
+* A [Flashplay command](../apps/gamepad/profile/command.c) of up to 255 bytes is copied into a
   mailbox of 100 before its length is checked.
-* A console's request for [SPI flash](../switch/spi_page.c) can name up to 255
+* A console's request for [SPI flash](../apps/gamepad/switch/spi_page.c) can name up to 255
   bytes, more than the reply or the page has.
 * The [LE receiver](../sdk/btctrler/le_rx.c) never compares the MIC, and an encrypted
   packet shorter than one makes the length wrap.
@@ -134,8 +134,8 @@ The coverage above counts code of the factory image. Two more goals look at
 the sources of this image. They are for a module whose comparisons of
 functions are to give way to a scenario.
 
-`make -j8 lines D=profile` runs every scenario, prints totals for each
-top-level directory and lists the lines of `profile/` that no scenario
+`make -j8 lines D=apps/gamepad/profile` runs every scenario, prints totals for each
+top-level directory and lists the lines of `apps/gamepad/profile/` that no scenario
 reached. A nested path such as `D=apps/gamepad/board` limits that list to
 the board files. `T=flashplay_profiles` runs one file of the
 comparisons instead, as it does for `diff`. A line counts when the image has
@@ -145,7 +145,7 @@ A line that runs is not yet a line that a test checks. `make -j8 mutations
 M=changes.txt T=flashplay_profiles` takes each line of a file of changes,
 
 ```
-profile/tick.c: NEAR = 200 => NEAR = 150
+apps/gamepad/profile/tick.c: NEAR = 200 => NEAR = 150
 ```
 
 alters the source, builds the image, runs the test and puts the source back.
@@ -158,7 +158,7 @@ checkout until it ends.
 ## Refactoring a module
 
 The code of the application is to lose its global state, as
-[si/profile](../profile) has: [frame.c](../profile/frame.c) owns the state,
+[si/apps/gamepad/profile](../apps/gamepad/profile) has: [frame.c](../apps/gamepad/profile/frame.c) owns the state,
 and the functions of the other files get pointers to what they use. Such a
 module agrees with the factory image in what it does and no longer in its
 instructions, so a scenario has to take over from the comparisons of

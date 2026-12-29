@@ -5,7 +5,7 @@
 
 /* The USB connection as the rest of the firmware sees it. The gamepad sets
  * linked in apps/gamepad/usb/setup.c when the host configures the device.
- * phase is how far the Switch handshake over USB has come: switch/ advances
+ * phase is how far the Switch handshake over USB has come: apps/gamepad/switch/ advances
  * it, and a new configuration starts it again. */
 typedef struct {
     uint8_t phase;

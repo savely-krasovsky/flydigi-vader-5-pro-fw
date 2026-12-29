@@ -6,7 +6,7 @@
 
 void host_task(void);
 
-/* Provided by switch/: an output report of the host on the HID interrupt
+/* Provided by apps/gamepad/switch/: an output report of the host on the HID interrupt
  * channel. The request holds its ID and the first two bytes after it. */
 void hid_output(const uint8_t *packet, ClassicRequest request);
 

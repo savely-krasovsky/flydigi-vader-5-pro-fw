@@ -93,7 +93,7 @@ help:
 	@echo "  make -j16 diff T=pass  Run one suite of Main's comparison, in parallel parts"
 	@echo "  make -j16 diff TARGET=si T=arm_switch  Run one file of the SI's comparison"
 	@echo "  make diff ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
-	@echo "  make -j8 lines D=profile  List the lines of an SI directory that no scenario executes"
+	@echo "  make -j8 lines D=apps/gamepad/profile  List the lines of an SI directory that no scenario executes"
 	@echo "  make -j8 mutations M=changes.txt T=flashplay_profiles  Try whether SI tests notice changes to the sources"
 	@echo "  make functions OLD_ELF=before.elf  List the main MCU's functions that a change altered"
 	@echo "Source"

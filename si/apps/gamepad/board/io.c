@@ -3,8 +3,8 @@
 #include "driver/buttons.h"
 #include "driver/gpio.h"
 #include "kernel/timer_clock.h"
-#include "lighting/led.h"
-#include "link/board.h"
+#include "apps/gamepad/lighting/led.h"
+#include "apps/gamepad/link/board.h"
 #include "system/settings.h"
 
 enum { PULSE_PIN = 1u << 14 };

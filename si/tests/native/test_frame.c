@@ -1,6 +1,6 @@
 /* The frames for Main: the header, the sum and what is staged for the bus. */
-#include "link/bus_state.h"
-#include "link/frame.h"
+#include "apps/gamepad/link/bus_state.h"
+#include "apps/gamepad/link/frame.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

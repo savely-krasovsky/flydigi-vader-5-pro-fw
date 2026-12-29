@@ -3,7 +3,7 @@
 #include "apps/gamepad/bt/state.h"
 #include "apps/gamepad/task_state.h"
 #include "driver/charger_detect.h"
-#include "input/gamepad.h"
+#include "apps/gamepad/input/gamepad.h"
 #include "kernel/task.h"
 #include "system/connection.h"
 #include "system/indicator.h"

@@ -4,7 +4,7 @@
 
 Each line of the first file is one change to a source of si/:
 
-    profile/tick.c: NEAR = 200 => NEAR = 150
+    apps/gamepad/profile/tick.c: NEAR = 200 => NEAR = 150
 
 The text on the left must be in the file exactly once. An empty line and one
 that starts with # are skipped. A test is a file of the comparisons, named

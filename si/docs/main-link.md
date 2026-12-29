@@ -20,8 +20,8 @@ both sides, and what the tests cover.
 SPI0 belongs to the flash, so `spi_open` refuses it. The second route of SPI2
 uses the USB pins.
 
-The [chip select interrupt](../link/bus.c) starts a transfer, and SI builds the
-[reply](../link/exchange.c) while Main waits a fixed time. The
+The [chip select interrupt](../apps/gamepad/link/bus.c) starts a transfer, and SI builds the
+[reply](../apps/gamepad/link/exchange.c) while Main waits a fixed time. The
 [table of differences](verification.md#known-differences) has the times. The USB
 interrupt has the same priority as SPI, so it runs after the reply is ready. A
 change of the USB state or a vibration command that arrives in between shows in
