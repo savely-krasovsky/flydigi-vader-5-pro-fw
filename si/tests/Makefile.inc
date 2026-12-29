@@ -6,7 +6,8 @@ REF ?= ../work/si-reconstruction-v1.bin
 # reference.sh from the root of the checkout.
 REF_TOOLS ?= $(abspath $(F5_TOOLS))
 ../work/si-reconstruction-v1.bin:
-	REF_TOOLS="$(REF_TOOLS)" PYTHON="$(PYTHON)" sh tools/reference.sh work/si-reconstruction-v1.bin
+	REF_TOOLS="$(REF_TOOLS)" PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))" \
+	    sh tools/reference.sh work/si-reconstruction-v1.bin
 
 # The emulator with our change to it. It compiles itself when it is first
 # used, which must not happen in several tests at once.
@@ -57,10 +58,12 @@ CHECK_verify := $(filter boot,$(T))
 CHECK_development := $(filter development,$(T))
 WITH_T := $(foreach suite,unit main development,$(if $(CHECK_$(suite)),check-$(suite))) \
           $(if $(CHECK_verify),verify)
-.PHONY: check check-unit check-main check-development check-named native FORCE
+.PHONY: check check-unit check-main check-development check-named check-libs native FORCE
 check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
            No file test_$(T).py in tests, tests/main or tests/image))),$(if \
-           $(K),check-named,check-unit check-main check-development native))
+           $(K),check-named,check-unit check-main check-development check-libs native))
+check-libs:
+	$(PYTHON) -B tools/test_sdk_build.py
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
 check-named: $(IMAGE) | main-elf $(EMU)
