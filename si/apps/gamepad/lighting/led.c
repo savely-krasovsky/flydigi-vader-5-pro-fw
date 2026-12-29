@@ -1,11 +1,19 @@
 #include "lighting/led.h"
+#include "base/state.h"
 #include "driver/spi.h"
 #include "kernel/semaphore.h"
 #include "lighting/animation.h"
 #include "lighting/patterns.h"
-#include "lighting/player.h"
 #include "system/os/os_api.h"
+#include <stddef.h>
 #include <string.h>
+
+/* The order of the channels on the wire. */
+typedef struct {
+    uint8_t green, red, blue;
+} LedColor;
+
+_Static_assert(sizeof(LedColor) == 3 && offsetof(LedColor, red) == 1, "GRB");
 
 enum {
     SPI_LEDS = SPI_BUS2,
@@ -15,6 +23,13 @@ enum {
     PULSE_COUNT = LED_COUNT * sizeof(LedColor) * CHANNEL_BITS,
     LED_HZ = 8000000
 };
+
+/* The colours on the strip, and the token of the transfer that carries
+ * them. */
+MODULE_STATE struct {
+    LedColor leds[LED_COUNT];
+    Semaphore ready;
+} led_strip;
 
 /* The SPI engine requires a word-aligned base. The last low byte is
  * outside the encoded pixels and is part of every transfer. */
@@ -41,7 +56,7 @@ void led_start(void)
     (void)spi_send_byte(SPI_LEDS, 0);
     os_time_dly(1);
     interrupt_register(IRQ_SPI2, LED_PRIORITY, led_irq);
-    semaphore_create(&player.led_ready, 1);
+    semaphore_create(&led_strip.ready, 1);
     animation_loop(BANK_OFF);
 }
 
@@ -49,11 +64,11 @@ void led_submit(void)
 {
     /* Expand before waiting. The in-flight transfer owns led_dma until
      * the completion interrupt posts the semaphore. */
-    uint8_t pulses[sizeof player.leds][CHANNEL_BITS];
-    const uint8_t *channels = (const uint8_t *)player.leds;
-    for (unsigned i = 0; i < sizeof player.leds; ++i)
+    uint8_t pulses[sizeof led_strip.leds][CHANNEL_BITS];
+    const uint8_t *channels = (const uint8_t *)led_strip.leds;
+    for (unsigned i = 0; i < sizeof led_strip.leds; ++i)
         encode_channel(pulses[i], channels[i]);
-    (void)semaphore_wait(&player.led_ready, 0);
+    (void)semaphore_wait(&led_strip.ready, 0);
     spi_set_ie(SPI_LEDS, true);
     memcpy(led_dma, pulses, sizeof pulses);
     led_dma[PULSE_COUNT] = 0;
@@ -61,12 +76,22 @@ void led_submit(void)
     spi_dma_set_addr_for_isr(SPI_LEDS, led_dma, sizeof led_dma, SPI_TRANSMIT);
 }
 
+void led_show(const Color frame[LED_COUNT])
+{
+    for (unsigned i = 0; i < LED_COUNT; i++) {
+        led_strip.leds[i].green = frame[i].green;
+        led_strip.leds[i].red = frame[i].red;
+        led_strip.leds[i].blue = frame[i].blue;
+    }
+    led_submit();
+}
+
 /* Dock colours arrive in strip order, already suitable for the LEDs. */
 void led_upload(const uint8_t *data, uint16_t size)
 {
-    if (size != sizeof player.leds)
+    if (size != sizeof led_strip.leds)
         return;
-    memcpy(player.leds, data, size);
+    memcpy(led_strip.leds, data, size);
     led_submit();
 }
 
@@ -76,5 +101,5 @@ INTERRUPT void led_irq(void)
         return;
     spi_set_ie(SPI_LEDS, false);
     spi_clear_pending(SPI_LEDS);
-    semaphore_post(&player.led_ready);
+    semaphore_post(&led_strip.ready);
 }

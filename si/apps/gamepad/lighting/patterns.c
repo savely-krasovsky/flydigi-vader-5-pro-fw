@@ -1,7 +1,5 @@
 #include "lighting/patterns.h"
 #include "lighting/animation.h"
-#include "lighting/pattern_state.h"
-#include "lighting/player.h"
 #include <string.h>
 
 #define RGB(r, g, b) ((Color){(r), (g), (b)})
@@ -39,8 +37,9 @@
         {[1] = ORANGE, ORANGE, ORANGE, ORANGE, ORANGE, ORANGE, HIGHLIGHT, ORANGE}, DRAGON_FULL,    \
         DRAGON_FULL, DRAGON_FULL
 
+/* PROFILE is writable. The other banks keep their power-on patterns. */
 // clang-format off
-Pattern patterns[BANK_COUNT] = {
+static Pattern patterns[BANK_COUNT] = {
     /* The same moving gradient that Main decodes from its default LGHT record. */
     [PROFILE] = {
         TIMING(9, 4, 20, 1),
@@ -119,6 +118,11 @@ Pattern patterns[BANK_COUNT] = {
 };
 // clang-format on
 
+const Pattern *patterns_bank(unsigned bank)
+{
+    return bank < BANK_COUNT ? &patterns[bank] : &patterns[PROFILE];
+}
+
 uint8_t patterns_byte(unsigned offset)
 {
     return ((const uint8_t *)patterns)[offset];
@@ -130,6 +134,6 @@ void patterns_upload(const uint8_t *data, uint16_t size)
     if (size != sizeof *profile || !memcmp(profile, data, size))
         return;
     memcpy(profile, data, size);
-    if (player.bank == PROFILE)
+    if (animation_bank() == PROFILE)
         animation_loop(PROFILE);
 }

@@ -36,10 +36,6 @@ typedef struct {
     uint8_t red, green, blue;
 } Color;
 
-typedef struct {
-    uint8_t green, red, blue;
-} LedColor;
-
 /* Main sends one complete pattern with command 31. Bytes 2 and 3,
  * reserved in Main's decoder, are read by the SI playback code. */
 typedef struct {
@@ -51,12 +47,13 @@ typedef struct {
 } Pattern;
 
 _Static_assert(sizeof(Color) == 3 && offsetof(Color, green) == 1, "RGB");
-_Static_assert(sizeof(LedColor) == 3 && offsetof(LedColor, red) == 1, "GRB");
 _Static_assert(sizeof(Pattern) == 320 && offsetof(Pattern, first) == 3, "animation");
 _Static_assert(offsetof(Pattern, interval) == 5 && offsetof(Pattern, mask) == 10,
                "animation header");
 _Static_assert(offsetof(Pattern, frames) == 20, "animation frames");
 
+/* The pattern of a bank. A number past the last bank gives the profile. */
+const Pattern *patterns_bank(unsigned bank);
 /* A byte of the banks, counted from the start of the first one. */
 uint8_t patterns_byte(unsigned offset);
 void patterns_upload(const uint8_t *data, uint16_t size);

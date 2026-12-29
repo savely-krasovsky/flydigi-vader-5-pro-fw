@@ -11,7 +11,7 @@
 #include "app_charge.h"
 #include "input/motion.h"
 #include "kernel/message.h"
-#include "lighting/render.h"
+#include "lighting/animation.h"
 #include "power/battery.h"
 #include "bluetooth_events.h"
 #include "system/connection.h"

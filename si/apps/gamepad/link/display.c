@@ -1,6 +1,5 @@
 #include "link/display.h"
 #include "lighting/animation.h"
-#include "lighting/render.h"
 #include "link/board_state.h"
 #include "link/command.h"
 #include "link/identity.h"
