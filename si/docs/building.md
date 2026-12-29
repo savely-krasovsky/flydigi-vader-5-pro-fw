@@ -2,9 +2,11 @@
 
 [SI 3.6.0.5](../README.md)
 
-The [Makefile](../Makefile) compiles the board, application and system
-sources in `DIRS`. The [SDK rules](../sdk/Makefile.inc) build the Bluetooth
-host and controller archives and select the [vendor inputs](sdk.md).
+The [Makefile](../Makefile) compiles the shared platform sources in
+`DIRS`, followed by the board and application under `APP`. The default is
+`apps/gamepad`. See [building another application](sdk.md#building-another-application)
+for a standalone example. The [SDK rules](../sdk/Makefile.inc) build the
+Bluetooth host and controller archives and select the [vendor inputs](sdk.md).
 The linker reads all members of the two local archives so the TWS channel
 registrations reach the linker script. The [image builder](../tools/image.py)
 flattens the ELF into `si.bin`, the raw program that the loader starts.

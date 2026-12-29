@@ -43,18 +43,22 @@ The [BR23 code](../si/cpu/br23/) brings up the chip and implements the
 hardware drivers. The [application task](../si/system/init.c) runs the early
 services before it calls [board_init](../si/apps/gamepad/board/board.c).
 The board supplies the [SPI routes](../si/apps/gamepad/board/spi.c),
-[wake pins](../si/apps/gamepad/board/power.c) and
-[charger settings](../si/apps/gamepad/board/devices.c). After the board is
-ready, [app_main](../si/apps/gamepad/app_main.c) selects the dongle application.
+[LED wiring](../si/apps/gamepad/board/io.c), [clocks and wake pins](../si/apps/gamepad/board/power.c)
+and [charger settings](../si/apps/gamepad/board/charge.c). After the board
+is ready, [app_main](../si/apps/gamepad/app_main.c) selects the dongle
+application. The [task table](../si/apps/gamepad/tasks.c) sets the
+priorities, stack sizes and queue lengths.
 See [startup](../si/docs/startup.md) for the full order.
 
 The SI [Bluetooth host](../si/sdk/btstack/) and
 [controller](../si/sdk/btctrler/) build as separate archives. Both tasks
 run on BR23 and pass HCI packets through [public headers](../si/include_lib/).
-The [gamepad](../si/apps/gamepad/bt/) supplies the product profile and
-handles serial commands. It [selects scans, pages and retries](../si/apps/gamepad/bt/connect.c)
-once the host has configured the controller. See [SDK revisions](../si/docs/sdk.md) for the
-external libraries and the procedure for updating them.
+The [gamepad](../si/apps/gamepad/bt/) supplies the profiles and
+[stores paired devices](../si/apps/gamepad/bt/bonds.c). Once the host has
+configured the controller, the gamepad [selects scans, pages and retries](../si/apps/gamepad/bt/connect.c).
+It also owns the [USB interfaces and reports](../si/apps/gamepad/usb/).
+See [SDK revisions](../si/docs/sdk.md) for the external libraries and the
+procedure for updating them.
 
 ## Main
 
