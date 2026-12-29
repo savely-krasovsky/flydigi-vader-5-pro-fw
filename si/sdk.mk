@@ -1,47 +1,75 @@
-# The two libraries built from SI sources. Some objects register TWS channels
-# but export no functions, so the link reads every member of these archives
-# before --gc-sections discards unused code.
-BT_ARCHIVES := btstack.a btctrler.a
+# A source build and a packaged SDK supply the same files to the linker.
+LIB_DIR := $(or $(PREBUILT),$(OUT)/liba/br23)
+PLATFORM_LIB := $(LIB_DIR)/platform.a
+SUPPORT_LIB := $(LIB_DIR)/support.a
+STARTUP := $(addprefix $(LIB_DIR)/,switch.o reset.o)
+BT_ROOT := $(if $(strip $(BT_LIB_DIR)),$(abspath $(BT_LIB_DIR)),$(LIB_DIR))
+BT_LIBS := $(addprefix $(BT_ROOT)/,btstack.a btctrler.a)
+SDK_LIBS := $(PLATFORM_LIB) $(BT_LIBS) $(STARTUP) $(SUPPORT_LIB)
+
+# These two AC63 libraries contain PI32v2 LLVM IR. The vendor controller
+# contributes only selected routines. SI has a controller of its own.
+VENDOR_CONTROLLER := $(BR23_LIB)/btctrler.a
+VENDOR_LIBS := $(VENDOR_CONTROLLER) $(BR23_LIB)/crypto_toolbox_Osize.a
+$(filter-out $(wildcard $(VENDOR_LIBS)),$(VENDOR_LIBS)):
+	$(error Missing $@. Check SDK_ROOT or run tools/setup.sh)
+
+.PHONY: libs
+libs: $(BT_LIBS)
+
+# Never apply a recipe to an input archive, even when sources have changed.
+ifneq ($(PREBUILT),)
+$(filter-out $(wildcard $(SDK_LIBS)),$(SDK_LIBS)):
+	$(error Incomplete SI SDK. Missing $@)
+else
+sdk_objects = $(patsubst $(PLATFORM)/%.c,$(OUT)/sdk/%.o,$(1))
+# Registries follow link order. USB polls before the kernel idle targets.
+# Early init runs crystal settings, event service and SD file system in order.
+DIRS := base cpu/br23 driver usb kernel system storage
+PLATFORM_SOURCES := $(wildcard $(addprefix $(PLATFORM)/,$(addsuffix /*.c,$(DIRS))))
+PLATFORM_OBJECTS := $(call sdk_objects,$(PLATFORM_SOURCES))
+$(PLATFORM_LIB): $(PLATFORM_OBJECTS)
+
 ifneq ($(strip $(BT_LIB_DIR)),)
-# A separate SI build owns these files. Never apply the archive recipe
-# to an input, even when the list of application sources has changed.
-BT_LIBS := $(addprefix $(abspath $(BT_LIB_DIR))/,$(BT_ARCHIVES))
 $(filter-out $(wildcard $(BT_LIBS)),$(BT_LIBS)):
 	$(error Missing SI archive $@. Build both with "make -C si libs" first)
 else
 BT_SOURCES := $(wildcard $(PLATFORM)/btstack/*.c $(PLATFORM)/btctrler/*.c)
 BT_OBJECTS := $(call sdk_objects,$(BT_SOURCES))
-BT_OUTPUTS := $(addprefix $(OUT)/liba/br23/,$(BT_ARCHIVES))
-BT_LIBS := $(BT_OUTPUTS)
+BT_OUTPUTS := $(BT_LIBS)
+$(LIB_DIR)/btstack.a: $(filter $(OUT)/sdk/btstack/%,$(BT_OBJECTS))
+$(LIB_DIR)/btctrler.a: $(filter $(OUT)/sdk/btctrler/%,$(BT_OBJECTS))
+endif
 
-$(OUT)/liba/br23/btstack.a: $(filter $(OUT)/sdk/btstack/%,$(BT_OBJECTS))
-$(OUT)/liba/br23/btctrler.a: $(filter $(OUT)/sdk/btctrler/%,$(BT_OBJECTS))
-# Start with an empty archive so a renamed or removed member cannot survive.
-$(BT_OUTPUTS): $(SOURCE_LIST)
+# Start empty to drop removed members and keep objects with duplicate names.
+$(PLATFORM_LIB) $(BT_OUTPUTS) $(SUPPORT_LIB): $(SOURCE_LIST)
 	$(if $(filter %.o,$^),,$(error No SI sources for $@ under $(PLATFORM)))
 	@mkdir -p $(@D)
 	$(RM) $@
 	$(BIN)ar rcsD $@ $(filter %.o,$^)
-endif
 
-.PHONY: libs
-libs: $(BT_LIBS)
+$(STARTUP): $(LIB_DIR)/%.o: $(PLATFORM)/kernel/%.S $(COMPILE_RULES)
+	@mkdir -p $(@D)
+	$(PI32_CLANG) $(TARGET_FLAGS) -MMD -MP -c $< -o $@
 
-# By default tools/setup.sh installs these files. The archives of the BR23
-# SDK contain PI32v2 LLVM IR. The host uses the single-curve micro-ecc
-# interface from before v1.0.
-TOOLBOX := $(BR23_LIB)/crypto_toolbox_Osize.a
-VENDOR_CONTROLLER := $(BR23_LIB)/btctrler.a
+# Low RAM starts at address zero, so a null packet or link is still a place to
+# write to. The controller of the SDK does so, before it asserts.
+$(addprefix $(OUT)/sdk/btctrler/,le_tx.o le_submit.o le_connection.o radio_test_rx.o radio_test_tx.o): \
+    CFLAGS += -fallow-pointer-null
+# context_irq has saved every register, so stack_switch must save none.
+$(OUT)/sdk/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
+
+# The host uses the single-curve micro-ecc interface from before v1.0.
 UECC_DIR := $(F5_TOOLS)/micro-ecc
-VENDOR_INPUTS := $(VENDOR_CONTROLLER) $(TOOLBOX) $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h
-$(filter-out $(wildcard $(VENDOR_INPUTS)),$(VENDOR_INPUTS)):
+UECC_INPUTS := $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h
+$(filter-out $(wildcard $(UECC_INPUTS)),$(UECC_INPUTS)):
 	$(error Missing $@. Run tools/setup.sh or use "make doctor" to check the installation)
 
 SDK_OBJECTS := $(addprefix $(OUT)/sdk/lib/,config.o classic.o curve.o)
 # The libraries test the settings in config.c. As LLVM IR they are constants,
 # and the link drops the assertions that they switch off.
 $(SDK_OBJECTS): CFLAGS += -flto
-SDK_INPUTS := $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(VENDOR_CONTROLLER) $(TOOLBOX)
+$(SUPPORT_LIB): $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 
 # Link only the controller's pairing parameter. Its object would bring in all of
 # the SDK's link manager.
@@ -61,3 +89,22 @@ $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c $(PLATFORM)/lib/br23-random.patch $(TOOLS_
 	patch --batch --fuzz=0 --silent -o $@ $< $(PLATFORM)/lib/br23-random.patch
 $(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/driver/br23.h $(COMPILE_RULES)
 	$(PI32_CLANG) $(CFLAGS) $(UECC_FLAGS) -MMD -MP -c $< -o $@
+endif
+
+# Publish a fresh tree on every export. No removed header or archive member
+# can leak through from a previous build. Keep the two controllers separate.
+SDK_PACKAGE := $(OUT)/br23-sdk.tar.gz
+.PHONY: sdk
+sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
+	@mkdir -p $(OUT)
+	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
+	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23"; \
+	    (cd "$(PLATFORM)" && find base driver include_lib kernel storage system usb -name '*.h' \
+	        -exec cp --parents -t "$$kit" {} + && cp --parents -t "$$kit" linker/*.ld); \
+	    cp "$(ROM_SCRIPT)" "$$kit/linker/rom.ld"; \
+	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \
+	    cp $(VENDOR_LIBS) "$$kit/include_lib/liba/br23/"; \
+	    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
+	        -czf "$$root/sdk.tar.gz" -C "$$root" br23-sdk; \
+	    mv "$$root/sdk.tar.gz" "$(SDK_PACKAGE)"
+	@echo "$(SDK_PACKAGE)"

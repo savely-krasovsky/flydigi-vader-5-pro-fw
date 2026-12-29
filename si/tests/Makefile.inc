@@ -85,12 +85,26 @@ CHECK_development := $(filter development,$(T))
 CHECK_minimal := $(filter minimal,$(T))
 WITH_T := $(foreach suite,unit main development minimal,$(if $(CHECK_$(suite)),check-$(suite))) \
           $(if $(CHECK_verify),verify)
-.PHONY: check check-unit check-main check-development check-named check-sdk native FORCE
+.PHONY: check check-unit check-main check-development check-named check-sdk check-package native FORCE
 check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
            No file test_$(T).py in tests, tests/main or tests/image))),$(if \
-           $(K),check-named,check-unit check-main check-development check-sdk check-minimal native))
+           $(K),check-named,check-unit check-main check-development check-minimal native \
+           $(if $(PREBUILT),,check-sdk check-package)))
 check-sdk:
+	$(if $(PREBUILT),$(error check-sdk needs the SI platform sources))
 	SI_PLATFORM="$(abspath $(PLATFORM))" $(PYTHON) -B tools/test_sdk_build.py
+# Rebuild the application with the package and compiler alone. Leave the
+# SDK sources, micro-ecc and the installed BR23 archives out of reach.
+check-package: $(OUT)/si.bin sdk
+	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
+	    mkdir "$$root/tools" "$$root/si"; \
+	    cp ../tools/toolchain.env "$$root/tools/"; \
+	    cp -R --parents Makefile sdk.mk tools "$(APP)" "$$root/si/"; \
+	    tar xzf "$(SDK_PACKAGE)" -C "$$root"; \
+	    $(MAKE) -C "$$root/si" OUT=out image SDK_ROOT="$$root/br23-sdk" \
+	        SDK_HEADERS_ONLY=0 BT_LIB_DIR= F5_TOOLS="$$root/tools" PI32_CLANG="$(abspath $(PI32_CLANG))" \
+	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
+	    cmp "$<" "$$root/si/out/si.bin"
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
 check-named: $(IMAGE) | main-elf $(EMU)
@@ -107,8 +121,8 @@ $(DEV_OBJECTS): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 DEV_ENTRIES := sample_select sample_report sample_mean sample_notification
 $(OUT)/tests/development.elf: private LINK += --defsym=__relocate_cfg=1 $(addprefix -u ,$(DEV_ENTRIES))
-$(OUT)/tests/development.elf: $(OBJECTS) $(DEV_OBJECTS) $(LINK_INPUTS) tests/Makefile.inc
-	$(call link,$(OBJECTS) $(DEV_OBJECTS))
+$(OUT)/tests/development.elf: $(APP_OBJECTS) $(DEV_OBJECTS) $(LINK_INPUTS) tests/Makefile.inc
+	$(call link,$(APP_OBJECTS) $(DEV_OBJECTS))
 check-development: $(OUT)/tests/development.elf $(OUT)/tests/development.bin \
 		$(OUT)/tests/development.layout.json | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_development.py
@@ -138,6 +152,9 @@ HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-
              -fsanitize=address,undefined -fno-sanitize-recover=all
 NATIVE := $(OUT)/native
 NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
+ifneq ($(PREBUILT),)
+NATIVE_TESTS := $(filter-out $(addprefix $(NATIVE)/test_,event_queue list smp),$(NATIVE_TESTS))
+endif
 $(NATIVE)/test_axis: apps/gamepad/profile/axis.c
 $(NATIVE)/test_battery: apps/gamepad/power/battery.c
 $(NATIVE)/test_event_queue: $(PLATFORM)/system/event_queue.c
@@ -149,6 +166,9 @@ $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	@mkdir -p $(@D)
 	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -I$(PLATFORM) $(filter %.c,$^) -o $@
 native: $(NATIVE_TESTS)
+ifneq ($(PREBUILT),)
+	@echo "Binary SDK. The SDK build tests and native event_queue, list and smp tests need sources."
+endif
 	@set -e; for test in $(NATIVE_TESTS); do $$test; done
 
 # Compare with the factory image, function by function and in whole scenarios.

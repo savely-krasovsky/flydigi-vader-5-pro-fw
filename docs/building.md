@@ -38,37 +38,35 @@ way.
 
 ## SI and the BR23 SDK
 
-Set `SDK_ROOT` to the directory containing `include_lib/`. Relative paths
-start where Make runs, inside `si/` for `make -C si`.
+To build the gamepad without [`si/sdk/`](../si/sdk/), point `SDK_ROOT` at a
+separate copy of that tree or unpack a kit made with the same compiler.
+Relative paths start where Make runs, inside `si/` for `make -C si`.
+
+```sh
+make -C si sdk
+tar xzf si/out/br23-sdk.tar.gz -C si/out
+make TARGET=si SDK_ROOT=si/out/br23-sdk
+```
+
+The kit includes the headers, linker scripts, startup objects and libraries.
+SDK build tests and three native tests need the source tree. To reuse only
+the Bluetooth pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`.
+
+An unpacked [JieLi AC63 0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
+supplies GPIO, SPI, charger, clock, initcall and HCI transport headers,
+the ROM map and two libraries. The [adapters](../si/compat/) still need
+`si/sdk/`. For Earphone 0.2.1 and AC63 `fdc018de`, keep the installed
+libraries and ROM map with `SDK_HEADERS_ONLY=1`.
 
 ```sh
 make TARGET=si SDK_ROOT=/path/to/fw-AC63_BT_SDK
 make TARGET=si SDK_ROOT=/path/to/earphone/sdk SDK_HEADERS_ONLY=1
 ```
 
-With an unpacked [AC63 0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354),
-SI uses the original GPIO, SPI, charger, clock, initcall and HCI transport
-headers, ROM map and two BR23 archives. The [adapters](../si/compat/) keep the rest of the
-platform in [`si/sdk/`](../si/sdk/). For Earphone 0.2.1 and AC63
-`fdc018de`, use `SDK_HEADERS_ONLY=1` to keep the installed libraries and ROM map.
-A separate copy of `si/sdk/` as `SDK_ROOT` replaces the whole platform.
-The checkout can then omit `si/sdk/`.
-
-Two archives share the name `btctrler.a`. SI builds its controller and
-`btstack.a` from [the reconstructed sources](../si/sdk/). The [link](../si/sdk.mk)
-also takes selected routines from the AC63 controller and `crypto_toolbox_Osize.a`
-in the selected SDK or `F5_TOOLS/br23/`. Controller link structures differ.
-The Classic and LE sizes in bytes are 144/304 for SI, 136/300 for Earphone
-0.2.1, 140/308 for Soundbox V006 and V007, and 216/388 for AC63 0.4.0.
-
-To reuse the SI pair with the same headers and compiler, run both commands
-from the checkout root. Building the image this way lets you omit
-`si/sdk/btstack/` and `si/sdk/btctrler/`. Native tests still need the sources.
-
-```sh
-make -C si libs OUT=out/sdk
-make TARGET=si BT_LIB_DIR=si/out/sdk/liba/br23 OUT=out/gamepad
-```
+There are two `btctrler.a` files. The [link](../si/sdk.mk) uses SI's controller
+and selected routines from AC63. The Classic and LE link structures differ
+in size, in bytes. SI uses 144/304, Earphone 0.2.1 uses 136/300, Soundbox
+V006 and V007 use 140/308, and AC63 0.4.0 uses 216/388.
 
 For a standalone build keep `si/` and `tools/toolchain.env` together. Set
 `F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain

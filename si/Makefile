@@ -51,8 +51,13 @@ include compat/jieli.mk
 endif
 endif
 
-# A second kit may contain older files than the objects already in OUT.
-# Remember the paths as well as the modification times.
+# A binary SDK keeps the original vendor archives alongside the SI libraries.
+PREBUILT := $(wildcard $(PLATFORM)/liba/br23)
+ifneq ($(PREBUILT),)
+BR23_LIB := $(PLATFORM)/include_lib/liba/br23
+endif
+ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
+
 # An archive unpacked over the same path may restore old modification times.
 # The inode change time still records the replacement.
 ifdef KIT_INPUTS
@@ -73,22 +78,12 @@ $(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
 
 COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),compat/jieli.mk) $(TOOLS_FILE)
 SOURCE_LIST := $(OUT)/.sources
-# Keep object names independent of the location of the input tree.
-sdk_objects = $(patsubst $(PLATFORM)/%.c,$(OUT)/sdk/%.o,$(1))
 include sdk.mk
 
-# Registries follow link order. USB polls before the kernel idle targets.
-# Early init runs the crystal settings, event service and SD file system
-# in that order. wildcard sorts each directory separately.
 APP ?= apps/gamepad
-DIRS := base cpu/br23 driver usb kernel system storage
-PLATFORM_SOURCES := $(wildcard $(addprefix $(PLATFORM)/,$(addsuffix /*.c,$(DIRS))))
 APP_SOURCES := $(wildcard $(APP)/*.c $(APP)/*/*.c)
 ALL_SOURCES := $(strip $(PLATFORM_SOURCES) $(APP_SOURCES) $(BT_SOURCES))
-PLATFORM_OBJECTS := $(call sdk_objects,$(PLATFORM_SOURCES))
 APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
-STARTUP := $(OUT)/sdk/kernel/switch.o $(OUT)/sdk/kernel/reset.o
-OBJECTS := $(PLATFORM_OBJECTS) $(APP_OBJECTS) $(STARTUP)
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang ./si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
@@ -99,13 +94,6 @@ CFLAGS := $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common
 ifneq ($(realpath $(F5_TOOLS)),)
 CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/
 endif
-
-# Low RAM starts at address zero, so a null packet or link is still a place to
-# write to. The controller of the SDK does so, before it asserts.
-$(addprefix $(OUT)/sdk/btctrler/,le_tx.o le_submit.o le_connection.o radio_test_rx.o radio_test_tx.o): \
-    CFLAGS += -fallow-pointer-null
-# context_irq has saved every register, so stack_switch must save none.
-$(OUT)/sdk/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
 
 # Static patterns keep a missing source in another SDK from resolving
 # to a file of the same name in the bundled one.
@@ -120,13 +108,8 @@ $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 
-$(STARTUP): $(OUT)/sdk/%.o: $(PLATFORM)/%.S $(COMPILE_RULES)
-	@mkdir -p $(@D)
-	$(PI32_CLANG) $(TARGET_FLAGS) -MMD -MP -c $< -o $@
-
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
-ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 
@@ -138,15 +121,15 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py \
+LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py \
                $(ROM_SCRIPT) $(wildcard $(PLATFORM)/linker/*.ld)
 
-# $(1) is the objects. A changed list of sources links again, because the
-# list of an earlier build no longer matches.
+# $(1) holds the application objects. Keep startup between the controller
+# and support.a so the linker places the LTO output after the controller.
 define link
 $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T $(PLATFORM)/linker/image.ld \
-    -Map $(@:.elf=.map) -o $@ $(1) \
-    --whole-archive $(BT_LIBS) --no-whole-archive $(SDK_INPUTS)
+    -Map $(@:.elf=.map) -o $@ --whole-archive $(PLATFORM_LIB) --no-whole-archive $(1) \
+    --whole-archive $(BT_LIBS) $(STARTUP) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS)
 $(PYTHON) tools/relocations.py $@
 endef
 
@@ -163,8 +146,8 @@ $(SOURCE_LIST):
 all: image
 image: $(OUT)/si.bin
 
-$(OUT)/si.elf: $(OBJECTS) $(LINK_INPUTS)
-	$(call link,$(OBJECTS))
+$(OUT)/si.elf: $(APP_OBJECTS) $(LINK_INPUTS)
+	$(call link,$(APP_OBJECTS))
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 	$(PYTHON) tools/image.py $< $@
@@ -209,5 +192,8 @@ compile-commands:
 include $(wildcard tests/Makefile.inc)
 
 ifdef READ_DEPS
--include $(OBJECTS:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d) $(BOARD_ABI:.o=.d) $(OUT)/sdk/uECC.d
+-include $(APP_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d) $(BOARD_ABI:.o=.d)
+ifeq ($(PREBUILT),)
+-include $(PLATFORM_OBJECTS:.o=.d) $(STARTUP:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d
+endif
 endif
