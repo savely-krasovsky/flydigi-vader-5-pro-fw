@@ -1,6 +1,6 @@
 #include "feedback/rumble.h"
+#include "base/state.h"
 #include "motors.h"
-#include "feedback/rumble_state.h"
 #include "settings/rumble_profile.h"
 #include <stddef.h>
 
@@ -15,7 +15,39 @@ enum {
 };
 enum { FULL_REQUEST = 255 };
 
-RumbleState rumble_state;
+typedef struct {
+    uint8_t minimum, maximum;
+} MotorRange;
+
+typedef struct {
+    uint8_t kick[MOTOR_COUNT];
+    uint8_t timeout[MOTOR_COUNT];
+    uint8_t request[MOTOR_COUNT];
+    uint8_t profile;
+    MotorRange range[MOTOR_COUNT];
+    uint8_t quiet[MOTOR_COUNT];
+} Rumble;
+
+typedef struct {
+    uint8_t active;
+    uint8_t reserved[3];
+} MotorLatch;
+
+_Static_assert(sizeof(MotorRange) == 2 && offsetof(MotorRange, maximum) == 1 &&
+                   sizeof(MotorLatch) == 4 && offsetof(MotorLatch, active) == 0,
+               "motor range and latch");
+_Static_assert(sizeof(Rumble) == 13 && offsetof(Rumble, kick) == 0 &&
+                   offsetof(Rumble, timeout) == 2 && offsetof(Rumble, request) == 4 &&
+                   offsetof(Rumble, profile) == 6 && offsetof(Rumble, range) == 7 &&
+                   offsetof(Rumble, quiet) == 11,
+               "rumble state");
+
+MODULE_STATE struct {
+    Rumble rumble;
+    uint8_t motors[MOTOR_COUNT];
+    MotorLatch latch[MOTOR_COUNT];
+    MotorLatch override;
+} rumble_state;
 
 /* A new request can replace the cache between publication and output.
  * Keep the computed level for this channel and sample only its partner. */

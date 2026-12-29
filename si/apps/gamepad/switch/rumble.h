@@ -3,6 +3,7 @@
 
 #include "feedback/rumble.h"
 #include <stdbool.h>
+#include <stddef.h>
 
 /* Wireless output frames arrive after removal of the H4 packet type. */
 enum { SWITCH_ACL_PREFIX = 9 };
