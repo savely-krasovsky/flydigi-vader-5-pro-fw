@@ -79,15 +79,19 @@ heap and fails factory comparisons. For AC63 2.1 and later add
 `ROM_SCRIPT=si/sdk/linker/rom.ld` to the last command. Their ROM maps omit
 `sfc_suspend`, which SI still calls.
 
-For a standalone build keep `si/` and `tools/toolchain.env` together. Set
-`F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
-and venv interpreter. To try a different application, see the
-[monitor](../si/tests/link/minimal/) and run
+`APP_CASE=name` selects `si/apps/name/` and defaults to `gamepad`.
+For a project outside `apps/`, pass its path in `APP`. Build the
+[monitor](../si/tests/link/minimal/) with
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 
-`check-sdk-app` compiles [app_main.c](../si/apps/gamepad/app_main.c) with
-both sets of headers and compares the objects. Event handlers receive a
-pointer, so this check cannot validate the [event layout](../si/sdk/include_lib/system/event.h).
+For a standalone build keep `si/` and `tools/toolchain.env` together. Set
+`F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
+and venv interpreter.
+
+`check-sdk-app` compares [app_main.c](../si/apps/gamepad/app_main.c) compiled
+with SI and JieLi headers. Both builds use the SI task names. Event handlers
+take a pointer, so check the
+[event layout](../si/sdk/include_lib/system/event.h) separately.
 SI and Earphone 0.2.1 use 20 bytes with `consumed` at offset 1.
 AC63 0.4.0 through 2.4.0 use 24 bytes with `consumed` at offset 2.
 
