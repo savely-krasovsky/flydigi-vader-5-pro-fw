@@ -5,6 +5,7 @@
 #include "apps/gamepad/include/records.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/peers.h"
 #include <string.h>
 
@@ -26,7 +27,7 @@ const uint8_t *le_bond_address(void)
 void le_peer_ready(void)
 {
     if (peers_state()->flashplay.connect == LE_CONNECT_KNOWN) {
-        connection_set_wireless_ready(1);
+        policy_set_wireless_ready(1);
         connection_set_peer(1);
         task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
     }

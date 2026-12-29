@@ -6,11 +6,12 @@
 #include "kernel/task.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/usb/hid.h"
 #include <stddef.h>
 
@@ -24,25 +25,25 @@ enum { XBOX_PACKET_CAPACITY = 50 };
 static void wait_interval(int ticks)
 {
     task_delay(ticks);
-    int32_t left = pacing_state()->timeout;
+    int32_t left = report_timing()->timeout;
     /* Form the difference before selecting the saturated result. */
     int32_t rest = (int32_t)((uint32_t)left - (uint32_t)ticks);
-    pacing_set_timeout(left >= ticks ? rest : 0);
+    report_set_timeout(left >= ticks ? rest : 0);
 }
 
 void report_delay(void)
 {
-    int interval = pacing_state()->interval;
+    int interval = report_timing()->interval;
     if (interval >= INTERVAL_MIN) {
         wait_interval((interval < INTERVAL_MAX ? interval : INTERVAL_MAX) + 1);
     } else {
         task_delay(1);
-        int32_t timeout = pacing_state()->timeout;
-        pacing_set_timeout(timeout ? (int32_t)((uint32_t)timeout - 1) : 0);
+        int32_t timeout = report_timing()->timeout;
+        report_set_timeout(timeout ? (int32_t)((uint32_t)timeout - 1) : 0);
         if (mode_state()->mode == MODE_SWITCH && !(++bluetooth_work.switch_divider & 1))
             task_delay(1);
     }
-    if (connection_state()->wireless_ready && pacing_state()->paused &&
+    if (connection_policy()->wireless_ready && report_timing()->paused &&
         (mode_state()->mode == MODE_BLUETOOTH || mode_state()->mode == MODE_FIXED_CLOCK))
         task_delay(2);
 }
@@ -79,7 +80,7 @@ static void send_xbox(void)
         input[i] = report[i];
     hid_send_report(&packet->header);
     free(packet);
-    pacing_set_timeout(PACING_TIMEOUT);
+    report_set_timeout(PACING_TIMEOUT);
 }
 
 static void send_simple(void)
@@ -102,7 +103,7 @@ static void send_simple(void)
     else
         hid_send_report(&packet->header);
     free(packet);
-    pacing_set_timeout(PACING_TIMEOUT);
+    report_set_timeout(PACING_TIMEOUT);
     if (switch_count_startup()) {
         indicator_set_profile_mask(LIGHT_FIRST);
         link_flags_set(PEER_LINKED);
@@ -122,7 +123,7 @@ static void send_switch(void)
     if (mode == SWITCH_EXTENDED)
         return;
     switch_send_standard();
-    pacing_set_timeout(PACING_TIMEOUT);
+    report_set_timeout(PACING_TIMEOUT);
 }
 
 void report_send(void)
@@ -132,7 +133,7 @@ void report_send(void)
     if (sent > completed + IN_FLIGHT_MAX) {
         unsigned outstanding = pacing_state()->outstanding + 1;
         pacing_set_outstanding(outstanding < OUTSTANDING_MAX ? outstanding : OUTSTANDING_MAX);
-        if (pacing_state()->timeout <= 0)
+        if (report_timing()->timeout <= 0)
             pacing_clear_counts();
         return;
     }

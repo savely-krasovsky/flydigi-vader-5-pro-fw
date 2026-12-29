@@ -6,7 +6,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/switch/subcommand.h"
 #include "apps/gamepad/state/cable.h"
-#include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/usb/hid.h"
 
@@ -124,7 +124,7 @@ void switch_usb_report(SwitchSession *session, uint8_t *wireless_level, uint8_t 
     switch (report[0]) {
         case SWITCH_COMMAND:
             session->usb = 1;
-            connection_set_link_pending(0);
+            policy_set_link_pending(0);
             link_flags_clear(RESUME_CLASSIC);
             session->subcommand = report[offsetof(SwitchOutput, command)];
             switch_subcommand(session, wireless_level, usb_level, report);

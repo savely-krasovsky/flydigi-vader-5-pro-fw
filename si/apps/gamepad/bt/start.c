@@ -5,7 +5,7 @@
 #include "driver/charger_detect.h"
 #include "apps/gamepad/input/gamepad.h"
 #include "kernel/task.h"
-#include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/peers.h"
@@ -76,7 +76,7 @@ static void restore_pairing(void)
             break;
     }
     if (!flashplay)
-        connection_set_wireless_selected(1);
+        policy_set_wireless_selected(1);
     link_request(true);
     mode_state_set_pending(PENDING_PAIR);
     link_post(BT_PAIR);
@@ -86,8 +86,8 @@ static void select_startup(void)
 {
     if (gamepad_state()->buttons & (1u << PAD_HOME)) {
         if (link_pairing_held())
-            connection_set_wireless_selected(1);
-        if (connection_state()->wireless_selected == 1) {
+            policy_set_wireless_selected(1);
+        if (connection_policy()->wireless_selected == 1) {
             link_request(true);
             mode_state_set_pending(PENDING_PAIR);
             link_post(BT_PAIR);

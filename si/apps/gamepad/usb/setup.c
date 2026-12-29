@@ -6,6 +6,7 @@
 #include "kernel/task.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "usb/control.h"
@@ -103,7 +104,7 @@ static void detect_mode(const UsbRequest *request)
             if (mode_state()->mode != MODE_SWITCH)
                 reset_mode();
         } else if (request->length == USB_CONTROL_PACKET) {
-            if (connection_state()->link_pending)
+            if (connection_policy()->link_pending)
                 reset_mode();
             mode_state_set_hold(0);
             mode_state_set_mode(MODE_SWITCH);

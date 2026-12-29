@@ -16,10 +16,11 @@
 #include "apps/gamepad/power/battery.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include <stdbool.h>
 
@@ -141,38 +142,38 @@ static uint8_t retry_timeout(void)
 {
     /* A radio callback can update the retry state. Choose the action before
      * calling out and restart the timer for the selected phase afterwards. */
-    if (connection_state()->retry_phase == RETRY_PAGE) {
-        if (connection_count_retry()) {
+    if (connection_policy()->retry_phase == RETRY_PAGE) {
+        if (policy_count_retry()) {
             bluetooth_connect();
-            connection_set_retry_phase(RETRY_CONNECT);
-            connection_set_retry_ticks(0);
+            policy_set_retry_phase(RETRY_CONNECT);
+            policy_set_retry_ticks(0);
         }
-    } else if (connection_state()->retry_phase == RETRY_CONNECT) {
-        if (connection_count_retry()) {
+    } else if (connection_policy()->retry_phase == RETRY_CONNECT) {
+        if (policy_count_retry()) {
             bluetooth_disconnect();
             link_flags_set(RETRY_DISCONNECT);
-            connection_set_retry_phase(0);
-            connection_set_retry_action(RETRY_PAGE);
-            connection_set_retry_delay(RETRY_DELAY);
+            policy_set_retry_phase(0);
+            policy_set_retry_action(RETRY_PAGE);
+            policy_set_retry_delay(RETRY_DELAY);
             return RETRY_DELAY;
         }
-    } else if (connection_state()->retry_phase == RETRY_WAIT) {
-        if (connection_state()->retry_ticks) {
-            bool expired = connection_count_retry();
+    } else if (connection_policy()->retry_phase == RETRY_WAIT) {
+        if (connection_policy()->retry_ticks) {
+            bool expired = policy_count_retry();
             /* The radio can update the shared delay after each
              * disconnect sample, even before the count expires. */
             bool ready = !(connection_state()->disconnect_pending & 1);
             if (ready && expired) {
                 bluetooth_disconnect();
                 link_flags_set(RETRY_DISCONNECT);
-                connection_set_retry_action(RETRY_CONNECT);
-                connection_set_retry_delay(RETRY_DELAY);
-                connection_set_retry_phase(0);
+                policy_set_retry_action(RETRY_CONNECT);
+                policy_set_retry_delay(RETRY_DELAY);
+                policy_set_retry_phase(0);
                 return RETRY_DELAY;
             }
         }
     }
-    return connection_state()->retry_delay;
+    return connection_policy()->retry_delay;
 }
 
 static void switch_retry(uint8_t *peer)
@@ -183,19 +184,19 @@ static void switch_retry(uint8_t *peer)
     uint8_t delay = retry_timeout();
     if (!delay)
         return;
-    connection_set_retry_delay(--delay);
+    policy_set_retry_delay(--delay);
     if (delay)
         return;
-    if (connection_state()->retry_action == RETRY_PAGE) {
+    if (connection_policy()->retry_action == RETRY_PAGE) {
         mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
         read_page_address(peer);
         radio_random_page(peer, PAGE_TIME_MS);
-        connection_set_retry_phase(RETRY_PAGE);
-        connection_set_retry_ticks(PAGE_TICKS);
+        policy_set_retry_phase(RETRY_PAGE);
+        policy_set_retry_ticks(PAGE_TICKS);
     } else {
         bluetooth_connect();
-        connection_set_retry_phase(RETRY_CONNECT);
-        connection_set_retry_ticks(CONNECT_TICKS);
+        policy_set_retry_phase(RETRY_CONNECT);
+        policy_set_retry_ticks(CONNECT_TICKS);
     }
 }
 
@@ -220,15 +221,15 @@ static void service_tick(void)
         return;
     user_work.service_divider = 0;
     ++task_state.service_time;
-    uint16_t elapsed = connection_state()->reconnect_time + 1;
-    connection_set_reconnect_time(elapsed);
+    uint16_t elapsed = connection_policy()->reconnect_time + 1;
+    policy_set_reconnect_time(elapsed);
     if (mode_state()->pending == RECONNECT_MODE) {
         /* The radio can change peer state during a disconnect.
          * Sample both bytes before restarting the window. */
         uint8_t disconnect = connection_state()->disconnect_pending;
         uint8_t peer = connection_state()->peer;
         if (disconnect || peer) {
-            connection_set_reconnect_time(0);
+            policy_set_reconnect_time(0);
             task_state.service_requested = 1;
         } else {
             /* Keep the radio request sampled before the period check. */
@@ -240,7 +241,7 @@ static void service_tick(void)
     } else if (mode_state()->pending == IDLE_MODE) {
         uint16_t limit = reconnect_window(task_state.service_requested);
         if (elapsed > limit)
-            connection_set_reconnect_time(limit + 1);
+            policy_set_reconnect_time(limit + 1);
     }
 }
 
@@ -277,14 +278,14 @@ void user_task(void)
                 task_post(user_name, USER_STOP, 0, NULL);
                 continue;
             }
-            if (pacing_state()->paused) {
+            if (report_timing()->paused) {
                 /* Count one iteration after both delays. An incoming serial
                  * request can restart the counter during either delay. */
                 task_delay(2);
-                pacing_set_pause_count(pacing_state()->pause_count + 1);
-                if (pacing_state()->pause_count >= UPDATE_PAUSE_LIMIT) {
-                    pacing_set_pause_count(0);
-                    pacing_set_paused(0);
+                report_set_pause_count(report_timing()->pause_count + 1);
+                if (report_timing()->pause_count >= UPDATE_PAUSE_LIMIT) {
+                    report_set_pause_count(0);
+                    report_set_paused(0);
                 }
             } else {
                 service_inputs(page_address);

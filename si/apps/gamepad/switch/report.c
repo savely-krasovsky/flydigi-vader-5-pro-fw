@@ -9,6 +9,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include "usb/endpoint.h"
 #include "apps/gamepad/usb/hid.h"
@@ -113,7 +114,7 @@ void switch_send_extended(const SwitchSession *session)
     packet->report.id = SWITCH_EXTENDED;
     hci_send_acl(out + 1, sizeof *packet - 1);
     pacing_set_sent(pacing_state()->sent + 1);
-    pacing_set_timeout(PACING_TIMEOUT);
+    report_set_timeout(PACING_TIMEOUT);
     free(packet);
 }
 

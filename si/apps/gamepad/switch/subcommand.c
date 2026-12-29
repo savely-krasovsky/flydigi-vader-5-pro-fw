@@ -7,6 +7,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/switch/spi_page.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 
@@ -144,7 +145,7 @@ static void set_power_state(SwitchSession *session, SwitchReplyPacket *packet, c
     switch_reply_acl(packet);
     if (!read_argument(wireless(frame))) {
         bluetooth_disconnect();
-        connection_set_wired_requested(1);
+        policy_set_wired_requested(1);
         connection_set_disconnect_pending(0);
         connection_set_hid_ready(0);
     }

@@ -24,10 +24,11 @@
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/settings.h"
 #include "apps/gamepad/usb/device.h"
@@ -54,12 +55,12 @@ static void defaults(void)
     task_state.mode_delay = 0;
     connection_set_peer(0);
     connection_set_reconnect(0);
-    connection_set_wake_delay(0);
-    pacing_set_interval(1);
+    policy_set_wake_delay(0);
+    report_set_interval(1);
     gamepad_clear_buttons();
-    pacing_set_paused(0);
+    report_set_paused(0);
     peers_set_alternate(0);
-    connection_set_connect_delay(0);
+    policy_set_connect_delay(0);
     mode_state_set_hold(0);
     peers_set_dirty(0);
     connection_set_handle(0);
@@ -67,7 +68,7 @@ static void defaults(void)
     battery_set_level(INITIAL_BATTERY);
     indicator_set_profile_mask(LIGHT_ALL);
     indicator_set_mode(INDICATOR_RUNNING);
-    connection_set_link_pending(0);
+    policy_set_link_pending(0);
     cable_set_linked(0);
     cable_set_phase(CABLE_CONFIGURED);
     switch_set_report_mode(0);
@@ -75,8 +76,8 @@ static void defaults(void)
     settings_set_startup_slot(0);
     task_state.indicator_period = CONNECT_INTERVAL;
     task_state.service_requested = 1;
-    pacing_set_pending(0);
-    pacing_set_delay(0);
+    report_set_pending(0);
+    report_set_delay(0);
     host_reset();
     rumble_reset();
 }

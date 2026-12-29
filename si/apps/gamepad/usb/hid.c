@@ -9,7 +9,7 @@
 #include "apps/gamepad/state/cable.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include "usb/control.h"
 #include "usb/hid.h"
@@ -33,7 +33,7 @@ enum {
 
 void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
-    if (pacing_state()->paused == 1)
+    if (report_timing()->paused == 1)
         return;
     if (cable_state()->linked & 1)
         usb_send(buffer, length);

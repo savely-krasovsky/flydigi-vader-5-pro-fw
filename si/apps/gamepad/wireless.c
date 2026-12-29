@@ -7,6 +7,7 @@
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/settings.h"
@@ -31,7 +32,7 @@ void mode_pair(void)
 
 void select_wireless(Group group, PendingMode pending)
 {
-    connection_set_wireless_selected(0);
+    policy_set_wireless_selected(0);
     if (mode_state()->pending) {
         bool powered = charger_input_present();
         bool configured = cable_state()->linked & 1;
@@ -56,7 +57,7 @@ void select_wireless(Group group, PendingMode pending)
     } else
         return;
 
-    connection_set_wireless_selected(1);
+    policy_set_wireless_selected(1);
     if (pending == PENDING_PAIR)
         mode_pair();
     else if (pending == PENDING_CONNECT) {

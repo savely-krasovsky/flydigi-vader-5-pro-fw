@@ -9,9 +9,10 @@
 #include "kernel/task.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 
 enum { INQUIRY_AND_PAGE_SCAN = 3 };
@@ -71,7 +72,7 @@ static void configure_scan(void)
 static void start_classic(void)
 {
     if (connection_state()->incoming == 1) {
-        connection_set_wireless_selected(1);
+        policy_set_wireless_selected(1);
         if (mode_state()->mode == MODE_BLUETOOTH)
             configure_scan();
         hci_command(&hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
@@ -84,7 +85,7 @@ static void start_classic(void)
     mode_state_set_request(OUTGOING_CONNECTION);
     if (!(mode_state()->flags & CONNECT_REQUEST)) {
         link_flags_clear(SWITCH_PAGE);
-        if (connection_state()->connect_enabled)
+        if (connection_policy()->connect_enabled)
             bluetooth_connect();
     } else if (mode_state()->mode == MODE_SWITCH) {
         enum { SETTLE_TICKS = 10, PAGE_MS = 1400, RETRY_TICKS = 200 };
@@ -94,14 +95,14 @@ static void start_classic(void)
         uint8_t peer[BT_ADDRESS_BYTES];
         read_page_address(peer);
         radio_random_page(peer, PAGE_MS);
-        connection_set_retry_ticks(RETRY_TICKS);
-        connection_set_retry_phase(RETRY_PAGE);
+        policy_set_retry_ticks(RETRY_TICKS);
+        policy_set_retry_phase(RETRY_PAGE);
     } else {
         mode_state_set_flags(mode_state()->flags & ~CONNECT_REQUEST);
-        if (connection_state()->connect_enabled) {
+        if (connection_policy()->connect_enabled) {
             bluetooth_connect();
-            connection_set_retry_phase(RETRY_CONNECT);
-            connection_set_retry_ticks(0);
+            policy_set_retry_phase(RETRY_CONNECT);
+            policy_set_retry_ticks(0);
         }
     }
 }
@@ -110,23 +111,23 @@ void host_configured(void)
 {
     if (!peers_state()->flashplay.connect)
         start_classic();
-    connection_set_wired_requested(0);
+    policy_set_wired_requested(0);
 }
 
 void host_restart(void)
 {
     connection_set_incoming(0);
-    pacing_set_interval(1);
-    connection_set_wireless_ready(0);
+    report_set_interval(1);
+    policy_set_wireless_ready(0);
     connection_set_hid_ready(0);
     connection_set_disconnect_pending(0);
     connection_set_reconnect(1);
     link_flags_clear(PEER_LINKED);
-    connection_set_connect_enabled(0);
-    connection_set_connect_delay(0);
-    connection_set_wireless_selected(0);
-    connection_set_link_pending(0);
-    connection_set_reconnect_time(0);
+    policy_set_connect_enabled(0);
+    policy_set_connect_delay(0);
+    policy_set_wireless_selected(0);
+    policy_set_link_pending(0);
+    policy_set_reconnect_time(0);
     mode_state_set_pending(RECONNECT_MODE);
     host_start();
 }
@@ -135,10 +136,10 @@ void host_resume_advertising(const HciDisconnection *event)
 {
     if ((connection_state()->incoming == 1 || board_pairing() == PAIRING_INITIAL) &&
         event->reason == HCI_CONNECTION_TIMEOUT)
-        connection_set_wired_requested(0);
+        policy_set_wired_requested(0);
     uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
     if (handle != connection_state()->le_handle.value)
         return;
-    connection_set_wired_requested(0);
+    policy_set_wired_requested(0);
     host_advertise();
 }

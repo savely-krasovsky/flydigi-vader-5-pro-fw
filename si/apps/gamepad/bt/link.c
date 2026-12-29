@@ -6,9 +6,10 @@
 #include "kernel/message.h"
 #include "apps/gamepad/link/board.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 
 enum {
@@ -48,7 +49,7 @@ static void schedule_classic(void)
 {
     task_state.service_requested = 1;
     mode_state_set_pending(RECONNECT_MODE);
-    pacing_set_interval(1);
+    report_set_interval(1);
     link_post(BT_CLASSIC);
 }
 
@@ -78,11 +79,11 @@ typedef struct {
     bool enabled, incoming;
     uint16_t delay;
     uint8_t request;
-} ConnectionPolicy;
+} ReconnectPolicy;
 
-static ConnectionPolicy reconnect_policy(uint8_t mode)
+static ReconnectPolicy reconnect_policy(uint8_t mode)
 {
-    ConnectionPolicy result;
+    ReconnectPolicy result;
     switch (mode) {
         case MODE_SWITCH:
         case MODE_BLUETOOTH:
@@ -124,8 +125,8 @@ static void restart_flashplay(void)
 static void prepare_classic(bool incoming)
 {
     connection_set_incoming(incoming);
-    pacing_set_interval(1);
-    connection_set_wireless_ready(0);
+    report_set_interval(1);
+    policy_set_wireless_ready(0);
     connection_set_hid_ready(0);
     connection_set_disconnect_pending(0);
 }
@@ -135,9 +136,9 @@ static void start_classic(bool pair)
     link_flags_clear(PEER_LINKED);
     host_start();
     if (pair)
-        connection_set_wireless_selected(1);
-    connection_set_link_pending(1);
-    connection_set_reconnect_time(0);
+        policy_set_wireless_selected(1);
+    policy_set_link_pending(1);
+    policy_set_reconnect_time(0);
     if (pair)
         mode_state_set_request(INCOMING_CONNECTION);
     task_state.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
@@ -170,10 +171,10 @@ void link_reconnect(void)
     }
     prepare_classic(false);
     flashplay_profile()->connect = 0;
-    ConnectionPolicy policy = reconnect_policy(mode);
-    connection_set_connect_enabled(policy.enabled);
-    connection_set_connect_delay(policy.delay);
-    connection_set_wireless_selected(policy.incoming);
+    ReconnectPolicy policy = reconnect_policy(mode);
+    policy_set_connect_enabled(policy.enabled);
+    policy_set_connect_delay(policy.delay);
+    policy_set_wireless_selected(policy.incoming);
     connection_set_incoming(policy.incoming);
     mode_state_set_request(policy.request);
     start_classic(false);

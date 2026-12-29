@@ -19,7 +19,7 @@
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/settings/settings.h"
 #include "usb/endpoint.h"
 #include "apps/gamepad/usb/hid.h"
@@ -214,7 +214,7 @@ static void switch_service(uint32_t buttons, uint8_t hat)
         if (link_flags_test(ADDRESS_PENDING)) {
             link_flags_clear(ADDRESS_PENDING);
             hid_send_address();
-            pacing_set_interval(1);
+            report_set_interval(1);
         }
         if (cable_state()->phase >= CABLE_CONFIRMED) {
             switch_set_usb(1);

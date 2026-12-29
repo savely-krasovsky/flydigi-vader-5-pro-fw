@@ -8,7 +8,7 @@
 #include "apps/gamepad/power/battery.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/rumble_profile.h"
 #include <stdbool.h>
@@ -82,8 +82,8 @@ static void copy_header(const SerialFrame *frame)
 
 static uint16_t start_image(void)
 {
-    if (!pacing_state()->paused) {
-        pacing_set_paused(1);
+    if (!report_timing()->paused) {
+        report_set_paused(1);
         if (mode_state()->request == INCOMING_CONNECTION &&
             !(connection_state()->disconnect_pending & 1))
             hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
@@ -124,7 +124,7 @@ static void product(const SerialFrame *frame)
     serial_link.update_bytes = 0;
     update_set_status(0);
     serial_link.fragment_error = 0;
-    pacing_set_paused(0);
+    report_set_paused(0);
 }
 
 /* Write a block to flash and tell the host how it went. A block that the update task
@@ -196,7 +196,7 @@ static uint16_t verify_image(void)
         reply->opcode = VERIFY_IMAGE + 1;
         reply->length = STATUS_SIZE;
         att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
-        pacing_set_paused(0);
+        report_set_paused(0);
         return 0;
     }
     /* The update task can publish completion while the reply is being
@@ -210,7 +210,7 @@ static uint16_t verify_image(void)
     reply->length = STATUS_SIZE;
     if (update_status() != IMAGE_ACCEPTED) {
         reply->data[0] = 1;
-        pacing_set_paused(0);
+        report_set_paused(0);
     } else {
         reply->data[0] = 0;
     }

@@ -8,9 +8,10 @@
 #include "include_lib/btstack/hci.h"
 #include "kernel/task.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include <stdbool.h>
 
@@ -41,13 +42,13 @@ static void connection_complete(const HciConnectionComplete *event)
         if (mode_state()->mode == MODE_SWITCH && link_flags_test(SWITCH_PAGE)) {
             bluetooth_disconnect();
             link_flags_set(RETRY_DISCONNECT);
-            connection_set_retry_action(RETRY_PAGE);
-            connection_set_retry_delay(RETRY_DELAY_TICKS);
+            policy_set_retry_action(RETRY_PAGE);
+            policy_set_retry_delay(RETRY_DELAY_TICKS);
         }
         return;
     }
 
-    connection_set_retry_phase(0);
+    policy_set_retry_phase(0);
     if (mode_state()->request != OUTGOING_CONNECTION) {
         if (mode_state()->mode == MODE_BLUETOOTH) {
             hci_command(&hci_commands[CHANGE_PACKET_TYPE], connection_state()->handle,
@@ -68,33 +69,33 @@ static void connection_complete(const HciConnectionComplete *event)
         hci_command(&hci_commands[WRITE_LINK_POLICY], connection_state()->handle, EVERY_POLICY);
         task_delay(2);
     }
-    if (connection_state()->link_pending)
+    if (connection_policy()->link_pending)
         hci_command(&hci_commands[REQUEST_AUTHENTICATION], connection_state()->handle);
 }
 
 static void disconnected(const HciDisconnection *event)
 {
     connection_set_hid_ready(0);
-    connection_set_wireless_ready(0);
+    policy_set_wireless_ready(0);
     /* Other tasks wait for these flags, so their order matters. */
     unsigned reason = event->reason;
     if (reason == HCI_REMOTE_USER_TERMINATED) {
         if (!link_flags_test(SWITCH_PAGE) && !link_flags_test(PEER_CONNECTING) &&
             !link_flags_test(USB_HOST))
-            connection_set_wired_requested(1);
-        connection_set_wireless_selected(0);
+            policy_set_wired_requested(1);
+        policy_set_wireless_selected(0);
     } else {
-        connection_set_wireless_selected(0);
+        policy_set_wireless_selected(0);
         if (reason == HCI_REMOTE_POWER_OFF || reason == HCI_LOCAL_HOST_TERMINATED ||
             reason == HCI_CONNECTION_TIMEOUT) {
-            connection_set_wired_requested(1);
+            policy_set_wired_requested(1);
         } else if (reason == HCI_LMP_RESPONSE_TIMEOUT) {
             connection_set_disconnect_pending(0);
-            connection_set_wired_requested(1);
+            policy_set_wired_requested(1);
         }
     }
     if (link_flags_test(RETRY_DISCONNECT))
-        connection_set_wired_requested(0);
+        policy_set_wired_requested(0);
 }
 
 /* The ticks between two reports for a sniff interval in slots. */
@@ -108,8 +109,8 @@ static uint8_t sniff_report_interval(uint16_t interval)
 static void mode_changed(const HciModeChange *event)
 {
     enum { ACTIVE = 0, SNIFF = 2 };
-    pacing_set_pending(1);
-    pacing_set_delay(0);
+    report_set_pending(1);
+    report_set_delay(0);
     if (event->link.status != 0)
         return;
     if (event->mode == SNIFF) {
@@ -117,7 +118,7 @@ static void mode_changed(const HciModeChange *event)
         if (mode_state()->mode == MODE_SWITCH) {
             uint16_t interval;
             bt_copy16(&interval, event->interval);
-            pacing_set_interval(sniff_report_interval(interval));
+            report_set_interval(sniff_report_interval(interval));
         }
     } else if (event->mode == ACTIVE) {
         report_flags_clear(REPORT_SNIFF);
@@ -135,8 +136,8 @@ static void encryption_changed(const HciLinkStatus *event)
     if ((mode_state()->mode == MODE_SWITCH || mode_state()->mode == MODE_BLUETOOTH) &&
         mode_state()->flags & CONNECT_REQUEST) {
         mode_state_set_flags(mode_state()->flags & ~CONNECT_REQUEST);
-        connection_set_retry_phase(RETRY_WAIT);
-        connection_set_retry_ticks(RETRY_WAIT_TICKS);
+        policy_set_retry_phase(RETRY_WAIT);
+        policy_set_retry_ticks(RETRY_WAIT_TICKS);
     }
 }
 
@@ -153,7 +154,7 @@ void classic_event(const void *event)
         case HCI_EVENT_CONNECTION_REQUEST: {
             const HciConnectionRequest *request = event;
             if (request->type == ACL_LINK) {
-                connection_set_connect_delay(0);
+                policy_set_connect_delay(0);
                 peers_set_reversed_address(request->address);
                 hci_command(&hci_commands[ACCEPT_CONNECTION], peer, REMAIN_PERIPHERAL);
             }

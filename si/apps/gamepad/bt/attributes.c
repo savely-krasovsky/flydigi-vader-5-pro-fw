@@ -5,6 +5,7 @@
 #include "kernel/message.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/peers.h"
 #include <string.h>
 
@@ -49,7 +50,7 @@ static void read_version(uint8_t *buffer, char *text)
 
 static void read_name(void)
 {
-    connection_set_wireless_ready(1);
+    policy_set_wireless_ready(1);
     connection_set_peer(1);
     /* This can switch tasks, so the name and the bearer are read after it. */
     task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);

@@ -21,10 +21,11 @@
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/rumble_profile.h"
 #include "apps/gamepad/settings/settings.h"
@@ -35,7 +36,7 @@ BluetoothWork bluetooth_work;
 /* Bits of link_flags(). */
 enum { ALTERNATE_WAKE = 1u << 22, WAKE_CHANGED = 1u << 24 };
 
-/* ConnectionState.wake_delay counts the ticks of the power-off. */
+/* ConnectionPolicy.wake_delay counts the ticks of the power-off. */
 enum {
     WAKE_DELAY_RELEASED = 81, /* the wait with Home up */
     WAKE_DELAY_HELD = 1000,   /* the wait with Home down */
@@ -60,7 +61,7 @@ static void flashplay_tick(void)
         if (peers_count_delay())
             connection_set_peer(1);
     }
-    if (connection_state()->wired_requested) {
+    if (connection_policy()->wired_requested) {
         if (charger_input_present()) {
             mode_reset();
         } else {
@@ -74,7 +75,7 @@ static void flashplay_tick(void)
                             HCI_REMOTE_USER_TERMINATED);
             }
             mode_state_set_pending(WAKE_MODE);
-            connection_set_wake_delay(WAKE_DELAY_PAST);
+            policy_set_wake_delay(WAKE_DELAY_PAST);
             link_post(BT_POWER_OFF);
         }
     }
@@ -87,7 +88,7 @@ static void disconnect(void)
     if (connection_state()->disconnect_pending) {
         connection_set_disconnect_pending(0);
         connection_set_hid_ready(0);
-        connection_set_wireless_ready(0);
+        policy_set_wireless_ready(0);
         bluetooth_disconnect();
     }
 }
@@ -95,14 +96,14 @@ static void disconnect(void)
 static bool power_off_waits(void)
 {
     if (!board_home_released())
-        return connection_state()->wake_delay < WAKE_DELAY_HELD;
+        return connection_policy()->wake_delay < WAKE_DELAY_HELD;
     if (link_flags_test(WAKE_CHANGED)) {
         link_flags_clear(WAKE_CHANGED);
         mode_reset();
     }
     if (link_flags_test(CABLE_PRESENT))
         mode_reset();
-    return connection_state()->wake_delay < WAKE_DELAY_RELEASED;
+    return connection_policy()->wake_delay < WAKE_DELAY_RELEASED;
 }
 
 static void power_off_tick(void)
@@ -111,7 +112,7 @@ static void power_off_tick(void)
     mode_state_set_pending(WAKE_MODE);
     profiles_save();
     disconnect();
-    connection_set_wake_delay(connection_state()->wake_delay + 1);
+    policy_set_wake_delay(connection_policy()->wake_delay + 1);
     task_delay(1);
     if (!power_off_waits()) {
         shutdown_signal();
@@ -123,13 +124,13 @@ static void power_off_tick(void)
 
 static void delayed_connect(void)
 {
-    if (connection_state()->wireless_ready) {
-        connection_set_connect_delay(0);
+    if (connection_policy()->wireless_ready) {
+        policy_set_connect_delay(0);
         return;
     }
-    if (!connection_count_connect())
+    if (!policy_count_connect())
         return;
-    connection_set_wireless_selected(0);
+    policy_set_wireless_selected(0);
     connection_set_incoming(0);
     hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
     mode_state_set_request(OUTGOING_CONNECTION);
@@ -141,8 +142,8 @@ static void delayed_connect(void)
         uint8_t peer[6];
         read_page_address(peer);
         radio_random_page(peer, PAGE_TIME_MS);
-        connection_set_retry_ticks(PAGE_RETRY_TICKS);
-        connection_set_retry_phase(RETRY_PAGE);
+        policy_set_retry_ticks(PAGE_RETRY_TICKS);
+        policy_set_retry_phase(RETRY_PAGE);
         return;
     } else {
         mode_state_set_flags(mode_state()->flags & ~CONNECT_REQUEST);
@@ -191,9 +192,9 @@ static void hid_connected(void)
             break;
     }
     if (mode_state()->request != OUTGOING_CONNECTION)
-        pacing_set_delay(0);
-    else if (!pacing_state()->pending)
-        pacing_set_delay(SNIFF_DELAY);
+        report_set_delay(0);
+    else if (!report_timing()->pending)
+        report_set_delay(SNIFF_DELAY);
 }
 
 static void update_hid(void)
@@ -209,7 +210,7 @@ static void update_hid(void)
         connection_set_disconnect_pending(0);
     } else if (!(pending & 1)) {
         hid_connected();
-    } else if (pacing_count_delay() && !pacing_state()->pending) {
+    } else if (report_count_delay() && !report_timing()->pending) {
         hci_command(&hci_commands[SNIFF_MODE], connection_state()->handle, SNIFF_MAX, SNIFF_MIN,
                     SNIFF_ATTEMPT, SNIFF_TIMEOUT);
     }
@@ -220,18 +221,18 @@ static void classic_tick(void)
     delayed_connect();
     report_delay();
     cable_check();
-    if (connection_state()->wireless_ready) {
+    if (connection_policy()->wireless_ready) {
         update_hid();
         profiles_save();
         if (connection_state()->hid_ready)
             report_send();
     }
-    if (connection_state()->wired_requested) {
+    if (connection_policy()->wired_requested) {
         disconnect();
         if (charger_input_present()) {
             mode_reset();
         } else {
-            connection_set_wake_delay(0);
+            policy_set_wake_delay(0);
             link_queue_power_off();
         }
     }

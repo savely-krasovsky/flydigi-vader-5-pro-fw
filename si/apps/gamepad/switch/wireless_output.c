@@ -5,6 +5,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/switch/subcommand.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
 
@@ -53,7 +54,7 @@ static void xbox_output(const uint8_t *packet, ClassicRequest request)
 void hid_wireless_output(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
                          const uint8_t *packet, ClassicRequest request)
 {
-    connection_set_wireless_ready(1);
+    policy_set_wireless_ready(1);
     if (((const HidOutputHeader *)packet)->transaction != HID_DATA_OUT)
         return;
     if (mode_state()->mode == MODE_BLUETOOTH) {

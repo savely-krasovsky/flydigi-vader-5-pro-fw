@@ -8,6 +8,7 @@
 #include "apps/gamepad/link/board.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/settings/rumble_profile.h"
@@ -76,7 +77,7 @@ void gamepad_sample(void)
     }
     if (board_wake_held()) {
         board_set_display(true);
-        connection_set_wake_delay(POWER_OFF_DELAY);
+        policy_set_wake_delay(POWER_OFF_DELAY);
         mode_state_set_pending(WAKE_MODE);
         task_post(bt_main_name, BT_POWER_OFF, 0, NULL);
     }

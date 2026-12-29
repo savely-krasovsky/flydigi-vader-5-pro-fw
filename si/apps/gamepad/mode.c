@@ -3,7 +3,7 @@
 #include "driver/p33.h"
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/settings/settings.h"
-#include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 
 static void select_action(Group group, Action action)
@@ -32,7 +32,7 @@ void mode_select(Group group, Action action)
             break;
         case GROUP_WIRED:
             if (charger_input_present())
-                connection_set_wired_requested(1);
+                policy_set_wired_requested(1);
             break;
         default:
             break;

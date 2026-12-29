@@ -11,6 +11,7 @@
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
+#include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
@@ -85,8 +86,8 @@ static void cable_button(void)
     mode_state_set_flags(gamepad_state()->buttons);
     if (gamepad_state()->buttons & (1u << PAD_HOME)) {
         if (link_pairing_held())
-            connection_set_wireless_selected(1);
-        if (connection_state()->wireless_selected == 1) {
+            policy_set_wireless_selected(1);
+        if (connection_policy()->wireless_selected == 1) {
             link_request(true);
             save_and_reset(PENDING_PAIR);
         }
@@ -118,7 +119,7 @@ void cable_tick(void)
     if (!cable_state()->linked) {
         cable_button();
     } else if (link_flags_test(USB_HOST)) {
-        connection_set_wired_requested(0);
+        policy_set_wired_requested(0);
         indicator_set_mode(INDICATOR_RUNNING);
         if (mode_state()->mode == MODE_SWITCH && cable_state()->phase >= CABLE_CONFIRMED &&
             report_flags_test(SWITCH_DETACH) && (gamepad_state()->buttons & (1u << PAD_HOME))) {
@@ -147,11 +148,11 @@ void cable_check(void)
     if (mode_state()->mode == MODE_SWITCH && cable_state()->phase < CABLE_CONFIRMED)
         return;
     bluetooth_disconnect();
-    connection_set_wireless_ready(0);
+    policy_set_wireless_ready(0);
     connection_set_hid_ready(0);
     connection_set_disconnect_pending(0);
     task_state.service_time = 0;
-    connection_set_wired_requested(0);
+    policy_set_wired_requested(0);
     report_flags_clear(SWITCH_DETACH);
     mode_state_set_pending(IDLE_MODE);
     link_post(BT_CABLE);

@@ -4,7 +4,7 @@
 #include "apps/gamepad/profile/frame.h"
 #include "base/state.h"
 #include "system/connection.h"
-#include "system/pacing.h"
+#include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 
 _Static_assert(FLASHPLAY_SERIAL_SIZE <= ATT_TRANSFER_SIZE, "Flashplay serial reply");
@@ -29,7 +29,7 @@ void gatt_write_request(uint16_t handle, const uint8_t *value, int length)
         store_write(value, length);
         att_write_complete();
         att_subscribe();
-        pacing_set_pause_count(0);
+        report_set_pause_count(0);
         if (serial_received) {
             serial_received = 0;
             serial_receive(&serial_write);
