@@ -89,9 +89,10 @@ The board check compares SPI and charger settings and clock registrations.
 Check pin use separately. On this board SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/io.c).
 
-For new vendor archives, update the revision and both `F5_BR23_*` hashes in
-[toolchain.env](../tools/toolchain.env). Setup replaces mismatched files,
-so keep the original tools for the reference build in `work/toolchain`.
+To pin new archives, update `F5_BR23_URL` and both hashes in
+[toolchain.env](../tools/toolchain.env). AC63 2.0 moved the archives from
+`include_lib/liba/br23` to `cpu/br23/liba`. Keep the original
+`work/toolchain` for the reference build. Setup replaces mismatched files.
 
 ```sh
 F5_TOOLS=work/toolchain-next tools/setup.sh
