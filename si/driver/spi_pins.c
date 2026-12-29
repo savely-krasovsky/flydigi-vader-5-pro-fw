@@ -6,15 +6,15 @@
 /* IO_MAP0 and IO_MAP1 */
 enum { SPI0_GROUP = 3u << 16, SPI1_PORT_B = 1u << 4, SPI2_PORT_B = 1u << 16 };
 
-static void flash_mux(int device)
+static void flash_mux(uint8_t group)
 {
-    if (spi_group(device) == 'A')
+    if (group == 'A')
         IO_MAP0 &= ~SPI0_GROUP;
 }
 
-static void main_mux(int device)
+static void main_mux(uint8_t group)
 {
-    switch (spi_group(device)) {
+    switch (group) {
         case 'A':
             IO_MAP1 &= ~SPI1_PORT_B;
             break;
@@ -26,9 +26,9 @@ static void main_mux(int device)
     }
 }
 
-static void led_mux(int device)
+static void led_mux(uint8_t group)
 {
-    switch (spi_group(device)) {
+    switch (group) {
         case 'A':
             IO_MAP1 &= ~SPI2_PORT_B;
             break;
@@ -40,7 +40,7 @@ static void led_mux(int device)
     }
 }
 
-void (*const spi_mux[SPI_COUNT])(int) = {flash_mux, main_mux, led_mux};
+void (*const spi_mux[SPI_COUNT])(uint8_t group) = {flash_mux, main_mux, led_mux};
 
 /* Each cell is a BR23 pad number. The second SPI2 route uses D+ and D-.
  * Only the output pin of SPI2 is configured in the selected route. */
@@ -79,7 +79,7 @@ uint8_t spi_index(int device)
 uint8_t spi_group(int device)
 {
     uint8_t index = spi_index(device);
-    uint8_t group = index == SPI_MAIN ? 'B' : index == SPI_LEDS ? 'A' : UINT8_MAX;
+    uint8_t group = spi_config[index].group;
     if ((unsigned)(group - 'A') >= spi_routes[index].count) {
         cpu_assert_debug();
         for (;;) {
@@ -90,6 +90,5 @@ uint8_t spi_group(int device)
 
 uint8_t spi_role(int device)
 {
-    uint8_t index = spi_index(device);
-    return index == SPI_MAIN ? SPI_SLAVE_ROLE : index == SPI_LEDS ? SPI_MASTER_ROLE : SPI_NO_ROLE;
+    return spi_config[spi_index(device)].role;
 }

@@ -6,34 +6,8 @@
 #include "driver/usb_pad.h"
 #include "kernel/fault.h"
 
-enum { SPI_FULL_DUPLEX, SPI_NO_MODE = UINT8_MAX };
-
-/* SPI0 belongs to the flash controller. The two board links both use
- * single-bit full duplex, including the LED port with no input pin. */
-static uint8_t line_mode(int device)
+static void configure_pins(unsigned index, uint8_t group, uint8_t role, uint8_t mode)
 {
-    uint8_t index = spi_index(device);
-    return index == SPI_MAIN || index == SPI_LEDS ? SPI_FULL_DUPLEX : SPI_NO_MODE;
-}
-
-static unsigned initial_rate(int device)
-{
-    enum { MAIN_HZ = 6000000, LED_HZ = 8000000 };
-    switch (spi_index(device)) {
-        case SPI_MAIN:
-            return MAIN_HZ;
-        case SPI_LEDS:
-            return LED_HZ;
-        default:
-            return UINT8_MAX; /* no device of the board */
-    }
-}
-
-static void configure_pins(int device, uint8_t mode)
-{
-    unsigned index = spi_index(device);
-    uint8_t group = spi_group(device);
-    uint8_t role = spi_role(device);
     if (mode == SPI_FULL_DUPLEX) {
         Spi *spi = spi_ports[index];
         spi->control |= SPI_BIDIRECTIONAL;
@@ -62,12 +36,11 @@ int spi_open(int device)
 {
     uint8_t index = spi_index(device);
     /* Validate the board route before changing any pin assignment. */
-    (void)spi_group(device);
-    uint8_t mode = line_mode(device);
+    uint8_t group = spi_group(device);
     uint8_t role = spi_role(device);
-    unsigned rate = initial_rate(device);
-    spi_mux[index](device);
-    configure_pins(device, mode);
+    const SpiConfig *config = &spi_config[index];
+    spi_mux[index](group);
+    configure_pins(index, group, role, config->mode);
 
     /* PC2 is a GPIO interrupt. Neither bus uses automatic chip select. */
     Spi *spi = spi_ports[index];
@@ -81,7 +54,7 @@ int spi_open(int device)
     spi->control |= SPI_SELECT_IDLE_HIGH;
     spi->control &= ~SPI_CLOCK_IDLE_HIGH;
     spi->control |= SPI_CLEAR;
-    int error = spi_set_rate(device, rate);
+    int error = spi_set_rate(device, config->hz);
     if (!error)
         spi->control |= SPI_ENABLE;
     return error;

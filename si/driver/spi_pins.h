@@ -6,7 +6,6 @@
 #include <stdint.h>
 
 enum { SPI_NO_PIN = UINT8_MAX };
-enum { SPI_MASTER_ROLE, SPI_SLAVE_ROLE, SPI_NO_ROLE = UINT8_MAX };
 
 typedef enum { PIN_OUTPUT, PIN_INPUT } PinDirection;
 
@@ -24,11 +23,9 @@ _Static_assert(sizeof(SpiRoutes) == 16 && offsetof(SpiRoutes, group) == 4, "SPI 
 
 extern const SpiRoutes spi_routes[SPI_COUNT];
 
-uint8_t spi_group(int device);
-uint8_t spi_role(int device);
 void spi_pin(uint8_t pin, PinDirection direction);
 
-extern void (*const spi_mux[SPI_COUNT])(int);
+extern void (*const spi_mux[SPI_COUNT])(uint8_t group);
 
 uint8_t spi_index(int device);
 

@@ -22,6 +22,7 @@ LAYERS = {
     "transport": ["usb", "bluetooth"],
     "input": ["input"],
     "protocol": ["switch", "profile"],
+    "gamepad": ["apps"],
     "control": ["control"],
 }
 
