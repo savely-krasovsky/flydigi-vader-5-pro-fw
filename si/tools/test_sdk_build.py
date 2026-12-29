@@ -46,7 +46,17 @@ def check_public_headers(si, env):
     app = si / "other/app.c"
     app.write_text('#include "base/value.h"\nint app = PUBLIC_VALUE;\n')
     command = ["make", "-s", "APP=other", "out/other/app.o"]
-    subprocess.run([*command, "out/sdk/base/list.o"], cwd=si, env=env, check=True)
+    objects = [si / "out/other/app.o", si / "out/sdk/base/list.o"]
+    both = [*command, "out/sdk/base/list.o"]
+    subprocess.run(both, cwd=si, env=env, check=True)
+    previous = [obj.read_bytes() for obj in objects]
+    public.write_text("#define PUBLIC_VALUE 3\n")
+    os.utime(public, (1, 1))
+    subprocess.run(["make", "-s", "libs"], cwd=si, env=env, check=True)
+    subprocess.run(both, cwd=si, env=env, check=True)
+    for obj, old in zip(objects, previous):
+        assert obj.read_bytes() != old, f"{obj} still uses the old public header"
+    subprocess.run([*both, "-q"], cwd=si, env=env, check=True)
     app.write_text('#include "base/private.h"\n')
     result = subprocess.run(command, cwd=si, env=env, capture_output=True)
     assert result.returncode and b"base/private.h" in result.stderr, result.stderr
@@ -83,7 +93,7 @@ def check_prebuilt(si, env):
     subprocess.run(own, cwd=si, env=env, check=True)
     header = si / "sdk/include_lib/base/value.h"
     saved = header.read_bytes()
-    header.write_bytes(b"#define PUBLIC_VALUE 3\n")
+    header.write_bytes(saved + b"#define NEW_FIELD 1\n")
     result = subprocess.run(own, cwd=si, env=env, capture_output=True)
     assert result.returncode == 2 and b"include_lib" in result.stderr, result.stderr
     header.write_bytes(saved)

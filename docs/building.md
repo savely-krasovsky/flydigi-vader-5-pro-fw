@@ -52,8 +52,12 @@ make TARGET=si SDK_ROOT=si/out/br23-sdk
 The kit contains headers and linker scripts. `liba/br23/` holds four locally
 built libraries and two startup objects. `support.a` includes micro-ecc.
 `include_lib/liba/br23/` holds the two vendor archives, from AC63 0.4.0 by
-default. SDK build tests and three native tests need the sources. To reuse
-just the SI Bluetooth pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`.
+default. SDK build tests and three native tests need the sources.
+
+To reuse just the SI Bluetooth pair, run `make -C si libs` and set
+`BT_LIB_DIR=si/out/liba/br23`. Keep `bluetooth.sha256` with the two archives.
+It checks their contents and the exact public headers. Rebuild an older kit
+before using it with this application.
 
 An unpacked [JieLi AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 supplies GPIO, SPI, charger, power, clock, initcall and HCI transport headers,

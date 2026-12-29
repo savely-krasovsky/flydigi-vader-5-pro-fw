@@ -66,7 +66,12 @@ ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 # The inode change time still records the replacement.
 input_id = $(if $(1),$(firstword $(shell find -L $(1) -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum)))
 KIT_ID := $(call input_id,$(KIT_INPUTS))
-TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI) $(BR23_LIB)) $(KIT_ID))
+# A shared struct can change while the names of all its accessors stay the
+# same. Rebuild both sides of the interface, even after restoring old dates.
+PUBLIC_ID := $(firstword $(shell cd "$(PLATFORM)" && find -L include_lib -name '*.h' -print0 | \
+             LC_ALL=C sort -z | xargs -0r sha256sum | sha256sum))
+TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI) $(BR23_LIB)) \
+                     $(KIT_ID) $(PUBLIC_ID))
 TOOLS_FILE := $(OUT)/.toolchain
 ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
 .PHONY: $(TOOLS_FILE)
