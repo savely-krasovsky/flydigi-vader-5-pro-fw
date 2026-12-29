@@ -122,7 +122,7 @@ connection read or write memory out of bounds:
 
 ## Coverage
 
-`make diff` runs 384 comparisons of functions and 33 of whole scenarios.
+`make diff` runs 384 comparisons of functions and 34 of whole scenarios.
 Together they reach 184,760 of the 188,452 instruction bytes of the factory
 image (98.04%). [Most of the rest](coverage.md) cannot run on this board, or nothing
 calls it. The figures are in `out/si/execution.json`, divided by subsystem.
