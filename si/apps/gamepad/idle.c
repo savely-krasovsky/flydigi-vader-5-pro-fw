@@ -1,4 +1,4 @@
-#include "apps/gamepad/app_main.h"
+#include "apps/gamepad/include/app_action.h"
 #include "system/apps.h"
 
 static const char idle_app_name[] = "idle";

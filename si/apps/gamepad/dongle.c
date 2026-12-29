@@ -1,5 +1,5 @@
 #include "apps/gamepad/app_charge.h"
-#include "apps/gamepad/app_main.h"
+#include "apps/gamepad/include/app_action.h"
 #include "apps/gamepad/board/io.h"
 #include "apps/gamepad/bt/task.h"
 #include "apps/gamepad/task_state.h"
