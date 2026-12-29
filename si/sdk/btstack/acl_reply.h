@@ -3,8 +3,6 @@
 
 #include "include_lib/btstack/att_packet.h"
 #include "include_lib/btstack/channels.h"
-#include "include_lib/btstack/flashplay.h"
-#include "include_lib/btstack/gatt_database.h"
 #include "sdk/btstack/smp.h"
 
 enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };
@@ -67,14 +65,14 @@ typedef union {
 
 typedef union {
     uint8_t confirmation[16];
-    uint8_t serial[FLASHPLAY_SERIAL_SIZE];
+    uint8_t application[ATT_TRANSFER_SIZE];
 } AclTransfer;
 
 typedef struct {
     uint8_t reserved[3];
     union {
         PairingPacket packet;
-        char version[ATT_VERSION_LENGTH];
+        char text[ATT_TEXT_CAPACITY];
     };
 } AclScratch;
 

@@ -15,18 +15,6 @@ static const uint8_t parameter_request[] = {
     LE_PACKET(LE_SIGNALING, 12), UPDATE_REQUEST, 1, WORD(8), WORD(9), WORD(9), WORD(99), WORD(600)};
 
 static const uint8_t mtu_reply[] = {ATT_PACKET(3), ATT_EXCHANGE_MTU_REPLY, WORD(DEFAULT_MTU)};
-static const uint8_t service_reply[] = {ATT_PACKET(20),
-                                        ATT_READ_GROUP_REPLY,
-                                        6,
-                                        WORD(1),
-                                        WORD(7),
-                                        WORD(GAP),
-                                        WORD(8),
-                                        WORD(11),
-                                        WORD(GATT),
-                                        WORD(12),
-                                        WORD(16),
-                                        WORD(DEVICE_INFORMATION)};
 static const uint8_t write_reply[] = {ATT_PACKET(1), ATT_WRITE_REPLY};
 static const uint8_t zero_reply[] = {ATT_PACKET(2), ATT_READ_REPLY, 0};
 static const uint8_t error_reply[] = {ATT_PACKET(5), ATT_ERROR, ATT_READ_BY_TYPE, WORD(3),
@@ -34,19 +22,8 @@ static const uint8_t error_reply[] = {ATT_PACKET(5), ATT_ERROR, ATT_READ_BY_TYPE
 #pragma const_seg()
 
 const uint8_t word_reply[] = {ATT_PACKET(3), ATT_READ_REPLY, WORD(1)};
-static const uint8_t configuration_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1,
-                                              WORD(SERVICE_CHANGED_CCCD),
-                                              WORD(CLIENT_CONFIGURATION)};
-static const uint8_t descriptor_reply[] = {
-    ATT_PACKET(10), ATT_FIND_INFORMATION_REPLY, 1, WORD(SERIAL_TX_CCCD), WORD(CLIENT_CONFIGURATION),
-    WORD(16),       WORD(GATT_DECLARATION)};
-/* Bits of the properties of a characteristic. */
-enum { WRITE = 8, NOTIFY = 16 };
-static const uint8_t serial_tx_reply[] = {
-    ATT_PACKET(23), ATT_READ_BY_TYPE_REPLY, 21, WORD(13), NOTIFY, WORD(14), SERIAL_UUID(3)};
-static const uint8_t serial_rx_reply[] = {
-    ATT_PACKET(23), ATT_READ_BY_TYPE_REPLY, 21, WORD(16), WRITE, WORD(17), SERIAL_UUID(2)};
-
+static const uint8_t information_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1, WORD(0),
+                                            WORD(0)};
 AttBearer att_live_bearer(void)
 {
     const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
@@ -73,7 +50,7 @@ static void send_acl(const uint8_t *packet, unsigned size)
 }
 
 /* A reply that needs no change besides the bearer. */
-static void send_fixed(const uint8_t *reply, unsigned size)
+void att_send_fixed(const uint8_t *reply, unsigned size)
 {
     uint8_t buffer[SHORT_REPLY];
     load_reply(buffer, reply, size);
@@ -112,11 +89,6 @@ void att_mtu(unsigned mtu)
     send_acl(reply, sizeof mtu_reply);
 }
 
-void att_services(void)
-{
-    send_fixed(service_reply, sizeof service_reply);
-}
-
 void le_request_parameters(void)
 {
     if (host_state.pending)
@@ -141,36 +113,20 @@ void att_error(uint16_t handle, uint8_t request, uint8_t error)
     send_acl(reply, sizeof error_reply);
 }
 
-void att_serial_characteristic(uint16_t start)
-{
-    if (start == SERIAL_SERVICE)
-        send_fixed(serial_tx_reply, sizeof serial_tx_reply);
-    else
-        send_fixed(serial_rx_reply, sizeof serial_rx_reply);
-}
-
-void att_descriptors(uint16_t start)
-{
-    if (start == SERVICE_CHANGED_CCCD)
-        send_fixed(configuration_reply, sizeof configuration_reply);
-    else
-        send_fixed(descriptor_reply, sizeof descriptor_reply);
-}
-
 void att_descriptor(uint16_t handle, uint16_t uuid)
 {
     uint8_t reply[SHORT_REPLY];
-    load_reply(reply, configuration_reply, sizeof configuration_reply);
+    load_reply(reply, information_reply, sizeof information_reply);
     reply[ATT_VALUE + 1] = handle;
     reply[ATT_VALUE + 2] = handle >> 8;
     reply[ATT_VALUE + 3] = uuid;
     reply[ATT_VALUE + 4] = uuid >> 8;
-    send_acl(reply, sizeof configuration_reply);
+    send_acl(reply, sizeof information_reply);
 }
 
 void att_write_complete(void)
 {
-    send_fixed(write_reply, sizeof write_reply);
+    att_send_fixed(write_reply, sizeof write_reply);
 }
 
 void att_read_word(uint16_t value)
@@ -183,7 +139,7 @@ void att_read_word(uint16_t value)
 
 void att_read_zero(void)
 {
-    send_fixed(zero_reply, sizeof zero_reply);
+    att_send_fixed(zero_reply, sizeof zero_reply);
 }
 
 void att_blob(const uint8_t *value, uint8_t length)

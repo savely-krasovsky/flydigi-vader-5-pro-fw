@@ -30,19 +30,6 @@ typedef struct {
 
 _Static_assert(sizeof(LeRequest) == 6, "LE request fields");
 
-enum { LE_HID_PROFILE = 1, LE_SERIAL_PROFILE = 4 };
-
-/* SERIAL_SERVICE begins the service of the serial profile. The others are the
- * handles of descriptors that switch notifications on. The two profiles number
- * their attributes separately. */
-enum {
-    SERVICE_CHANGED_CCCD = 11,
-    SERIAL_SERVICE = 12,
-    SERIAL_TX_CCCD = 15,
-    HID_UART_CCCD = 41,
-    HID_BATTERY_CCCD = 50,
-};
-
 /* Where a reply goes, little endian. The handle is without its flag bits. */
 typedef struct {
     uint8_t handle[2], channel[2];
@@ -68,11 +55,8 @@ typedef struct AclPrimary AclPrimary;
 typedef struct AclReplies AclReplies;
 
 void att_mtu(unsigned mtu);
-void att_services(void);
 void le_request_parameters(void);
 void att_error(uint16_t handle, uint8_t request, uint8_t error);
-void att_serial_characteristic(uint16_t start);
-void att_descriptors(uint16_t start);
 void att_descriptor(uint16_t handle, uint16_t uuid);
 void att_write_complete(void);
 /* Reply with the high byte of value and a zero. */

@@ -1,12 +1,7 @@
-#include "sdk/btstack/attributes.h"
-#include "base/state.h"
-#include "sdk/btstack/acl_reply.h"
-#include "include_lib/btstack/att.h"
-#include "include_lib/btstack/att_packet.h"
 #include "include_lib/btstack/gatt.h"
-#include "include_lib/btstack/gatt_database.h"
-#include "sdk/btstack/host_state.h"
-#include "sdk/btstack/le_session.h"
+#include "apps/gamepad/bt/gatt_database.h"
+#include "apps/gamepad/link/board.h"
+#include "base/state.h"
 #include "include_lib/btstack/product.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
@@ -20,7 +15,7 @@ MODULE_STATE volatile uint8_t touch_report_read;
 
 _Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < ATT_READ_CAPACITY,
                "Report prefix");
-_Static_assert(ATT_VALUE + sizeof le_session.advertisement.text < ATT_READ_CAPACITY, "Full name");
+_Static_assert(ATT_VERSION_LENGTH <= ATT_TEXT_CAPACITY, "Firmware revision text");
 
 /* The host refreshes this reply from Main on every read. */
 typedef struct {
@@ -32,10 +27,9 @@ _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
                "GATT firmware revision");
 MODULE_STATE VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
 
-static void read_version(AclPrimary *reply)
+static void read_version(uint8_t *buffer, char *text)
 {
     uint16_t version = main_version();
-    char *text = reply->scratch->version;
     text[0] = '0' | (version >> 12);
     text[1] = '.';
     text[2] = '0' | ((version >> 8) & 15);
@@ -43,13 +37,12 @@ static void read_version(AclPrimary *reply)
     text[4] = '0' | ((version >> 4) & 15);
     text[5] = '.';
     text[6] = '0' | (version & 15);
-    memcpy(firmware_revision.text, text, sizeof reply->scratch->version);
+    memcpy(firmware_revision.text, text, sizeof firmware_revision.text);
 
     /* What goes out is the size in the header of the reply. */
     const uint8_t *source = (const uint8_t *)&firmware_revision;
     uint16_t size = (uint8_t)(firmware_revision.header[ACL_SIZE] + L2CAP_SIZE) |
                     (firmware_revision.header[ACL_SIZE + 1] << 8);
-    uint8_t *buffer = *reply->main;
     for (unsigned i = 0; i < sizeof firmware_revision; i++)
         buffer[i] = source[i];
     att_set_bearer(buffer, att_live_bearer());
@@ -62,20 +55,18 @@ static void read_name(void)
     connection_set_peer(1);
     /* This can switch tasks, so the name and the bearer are read after it. */
     task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
-    uint8_t length = le_session.advertisement.length - 1;
-    const uint8_t *name = (const uint8_t *)le_session.advertisement.text;
-    att_send_value(ATT_READ_REPLY, name, length, att_live_bearer());
+    att_reply_name();
 }
 
 /* The attribute at this handle returns the label of the image service with the
  * battery level in place of its first letter. */
-static void read_battery(const AttBearer *bearer, uint8_t *buffer)
+static void read_battery(AttBearer bearer, uint8_t *buffer)
 {
     enum { PERCENT_FULL = 100 };
     uint8_t reply[sizeof image_block_name];
     memcpy(reply, image_block_name, sizeof reply);
-    reply[ATT_VALUE] = le_session.enabled ? PERCENT_FULL : 0;
-    att_send_reply(buffer, reply, sizeof reply, *bearer);
+    reply[ATT_VALUE] = att_server_enabled() ? PERCENT_FULL : 0;
+    att_send_reply(buffer, reply, sizeof reply, bearer);
 }
 
 typedef struct {
@@ -92,13 +83,14 @@ static const FixedValue fixed_values[] = {
     FIXED(38, third_contact),     FIXED(40, third_report_id),     FIXED(45, image_identity_name),
 };
 
-static void read_hid_value(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
+static void read_hid_value(unsigned handle, AttBearer bearer, uint8_t *buffer,
+                           char text[ATT_TEXT_CAPACITY])
 {
     enum { NAME = 3, REVISION = 14, REPORT_MAP_COPY = 28, BATTERY_VALUE = 49 };
     for (unsigned i = 0; i < sizeof fixed_values / sizeof *fixed_values; ++i) {
         const FixedValue *value = &fixed_values[i];
         if (value->handle == handle) {
-            att_send_reply(*reply->main, value->reply, value->size, *bearer);
+            att_send_reply(buffer, value->reply, value->size, bearer);
             return;
         }
     }
@@ -107,11 +99,11 @@ static void read_hid_value(unsigned handle, const AttBearer *bearer, AclPrimary 
             read_name();
             break;
         case REVISION:
-            read_version(reply);
+            read_version(buffer, text);
             break;
         case REPORT_MAP_HANDLE:
         case REPORT_MAP_COPY:
-            att_send_value(ATT_READ_REPLY, touch_report, READ_PAYLOAD, *bearer);
+            att_send_value(ATT_READ_REPLY, touch_report, READ_PAYLOAD, bearer);
             break;
         case 39:
             att_read_word(1);
@@ -121,7 +113,7 @@ static void read_hid_value(unsigned handle, const AttBearer *bearer, AclPrimary 
             att_read_word(0);
             break;
         case BATTERY_VALUE:
-            read_battery(bearer, *reply->main);
+            read_battery(bearer, buffer);
             break;
         default:
             att_read_zero();
@@ -129,23 +121,22 @@ static void read_hid_value(unsigned handle, const AttBearer *bearer, AclPrimary 
     }
 }
 
-void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
+void gatt_read(uint16_t handle, AttBearer bearer, uint8_t *buffer, char text[ATT_TEXT_CAPACITY])
 {
     if (peers_state()->flashplay.pair == LE_SERIAL_PROFILE) {
         att_read_zero();
-        le_session.subscribed = 1;
-        connection_set_peer(1);
+        att_subscribe();
     } else if (peers_state()->flashplay.pair == LE_HID_PROFILE) {
-        read_hid_value(handle, bearer, reply);
+        read_hid_value(handle, bearer, buffer, text);
     }
 }
 
-void att_read_blob(uint16_t handle)
+void gatt_read_blob(uint16_t handle, const LeRequest *range)
 {
     if (handle != REPORT_MAP_HANDLE)
         return;
     touch_report_read = 1;
-    unsigned offset = le_session.request.end;
+    unsigned offset = range->end;
     if (offset > sizeof touch_report) {
         enum { INVALID_OFFSET = 7 };
         att_error(handle, ATT_READ_BLOB, INVALID_OFFSET);
@@ -158,6 +149,6 @@ void att_read_blob(uint16_t handle)
         att_blob(value, READ_PAYLOAD);
     } else {
         att_blob(value, remaining);
-        host_state.control = 1;
+        att_control_ready();
     }
 }

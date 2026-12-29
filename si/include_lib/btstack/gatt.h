@@ -2,6 +2,7 @@
 #define SI_GATT_H
 
 #include "include_lib/btstack/att_packet.h"
+#include <stdbool.h>
 
 /* UUIDs of attribute types, services and characteristics. */
 enum {
@@ -35,13 +36,23 @@ enum {
 /* An error code, and the end of an open range of handles. */
 enum { NOT_FOUND = 10, LAST_HANDLE = 0xffff };
 
-enum { READ_PAYLOAD = 22, REPORT_MAP_HANDLE = 21 };
-
-/* The serial profile fits a packet of 128 bytes into a notification. */
-enum { DEFAULT_MTU = 23, SERIAL_MTU = 133 };
+enum { DEFAULT_MTU = 23 };
 
 void att_receive(const AttQuery *query, AclReplies *replies);
 /* Ask the central for the connection parameters that this device wants. */
 void att_update_parameters(void);
+void att_reply_name(void);
+bool att_server_enabled(void);
+void att_subscribe(void);
+void att_control_ready(void);
+
+/* The profile answers each request synchronously. The bearer and handle
+ * were captured on receipt. The range can change during a callback.
+ * The host owns the reply and scratch buffers for the duration of the call. */
+void gatt_discover(const AttQuery *query, const LeRequest *range, uint8_t *buffer);
+void gatt_read(uint16_t handle, AttBearer bearer, uint8_t *buffer, char text[ATT_TEXT_CAPACITY]);
+void gatt_read_blob(uint16_t handle, const LeRequest *range);
+void gatt_write_request(uint16_t handle, const uint8_t *value, int length);
+void gatt_write_command(const uint8_t *value, int length, uint8_t transfer[ATT_TRANSFER_SIZE]);
 
 #endif

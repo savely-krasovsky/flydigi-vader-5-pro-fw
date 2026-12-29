@@ -1,4 +1,4 @@
-#include "include_lib/btstack/gatt_database.h"
+#include "apps/gamepad/bt/gatt_database.h"
 #include "base/hid_items.h"
 #include "include_lib/btstack/gatt.h"
 #include "include_lib/btstack/le_packet.h"
@@ -37,6 +37,39 @@ const SerialLiterals serial_literals = {
 #define GAMEPAD_UUID(id)                                                                           \
     0xab, 0x89, 0x67, 0x45, 0x23, 1, 0x88, 0x88, 0x66, 0x66, 0x11, 0x11, id, 0, 0x68, 0x91
 #define PROFILE_UUID(id) 0x12, id, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0
+
+/* Short discovery replies use the current bearer, even if it changed
+ * while the host was processing this request. */
+enum { WRITE = 8, NOTIFY = 16 };
+// clang-format off
+static ATT_REPLY(service_reply, ATT_READ_GROUP_REPLY, 6, GROUP(1, 7, GAP), GROUP(8, 11, GATT),
+                 GROUP(12, 16, DEVICE_INFORMATION));
+static ATT_REPLY(descriptor_reply, ATT_FIND_INFORMATION_REPLY, 1,
+                 DESCRIPTOR(SERIAL_TX_CCCD, CLIENT_CONFIGURATION), DESCRIPTOR(16, GATT_DECLARATION));
+static ATT_REPLY(serial_tx_reply, ATT_READ_BY_TYPE_REPLY, 21, WORD(13), NOTIFY, WORD(14), SERIAL_UUID(3));
+static ATT_REPLY(serial_rx_reply, ATT_READ_BY_TYPE_REPLY, 21, WORD(16), WRITE, WORD(17), SERIAL_UUID(2));
+// clang-format on
+
+void att_services(void)
+{
+    att_send_fixed(service_reply, sizeof service_reply);
+}
+
+void att_serial_characteristic(uint16_t start)
+{
+    if (start == SERIAL_SERVICE)
+        att_send_fixed(serial_tx_reply, sizeof serial_tx_reply);
+    else
+        att_send_fixed(serial_rx_reply, sizeof serial_rx_reply);
+}
+
+void att_descriptors(uint16_t start)
+{
+    if (start == SERVICE_CHANGED_CCCD)
+        att_descriptor(SERVICE_CHANGED_CCCD, CLIENT_CONFIGURATION);
+    else
+        att_send_fixed(descriptor_reply, sizeof descriptor_reply);
+}
 
 // clang-format off
 ATT_REPLY(found_gatt, ATT_FIND_BY_TYPE_REPLY, WORD(8), WORD(11));

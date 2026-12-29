@@ -30,12 +30,12 @@ static inline int att_write_length(const uint8_t *packet)
 /* The longest replies are lists of characteristics: the size of an entry, and
  * then six entries of 7 bytes or two of 21. */
 enum { ATT_TEMPLATE_CAPACITY = ATT_VALUE + 1 + 6 * 7 };
+/* The ACL dispatcher lends the profile a scratch area for a short text
+ * on reads, and one after the short reply for application data on writes. */
+enum { ATT_TEXT_CAPACITY = 7, ATT_TRANSFER_SIZE = 16 };
 enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 
 #define ATT_PACKET(size) LE_PACKET(ATT_CID, size)
-#define SERIAL_UUID(id)                                                                            \
-    0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3, 0xa3, 0xb5, id, 0, 0x40, 0x6e
-
 #define ATT_REPLY(name, opcode, ...)                                                               \
     const uint8_t name[] = {ATT_PACKET(1 + sizeof((uint8_t[]){__VA_ARGS__})), opcode, __VA_ARGS__}
 
@@ -49,6 +49,8 @@ static inline void att_set_bearer(uint8_t *reply, AttBearer bearer)
 
 /* The handle and the channel of the last request that arrived. */
 AttBearer att_live_bearer(void);
+/* Send a short template on the live channel. */
+void att_send_fixed(const uint8_t *reply, unsigned size);
 /* Copy a reply to buffer, which is on the stack of the caller, and send it. */
 void att_send_reply(uint8_t *buffer, const uint8_t *reply, unsigned size, AttBearer bearer);
 /* Send up to 244 bytes of an attribute. opcode is that of the reply. */
