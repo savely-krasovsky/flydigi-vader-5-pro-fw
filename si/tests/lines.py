@@ -55,8 +55,9 @@ def source_lines(elf):
     {file: {line: [range of addresses]}}."""
     lines = defaultdict(lambda: defaultdict(list))
     for start, end, file, line in line_table(elf):
-        # Headers of the compiler have a path from the root of the checkout.
-        if (SOURCES / file).is_file():
+        # Compiler headers use paths from the checkout root. With a separate
+        # output directory, generated sources can have absolute paths.
+        if not file.is_absolute() and (SOURCES / file).is_file():
             lines[file.as_posix()][line].append(range(start, end))
     return lines
 

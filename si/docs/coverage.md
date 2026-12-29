@@ -74,10 +74,11 @@ never run. The factory repeats the query in every caller. Here it is one
 
 * Every caller of the [queue sender](../kernel/queue.c) passes zero ticks, so
   the factory's code to wait for space never runs. This image has none.
-* The [tables of initializers](../linker/init.ld) that `app_core` walks are
-  empty, and so are the table of [static timers](../kernel/timer_list.c) and
-  that of [synchronous TWS calls](../bluetooth/tws_call.c). These loops account
-  for 12, 28 and 52 bytes.
+* The three [initializer tables](../linker/init.ld) that `app_core` walks
+  after `board_init` are empty. So are the tables of
+  [static timers](../kernel/timer_list.c) and
+  [synchronous TWS calls](../bluetooth/tws_call.c). These loops account for
+  12, 28 and 52 bytes.
 
 ### Memory
 
