@@ -4,6 +4,7 @@
 #include "storage/backend.h"
 #include "storage/file.h"
 #include "storage/header.h"
+#include "system/syscfg_id.h"
 #include <string.h>
 
 const char config_path[] = "mnt/sdfile/app/cfg_tool.bin";
@@ -30,7 +31,7 @@ _Static_assert(sizeof(ConfigRecord) == 8 && offsetof(ConfigRecord, data) == 4,
                "configuration lookup");
 
 ConfigFiles config_regions;
-const IndexedRecord indexed_records[] = {{RECORD_BT_NAME, 32, 20}};
+const IndexedRecord indexed_records[] = {{CFG_BT_NAME, 32, 20}};
 
 int config_start(void)
 {

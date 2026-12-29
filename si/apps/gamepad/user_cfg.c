@@ -1,9 +1,10 @@
 #include "apps/gamepad/user_cfg.h"
+#include "apps/gamepad/include/records.h"
 #include "base/state.h"
 #include "btctrler/bytes.h"
 #include "btctrler/radio_setup.h"
 #include "driver/random.h"
-#include "storage/router.h"
+#include "system/syscfg_id.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -59,7 +60,7 @@ _Static_assert(sizeof(EchoCancellation) == 36 && offsetof(EchoCancellation, dac_
 static void load_name(char *scratch)
 {
     size_t capacity = sizeof bluetooth_settings.name;
-    int size = records_read(RECORD_BT_NAME, scratch, capacity);
+    int size = records_read(CFG_BT_NAME, scratch, capacity);
     if (size < 0)
         return;
     memset(bluetooth_settings.name, 0, capacity);
@@ -77,7 +78,7 @@ static void load_power(void)
     /* Volatile keeps both writes, which the comparison with the factory image
      * tells apart. */
     volatile uint8_t *rf_power = &user_config.settings.rf_power;
-    if (records_read(RECORD_RF_POWER, &user_config.settings.rf_power, sizeof *rf_power) < 0)
+    if (records_read(CFG_BT_RF_POWER_ID, &user_config.settings.rf_power, sizeof *rf_power) < 0)
         *rf_power = RF_POWER;
     /* This board has the same power whatever the record says. */
     *rf_power = RF_POWER;
@@ -89,7 +90,7 @@ static void load_gains(EchoCancellation *aec)
 {
     enum { DEFAULT_MIC_GAIN = 6, DEFAULT_DAC_GAIN = 22, DEFAULT_USB_MIC_GAIN = 7 };
     UserSettings *settings = &user_config.settings;
-    if (records_read(RECORD_AEC, aec, sizeof *aec) > 0) {
+    if (records_read(CFG_AEC_ID, aec, sizeof *aec) > 0) {
         settings->mic_gain = aec->mic_gain;
         settings->dac_gain = aec->dac_gain;
     } else {
@@ -122,20 +123,20 @@ static const uint8_t erased_address[BT_ADDRESS_BYTES] = {0xff, 0xff, 0xff, 0xff,
 static void replace_address(uint8_t address[BT_ADDRESS_BYTES])
 {
     random_fill_words(address, BT_ADDRESS_BYTES);
-    records_write(RECORD_ADDRESS, address, BT_ADDRESS_BYTES);
+    records_write(CFG_BT_MAC_ADDR, address, BT_ADDRESS_BYTES);
 }
 
 static void load_address(void)
 {
     uint8_t address[BT_ADDRESS_BYTES];
     const uint8_t zero[BT_ADDRESS_BYTES] = {0};
-    if (records_read(RECORD_ADDRESS, address, sizeof address) != sizeof address ||
+    if (records_read(CFG_BT_MAC_ADDR, address, sizeof address) != sizeof address ||
         !memcmp(address, erased_address, sizeof address) || !memcmp(address, zero, sizeof address))
         replace_address(address);
 
     /* Read again, so the two are the same unless the record cannot be written. */
     uint8_t *test = user_config.test_address;
-    records_read(RECORD_ADDRESS, test, BT_ADDRESS_BYTES);
+    records_read(CFG_BT_MAC_ADDR, test, BT_ADDRESS_BYTES);
     if (!memcmp(test, erased_address, BT_ADDRESS_BYTES))
         replace_address(test);
     memcpy(bluetooth_settings.address, address, sizeof address);
@@ -151,13 +152,13 @@ void user_config_load(void)
     char scratch[NAME_WORKSPACE] = {0};
     load_name(scratch);
     uint8_t *code = bluetooth_settings.pair_code;
-    if (records_read(RECORD_TWS_CODE, code, sizeof bluetooth_settings.pair_code) < 0)
+    if (records_read(CFG_TWS_PAIR_CODE_ID, code, sizeof bluetooth_settings.pair_code) < 0)
         code[0] = code[1] = DEFAULT_PAIR_CODE;
     load_power();
     load_gains(&aec);
     set_board_values();
     load_address();
-    if (records_read(RECORD_LRC, &window, SNIFF_RECORD_BYTES) > 0)
+    if (records_read(CFG_LRC_ID, &window, SNIFF_RECORD_BYTES) > 0)
         radio_sniff_configure(&window);
     radio_sniff_init();
 }

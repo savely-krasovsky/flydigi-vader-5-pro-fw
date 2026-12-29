@@ -3,6 +3,7 @@
 #include "driver/crc.h"
 #include "kernel/init.h"
 #include "storage/backend.h"
+#include "system/syscfg_id.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -29,23 +30,23 @@ static bool boot_address(void *data)
 
 static inline bool user_key(RecordKey key)
 {
-    return key >= RECORD_USER_FIRST && key <= RECORD_USER_LAST;
+    return key >= CFG_USER_DEFINE_BEGIN && key <= CFG_USER_DEFINE_END;
 }
 
 static inline bool vm_only(RecordKey key)
 {
-    return key >= RECORD_VM_FIRST && key <= RECORD_VM_LAST;
+    return key >= CFG_STORE_VM_ONLY_BEGIN && key <= CFG_STORE_VM_ONLY_END;
 }
 
 static inline bool file_only(RecordKey key)
 {
-    return key >= RECORD_FILE_FIRST && key <= RECORD_FILE_LAST;
+    return key >= CFG_STORE_BIN_ONLY_BEGIN && key <= CFG_STORE_BIN_ONLY_END;
 }
 
 int records_read(RecordKey key, void *data, uint16_t size)
 {
     int result = 0;
-    if (key == RECORD_ADDRESS) {
+    if (key == CFG_BT_MAC_ADDR) {
         if (size < BOOT_ADDRESS_BYTES)
             return 0;
         if (boot_address(data))

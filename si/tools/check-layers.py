@@ -71,6 +71,8 @@ def directory_of(name, layers, public=()):
     if name in public:
         if name in ("system/init.h", "system/os/os_api.h", "system/task.h"):
             return "kernel"
+        if name == "system/syscfg_id.h":
+            return "storage"
         if name.split("/", 1)[0] in BLUETOOTH:
             return "include_lib"
     parent = name.rpartition("/")[0]
@@ -144,7 +146,8 @@ def check(root, layers=None, mutual=None, *, sdk=None):
             target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {included}:"
             # With a JieLi SDK these paths can skip the public SI declarations.
-            if included.startswith(("asm/", "generic/", "os/")) or included in ("jieli_types.h", "init.h"):
+            if (included.startswith(("asm/", "generic/", "os/"))
+                    or included in ("jieli_types.h", "init.h", "syscfg_id.h")):
                 findings.append(f"{where} {JIELI_RULE}")
                 continue
             if (included.startswith(("sdk/", "compat/", "include_lib/", "/"))

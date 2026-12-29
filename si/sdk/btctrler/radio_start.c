@@ -15,6 +15,7 @@
 #include "driver/crc.h"
 #include "driver/delay.h"
 #include "storage/router.h"
+#include "system/syscfg_id.h"
 #include <string.h>
 
 /* Zero turns the messages off. */
@@ -26,7 +27,7 @@ static void radio_restore_offset(void)
     OscillatorRecord record;
     radio_config.oscillator_offset = 0;
     radio_config.calibrated = 0;
-    if ((uint8_t)records_read(RECORD_OSCILLATOR, &record, sizeof record) != sizeof record ||
+    if ((uint8_t)records_read(CFG_BT_FRE_OFFSET, &record, sizeof record) != sizeof record ||
         record.crc != crc16(&record.offset, sizeof record.offset))
         return;
 
@@ -74,6 +75,9 @@ static void radio_prepare(void)
     WIRELESS_ANALOG[ANALOG_DETECTOR] |= DETECTOR_ENABLE;
     radio_restore_offset();
 }
+
+/* SI stores its radio trim at 93. Earphone 0.2.1 assigns CFG_BT_TRIM_INFO to 94. */
+enum { RECORD_RADIO_TRIM = 93 };
 
 static bool radio_restore_trim(uint8_t *record)
 {

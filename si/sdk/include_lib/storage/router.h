@@ -4,23 +4,6 @@
 #include <stdint.h>
 
 typedef uint16_t RecordKey;
-enum {
-    RECORD_USER_FIRST = 1,
-    RECORD_USB_MIC_GAIN = 6,
-    RECORD_USER_LAST = 49,
-    RECORD_VM_FIRST = 50,
-    RECORD_RADIO_TRIM = 93,
-    RECORD_VM_LAST = 99,
-    RECORD_BT_NAME = 101,
-    RECORD_ADDRESS = 102,
-    RECORD_OSCILLATOR = 110,
-    RECORD_FILE_FIRST = 512,
-    RECORD_RF_POWER = 601,
-    RECORD_TWS_CODE = 602,
-    RECORD_AEC = 604,
-    RECORD_LRC = 607,
-    RECORD_FILE_LAST = 700
-};
 
 int records_start(void);
 int records_read(RecordKey key, void *data, uint16_t size);

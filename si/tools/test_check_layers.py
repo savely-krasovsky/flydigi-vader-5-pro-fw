@@ -181,7 +181,7 @@ def check_jieli_headers():
     for name in (board, "cpu/br23/clock.c", "include_lib/driver/clock.h"):
         relative = name.removeprefix("include_lib/")
         for path in ("asm/spi.h", "asm/cpu.h", "generic/typedef.h", "os/os_api.h",
-                     "jieli_types.h", "init.h"):
+                     "jieli_types.h", "init.h", "syscfg_id.h"):
             expect({name: f'#include "{path}"\n#include <{path}>\n'},
                    (f"{relative}:1:", check_layers.JIELI_RULE),
                    (f"{relative}:2:", check_layers.JIELI_RULE))
@@ -191,6 +191,8 @@ def check_jieli_headers():
             "include_lib/system/os/os_api.h": "void os_time_dly(int time_tick);\n",
             "kernel/task.c": '#include "system/os/os_api.h"\n',
             "apps/gamepad/user.c": '#include "system/os/os_api.h"\n',
+            "include_lib/system/syscfg_id.h": "#define CFG_BT_NAME 101\n",
+            "storage/router.c": '#include "system/syscfg_id.h"\n',
             "kernel/task_config.c": '#include "system/task.h"\n',
             board: '#include "driver/cpu/br23/asm/spi.h"\n#include "system/init.h"\n',
             "lib/curve.c": '#include <sys/types.h>\n#include "uECC.h"\n'})

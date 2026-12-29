@@ -5,6 +5,7 @@
 
 /* Keys in the gamepad's existing VM and configuration files. */
 enum {
+    RECORD_USB_MIC_GAIN = 6,
     RECORD_MODEL = 21,
     RECORD_LE_PEERS = 104,
     RECORD_LAST_PEER = 116,

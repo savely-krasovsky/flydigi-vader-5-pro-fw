@@ -61,10 +61,10 @@ It checks their contents and the exact public headers. Rebuild an older kit
 before using it with this application.
 
 An unpacked [JieLi AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
-supplies GPIO, SPI, charger, power, clock, initcall and HCI transport headers,
-the ROM map and two libraries. The [adapters](../si/compat/) still need
-`si/sdk/`. Check the headers first, then try the libraries separately.
-For Earphone 0.2.1 stop after the header build.
+supplies GPIO, SPI, charger, power, clock, initcall, HCI transport and
+configuration headers, the ROM map and two libraries. The [adapters](../si/compat/)
+still need `si/sdk/`. Check the headers first, then try the libraries
+separately. For Earphone 0.2.1 stop after the header build.
 
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
@@ -90,6 +90,11 @@ both sets of headers and compares the objects. Event handlers receive a
 pointer, so this check cannot validate the [event layout](../si/sdk/include_lib/system/event.h).
 SI and Earphone 0.2.1 use 20 bytes with `consumed` at offset 1.
 AC63 0.4.0 through 2.4.0 use 24 bytes with `consumed` at offset 2.
+
+Keep [gamepad record IDs](../si/apps/gamepad/include/records.h) when updating.
+Earphone uses 104 for system volume and 93 for DAC trim. SI stores paired
+LE devices and radio calibration there. AC63 2.4 also uses some of the
+gamepad profile IDs for its BLE database.
 
 `check-sdk-board` compares SPI and charger settings and clock callback
 registrations. Check pins separately. SPI2 must drive only PB10 because

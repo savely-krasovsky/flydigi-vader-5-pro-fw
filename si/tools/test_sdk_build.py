@@ -154,6 +154,7 @@ def check_vendor_headers(root, env):
         out / "sdk/kernel/tick.o": asm / "clock.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",
+        out / "apps/gamepad/user_cfg.o": kit / "include_lib/system/syscfg_id.h",
         out / "sdk/btctrler/transport.o": hci,
     }
     for header in targets.values():
@@ -176,6 +177,14 @@ def check_vendor_headers(root, env):
         required = {str(header), str(types), str(ROOT / "si/compat" / header.relative_to(kit))}
         assert required.issubset(deps), (obj, required.difference(deps))
         assert os.fsencode(ROOT / "si/compat") not in obj.read_bytes(), f"Adapter path in {obj}"
+    # A changed ID would silently use another record on existing boards.
+    ids = kit / "include_lib/system/syscfg_id.h"
+    original = ids.read_text()
+    ids.write_text(original + "\n#undef CFG_BT_MAC_ADDR\n#define CFG_BT_MAC_ADDR 103\n")
+    os.utime(ids, (1, 1))
+    result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True, text=True)
+    assert result.returncode and "SI configuration IDs" in result.stderr, result.stderr
+    ids.write_text(original)
     hci.write_text("typedef struct { int register_packet_handler, send_packet; } hci_transport_t;\n")
     os.utime(hci, (1, 1))  # Extracting the next version may preserve an older timestamp.
     result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True, text=True)

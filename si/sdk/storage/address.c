@@ -7,11 +7,12 @@
 #include "storage/backend.h"
 #include "storage/file.h"
 #include "storage/header.h"
+#include "system/syscfg_id.h"
 #include <stdbool.h>
 #include <string.h>
 
 const char address_path[] = "mnt/sdfile/app/btif";
-const AddressSlot address_slots[] = {{RECORD_ADDRESS, 6}, {RECORD_OSCILLATOR, 6}, {0, 0}};
+const AddressSlot address_slots[] = {{CFG_BT_MAC_ADDR, 6}, {CFG_BT_FRE_OFFSET, 6}, {0, 0}};
 
 enum {
     NO_MEMORY = -240,

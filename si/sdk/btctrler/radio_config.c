@@ -7,6 +7,7 @@
 #include "driver/br23.h"
 #include "driver/crc.h"
 #include "storage/router.h"
+#include "system/syscfg_id.h"
 
 RadioConfig radio_config = {
     .ldo = 3,
@@ -70,7 +71,7 @@ void radio_save_offset(void)
         OscillatorRecord record;
         record.offset = radio_config.oscillator_offset;
         record.crc = crc16(&record.offset, sizeof record.offset);
-        records_write(RECORD_OSCILLATOR, &record, sizeof record);
+        records_write(CFG_BT_FRE_OFFSET, &record, sizeof record);
     }
 }
 
