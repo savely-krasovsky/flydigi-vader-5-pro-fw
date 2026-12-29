@@ -4,12 +4,12 @@ import itertools
 import random
 from collections import Counter
 
-from addresses import field, size
+from addresses import at, field, size
 from kernel import (ITEMS, LIST, LOCK_DEPTH, MAX, PENDING_READY, QUEUE, RUNNING,
                     SCHEDULER_WINDOWS, STORAGE, TICKS, TIMER, WRAPS, empty, members, seed_scheduler,
                     switch)
 from machine import Machine, require
-from pointers import LinkedAddress, PointerBindings, moved_pointers
+from pointers import LinkedAddress, PointerBindings, moved_pointers, physical
 
 ABORTED = field("Task.delay_aborted")
 COUNT = field("Queue.count")
@@ -28,6 +28,7 @@ class KernelPair:
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))
         self.tasks = set()
+        self.pool_snapshots = {}
 
     def address(self, name):
         """Where a symbol, or an Address, is in each of the two images."""
@@ -53,6 +54,25 @@ class KernelPair:
         elif result:
             require(right in (left, self.moved(left)), f"{name}{args}: {left} != {right}")
         self.check(name)
+        return self.named_pointer(left, right) if result else left
+
+    def read_pointer(self, address):
+        """Read a pointer that a later call can use in both images."""
+        left, = self.factory.read(address, "I")
+        right, = self.rebuilt.read(address, "I")
+        require(right in (left, self.moved(left)), f"Pointer at {address:#x}: {left} != {right}")
+        return self.named_pointer(left, right)
+
+    def named_pointer(self, left, right):
+        """Keep the symbol on a pointer that changed with its containing object."""
+        if left != right and self.factory.image:
+            target = physical(left)
+            location = self.factory.image.object_at(target)
+            if location:
+                symbol, offset = location
+                address = at(symbol) + offset + (left - target)
+                if symbol in self.rebuilt.symbols and self.rebuilt.at(address) == right:
+                    return address
         return left
 
     def follow_task(self, task):
@@ -71,6 +91,26 @@ class KernelPair:
             if 0 <= offset <= size - 4:
                 data = data[:offset] + bytes(4) + data[offset+4:]
         return data
+
+    def compare_pool(self, name, start, length, *, translate=None, retained=None):
+        """A short packet can overwrite only part of an old list link.
+        Its padding must retain exactly the last checked bytes in each image."""
+        before, after = (cpu.load(start, length) for cpu in self.both)
+        address = self.factory.at(start)
+        # Keep unmodified bytes for the next call, including the parts of a
+        # header left behind when a new packet overwrites its guard.
+        expected = translate(self.rebuilt, before) if translate else before
+        expected = self.pointer_bindings.expected(address, expected)
+        if expected != after:
+            expected = moved_pointers(address, expected, after, self.moved)
+        if expected != after:
+            previous = self.pool_snapshots.get((address, length))
+            for offset, (wanted, actual) in enumerate(zip(expected, after, strict=True)):
+                if wanted != actual:
+                    mask = retained(before, offset) if retained else 0xff
+                    require(previous and before[offset] == previous[0][offset] & mask and
+                            actual == previous[1][offset] & mask, f"{name} pool at {address+offset:#x}")
+        self.pool_snapshots[address, length] = before, after
 
     def check(self, name):
         self.check_locks(name)

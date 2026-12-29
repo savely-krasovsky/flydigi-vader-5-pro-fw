@@ -96,3 +96,39 @@ def test_pointer_to_moved_state():
         pack("<3I", 0x7410, 0x7310, 7)
     # Only whole words hold pointers.
     assert moved_pointers(66, before, pack("<3I", 0x7410, 5, 7), moved) == before
+
+
+def test_ram_object_boundaries_and_aliases():
+    from addresses import Image
+
+    source = Image("sample.elf")
+    source.entries = {}, {"first": (64, 8), "second": (72, 8)}
+    assert source.object_at(63) is None
+    assert source.object_at(71) == ("first", 7)
+    assert source.object_at(72) == ("second", 0)
+    assert source.object_at(80) is None
+    source.moves = [(64, 8, 256), (72, 8, 96)], [(96, 8, 72), (256, 8, 64)]
+    for alias in (0, ALIAS):
+        assert source.moved(alias + 64) == alias + 256
+        assert source.origin(alias + 263) == alias + 71
+        assert source.moved(alias + 72) == alias + 96
+        assert source.origin(alias + 104) == alias + 104
+
+
+def test_reused_pool_checks_each_remaining_byte():
+    pair = KernelPair("application.elf", b"", (), lambda **_: Mock())
+    pair.factory.at.return_value = pair.rebuilt.at.return_value = 64
+    pair.rebuilt.image.moved.side_effect = lambda value: 0x12344 if value == 0x45678 else value
+
+    def check(a, b):
+        pair.factory.load.return_value = pack("<I", a)
+        pair.rebuilt.load.return_value = pack("<I", b)
+        pair.compare_pool("packet", 64, 4)
+
+    with pytest.raises(AssertionError, match="packet pool"):
+        check(0x40008, 0x10008)
+    check(0x45678, 0x12344)
+    check(0x40008, 0x10008)
+    for changed in ((0x40008, 0x20008), (0x40008, 0x10009), (0x50008, 0x10008)):
+        with pytest.raises(AssertionError, match="packet pool"):
+            check(*changed)

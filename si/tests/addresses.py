@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from bisect import bisect_right
 from functools import cache, cached_property
 from operator import itemgetter
 from pathlib import Path
@@ -136,13 +137,40 @@ class Image:
         self.located = {}
 
     @cached_property
-    def symbols(self):
+    def entries(self):
+        """Symbols and unambiguous RAM objects, including file-local state."""
+        symbols, objects = {}, {}
         with self.path.open("rb") as stream:
-            found = {}
             for symbol in ELFFile(stream).get_section_by_name(".symtab").iter_symbols():
-                if symbol.name and symbol["st_shndx"] != "SHN_UNDEF":
-                    found[symbol.name] = symbol["st_value"]
-            return found
+                if not symbol.name or symbol["st_shndx"] == "SHN_UNDEF":
+                    continue
+                start = symbols[symbol.name] = symbol["st_value"]
+                if start < 0x30000 and symbol["st_info"]["type"] == "STT_OBJECT":
+                    objects[symbol.name] = ((start, symbol["st_size"])
+                                            if symbol.name not in objects else None)
+        return symbols, {k: v for k, v in objects.items() if v}
+
+    @property
+    def symbols(self):
+        return self.entries[0]
+
+    @property
+    def objects(self):
+        return self.entries[1]
+
+    @cached_property
+    def object_ranges(self):
+        return sorted((start, start + length, name)
+                      for name, (start, length) in self.objects.items())
+
+    def object_at(self, address):
+        """The object and byte offset of a pointer into RAM."""
+        index = bisect_right(self.object_ranges, address, key=itemgetter(0)) - 1
+        if index >= 0:
+            start, end, name = self.object_ranges[index]
+            if address < end:
+                return name, address - start
+        return None
 
     @cached_property
     def layout(self):
@@ -240,25 +268,41 @@ class Image:
                     data = data[:first] + bytes(last - first) + data[last:]
         return data
 
-    def origin(self, address):
-        """Where the factory image has the state that is at address in this one."""
-        for name, variable in VARIABLES.items():
-            for offset, length, place in self.places[name]:
-                if place <= address < place + length:
-                    return variable.address + offset + address - place
+    @cached_property
+    def moves(self):
+        """Corresponding objects in the two ELFs, indexed in both directions.
+        A pointer may name a field or an element inside an object."""
+        ranges = []
+        if not self.is_reference:
+            for name, variable in VARIABLES.items():
+                for offset, length, place in self.places[name]:
+                    ranges.append((variable.address + offset, length, place))
+            if "SI_REFERENCE_ELF" in os.environ:
+                original = reference_image().objects
+                for name, (start, size) in self.objects.items():
+                    if name in original and original[name][1] == size:
+                        ranges.append((original[name][0], size, start))
+        return (sorted(ranges), sorted((b, n, a) for a, n, b in ranges))
+
+    @staticmethod
+    def translate(address, ranges):
+        address = int(address)
+        alias = address & 0x2000000
+        value = address - alias
+        index = bisect_right(ranges, value, key=itemgetter(0)) - 1
+        if index >= 0:
+            start, length, target = ranges[index]
+            if value < start + length:
+                return target + value - start + alias
         return address
 
+    def origin(self, address):
+        """Where the factory image has the state that is at address here."""
+        return self.translate(address, self.moves[1])
+
     def moved(self, address):
-        """Where the target of a pointer of the factory image is in this one,
-        if it is state that has moved."""
-        alias = address & 0x2000000
-        for name, variable in VARIABLES.items():
-            start = address - alias - variable.address
-            if 0 <= start < variable.size:
-                for offset, length, place in self.places[name]:
-                    if offset <= start < offset + length:
-                        return place + start - offset + alias
-        return address
+        """Where a factory pointer to state points in this image."""
+        return self.translate(address, self.moves[0])
 
     def follow(self, kind, path):
         """The offset and the type of what path names within a type."""
@@ -290,6 +334,7 @@ class Image:
             self.resolved[key] = self.symbols[symbol] + offset
         return self.resolved[key]
 
+    @cache
     def field(self, name):
         """The offset of "Record.field"."""
         record, _, path = name.partition(".")
@@ -297,6 +342,7 @@ class Image:
             raise KeyError(f"Several files have a {record} of their own")
         return self.follow([0, record], path)[0]
 
+    @cache
     def size(self, name):
         """The size of "Record", of "Record.field" or of a variable."""
         record, _, path = name.partition(".")
