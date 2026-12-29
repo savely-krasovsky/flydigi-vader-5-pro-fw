@@ -48,7 +48,10 @@ void att_write_request(uint16_t handle, const uint8_t *packet)
         le_session.subscribed = 1;
         connection_set_peer(1);
         pacing_set_pause_count(0);
-        serial_receive();
+        if (le_session.received) {
+            le_session.received = 0;
+            serial_receive(&le_session.write);
+        }
     } else if (peers_state()->flashplay.pair == LE_HID_PROFILE) {
         /* The answer goes first. A write of zero, which ends the
          * notifications, counts as one that starts them. */

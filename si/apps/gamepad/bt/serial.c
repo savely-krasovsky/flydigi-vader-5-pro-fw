@@ -3,7 +3,6 @@
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/le_packet.h"
-#include "bluetooth/le_session.h"
 #include "bluetooth/notification.h"
 #include "bluetooth/product.h"
 #include "kernel/task.h"
@@ -14,6 +13,7 @@
 #include "system/pacing.h"
 #include "system/peers.h"
 #include "system/rumble_profile.h"
+#include <stdbool.h>
 #include <string.h>
 
 MODULE_STATE struct {
@@ -54,13 +54,13 @@ enum { PRODUCT_REPLY_SIZE = HEADER_SIZE + sizeof(ProductInfo) + 1 };
 /* In task ticks. */
 enum { VERIFY_DELAY = 100, STATUS_DELAY = 2, STATUS_ATTEMPTS = 101 };
 
-/* The host assembles sixteen 32-byte fragments at a time. */
+/* The gamepad assembles sixteen 32-byte fragments at a time. */
 static union {
     UpdateRequest request;
     uint8_t data[2 * UPDATE_BUFFER];
 } update_buffer;
 
-/* Replies share a single buffer. The host copies each request byte
+/* Replies share a single buffer. The gamepad copies each request byte
  * directly to the corresponding reply byte before filling in the result. */
 static void copy_header(const SerialFrame *frame)
 {
@@ -99,10 +99,10 @@ static uint16_t start_image(void)
     return HEADER_SIZE + length;
 }
 
-static void product(void)
+static void product(const SerialFrame *frame)
 {
     SerialFrame *reply = &serial_link.reply;
-    copy_header(&le_session.write);
+    copy_header(frame);
     const uint8_t *label = (const uint8_t *)&serial_link.product;
     for (unsigned i = 0; i < sizeof serial_link.product; ++i)
         reply->data[i] = label[i];
@@ -153,7 +153,7 @@ static void fragment(void)
     bool full = pending == UPDATE_BUFFER;
     uint8_t error = serial_link.fragment_error;
     /* A complete, valid block goes straight to storage. Otherwise the
-     * host samples the final-fragment bit, even on a checksum error. */
+     * gamepad samples the final-fragment bit, even on a checksum error. */
     if (!(error & 1) && full) {
         store_block(pending);
         return;
@@ -205,12 +205,12 @@ static uint16_t verify_image(void)
     return HEADER_SIZE + STATUS_SIZE;
 }
 
-static inline uint16_t profile(unsigned command)
+static inline uint16_t profile(const SerialFrame *frame, unsigned command)
 {
     SerialFrame *reply = &serial_link.reply;
     if (command == SET_PROFILE)
-        rumble_set_profile(le_session.write.data[0]);
-    copy_header(&le_session.write);
+        rumble_set_profile(frame->data[0]);
+    copy_header(frame);
     for (unsigned i = 0; i < PROFILE_SIZE; ++i)
         reply->data[i] = 0;
     if (command == SET_PROFILE)
@@ -227,19 +227,16 @@ static inline uint16_t profile(unsigned command)
     return serial_link.length;
 }
 
-void serial_receive(void)
+void serial_receive(const SerialFrame *frame)
 {
-    if (!le_session.received)
-        return;
-    le_session.received = 0;
-    serial_link.request = &le_session.write;
+    serial_link.request = frame;
     uint16_t length;
-    switch (serial_link.request->opcode) {
+    switch (frame->opcode) {
         case BEGIN_IMAGE:
             length = start_image();
             break;
         case READ_PRODUCT:
-            product();
+            product(frame);
             return;
         case WRITE_IMAGE:
             fragment();
@@ -250,10 +247,10 @@ void serial_receive(void)
                 return;
             break;
         case READ_PROFILE:
-            length = profile(READ_PROFILE);
+            length = profile(frame, READ_PROFILE);
             break;
         case SET_PROFILE:
-            length = profile(SET_PROFILE);
+            length = profile(frame, SET_PROFILE);
             break;
         default:
             return;

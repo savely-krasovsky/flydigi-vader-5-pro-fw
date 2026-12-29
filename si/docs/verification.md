@@ -102,7 +102,7 @@ These look like faults too, but only from reading the code. No test reproduces
 them, and this image keeps them. The first four let the other side of a
 connection read or write memory out of bounds:
 
-* A block of an update over [the serial profile](../bluetooth/serial.c) is copied
+* A block of an update over [the serial profile](../apps/gamepad/bt/serial.c) is copied
   to the place that its number gives, up to 4 KiB into a buffer of 1 KiB.
 * A [Flashplay command](../profile/command.c) of up to 255 bytes is copied into a
   mailbox of 100 before its length is checked.

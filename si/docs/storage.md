@@ -113,6 +113,6 @@ The directory has two entries for them, `app_dir_head` and `app_dir_head2`.
    files that the image marks.
 5. Reset after two seconds.
 
-The image arrives over the [serial profile](../bluetooth/serial.c), which waits
+The image arrives over the [serial profile](../apps/gamepad/bt/serial.c), which waits
 for each chunk to be written. The [tests](../tests/diff/test_diff_update.py) use
 a model of the flash.

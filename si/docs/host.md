@@ -116,7 +116,7 @@ Pairing is the [legacy method](../bluetooth/smp.c), with
 ## Serial profile
 
 A [frame](../bluetooth/serial.h) is a prefix, a sequence number, an opcode, a
-length and the data. The [reply](../bluetooth/serial.c) has the opcode plus
+length and the data. The [reply](../apps/gamepad/bt/serial.c) has the opcode plus
 one.
 
 | Opcode | Command |

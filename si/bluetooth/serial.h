@@ -15,7 +15,9 @@ typedef union {
 _Static_assert(sizeof(SerialFrame) == 256 && offsetof(SerialFrame, data) == 4,
                "Serial profile frame");
 
-void serial_receive(void);
+/* The host acknowledges a serial write before handing the gamepad its
+ * live receive buffer. A later write can replace its contents. */
+void serial_receive(const SerialFrame *frame);
 
 void serial_identify(void);
 

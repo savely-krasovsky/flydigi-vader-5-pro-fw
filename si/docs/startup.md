@@ -42,7 +42,7 @@ state, [gamepad](gamepad.md) and lights.
   [reconnection timer](../apps/gamepad/reconnect.c). It tries again about every 10
   seconds, for about a minute.
 
-A firmware update over the [serial profile](../bluetooth/serial.c) pauses the
+A firmware update over the [serial profile](../apps/gamepad/bt/serial.c) pauses the
 task. The pause ends 101 iterations of three ticks after the last packet, about
 3 seconds. Main still gets its SPI replies meanwhile. The task stops for any
 nonzero pause value, but [USB reports](../apps/gamepad/usb/hid.c) only for 1.
