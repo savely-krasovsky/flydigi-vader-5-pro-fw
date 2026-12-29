@@ -4,6 +4,7 @@ import pytest
 
 from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
 from charging import Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
+from timers import HIGH, NORMAL, timers
 
 CHG_WKUP, CHG_CON0 = 0x18, 0x1A
 CHARGE_ENABLE, CHARGE_BANDGAP = 1 << 0, 1 << 1
@@ -34,6 +35,23 @@ def test_power(si):
     assert si.link(flags=128) == 1
     assert si.link(flags=128, state=1) == 2
 
+    # One low sample clears the report while the charger stays online.
+    # The same timer must restore the report without another wake or START.
+    si.p33.regs[LVCMP] = 0
+    si.call("charger_input_wake")
+    si.poll()
+    assert si.events == []
+    assert si.read(ONLINE, "B") == (1,)
+    assert si.link() == 0
+    si.p33.regs[LVCMP] = DETECT
+    for _ in range(50):
+        si.poll()
+        assert si.events == []
+    assert si.link() == 0
+    si.poll()
+    assert si.events == []
+    assert si.link() == 1
+
     si.p33.regs[LVCMP] = 0
     si.call("charger_input_wake")
     si.poll()
@@ -55,7 +73,17 @@ def test_keep(si):
 
 
 def test_full(si):
-    si.p33.regs.update({LVCMP: DETECT, SOURCE: 64})
+    # Soundbox 0.0.6 switches to a 10 ms timer on the 51st false wake.
+    si.p33.regs.update({LVCMP: DETECT, SOURCE: 0})
+    for _ in range(51):
+        si.call("charger_full_wake")
+        for _ in range(3):  # Two missed samples, then collect the cancelled timer.
+            si.poll()
+            assert si.events == []
+    assert not list(timers(si, HIGH))
+    assert not list(timers(si, NORMAL))
+
+    si.p33.regs[SOURCE] = 64
     si.call("charger_full_wake")
     for _ in range(25):
         si.poll()
