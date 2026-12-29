@@ -2,6 +2,21 @@
 #include "base/hid_items.h"
 #include "bluetooth/gatt.h"
 #include "bluetooth/le_packet.h"
+#include "bluetooth/product.h"
+
+/* The advertising data and the GAP attribute carry the same bytes, without
+ * a terminator. Each length includes the field preceding the name. */
+#define GAMEPAD_NAME                                                                               \
+    'F', 'l', 'y', 'd', 'i', 'g', 'i', ' ', 'V', 'a', 'd', 'e', 'r', ' ', '5', ' ', 'P', 'r', 'o'
+enum { NAME_BYTES = sizeof((char[]){GAMEPAD_NAME}), COMPLETE_LOCAL_NAME = 0x09 };
+const AdvertisedName advertised_name = {
+    .length = 1 + NAME_BYTES, .type = COMPLETE_LOCAL_NAME, .text = {GAMEPAD_NAME}};
+_Static_assert(NAME_BYTES == sizeof advertised_name.text, "GAP name length");
+
+/* The serial product reply includes the H4 type of the next packet. */
+const SerialLiterals serial_literals = {
+    .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
+    .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};
 
 #define GROUP(first, last, uuid) WORD(first), WORD(last), WORD(uuid)
 #define CHARACTERISTIC(handle, properties, uuid)                                                   \
@@ -28,8 +43,7 @@ ATT_REPLY(serial_group, ATT_READ_GROUP_REPLY, 20, WORD(12), WORD(LAST_HANDLE), S
 
 ATT_REPLY(battery_include, ATT_READ_BY_TYPE_REPLY, 8, WORD(16), GROUP(41, 44, BATTERY));
 ATT_REPLY(product_id, ATT_READ_BY_TYPE_REPLY, 9, WORD(16), 1, WORD(0xd7d7), WORD(0x41), WORD(0x101));
-ATT_REPLY(device_name, ATT_READ_BY_TYPE_REPLY, 21, WORD(3),
-          'F','l','y','d','i','g','i',' ','V','a','d','e','r',' ','5',' ','P','r','o');
+ATT_REPLY(device_name, ATT_READ_BY_TYPE_REPLY, 2 + NAME_BYTES, WORD(3), GAMEPAD_NAME);
 ATT_REPLY(gap_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(2, 10, DEVICE_NAME),
           CHARACTERISTIC(4, 2, APPEARANCE), CHARACTERISTIC(6, 2, PREFERRED_PARAMETERS));
 ATT_REPLY(gatt_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(9, 0x20, SERVICE_CHANGED));
@@ -120,13 +134,3 @@ ATT_REPLY(image_identity_name, ATT_READ_REPLY, 'I','m','g',' ','I','d','e','n','
 ATT_REPLY(manufacturer_name, ATT_READ_REPLY, 'g','h','i','c','b','l','e','-','0','0','0','0','0','0');
 ATT_REPLY(empty_report, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 // clang-format on
-
-VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
-_Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
-               "GATT firmware revision");
-
-const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
-
-const SerialLiterals serial_literals = {
-    .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
-    .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};

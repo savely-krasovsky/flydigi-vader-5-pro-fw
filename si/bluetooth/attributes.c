@@ -22,6 +22,16 @@ _Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < 
                "Report prefix");
 _Static_assert(ATT_VALUE + sizeof le_session.advertisement.text < ATT_READ_CAPACITY, "Full name");
 
+/* The host refreshes this reply from Main on every read. */
+typedef struct {
+    uint8_t header[ATT_VALUE];
+    char text[ATT_VERSION_LENGTH];
+} VersionReply;
+
+_Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
+               "GATT firmware revision");
+MODULE_STATE VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
+
 static void read_version(AclPrimary *reply)
 {
     uint16_t version = main_version();

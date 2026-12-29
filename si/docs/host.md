@@ -80,7 +80,7 @@ fragments of 64 bytes. [Tests](../tests/diff/test_diff_signaling.py)
 
 The kind of peer selects the [GATT](../bluetooth/gatt.c) profile: HID with an
 MTU of 23, or serial with an MTU of 133. The answers are
-[prebuilt](../bluetooth/gatt_database.c), for the exact ranges of handles that
+[prebuilt](../apps/gamepad/bt/profile.c), for the exact ranges of handles that
 a phone asks for. Any other range gives "not found".
 [Tests](../tests/diff/test_diff_gatt.py)
 

@@ -14,15 +14,18 @@ typedef struct {
     uint8_t following_type;
 } ProductInfo;
 
+_Static_assert(sizeof(ProductLabel) == 15 && sizeof(ProductInfo) == 16 &&
+                   offsetof(ProductInfo, following_type) == sizeof(ProductLabel),
+               "product information");
+
+/* The application supplies the complete advertising data element. The host
+ * copies it at startup independently of the name stored in the VM. */
 typedef struct {
     uint8_t length, type;
     char text[19];
 } AdvertisedName;
 
-_Static_assert(sizeof(ProductLabel) == 15 && sizeof(ProductInfo) == 16 &&
-                   offsetof(ProductInfo, following_type) == sizeof(ProductLabel),
-               "product information");
-extern const AdvertisedName advertised_name;
 _Static_assert(sizeof(AdvertisedName) == 21, "GAP complete local name");
+extern const AdvertisedName advertised_name;
 
 #endif

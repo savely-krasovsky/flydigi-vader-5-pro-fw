@@ -5,15 +5,8 @@
 
 enum { ATT_VERSION_LENGTH = 7 };
 
-typedef struct {
-    uint8_t header[10];
-    char text[ATT_VERSION_LENGTH];
-} VersionReply;
-
-/* The replies of the GATT server, each with the type of H4 in front and with a
- * handle and a channel that att_send_reply replaces. */
-extern VersionReply firmware_revision;
-
+/* The application supplies the fixed GATT replies, each with the H4 type
+ * in front and a handle and channel that att_send_reply replaces. */
 extern const uint8_t touch_input_id[12];
 extern const uint8_t touch_output_id[12];
 extern const uint8_t third_report_id[12];
