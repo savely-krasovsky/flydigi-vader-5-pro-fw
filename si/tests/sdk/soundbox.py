@@ -1,0 +1,44 @@
+"""Find the Soundbox drivers' RAM variables in their own ELF and debug info."""
+
+ADC = {
+    "slot": "cur_ch",
+    "weak_level": "wvdd_lev",
+    "result": "_adc_res",
+    "scan": "adc_queue",
+    "samples": "adc_samples",
+}
+CHARGER = {
+    "config": "data",
+    "online": "charge_online_flag",
+    "ready": "init_ok",
+    "input_timer": "ldo5v_timer",
+    "full_timer": "charge_timer_pre",
+}
+COUNTERS = {
+    "control1": "chg_con1",
+    "control2": "chg_con2",
+    "wakeup": "chg_wkup",
+    "input_state": "charge_flag",
+    "off_samples": "ldo5v_detect.ldo5v_off_cnt",
+    "keep_samples": "ldo5v_detect.ldo5v_in_err_cnt",
+    "input_samples": "ldo5v_detect.ldo5v_in_normal_cnt",
+    "full_samples": "charge_full_detect_pre.charge_full_cnt",
+    "full_retry": "charge_full_detect_pre.charge_no_full_cnt",
+}
+
+
+def driver_storage(symbol, path, objects):
+    """Translate SI state names only for drivers replaced in this image."""
+    if symbol == "adc_state" and "adc_queue" in objects:
+        member = path.split(".", 1)[0].split("[", 1)[0]
+        rest = path[len(member):]
+        if member == "scan":
+            # The ninth slot is reserved for exclusive conversions.
+            rest = rest.removeprefix(".slots").replace(".exclusive", "[8]")
+            rest = rest.replace(".channel", ".ch").replace(".sum", ".value")
+        return ADC[member], rest
+    if symbol == "charger_state" and "charge_var" in objects:
+        if path in CHARGER:
+            return "charge_var", CHARGER[path]
+        return COUNTERS[path], ""
+    return symbol, path

@@ -1,0 +1,15 @@
+--- a/apps/common/usb/usb_config.c
++++ b/apps/common/usb/usb_config.c
+@@ -184,8 +184,10 @@
+     request_irq(IRQ_USB_SOF_IDX, priority, usb0_sof_isr, cpu_id);
+ }
++/* The SI interrupt dispatcher owns both callback tables. */
++extern void usb_clear_handlers(usb_dev port);
++
+ u32 usb_config(const usb_dev usb_id)
+ {
+-    memset(usb_interrupt_rx[usb_id], 0, sizeof(usb_interrupt_rx[usb_id]));
+-    memset(usb_interrupt_tx[usb_id], 0, sizeof(usb_interrupt_tx[usb_id]));
++    usb_clear_handlers(usb_id);
+
+     log_debug("zalloc: usb_config_var[%d] = %x\n", usb_id, usb_config_var[usb_id]);

@@ -30,6 +30,7 @@ from zlib import crc32
 from elftools.elf.elffile import ELFFile
 
 from factory_state import VARIABLES
+from sdk.soundbox import driver_storage
 
 SCALARS = {"DW_TAG_base_type", "DW_TAG_enumeration_type"}
 QUALIFIERS = {"DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_restrict_type"}
@@ -237,8 +238,8 @@ class Image:
             if step:
                 field = variable.fields[step[1]]
                 symbol, place = field.place
-                kind = self.follow(self.layout["variables"][symbol], place)[1]
-                self.located[key] = field, self.follow(kind, path[step.end():])[0]
+                nested = self.address(symbol, place + path[step.end():])
+                self.located[key] = field, nested - self.address(symbol, place)
             else:
                 self.located[key] = None, 0
         return self.located[key]
@@ -344,10 +345,17 @@ class Image:
             raise ValueError(f"Not a path of fields: {path}")
         return offset, kind
 
+    def storage(self, symbol, path):
+        """The actual variable and field in this build of the SDK."""
+        if path and symbol not in self.symbols and not self.is_reference:
+            return driver_storage(symbol, path, self.objects)
+        return symbol, path
+
     def address(self, symbol, path=""):
         """The address of a symbol, or of a field within that variable."""
         key = symbol, path
         if key not in self.resolved:
+            symbol, path = self.storage(symbol, path)
             if symbol not in self.symbols:
                 raise KeyError(f"No symbol {symbol} in {self.path}")
             offset = self.follow(self.layout["variables"][symbol], path)[0] if path else 0

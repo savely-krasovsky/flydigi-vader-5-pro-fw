@@ -1,0 +1,15 @@
+--- a/cpu/br23/setup.c
++++ b/cpu/br23/setup.c
+@@ -133,9 +133,9 @@
+ int app_chip_set_osc_cap(void)
+ {
+     u8 cap_l, cap_r;
+-    cap_l = 0x0a;
+-    cap_r = 0x0a;
+-    fm_set_osc_cap(cap_l, cap_r);
++    cap_l = 0x04;
++    cap_r = 0x04;
++
+     bt_set_osc_cap(cap_l, cap_r); ///电容 0~0x0f
+     return 0;
+ }

@@ -105,9 +105,22 @@ registrations. To run the SPI driver from Earphone 0.2.1 (`sdk`) or
 [Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out)
 (`cbp_out`), use `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
 It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
-[pin changes](../si/compat/br23-spi.patch) with `patch` and tests a separate
+[pin changes](../si/compat/soundbox/spi-pins.patch) with `patch` and tests a separate
 emulator image. SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
+
+To test the [Soundbox 0.0.6 patches](../si/compat/soundbox/series) together, point
+`SDK_ROOT` at the same release's `cbp_out`, including `include_lib/liba/br23/btctrler.a`.
+
+```sh
+make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
+```
+
+The build checks and patches copies under `OUT/tests/soundbox`. It runs the
+same gamepad with Soundbox SPI, port wake, ADC, charge, USB allocation, logging
+and crystal setup (including the RF setter). The OS and Bluetooth stack stay
+with SI. Use this image in the emulator only. SI keeps the internal charger
+off and uses a different ADC channel encoding, so rebuild ADC clients too.
 
 To pin new archives, update `F5_BR23_URL` and both hashes in
 [toolchain.env](../tools/toolchain.env). AC63 2.0 moved the archives from

@@ -78,7 +78,7 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 # Soundbox 0.0.6 ships the Earphone 0.2.1 driver with SPI2 switched off.
 # Recompile on every probe, including after an in-place SDK replacement.
 SPI_PROBE := $(OUT)/tests/sdk-spi
-$(SPI_PROBE)/spi.o: compat/br23-spi.patch FORCE | check-sdk-spi
+$(SPI_PROBE)/spi.o: compat/soundbox/spi-pins.patch FORCE | check-sdk-spi
 	@mkdir -p $(@D)
 	sed '/^#define SPI2_ENABLE /s/ 0 / 1 /' "$(SDK_ROOT)/cpu/br23/spi.c" > $(@D)/spi.c
 	patch -s -f -F0 -r - $(@D)/spi.c $<
@@ -286,3 +286,7 @@ M ?=
 mutations:
 	$(if $(M),,$(error M names the file of changes, as in M=changes.txt T=flashplay_profiles))
 	+SI_PLATFORM="$(abspath $(PLATFORM))" MAKE="$(MAKE)" $(PYTHON) tools/mutations.py "$(abspath $(M))" $(T)
+
+ifneq ($(filter check-sdk-drivers diff-sdk-drivers,$(MAKECMDGOALS)),)
+include compat/soundbox.mk
+endif

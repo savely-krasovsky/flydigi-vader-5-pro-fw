@@ -1,0 +1,7 @@
+spi2.patch
+spi-pins.patch
+crystal.patch
+adc.patch
+charge.patch
+port-wkup.patch
+usb.patch

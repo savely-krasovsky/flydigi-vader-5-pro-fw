@@ -192,8 +192,12 @@ def test_moved_state(elf, subtests):
                 if place is None:
                     continue
                 with subtests.test(variable=name, field=field):
-                    symbol, path = place
+                    symbol, path = linked.storage(*place)
                     assert len(symbols.get_symbol_by_name(symbol) or ()) == 1
+                    # A function-local counter has an ELF size but no file-scope DIE.
+                    if not path and symbol not in linked.layout["variables"]:
+                        assert linked.objects[symbol][1] == size
+                        continue
                     _, kind = linked.follow(linked.layout["variables"][symbol], path)
                     # This table has its last slot to itself here.
                     if symbol != "usb_parts":
