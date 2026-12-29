@@ -52,8 +52,8 @@ SDK_INCLUDES = -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/includ
                -I"$(SDK_ROOT)/include_lib/system/generic" -I"$(SDK_ROOT)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
-check-board-abi: compat/board.c tests/sdk/clock.c
-	$(BOARD_CC) -I$(PLATFORM)/include_lib -fsyntax-only $^
+check-board-abi: compat/board.c tests/sdk/clock.c tests/sdk/application.c
+	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -fsyntax-only $^
 check-sdk-headers: compat/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@for header in spi charge clock; do \
@@ -70,6 +70,18 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	$(BOARD_CC) -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/$*.o
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
+
+# Compile the actual entry point with each SDK's app_core and task headers.
+# Check the candidate alone first. Only the task names need the SI path.
+.PHONY: check-sdk-app
+check-sdk-app: apps/gamepad/app_main.c tests/sdk/application.c
+	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
+	@mkdir -p $(OUT)/board-check
+	$(BOARD_CC) -I. $(SDK_INCLUDES) -DCONFIG_UCOS_ENABLE -fsyntax-only tests/sdk/application.c
+	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/app.o
+	$(BOARD_CC) -I. $(SDK_INCLUDES) -DCONFIG_UCOS_ENABLE -idirafter $(PLATFORM)/include_lib \
+	    -c $< -o $(OUT)/board-check/app.sdk.o
+	cmp $(OUT)/board-check/app.o $(OUT)/board-check/app.sdk.o
 
 # Boot the flat file that the loader starts.
 .PHONY: verify

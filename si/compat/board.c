@@ -1,15 +1,8 @@
-/* A wider field can consume padding and leave every byte of the initializer
- * unchanged. Check the types as well as the board data in the object files. */
 #include "driver/cpu/br23/asm/charge.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/cpu/br23/asm/spi.h"
+#include "field.h"
 #include <stdint.h>
-
-/* The SDK redefines offsetof with an expression that is not a C11 constant. */
-#define FIELD(device, member, type, offset)                                                        \
-    _Static_assert(__builtin_offsetof(struct device, member) == (offset) &&                        \
-                       _Generic(((struct device *)0)->member, type: 1, default: 0),                \
-                   #device "." #member)
 
 _Static_assert(SPI_ROLE_MASTER == 0 && SPI_ROLE_SLAVE == 1 && SPI_MODE_BIDIR_1BIT == 0,
                "SPI role and mode");

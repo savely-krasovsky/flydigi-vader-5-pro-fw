@@ -55,6 +55,7 @@ jobs:
             /cpu/br23/maskrom_stubs.ld
       - name: Compare the SI image built with the original SDK interfaces
         run: |
+          make -j4 -C si check-sdk-board check-sdk-app SDK_ROOT="$GITHUB_WORKSPACE/work/ac63"
           make -j4 TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
           cmp out/si/si.bin out/ac63/si/si.bin
           git -C work/ac63 diff --exit-code
@@ -69,7 +70,7 @@ jobs:
           sparse-checkout: /include_lib/
       - name: Check the gamepad with the newer headers and the pinned libraries
         run: |
-          make -j4 -C si check-sdk-board SDK_ROOT="$GITHUB_WORKSPACE/work/ac63-next"
+          make -j4 -C si check-sdk-board check-sdk-app SDK_ROOT="$GITHUB_WORKSPACE/work/ac63-next"
           make -j4 TARGET=si SDK_ROOT=work/ac63-next SDK_HEADERS_ONLY=1 OUT=out/ac63-next
           cmp out/si/si.bin out/ac63-next/si/si.bin
           git -C work/ac63-next diff --exit-code

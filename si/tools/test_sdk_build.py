@@ -264,6 +264,35 @@ def check_board(env):
         compare("clock.sdk.o differ")
 
 
+def check_app(env):
+    with tempfile.TemporaryDirectory() as root:
+        sdk = Path(root) / "Application SDK"
+        shutil.copytree(PLATFORM / "include_lib", sdk / "include_lib",
+                        ignore=shutil.ignore_patterns("liba", "*.a"))
+        command = ["make", "-s", "check-sdk-app", f"PLATFORM={PLATFORM}",
+                   f"SDK_ROOT={sdk}", f"OUT={root}/out"]
+        subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
+
+        # AC63 2.4 uses the padding after prio for a zero-initialized core.
+        task = sdk / "include_lib/system/task.h"
+        original = task.read_text()
+        task.write_text(original.replace("uint8_t prio;", "uint8_t prio;\n    uint8_t core;"))
+        subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
+
+        # Widening prio can leave the same table bytes but changes its type.
+        task.write_text(original.replace("uint8_t prio;", "uint16_t prio;"))
+        os.utime(task, (1, 1))
+        result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
+        assert result.returncode and b"task_info.prio" in result.stderr, result.stderr
+
+        # A redirected entry point passes the layout checks but changes app_main.o.
+        task.write_text(original)
+        core = sdk / "include_lib/system/app_core.h"
+        core.write_text("#define start_app start_app_v2\n" + core.read_text())
+        result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
+        assert result.returncode and b"app.sdk.o differ" in result.stdout, result.stdout
+
+
 def main():
     # Leave OUT, MAKEFLAGS and the installed vendor libraries out of these builds.
     clang = Path(os.environ["PI32_CLANG"]).absolute()
@@ -290,6 +319,7 @@ def main():
         check_vendor_headers(si.parent, env)
         check_vendor_inputs(si.parent, env)
     check_board(env)
+    check_app(env)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ $(error No JieLi compiler $(F5_JIELI_VERSION) in "$(F5_TOOLS)". Run tools/setup.
 endif
 OUT ?= out
 
-# A board comparison needs just the candidate headers. Building an image
+# Interface comparisons need just the candidate headers. Building an image
 # takes the complete platform, including its reset code and linker scripts.
 PLATFORM := sdk
 BR23_LIB := $(F5_TOOLS)/br23
@@ -33,8 +33,8 @@ ifeq ($(strip $(SDK_ROOT)),)
 $(error SDK_HEADERS_ONLY=1 needs SDK_ROOT pointing to a JieLi release)
 endif
 endif
-BOARD_PROBES := check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
-ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(BOARD_PROBES),$(or $(MAKECMDGOALS),all))),)
+SDK_PROBES := check-sdk-app check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
+ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(SDK_PROBES),$(or $(MAKECMDGOALS),all))),)
 KIT := $(abspath $(SDK_ROOT))
 ifneq ($(words $(KIT)),1)
 $(error Use a path without spaces for SDK_ROOT)
