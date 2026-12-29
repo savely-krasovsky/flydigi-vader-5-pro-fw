@@ -98,7 +98,7 @@ $(OUT)/sdk/lib/curve.o: $(UECC_DIR)/uECC.h
 $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c $(PLATFORM)/lib/br23-random.patch $(TOOLS_FILE)
 	@mkdir -p $(@D)
 	patch --batch --fuzz=0 --silent -o $(abspath $@) $< $(PLATFORM)/lib/br23-random.patch
-$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/driver/br23.h $(COMPILE_RULES)
+$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/include_lib/driver/br23.h $(COMPILE_RULES)
 	$(call compile,sdk/uECC.c,$(UECC_FLAGS) -working-directory $(abspath $(OUT)) -fdebug-prefix-map=$(abspath $(OUT))/=./)
 endif
 
@@ -110,7 +110,7 @@ sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
 	@mkdir -p $(OUT)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23"; \
-	    (cd "$(PLATFORM)" && find base driver include_lib kernel storage system usb -name '*.h' \
+	    (cd "$(PLATFORM)" && find include_lib -name '*.h' \
 	        -exec cp --parents -t "$$kit" {} + && cp --parents -t "$$kit" linker/*.ld); \
 	    cp "$(ROM_SCRIPT)" "$$kit/linker/rom.ld"; \
 	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \

@@ -1,6 +1,6 @@
-#include "include_lib/btstack/bond_store.h"
+#include "btstack/bond_store.h"
 #include "base/state.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "kernel/message.h"
 #include "apps/gamepad/include/records.h"
 #include "apps/gamepad/include/bluetooth_events.h"

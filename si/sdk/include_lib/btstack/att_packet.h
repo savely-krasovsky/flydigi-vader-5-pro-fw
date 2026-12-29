@@ -1,8 +1,8 @@
 #ifndef SI_ATT_PACKET_H
 #define SI_ATT_PACKET_H
 
-#include "include_lib/btstack/att.h"
-#include "include_lib/btstack/le_packet.h"
+#include "btstack/att.h"
+#include "btstack/le_packet.h"
 
 enum { ATT_CID = 4, ATT_READ_CAPACITY = 255 };
 enum { ACL_SIZE = 3, L2CAP_SIZE = 5, ATT_OPCODE = 9, ATT_VALUE = 10 };

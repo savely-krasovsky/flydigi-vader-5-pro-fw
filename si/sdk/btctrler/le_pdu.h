@@ -1,7 +1,7 @@
 #ifndef SI_LE_PDU_H
 #define SI_LE_PDU_H
 
-#include "include_lib/btctrler/format.h"
+#include "btctrler/format.h"
 #include "btctrler/le_procedure.h"
 #include "btctrler/le_submit.h"
 #include "kernel/assert.h"

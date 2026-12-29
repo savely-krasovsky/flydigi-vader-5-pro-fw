@@ -1,6 +1,6 @@
 #include "btctrler/sniff.h"
 #include "btctrler/classic_clock.h"
-#include "include_lib/btctrler/format.h"
+#include "btctrler/format.h"
 #include "btctrler/lmp_reply.h"
 #include "btctrler/radio_idle.h"
 #include "btctrler/slots.h"

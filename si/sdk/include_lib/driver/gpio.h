@@ -2,7 +2,7 @@
 #define SI_GPIO_H
 
 #include "driver/br23.h"
-#include "include_lib/driver/cpu/br23/asm/gpio.h"
+#include "driver/cpu/br23/asm/gpio.h"
 #include <stdbool.h>
 
 extern Gpio *const gpio_ports[4];

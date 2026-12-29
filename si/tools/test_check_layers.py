@@ -12,27 +12,28 @@ spec.loader.exec_module(check_layers)
 
 # A tree that keeps every rule. Each case adds to it or changes a file.
 CLEAN = {
-    "base/list.h": "#include <stdint.h>\n",
+    "include_lib/base/list.h": "#include <stdint.h>\n",
     "kernel/tick.h": '#include "base/list.h"\n#include "driver/clock.h"\n',
     "kernel/reset.S": '#include "driver/clock.h"\n',
-    "driver/clock.h": '#include "base/list.h"\nunsigned clock_rate(void);\n',
+    "include_lib/driver/clock.h": '#include "base/list.h"\nunsigned clock_rate(void);\n',
     "cpu/br23/clock.c": '#include "driver/clock.h"\n#include "kernel/tick.h"\n',
     "storage/records.c": '#include "storage/records.h"\n#include "driver/clock.h"\n',
-    "system/connection.h": "const struct Connection *connection(void);\n",
+    "include_lib/system/connection.h": "const struct Connection *connection(void);\n",
     "system/connection.c": '#include "system/connection.h"\n#include "storage/records.h"\n',
     "apps/gamepad/include/buttons.h": "#include <stdint.h>\n",
     "apps/gamepad/state/flags.h": "const struct Flags *flags(void);\n",
     "apps/gamepad/state/peers.c": '#include "apps/gamepad/state/flags.h"\n#include "system/connection.h"\n',
     "apps/gamepad/link/bus.c": '#include "apps/gamepad/link/bus.h"\n#include "system/connection.h"\n',
-    "usb/device.h": '#include "system/connection.h"\n',
+    "include_lib/usb/device.h": '#include "system/connection.h"\n',
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
-    "usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
-    "btstack/hci.c": '#include "include_lib/btstack/hci.h"\n#include "system/connection.h"\n',
+    "include_lib/usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
+    "include_lib/btstack/hci.h": "#include <stdint.h>\n",
+    "btstack/hci.c": '#include "btstack/hci.h"\n#include "system/connection.h"\n',
     "apps/gamepad/usb/hid.c": '#include "usb/device.h"\n#include "apps/gamepad/feedback/rumble.h"\n',
     "apps/gamepad/input/reports.c": '#include "apps/gamepad/input/reports.h"\n#include "apps/gamepad/usb/reports.h"\n',
     "apps/gamepad/usb/reports.h": "#include <stdint.h>\n",
     "apps/gamepad/switch/report.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/input/reports.h"\n',
-    "apps/gamepad/profile/report.c": '#include "apps/gamepad/profile/report.h"\n#include "include_lib/btstack/hci.h"\n',
+    "apps/gamepad/profile/report.c": '#include "apps/gamepad/profile/report.h"\n#include "btstack/hci.h"\n',
     "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
     "apps/gamepad/user.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/profile/report.h"\n',
 }
@@ -60,11 +61,11 @@ def check_clean_tree():
 
 
 def check_layer_rules():
-    for name, target in (("lib/config.c", "driver/clock.h"), ("base/list.h", "driver/clock.h"),
+    for name, target in (("lib/config.c", "driver/clock.h"), ("include_lib/base/list.h", "driver/clock.h"),
                          ("kernel/tick.h", "storage/records.h"),
-                         ("storage/records.c", "system/connection.h"), ("system/connection.h", "apps/gamepad/link/bus.h"),
-                         ("system/connection.h", "apps/gamepad/feedback/rumble.h"),
-                         ("system/connection.h", "apps/gamepad/settings/settings.h"),
+                         ("storage/records.c", "system/connection.h"), ("include_lib/system/connection.h", "apps/gamepad/link/bus.h"),
+                         ("include_lib/system/connection.h", "apps/gamepad/feedback/rumble.h"),
+                         ("include_lib/system/connection.h", "apps/gamepad/settings/settings.h"),
                          ("btstack/hci.c", "apps/gamepad/state/peers.h"),
                          ("btctrler/radio.c", "apps/gamepad/state/mode_state.h"),
                          ("usb/device.c", "apps/gamepad/state/flags.h"),
@@ -80,10 +81,11 @@ def check_layer_rules():
                          ("btstack/hci.c", "apps/gamepad/bt/task.h"),
                          ("apps/gamepad/usb/hid.c", "apps/gamepad/input/reports.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
-        directory = check_layers.directory_of(name, check_layers.LAYERS)
+        relative = name.removeprefix("include_lib/")
+        directory = check_layers.directory_of(relative, check_layers.LAYERS, {relative} if relative != name else ())
         layer = check_layers.layer_of(directory, check_layers.LAYERS)
         expect({name: f'#include <stdint.h>\n#include "{target}"\n'},
-               (f"{name}:2: includes {target}:", f"{layer} includes itself and the layers below"))
+               (f"{relative}:2: includes {target}:", f"{layer} includes itself and the layers below"))
     board = "apps/gamepad/board/board.c"
     expect({board: '#include "apps/gamepad/user_cfg.h"\n#include "apps/gamepad/board/power.h"\n'})
     for header in ("user.h", "task_state.h", "bt/task.h"):
@@ -91,33 +93,33 @@ def check_layer_rules():
                (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
     for name, target in (("apps/gamepad/feedback/rumble.c", "apps/gamepad/lighting/patterns.h"),
-                         ("usb/device.h", "btstack/att.h"), ("btstack/hci.c", "usb/device.h"),
+                         ("usb/setup.c", "btstack/att.h"), ("btstack/hci.c", "usb/device.h"),
                          ("btctrler/transport.c", "btstack/host_state.h"),
                          ("apps/gamepad/switch/report.c", "apps/gamepad/profile/report.h")):
         expect({name: f'#include "{target}"\n'},
                (f"{name}:1: includes {target}:", "are of one layer and do not include each other"))
     expect({"apps/gamepad/bt/task.c": '#include "btstack/host_state.h"\n'},
            ("apps/gamepad/bt/task.c:1:", check_layers.API_RULE))
-    expect({"btctrler/transport.c": '#include "include_lib/btstack/hci.h"\n'})
+    expect({"btctrler/transport.c": '#include "btstack/hci.h"\n'})
     print("Upward and sideways includes passed")
 
 
 def check_state():
-    expect({"cpu/br23/clock_plan.h": "extern unsigned rate;\n",
+    expect({"include_lib/cpu/br23/clock_plan.h": "extern unsigned rate;\n",
             "apps/gamepad/board/board.c": '#include "cpu/br23/clock_plan.h"\n'},
            ("apps/gamepad/board/board.c:1:", "clock_plan.h shows variables of cpu"))
     reach = {"apps/gamepad/input/reports.c": '#include "usb/usb_state.h"\n'}
     rule = "usb/usb_state.h shows variables of usb"
     expect(reach, ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
-    expect({**reach, "usb/usb_state.h": "extern const uint8_t *usb_descriptor;\n"},
+    expect({**reach, "include_lib/usb/usb_state.h": "extern const uint8_t *usb_descriptor;\n"},
            ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
     # A header that passes the variables on shows them as well.
-    expect({**reach, "usb/usb_state.h": '#include "usb/inner.h"\n',
-            "usb/inner.h": "extern volatile unsigned usb_idle;\n"},
+    expect({**reach, "include_lib/usb/usb_state.h": '#include "usb/inner.h"\n',
+            "include_lib/usb/inner.h": "extern volatile unsigned usb_idle;\n"},
            ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
     # What nobody writes is no state: functions, constants, the addresses of
     # registers and of the linker script.
-    expect({**reach, "usb/usb_state.h": "extern int usb_read(void *data);\n"
+    expect({**reach, "include_lib/usb/usb_state.h": "extern int usb_read(void *data);\n"
                                         "extern const uint8_t usb_names[4];\n"
                                         "extern Usb *const usb_ports[2];\n"
                                         "extern uint8_t usb_heap_begin[];\n"
@@ -143,7 +145,7 @@ def check_nested_directories():
 
 def check_parsing():
     # Includes in comments do not count, and the lines after a comment keep their numbers.
-    expect({"base/list.h": '/* #include "driver/clock.h"\n   more */\n// #include "usb/device.h"\n'
+    expect({"include_lib/base/list.h": '/* #include "driver/clock.h"\n   more */\n// #include "usb/device.h"\n'
                            '  #  include "apps/gamepad/link/bus.h" /* why */\n'},
            ("base/list.h:4: includes apps/gamepad/link/bus.h:", "link is above it"))
     expect({"kernel/reset.S": '#include "tests/layout.h"\n'},
@@ -156,6 +158,22 @@ def check_parsing():
         expect({"apps/gamepad/bt/task.c": f'#include "{path}"\n'},
                ("apps/gamepad/bt/task.c:1:", check_layers.PATH_RULE))
     print("Comments, include paths and unknown directories passed")
+
+
+def check_exports():
+    for name in ("apps/gamepad/user.c", "include_lib/kernel/timer.h"):
+        expect({name: '#include "kernel/tick.h"\n'},
+               (name.removeprefix("include_lib/") + ":1:", check_layers.API_RULE))
+        # In a binary kit the private file is absent altogether.
+        expect({name: '#include "driver/spi_regs.h"\n'},
+               (name.removeprefix("include_lib/") + ":1:", check_layers.API_RULE))
+    expect({"driver/clock.h": "unsigned clock_rate(void);\n"},
+           ("driver/clock.h:", "same include path"))
+    for path in ("sdk/driver/clock.h", "include_lib/btstack/hci.h", "../private.h",
+                 "driver/cpu/br23/asm/spi.h", "system/event.h", "compat/jieli_types.h"):
+        expect({"apps/gamepad/user.c": f"#include <{path}>\n"},
+               ("apps/gamepad/user.c:1:", check_layers.PATH_RULE))
+    print("Only public SDK headers cross the application boundary")
 
 
 def check_command_line():
@@ -177,8 +195,8 @@ def check_command_line():
         Path(root, "apps/gamepad").mkdir(parents=True)
         Path(root, "apps/gamepad/user.c").write_text('#include "usb/state.h"\n')
         sdk = Path(root, "other SDK")
-        (sdk / "usb").mkdir(parents=True)
-        (sdk / "usb/state.h").write_text("extern int counter;\n")
+        (sdk / "include_lib/usb").mkdir(parents=True)
+        (sdk / "include_lib/usb/state.h").write_text("extern int counter;\n")
         assert "usb/state.h shows variables of usb" in finding(root, "--sdk", str(sdk))
     print("Exit status and output of the command passed")
 
@@ -191,4 +209,5 @@ if __name__ == "__main__":
     check_state()
     check_nested_directories()
     check_parsing()
+    check_exports()
     check_command_line()

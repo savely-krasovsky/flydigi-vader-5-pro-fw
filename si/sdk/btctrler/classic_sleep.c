@@ -6,7 +6,7 @@
 #include "btctrler/slot_timer.h"
 #include "btctrler/slots.h"
 #include "kernel/fault.h"
-#include "include_lib/driver/cpu/br23/asm/power_interface.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 
 /* BT_SLEEP_CONTROL */
 enum { SLEEP_RESUME_CLOCK = 1 << 3 };

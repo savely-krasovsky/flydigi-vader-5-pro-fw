@@ -1,8 +1,8 @@
 #ifndef SI_INQUIRY_EVENT_H
 #define SI_INQUIRY_EVENT_H
 
-#include "include_lib/btstack/commands.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btstack/commands.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/inquiry.h"
 #include "btctrler/transport.h"
 

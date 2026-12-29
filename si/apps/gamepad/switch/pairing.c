@@ -1,5 +1,5 @@
 #include "apps/gamepad/switch/pairing.h"
-#include "include_lib/btstack/hid_packet.h"
+#include "btstack/hid_packet.h"
 #include "apps/gamepad/switch/reply.h"
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/state/flags.h"

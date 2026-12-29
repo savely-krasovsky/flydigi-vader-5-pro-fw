@@ -4,7 +4,6 @@
 #include "driver/clock.h"
 #include "driver/gpio.h"
 #include "system/apps.h"
-#include "system/init.h"
 
 const ClockConfig board_clocks = {.crystal_hz = 24000000, .system_hz = 96000000};
 

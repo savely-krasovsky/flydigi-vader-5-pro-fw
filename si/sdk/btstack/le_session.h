@@ -1,8 +1,8 @@
 #ifndef SI_BLUETOOTH_LE_SESSION_H
 #define SI_BLUETOOTH_LE_SESSION_H
 
-#include "include_lib/btstack/att.h"
-#include "include_lib/btstack/product.h"
+#include "btstack/att.h"
+#include "btstack/product.h"
 #include "btstack/smp.h"
 
 typedef struct {

@@ -1,9 +1,9 @@
 #ifndef SI_HOST_ADVERTISING_H
 #define SI_HOST_ADVERTISING_H
 
-#include "include_lib/btctrler/bytes.h"
-#include "include_lib/btstack/commands.h"
-#include "include_lib/btstack/product.h"
+#include "btctrler/bytes.h"
+#include "btstack/commands.h"
+#include "btstack/product.h"
 #include "btstack/le_session.h"
 #include "driver/br23.h"
 #include <string.h>

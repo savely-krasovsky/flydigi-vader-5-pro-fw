@@ -2,7 +2,7 @@
 #include "apps/gamepad/bt/connect.h"
 #include "apps/gamepad/bt/task.h"
 #include "apps/gamepad/task_state.h"
-#include "include_lib/btstack/host_init.h"
+#include "btstack/host_init.h"
 #include "kernel/message.h"
 #include "apps/gamepad/link/board.h"
 #include "system/connection.h"

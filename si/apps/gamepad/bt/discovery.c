@@ -1,6 +1,6 @@
-#include "include_lib/btstack/gatt.h"
+#include "btstack/gatt.h"
 #include "apps/gamepad/bt/gatt_database.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "apps/gamepad/state/peers.h"
 #include <stdbool.h>
 

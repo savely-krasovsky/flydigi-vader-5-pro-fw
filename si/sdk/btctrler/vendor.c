@@ -1,10 +1,10 @@
 #include "btctrler/vendor.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "btctrler/capabilities.h"
-#include "include_lib/btstack/commands.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btstack/commands.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/radio_test.h"
-#include "include_lib/btctrler/search.h"
+#include "btctrler/search.h"
 #include "btctrler/transport.h"
 #include <string.h>
 

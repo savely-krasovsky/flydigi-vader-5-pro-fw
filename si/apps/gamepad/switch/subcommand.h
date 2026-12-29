@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_SUBCOMMAND_H
 #define SI_SWITCH_SUBCOMMAND_H
 
-#include "include_lib/btstack/hid_input.h"
+#include "btstack/hid_input.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/rumble.h"
 

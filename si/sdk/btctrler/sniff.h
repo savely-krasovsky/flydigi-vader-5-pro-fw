@@ -1,7 +1,7 @@
 #ifndef SI_SNIFF_H
 #define SI_SNIFF_H
 
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp.h"
 #include <stdbool.h>
 #include <stddef.h>

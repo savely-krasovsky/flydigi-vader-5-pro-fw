@@ -1,5 +1,5 @@
-#include "include_lib/btstack/commands.h"
-#include "include_lib/btctrler/format.h"
+#include "btstack/commands.h"
+#include "btctrler/format.h"
 
 #pragma const_seg(".bt_stack_const")
 static const char create_fields[] = "B21121";

@@ -1,4 +1,4 @@
-#include "include_lib/driver/cpu/br23/asm/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 
 /* Leave both callbacks unresolved so the object records their order. */
 void probe_enter(void);

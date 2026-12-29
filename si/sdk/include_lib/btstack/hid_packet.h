@@ -1,7 +1,7 @@
 #ifndef SI_HID_PACKET_H
 #define SI_HID_PACKET_H
 
-#include "include_lib/btstack/hid_input.h"
+#include "btstack/hid_input.h"
 
 enum { HID_INPUT = 0xa1 };
 

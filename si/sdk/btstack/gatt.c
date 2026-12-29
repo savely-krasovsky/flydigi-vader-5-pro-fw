@@ -1,5 +1,5 @@
-#include "include_lib/btstack/gatt.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btstack/gatt.h"
+#include "btctrler/bytes.h"
 #include "btstack/acl_reply.h"
 #include "btstack/host_state.h"
 #include "btstack/le_session.h"

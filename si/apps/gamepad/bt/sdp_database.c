@@ -1,4 +1,4 @@
-#include "include_lib/btstack/sdp_database.h"
+#include "btstack/sdp_database.h"
 #include "base/hid_items.h"
 #include "apps/gamepad/state/mode_state.h"
 #include <stddef.h>

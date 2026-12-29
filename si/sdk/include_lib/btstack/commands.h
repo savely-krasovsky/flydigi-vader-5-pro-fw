@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_COMMANDS_H
 #define SI_BLUETOOTH_COMMANDS_H
 
-#include "include_lib/btstack/hci.h"
+#include "btstack/hci.h"
 
 typedef enum {
     DISCONNECT,

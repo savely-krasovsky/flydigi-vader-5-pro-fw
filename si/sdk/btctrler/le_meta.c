@@ -1,7 +1,7 @@
 #include "btctrler/le_meta.h"
 #include "btctrler/capabilities.h"
-#include "include_lib/btctrler/format.h"
-#include "include_lib/btctrler/hci_command.h"
+#include "btctrler/format.h"
+#include "btctrler/hci_command.h"
 #include "btctrler/le_config.h"
 #include "kernel/assert.h"
 

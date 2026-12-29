@@ -1,7 +1,7 @@
 #include "btctrler/lmp_scan.h"
 #include "btctrler/capabilities.h"
 #include "btctrler/discovery.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp.h"
 #include "btctrler/scan_retry.h"
 #include "btctrler/scan_stop.h"

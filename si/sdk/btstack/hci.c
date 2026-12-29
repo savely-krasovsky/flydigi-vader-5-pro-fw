@@ -1,8 +1,8 @@
-#include "include_lib/btstack/hci.h"
+#include "btstack/hci.h"
 #include "base/state.h"
-#include "include_lib/btctrler/bytes.h"
-#include "include_lib/btstack/commands.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/bytes.h"
+#include "btstack/commands.h"
+#include "btctrler/hci_codes.h"
 #include "kernel/assert.h"
 #include "system/connection.h"
 #include <stdarg.h>

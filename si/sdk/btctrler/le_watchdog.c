@@ -1,6 +1,6 @@
 #include "btctrler/le_watchdog.h"
-#include "include_lib/btctrler/hci_codes.h"
-#include "include_lib/btctrler/hci_command.h"
+#include "btctrler/hci_codes.h"
+#include "btctrler/hci_command.h"
 #include "btctrler/le_disconnect.h"
 #include "btctrler/le_service.h"
 #include "kernel/assert.h"

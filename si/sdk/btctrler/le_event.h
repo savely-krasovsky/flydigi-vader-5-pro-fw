@@ -1,7 +1,7 @@
 #ifndef SI_LE_EVENT_H
 #define SI_LE_EVENT_H
 
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/le_link.h"
 #include "kernel/assert.h"
 

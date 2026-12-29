@@ -53,7 +53,7 @@ SDK_INCLUDES = -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/includ
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
 check-board-abi: compat/board.c tests/sdk/clock.c
-	$(BOARD_CC) -I$(PLATFORM) -fsyntax-only $^
+	$(BOARD_CC) -I$(PLATFORM)/include_lib -fsyntax-only $^
 check-sdk-headers: compat/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@for header in spi charge clock; do \
@@ -67,7 +67,7 @@ check-sdk-charge: apps/gamepad/board/charge.c
 check-sdk-clock: tests/sdk/clock.c
 $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check
-	$(BOARD_CC) -I$(PLATFORM) -c $< -o $(OUT)/board-check/$*.o
+	$(BOARD_CC) -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/$*.o
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
 
@@ -164,7 +164,7 @@ $(NATIVE)/test_reports: apps/gamepad/usb/reports.c
 $(NATIVE)/test_smp: $(PLATFORM)/btstack/aes128.c $(PLATFORM)/btstack/smp_block.c
 $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	@mkdir -p $(@D)
-	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -I$(PLATFORM) $(filter %.c,$^) -o $@
+	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -I$(PLATFORM)/include_lib -I$(PLATFORM) $(filter %.c,$^) -o $@
 native: $(NATIVE_TESTS)
 ifneq ($(PREBUILT),)
 	@echo "Binary SDK. The SDK build tests and native event_queue, list and smp tests need sources."

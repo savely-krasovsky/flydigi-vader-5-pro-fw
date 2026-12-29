@@ -15,7 +15,10 @@ ifeq ($(wildcard $(PLATFORM)/kernel/reset.S),)
 $(error A JieLi distribution needs the reconstructed SI platform in $(PLATFORM))
 endif
 
-JIELI_FLAGS := -I$(CURDIR)/compat -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
+# The adapter includes the original declaration with angle brackets. This
+# skips the SI include paths even when both headers share a relative name.
+JIELI_FLAGS := -iquote $(CURDIR)/compat/include_lib -I$(CURDIR)/compat \
+               -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
                -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
 # -idirafter marks the original SDK headers as system headers. Include
 # them in dependency files so a change to a board declaration rebuilds SI.
@@ -23,7 +26,7 @@ DEPFLAGS := -MD -MP
 BOARD_ABI := $(OUT)/compat/board.o
 
 ifneq ($(SDK_HEADERS_ONLY),1)
-# The AC63 project moved the BR23 archives after release 0.4.0.
+# AC63 moved the BR23 archives to cpu/br23 in 2.0.
 BR23_LIB := $(firstword $(dir $(wildcard $(JIELI_HEADERS)/liba/br23/btctrler.a \
                                           $(JIELI)/cpu/br23/liba/btctrler.a)))
 BR23_LIB := $(patsubst %/,%,$(BR23_LIB))

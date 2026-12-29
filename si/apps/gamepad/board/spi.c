@@ -1,4 +1,4 @@
-#include "include_lib/driver/cpu/br23/asm/spi.h"
+#include "driver/cpu/br23/asm/spi.h"
 #include <stdint.h>
 
 /* The flash controller owns SPI0. It has no route for spi_open. */

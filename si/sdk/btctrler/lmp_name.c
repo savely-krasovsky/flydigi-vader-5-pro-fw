@@ -1,5 +1,5 @@
 #include "btctrler/lmp_name.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_machine.h"
 #include "btctrler/lmp_opcode.h"
 #include "btctrler/lmp_receive.h"

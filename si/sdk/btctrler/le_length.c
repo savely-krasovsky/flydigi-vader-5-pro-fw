@@ -1,6 +1,6 @@
 #include "btctrler/le_length.h"
-#include "include_lib/btstack/commands.h"
-#include "include_lib/btctrler/hci_command.h"
+#include "btstack/commands.h"
+#include "btctrler/hci_command.h"
 #include "btctrler/le_control.h"
 #include "btctrler/le_meta.h"
 

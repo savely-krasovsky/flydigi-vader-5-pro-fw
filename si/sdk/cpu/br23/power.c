@@ -13,7 +13,7 @@
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
-#include "include_lib/driver/cpu/br23/asm/power_interface.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 
 _Static_assert(sizeof(PowerOps) == 36 && offsetof(PowerOps, get_timeout) == 4 &&
                    offsetof(PowerOps, suspend_probe) == 8 &&

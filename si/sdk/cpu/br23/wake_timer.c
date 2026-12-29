@@ -6,7 +6,7 @@
 #include "cpu/br23/sleep_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/sleep.h"
-#include "include_lib/driver/cpu/br23/asm/power_interface.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 
 enum { SECOND_US = 1000000 };
 

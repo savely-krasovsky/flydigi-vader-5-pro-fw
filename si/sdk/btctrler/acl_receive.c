@@ -1,6 +1,6 @@
 #include "btctrler/acl_receive.h"
-#include "include_lib/btstack/channels.h"
-#include "include_lib/btctrler/controller_port.h"
+#include "btstack/channels.h"
+#include "btctrler/controller_port.h"
 #include "btctrler/radio_rx.h"
 #include "btctrler/radio_test_rx.h"
 #include "btctrler/role_rx.h"

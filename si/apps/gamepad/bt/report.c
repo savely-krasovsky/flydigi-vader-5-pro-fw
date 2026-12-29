@@ -1,6 +1,6 @@
 #include "apps/gamepad/bt/report.h"
 #include "apps/gamepad/bt/state.h"
-#include "include_lib/btstack/hid_input.h"
+#include "btstack/hid_input.h"
 #include "apps/gamepad/input/reports.h"
 #include "kernel/heap.h"
 #include "kernel/task.h"

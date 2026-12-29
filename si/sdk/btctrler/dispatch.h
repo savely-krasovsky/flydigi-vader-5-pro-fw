@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_DISPATCH_H
 #define SI_BLUETOOTH_DISPATCH_H
 
-#include "include_lib/btctrler/hci_command.h"
+#include "btctrler/hci_command.h"
 #include "btctrler/transport.h"
 #include "btctrler/worker.h"
 

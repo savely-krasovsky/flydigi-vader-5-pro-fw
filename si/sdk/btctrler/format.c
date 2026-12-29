@@ -1,5 +1,5 @@
-#include "include_lib/btctrler/format.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/format.h"
+#include "btctrler/bytes.h"
 #include <string.h>
 
 const char word_field[] = "2";

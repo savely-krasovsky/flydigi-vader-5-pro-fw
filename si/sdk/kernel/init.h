@@ -1,9 +1,10 @@
 #ifndef SI_KERNEL_INIT_H
 #define SI_KERNEL_INIT_H
 
-#include "include_lib/system/init.h"
+#include "system/init.h"
 
 typedef int (*VersionFunction)(int);
+int app_version_check(void);
 
 /* The startup calls each of these before the early initcalls. Nothing prints
  * the versions. */

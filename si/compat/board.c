@@ -1,8 +1,8 @@
 /* A wider field can consume padding and leave every byte of the initializer
  * unchanged. Check the types as well as the board data in the object files. */
-#include <include_lib/driver/cpu/br23/asm/charge.h>
-#include <include_lib/driver/cpu/br23/asm/clock.h>
-#include <include_lib/driver/cpu/br23/asm/spi.h>
+#include "driver/cpu/br23/asm/charge.h"
+#include "driver/cpu/br23/asm/clock.h"
+#include "driver/cpu/br23/asm/spi.h"
 #include <stdint.h>
 
 /* The SDK redefines offsetof with an expression that is not a C11 constant. */

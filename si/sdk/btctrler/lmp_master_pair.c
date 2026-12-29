@@ -1,6 +1,6 @@
 #include "btctrler/lmp_master_pair.h"
-#include "include_lib/btctrler/format.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/format.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/link_control.h"
 #include "btctrler/lmp_cipher.h"
 #include "btctrler/lmp_legacy.h"

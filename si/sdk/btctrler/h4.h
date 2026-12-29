@@ -1,8 +1,8 @@
 #ifndef SI_BTCTRLER_H4_H
 #define SI_BTCTRLER_H4_H
 
-#include "include_lib/btctrler/hci_transport.h"
-#include "include_lib/btstack/hci.h"
+#include "btctrler/hci_transport.h"
+#include "btstack/hci.h"
 #include <stddef.h>
 
 _Static_assert(sizeof(hci_transport_t) == 40 &&

@@ -1,6 +1,6 @@
 #include "btctrler/le_link.h"
-#include "include_lib/btctrler/bytes.h"
-#include "include_lib/btctrler/controller_port.h"
+#include "btctrler/bytes.h"
+#include "btctrler/controller_port.h"
 #include "btctrler/le_callbacks.h"
 #include "btctrler/le_config.h"
 #include "btctrler/le_connection.h"

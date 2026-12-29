@@ -1,7 +1,7 @@
 #ifndef SI_LE_PACKET_H
 #define SI_LE_PACKET_H
 
-#include "include_lib/btstack/hci.h"
+#include "btstack/hci.h"
 
 enum { LE_SIGNALING = 5, SMP_CID = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19 };
 

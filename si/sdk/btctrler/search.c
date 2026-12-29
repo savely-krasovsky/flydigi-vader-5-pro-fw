@@ -1,4 +1,4 @@
-#include "include_lib/btctrler/search.h"
+#include "btctrler/search.h"
 #include "btctrler/access_code.h"
 #include "btctrler/capabilities.h"
 #include "btctrler/classic_clock.h"

@@ -1,4 +1,4 @@
-#include "include_lib/driver/cpu/br23/asm/charge.h"
+#include "driver/cpu/br23/asm/charge.h"
 
 struct charge_platform_data charger_config = {
     .charge_en = 1,

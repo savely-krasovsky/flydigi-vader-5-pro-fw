@@ -1,7 +1,7 @@
 #ifndef SI_HOST_INIT_H
 #define SI_HOST_INIT_H
 
-#include "include_lib/btstack/host_event.h"
+#include "btstack/host_event.h"
 
 /* Messages of the host task. */
 enum { HOST_EVENT = 0x400001, HOST_ACL = 0x400002, HOST_START = 0x400004, HOST_STOP = 0x400005 };

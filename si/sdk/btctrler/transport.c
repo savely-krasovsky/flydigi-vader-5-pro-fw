@@ -1,8 +1,8 @@
 #include "btctrler/h4.h"
 #include "btctrler/transport.h"
-#include "include_lib/btctrler/format.h"
-#include "include_lib/btctrler/hci_codes.h"
-#include "include_lib/btctrler/hci_command.h"
+#include "btctrler/format.h"
+#include "btctrler/hci_codes.h"
+#include "btctrler/hci_command.h"
 
 const hci_transport_t *hci_transport;
 

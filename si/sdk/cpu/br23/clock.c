@@ -1,6 +1,6 @@
 #include "cpu/br23/clock_boot.h"
 #include "driver/br23.h"
-#include "include_lib/driver/cpu/br23/asm/clock.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "cpu/br23/clock_plan.h"
 #include "driver/p33.h"
 #include "kernel/timer_clock.h"

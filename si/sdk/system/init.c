@@ -1,4 +1,4 @@
-#include "system/init.h"
+#include "driver/boot.h"
 #include "kernel/init.h"
 #include "kernel/kernel.h"
 #include "system/application.h"

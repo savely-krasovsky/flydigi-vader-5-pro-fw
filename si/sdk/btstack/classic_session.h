@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_CLASSIC_SESSION_H
 #define SI_BLUETOOTH_CLASSIC_SESSION_H
 
-#include "include_lib/btstack/channels.h"
+#include "btstack/channels.h"
 #include "btstack/services.h"
 
 typedef struct {

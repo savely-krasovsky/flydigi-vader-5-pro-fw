@@ -1,7 +1,7 @@
 #include "btctrler/lmp_release.h"
 #include "btctrler/acl_receive.h"
 #include "btctrler/capabilities.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_cipher.h"
 #include "btctrler/lmp_machine.h"
 #include "btctrler/lmp_scan.h"

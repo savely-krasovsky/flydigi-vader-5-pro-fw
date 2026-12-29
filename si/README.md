@@ -25,9 +25,9 @@ container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chi
 ## Layers
 
 Keep board wiring, task priorities and host profiles in [apps/gamepad](apps/gamepad/).
-The platform declares callbacks for the application to implement. Use
-[include_lib](sdk/include_lib/) across the Bluetooth library boundary.
-[The linter](tools/check-layers.py) enforces the include rules.
+The application sees only [public SDK headers](sdk/include_lib/) and supplies
+the board callbacks they declare. Use quoted paths such as `"driver/spi.h"`.
+[The linter](tools/check-layers.py) checks this boundary.
 
 See [building with another SDK or application](../docs/building.md#si-and-the-br23-sdk),
 [flash layout](../docs/architecture.md#si) and [the SPI protocol](../docs/protocol.md#main-and-si).

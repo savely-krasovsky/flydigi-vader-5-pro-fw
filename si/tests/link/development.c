@@ -3,7 +3,7 @@
 #include "driver/devices.h"
 #include "system/apps.h"
 #include "kernel/heap.h"
-#include "kernel/init.h"
+#include "system/init.h"
 #include "kernel/sleep.h"
 #include "kernel/timer.h"
 #include <stdint.h>

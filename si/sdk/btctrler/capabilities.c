@@ -1,8 +1,8 @@
 #include "btctrler/capabilities.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "btctrler/controller_log.h"
-#include "include_lib/btctrler/controller_port.h"
-#include "include_lib/btctrler/hci_command.h"
+#include "btctrler/controller_port.h"
+#include "btctrler/hci_command.h"
 #include "btctrler/transport.h"
 #include <string.h>
 

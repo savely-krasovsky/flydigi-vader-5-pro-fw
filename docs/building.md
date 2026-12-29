@@ -39,8 +39,9 @@ way.
 ## SI and the BR23 SDK
 
 To build the gamepad without [`si/sdk/`](../si/sdk/), point `SDK_ROOT` at a
-separate copy of that tree or a kit made with the same compiler. Unpack the
-kit into its own directory. Relative paths start where Make runs.
+separate copy of that tree or a kit made with the same compiler. Unpack each
+kit into an empty directory so old headers cannot survive an upgrade.
+Relative paths start where Make runs.
 
 ```sh
 make -C si sdk

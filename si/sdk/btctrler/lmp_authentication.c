@@ -1,5 +1,5 @@
 #include "btctrler/lmp_authentication.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_encryption_timer.h"
 #include "btctrler/lmp_release.h"
 

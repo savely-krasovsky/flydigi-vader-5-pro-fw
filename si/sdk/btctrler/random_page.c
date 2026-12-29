@@ -8,7 +8,7 @@
 #include "btctrler/discovery_rx.h"
 #include "btctrler/exchange.h"
 #include "btctrler/handoff.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_scan.h"
 #include "btctrler/packet_type.h"
 #include "btctrler/radio_control.h"

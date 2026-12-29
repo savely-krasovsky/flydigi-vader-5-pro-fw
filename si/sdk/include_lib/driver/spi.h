@@ -1,7 +1,7 @@
 #ifndef SI_SPI_H
 #define SI_SPI_H
 
-#include "include_lib/driver/cpu/br23/asm/spi.h"
+#include "driver/cpu/br23/asm/spi.h"
 #include <stdbool.h>
 #include <stdint.h>
 

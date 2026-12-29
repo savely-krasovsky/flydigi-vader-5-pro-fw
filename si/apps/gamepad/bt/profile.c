@@ -1,8 +1,8 @@
 #include "apps/gamepad/bt/gatt_database.h"
 #include "base/hid_items.h"
-#include "include_lib/btstack/gatt.h"
-#include "include_lib/btstack/le_packet.h"
-#include "include_lib/btstack/product.h"
+#include "btstack/gatt.h"
+#include "btstack/le_packet.h"
+#include "btstack/product.h"
 
 /* The advertising data and the GAP attribute carry the same bytes, without
  * a terminator. Each length includes the field preceding the name. */

@@ -1,5 +1,5 @@
 #include "btctrler/le_peripheral.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "btctrler/le_adv.h"
 #include "btctrler/le_adv_radio.h"
 #include "btctrler/le_callbacks.h"

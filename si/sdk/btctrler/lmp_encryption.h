@@ -2,7 +2,7 @@
 #define SI_LMP_ENCRYPTION_H
 
 #include "btctrler/exchange.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_machine.h"
 #include "btctrler/lmp_role.h"
 #include "btctrler/lmp_slave.h"

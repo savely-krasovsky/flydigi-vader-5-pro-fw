@@ -1,4 +1,4 @@
-#include "include_lib/btstack/hci.h"
+#include "btstack/hci.h"
 #include "apps/gamepad/bt/connect.h"
 #include "driver/usb.h"
 #include "apps/gamepad/usb/device.h"

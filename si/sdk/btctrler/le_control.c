@@ -1,5 +1,5 @@
 #include "btctrler/le_control.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "btctrler/le_rx.h"
 #include "btctrler/le_timing.h"
 #include "btctrler/radio_sleep.h"

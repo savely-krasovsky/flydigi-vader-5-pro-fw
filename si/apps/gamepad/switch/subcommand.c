@@ -1,5 +1,5 @@
 #include "apps/gamepad/switch/subcommand.h"
-#include "include_lib/btstack/hci.h"
+#include "btstack/hci.h"
 #include "apps/gamepad/switch/acknowledge.h"
 #include "apps/gamepad/switch/pairing.h"
 #include "apps/gamepad/switch/reply.h"

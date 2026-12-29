@@ -1,6 +1,6 @@
 #include "apps/gamepad/switch/reply.h"
-#include "include_lib/btstack/hci.h"
-#include "include_lib/btstack/hid_packet.h"
+#include "btstack/hci.h"
+#include "btstack/hid_packet.h"
 #include "apps/gamepad/input/reports.h"
 #include "apps/gamepad/switch/acknowledge.h"
 #include "apps/gamepad/switch/session.h"

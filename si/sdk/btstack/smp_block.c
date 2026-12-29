@@ -1,6 +1,6 @@
 #include "btstack/smp_block.h"
 #include "btstack/aes128.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btctrler/bytes.h"
 #include "btstack/le_session.h"
 #include <string.h>
 

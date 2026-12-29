@@ -1,7 +1,7 @@
 #include "btctrler/lmp_voice.h"
 #include "btctrler/capabilities.h"
 #include "btctrler/controller_mail.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp.h"
 #include "btctrler/lmp_feature.h"
 #include "btctrler/lmp_machine.h"

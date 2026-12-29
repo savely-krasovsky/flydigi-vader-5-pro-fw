@@ -2,7 +2,7 @@
 #define SI_SNIFF_WINDOW_H
 
 #include "btctrler/baseband.h"
-#include "include_lib/btctrler/radio_setup.h"
+#include "btctrler/radio_setup.h"
 
 typedef enum {
     SNIFF_START = 1,

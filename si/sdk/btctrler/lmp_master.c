@@ -1,6 +1,6 @@
 #include "btctrler/lmp_master.h"
 #include "btctrler/classic_device.h"
-#include "include_lib/btstack/commands.h"
+#include "btstack/commands.h"
 #include "btctrler/link_control.h"
 #include "btctrler/lmp_cipher.h"
 #include "btctrler/lmp_encryption.h"

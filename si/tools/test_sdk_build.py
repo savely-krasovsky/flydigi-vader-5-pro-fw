@@ -33,6 +33,25 @@ def check_tool_changes(si, env):
             assert result.returncode == 1, (change, obj, result.returncode)
 
 
+def check_public_headers(si, env):
+    # The SDK sees its implementation. An application built in the same
+    # checkout sees only the include path shipped in the binary kit.
+    private = si / "sdk/base/private.h"
+    private.write_text("#define SDK_VALUE 1\n")
+    public = si / "sdk/include_lib/base/value.h"
+    public.parent.mkdir(parents=True)
+    public.write_text("#define PUBLIC_VALUE 2\n")
+    (si / "sdk/base/list.c").write_text(
+        '#include "base/private.h"\n#include "base/value.h"\nint list = SDK_VALUE + PUBLIC_VALUE;\n')
+    app = si / "other/app.c"
+    app.write_text('#include "base/value.h"\nint app = PUBLIC_VALUE;\n')
+    command = ["make", "-s", "APP=other", "out/other/app.o"]
+    subprocess.run([*command, "out/sdk/base/list.o"], cwd=si, env=env, check=True)
+    app.write_text('#include "base/private.h"\n')
+    result = subprocess.run(command, cwd=si, env=env, capture_output=True)
+    assert result.returncode and b"base/private.h" in result.stderr, result.stderr
+
+
 def check_sdk_move(si, env):
     # A partial build updates the tool paths before it needs this object again.
     obj = "out/sdk/base/list.o"
@@ -169,6 +188,7 @@ def main():
             path.write_text(f"int {path.stem};\n")
         check_archives(si, env)
         check_tool_changes(si, env)
+        check_public_headers(si, env)
         check_sdk_move(si, env)
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
         check_archives(si, env)

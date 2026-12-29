@@ -1,7 +1,7 @@
 #ifndef SI_GATT_H
 #define SI_GATT_H
 
-#include "include_lib/btstack/att_packet.h"
+#include "btstack/att_packet.h"
 #include <stdbool.h>
 
 /* UUIDs of attribute types, services and characteristics. */

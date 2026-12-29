@@ -93,9 +93,12 @@ DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=
 ifdef JIELI
 DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/
 endif
+# Keep the same public include path for applications and the SDK itself.
+# Only the SDK compilation rule adds the directories with private headers.
+PUBLIC_INCLUDES := $(JIELI_FLAGS) -iquote $(abspath $(PLATFORM))/include_lib
 CFLAGS := $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
-          -Wall -Wextra -Wmissing-prototypes -Werror $(JIELI_FLAGS) -I$(abspath $(PLATFORM)) \
+          -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \
           -isystem $(realpath $(BIN)../include)
 # Clang resolves its builtin headers through the toolchain's physical path.
 ifneq ($(realpath $(F5_TOOLS)),)
@@ -109,11 +112,12 @@ define compile
 $(PI32_CLANG) $(CFLAGS) $(DEPFLAGS) $(2) -MT $@ -c $(or $(1),$<) -o $(abspath $@)
 endef
 
+SDK_FLAGS := -working-directory $(abspath $(PLATFORM)) -iquote $(abspath $(PLATFORM)) -fdebug-prefix-map=./=sdk/
 $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(COMPILE_RULES)
-	$(call compile,./$*.c,-working-directory $(abspath $(PLATFORM)) -fdebug-prefix-map=./=sdk/)
+	$(call compile,./$*.c,$(SDK_FLAGS))
 
 # Only the application and its tests need the application include path.
-$(APP_OBJECTS): CFLAGS += -I.
+$(APP_OBJECTS): CFLAGS += -iquote .
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 
@@ -169,7 +173,8 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 CLANG_TIDY ?= clang-tidy
 LINTED := $(SDK_SOURCES) $(APP_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
 TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
-              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. $(JIELI_FLAGS) -I$(PLATFORM) -include tools/lint.h \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(PUBLIC_INCLUDES) \
+              -iquote . -iquote $(PLATFORM) -include tools/lint.h \
               -isystem $(abspath $(BIN)../include)
 LINT_TARGETS := $(addprefix lint/,$(LINTED))
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands

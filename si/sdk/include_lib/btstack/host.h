@@ -1,7 +1,7 @@
 #ifndef SI_HOST_H
 #define SI_HOST_H
 
-#include "include_lib/btstack/channels.h"
+#include "btstack/channels.h"
 #include <stdint.h>
 
 void host_task(void);

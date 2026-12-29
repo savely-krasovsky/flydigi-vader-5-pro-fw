@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 # from its own directory and from the layers below.
 LAYERS = {
     "base": ["base", "lib"],
-    "board": ["kernel", "cpu", "driver", "include_lib/driver", "include_lib/system"],
+    "board": ["kernel", "cpu", "driver"],
     "storage": ["storage"],
     "system": ["system"],
     "interfaces": ["include_lib"],
@@ -43,12 +43,12 @@ LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
 BOARD = "apps/gamepad/board/"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
-BT_PRIVATE = {"btstack", "btctrler"}
-PATH_RULE = "include from the SDK or application root without sdk/ or .."
-API_RULE = "use the public Bluetooth headers in include_lib"
+BLUETOOTH = {"btstack", "btctrler"}
+PATH_RULE = "use a quoted path from the application or public SDK include path"
+API_RULE = "only headers in include_lib are public"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
-INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.MULTILINE)
+INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>)', re.MULTILINE)
 STRING_OR_COMMENT = re.compile(r'("(?:[^"\\\n]|\\.)*")|/\*.*?\*/|//[^\n]*', re.DOTALL)
 # A variable that others may write: neither a function nor a constant, nor an
 # address that the linker script defines, which is an array without a size. A
@@ -63,8 +63,15 @@ def layer_of(directory, layers):
     return None
 
 
-def directory_of(name, layers):
+def directory_of(name, layers, public=()):
     """The nearest named directory owns a file, including its private state."""
+    # JieLi declares kernel initcalls under system. The two Bluetooth
+    # libraries share their interfaces but keep their own private headers.
+    if name in public:
+        if name == "system/init.h":
+            return "kernel"
+        if name.split("/", 1)[0] in BLUETOOTH:
+            return "include_lib"
     parent = name.rpartition("/")[0]
     while "/" in parent and layer_of(parent, layers) is None:
         parent = parent.rpartition("/")[0]
@@ -77,34 +84,40 @@ def without_comments(text):
 
 
 def includes(text):
-    """Yield (line, path) of each quoted include outside a comment."""
+    """Keep the delimiter. Angle brackets skip the public -iquote paths."""
     text = without_comments(text)
     for found in INCLUDE.finditer(text):
-        yield text.count("\n", 0, found.start(1)) + 1, str(PurePosixPath(found.group(1)))
+        name = str(PurePosixPath(found[1] or found[2]))
+        yield text.count("\n", 0, found.start()) + 1, name, bool(found[2])
 
 
 def sources(root, sdk, layers):
     """Walk each tree once, even when its subdirectories have separate rules."""
     trees = {directory.split("/")[0] for directories in layers.values() for directory in directories}
-    files = {}
+    files, public, duplicates = {}, set(), set()
     for tree in sorted(trees):
         parent = root if tree == "apps" else sdk
         for path in sorted((parent / tree).rglob("*.[chS]")):
             name = path.relative_to(parent).as_posix()
-            if layer_of(directory_of(name, layers), layers):
+            if tree == "include_lib":
+                name = name.removeprefix("include_lib/")
+                public.add(name)
+            if name in files:
+                duplicates.add(name)
+            if layer_of(directory_of(name, layers, public), layers):
                 files[name] = path.read_text(encoding="utf-8", errors="replace")
-    return files
+    return files, public, duplicates
 
 
-def state_headers(files, layers):
+def state_headers(files, layers, public):
     """The headers that declare a variable or include such a header of their
     own directory."""
     headers = {name: text for name, text in files.items() if name.endswith(".h")}
     found = {name for name, text in headers.items() if VARIABLE.search(without_comments(text))}
     while True:
         more = {name for name, text in headers.items() if name not in found
-                and any(included in found and directory_of(included, layers) == directory_of(name, layers)
-                        for _, included in includes(text))}
+                and any(included in found and directory_of(included, layers, public) == directory_of(name, layers, public)
+                        for _, included, _ in includes(text))}
         if not more:
             return found
         found |= more
@@ -118,24 +131,33 @@ def check(root, layers=None, mutual=None, *, sdk=None):
     findings = []
     order = list(layers)
     root = Path(root)
-    files = sources(root, Path(sdk) if sdk else root / "sdk", layers)
-    state = state_headers(files, layers)
+    files, public, duplicates = sources(root, Path(sdk) if sdk else root / "sdk", layers)
+    for name in sorted(duplicates):
+        findings.append(f"{name}: private header and include_lib/{name} have the same include path")
+    state = state_headers(files, layers, public)
     for name, text in files.items():
-        directory = directory_of(name, layers)
+        directory = directory_of(name, layers, public)
         layer = layer_of(directory, layers)
-        for line, included in includes(text):
-            target = directory_of(included, layers)
+        for line, included, angle in includes(text):
+            target = directory_of(included, layers, public)
+            target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {included}:"
-            if included.startswith("sdk/") or ".." in included.split("/"):
+            if (included.startswith(("sdk/", "compat/", "include_lib/", "/"))
+                    or ".." in included.split("/") or (angle and target_layer)):
                 findings.append(f"{where} {PATH_RULE}")
+                continue
+            if angle:
                 continue
             if (name.startswith(BOARD) and target == "apps/gamepad"
                     and not included.startswith(BOARD) and included != "apps/gamepad/user_cfg.h"):
                 findings.append(f"{where} {BOARD_RULE}")
+            if ((name.startswith("apps/") or name in public) and not included.startswith("apps/")
+                    and included not in public and target_layer):
+                findings.append(f"{where} {API_RULE}")
+                continue
             if "/" not in included or target == directory:
                 # An include without a directory names no layer.
                 continue
-            target_layer = layer_of(target, layers)
             if target_layer is None:
                 findings.append(f"{where} {target} is a directory of no layer")
             elif order.index(target_layer) > order.index(layer):
@@ -143,7 +165,7 @@ def check(root, layers=None, mutual=None, *, sdk=None):
             elif target_layer == layer and layer not in mutual:
                 findings.append(f"{where} "
                                 f"{SIBLING_RULE.format(directory=directory, target=target)}")
-            elif target in BT_PRIVATE:
+            elif target in BLUETOOTH:
                 findings.append(f"{where} {API_RULE}")
             elif included in state:
                 findings.append(f"{where} {STATE_RULE.format(included=included, target=target)}")

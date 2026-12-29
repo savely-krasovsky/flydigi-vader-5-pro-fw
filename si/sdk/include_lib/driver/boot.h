@@ -77,5 +77,7 @@ void boot_accept(const BootParameters *parameters);
 /* The board hooks called by reset.S before the kernel starts. */
 void board_early_init(void);
 int board_boot_check(void);
+/* Runs between platform and application initcalls. */
+void board_init(void);
 
 #endif

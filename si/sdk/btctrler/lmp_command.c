@@ -2,7 +2,7 @@
 #include "btctrler/acl_receive.h"
 #include "btctrler/classic_device.h"
 #include "btctrler/discovery.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/inquiry_event.h"
 #include "btctrler/link_control.h"
 #include "btctrler/link_policy.h"

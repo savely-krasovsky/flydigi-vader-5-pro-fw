@@ -1,8 +1,8 @@
 #ifndef SI_BLUETOOTH_ACL_REPLY_H
 #define SI_BLUETOOTH_ACL_REPLY_H
 
-#include "include_lib/btstack/att_packet.h"
-#include "include_lib/btstack/channels.h"
+#include "btstack/att_packet.h"
+#include "btstack/channels.h"
 #include "btstack/smp.h"
 
 enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };

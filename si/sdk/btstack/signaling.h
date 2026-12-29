@@ -2,7 +2,7 @@
 #define SI_SIGNALING_H
 
 #include "btstack/acl_reply.h"
-#include "include_lib/btstack/channels.h"
+#include "btstack/channels.h"
 #include <stdint.h>
 
 void channels_signal(uint8_t *packet, ClassicRequest request, SignalPacket *reply);

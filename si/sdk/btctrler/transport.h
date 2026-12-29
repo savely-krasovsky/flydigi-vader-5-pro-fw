@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_TRANSPORT_H
 #define SI_BLUETOOTH_TRANSPORT_H
 
-#include "include_lib/btstack/hci.h"
+#include "btstack/hci.h"
 #include <stddef.h>
 #include <stdint.h>
 

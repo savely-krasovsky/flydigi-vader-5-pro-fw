@@ -1,7 +1,7 @@
 #ifndef SI_WAKEUP_H
 #define SI_WAKEUP_H
 
-#include "include_lib/driver/cpu/br23/asm/gpio.h"
+#include "driver/cpu/br23/asm/gpio.h"
 #include <stddef.h>
 #include <stdint.h>
 

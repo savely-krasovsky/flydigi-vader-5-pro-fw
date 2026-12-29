@@ -1,7 +1,7 @@
 #include "btctrler/lmp_role.h"
 #include "btctrler/capabilities.h"
 #include "btctrler/classic_clock.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_cipher.h"
 #include "btctrler/lmp_machine.h"
 #include "btctrler/lmp_opcode.h"

@@ -1,6 +1,6 @@
 #include "btctrler/sniff_schedule.h"
 #include "btctrler/classic_clock.h"
-#include "include_lib/btstack/commands.h"
+#include "btstack/commands.h"
 #include "btctrler/slots.h"
 #include "btctrler/sniff.h"
 #include "btctrler/sniff_cycle.h"

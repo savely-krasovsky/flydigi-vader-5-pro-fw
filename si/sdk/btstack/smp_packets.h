@@ -1,7 +1,7 @@
 #ifndef SI_BLUETOOTH_SMP_PACKETS_H
 #define SI_BLUETOOTH_SMP_PACKETS_H
 
-#include "include_lib/btstack/le_packet.h"
+#include "btstack/le_packet.h"
 #include "btstack/smp.h"
 
 enum {

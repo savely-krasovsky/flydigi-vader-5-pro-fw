@@ -1,6 +1,6 @@
 #include "btctrler/radio_test_tx.h"
-#include "include_lib/btctrler/hci_codes.h"
-#include "include_lib/btstack/commands.h"
+#include "btctrler/hci_codes.h"
+#include "btstack/commands.h"
 #include "btctrler/controller_mail.h"
 #include "btctrler/lmp_release.h"
 #include "btctrler/radio_control.h"

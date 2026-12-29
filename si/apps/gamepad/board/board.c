@@ -7,7 +7,6 @@
 #include "driver/gpio.h"
 #include "driver/power.h"
 #include "driver/regulator.h"
-#include "system/init.h"
 
 /* The reset hooks do nothing on this board. GPIO and power wait for app_core. */
 void board_early_init(void) {}

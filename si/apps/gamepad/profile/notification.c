@@ -1,5 +1,5 @@
 #include "apps/gamepad/profile/notification.h"
-#include "include_lib/btstack/notification.h"
+#include "btstack/notification.h"
 
 /* The touch report bypasses the subscription check. The serial profile
  * and Flashplay both use the input characteristic. */

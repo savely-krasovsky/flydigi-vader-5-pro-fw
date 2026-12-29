@@ -1,4 +1,4 @@
-#include "include_lib/btstack/gatt.h"
+#include "btstack/gatt.h"
 #include "apps/gamepad/bt/gatt_database.h"
 #include "apps/gamepad/bt/serial.h"
 #include "apps/gamepad/profile/frame.h"

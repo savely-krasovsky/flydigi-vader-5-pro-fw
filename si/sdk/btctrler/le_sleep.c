@@ -2,7 +2,7 @@
 #include "btctrler/le_deadline.h"
 #include "btctrler/radio_sleep.h"
 #include "kernel/assert.h"
-#include "include_lib/driver/cpu/br23/asm/power_interface.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 
 static void le_sleep_prepare(void *context)
 {

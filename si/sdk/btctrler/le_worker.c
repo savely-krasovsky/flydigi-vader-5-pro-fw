@@ -1,6 +1,6 @@
 #include "btctrler/le_worker.h"
-#include "include_lib/btstack/hci.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btstack/hci.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/le_adv.h"
 #include "btctrler/le_callbacks.h"
 #include "btctrler/le_config.h"

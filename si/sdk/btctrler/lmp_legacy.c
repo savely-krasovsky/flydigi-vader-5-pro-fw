@@ -1,6 +1,6 @@
 #include "btctrler/lmp_legacy.h"
 #include "btctrler/capabilities.h"
-#include "include_lib/btctrler/hci_codes.h"
+#include "btctrler/hci_codes.h"
 #include "btctrler/lmp_authentication.h"
 #include "btctrler/lmp_cipher.h"
 #include "btctrler/lmp_event.h"

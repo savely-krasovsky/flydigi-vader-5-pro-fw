@@ -1,6 +1,6 @@
 #include "apps/gamepad/switch/motion.h"
 #include "apps/gamepad/input/motion.h"
-#include "include_lib/btstack/hid_input.h"
+#include "btstack/hid_input.h"
 #include "apps/gamepad/switch/report.h"
 
 static void put_axis(uint8_t *out, uint16_t value)

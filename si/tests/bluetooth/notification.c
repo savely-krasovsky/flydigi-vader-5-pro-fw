@@ -1,5 +1,5 @@
 /* Format the test sensor report as an ATT Handle Value Notification. */
-#include "include_lib/btstack/notification.h"
+#include "btstack/notification.h"
 #include <string.h>
 
 const uint8_t *sample_notification(uint16_t handle, uint32_t report, uint16_t mean)

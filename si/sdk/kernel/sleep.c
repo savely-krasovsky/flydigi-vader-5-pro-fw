@@ -3,7 +3,7 @@
 #include "kernel/idle.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
-#include "include_lib/driver/cpu/br23/asm/power_interface.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 
 _Static_assert(sizeof(IdleTarget) == 8 && offsetof(IdleTarget, idle) == 4, "low-power target");
 

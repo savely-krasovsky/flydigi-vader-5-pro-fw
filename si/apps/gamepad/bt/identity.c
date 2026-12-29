@@ -1,5 +1,5 @@
-#include "include_lib/btstack/product.h"
-#include "include_lib/btctrler/bytes.h"
+#include "btstack/product.h"
+#include "btctrler/bytes.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/peers.h"
 #include <string.h>
