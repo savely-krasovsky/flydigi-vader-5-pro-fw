@@ -4,9 +4,12 @@
 
 ## Clocks
 
-The PLL runs at 480 MHz. The chip starts at 192 MHz, the dongle lowers it to 96
-MHz, and USB needs 192 MHz. The [clock plan](../cpu/br23/clock_plan.c) takes the
-first profile that is fast enough:
+The [board](../apps/gamepad/board/power.c) supplies a 24 MHz crystal and
+requests 192 MHz at startup. The standby delay uses that same initial rate
+in cycles per microsecond. The [BR23 driver](../cpu/br23/clock_boot.c) sets
+the PLL to 480 MHz. The dongle lowers the system clock to 96 MHz, and USB
+needs 192 MHz. The [clock plan](../cpu/br23/clock_plan.c) selects the first
+profile that is fast enough.
 
 | System, MHz | Peripherals, MHz | Core voltage |
 | ---: | ---: | ---: |

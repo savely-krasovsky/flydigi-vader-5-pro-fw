@@ -1,5 +1,6 @@
 #include "cpu/br23/clock_boot.h"
 #include "driver/br23.h"
+#include "driver/clock.h"
 #include "cpu/br23/clock_plan.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
@@ -10,14 +11,10 @@
 /* PLL_CONTROL and PLL_CONTROL1 */
 enum { PLL_ENABLE = 1u << 0, PLL_RELEASE = 1u << 1, PLL_BYPASS_LDO = 1u << 15 };
 
-/* The PLL multiplies half of the crystal. The register holds the factor
- * minus two. */
-enum { PLL_REFERENCE_HZ = CRYSTAL_HZ / 2, PLL_HZ = 480000000 };
+enum { PLL_HZ = 480000000, SLOW_FLASH_HZ = 50000000 };
 
 /* CLOCK_CONTROL2: the clock of the digital audio link */
 enum { AUDIO_LINK_ENABLE = 1u << 6, AUDIO_LINK_FROM_480M = 1u << 7 };
-
-enum { BOOT_HZ = 192000000, SLOW_FLASH_HZ = 50000000 };
 
 bool scale_voltage;
 
@@ -39,7 +36,7 @@ static void flash_clock_limit(void)
 }
 
 /* Clock three words of the eFuse, 100 us each. */
-static void read_trim(void)
+static void read_trim(unsigned crystal_hz)
 {
     enum { WORDS = 3, WORD_HZ = 10000, READ_ENABLE = 1u << 1 };
     for (unsigned i = 0; i < WORDS; i++) {
@@ -47,7 +44,7 @@ static void read_trim(void)
         p33_write(P3_EFUSE_CON1, 0xc0 | READ_ENABLE | i << 2);
         TIMER0->control = TIMER_CLEAR;
         TIMER0->count = 0;
-        TIMER0->period = CRYSTAL_HZ / WORD_HZ;
+        TIMER0->period = crystal_hz / WORD_HZ;
         TIMER0->control = TIMER_COUNT;
         while (!(TIMER0->control & TIMER_ELAPSED)) {
         }
@@ -57,7 +54,7 @@ static void read_trim(void)
     }
 }
 
-static void pll_start(void)
+static void pll_start(unsigned feedback)
 {
     /* Reference, phase detector, charge pump and loop filter. */
     PLL_CONTROL &= ~(3u << 16);
@@ -73,7 +70,7 @@ static void pll_start(void)
     PLL_CONTROL &= ~PLL_RELEASE;
     PLL_CONTROL1 = (PLL_CONTROL1 & ~(3u << 22)) | (2u << 22);
     PLL_CONTROL &= ~(127u << 2);
-    PLL_CONTROL1 = (PLL_CONTROL1 & ~0xfffu) | (PLL_HZ / PLL_REFERENCE_HZ - 2);
+    PLL_CONTROL1 = (PLL_CONTROL1 & ~0xfffu) | feedback;
     pll_select();
     CLOCK_CONTROL2 |= AUDIO_LINK_ENABLE;
     CLOCK_CONTROL2 &= ~AUDIO_LINK_FROM_480M;
@@ -91,11 +88,15 @@ void clock_enable_scaling(void)
 
 void clock_start(void)
 {
+    /* The PLL multiplies half of the crystal. The register holds the factor
+     * minus two. */
+    unsigned crystal = board_clocks.crystal_hz;
+    unsigned feedback = PLL_HZ / (crystal / 2) - 2;
     flash_clock_limit();
-    read_trim();
+    read_trim(crystal);
     CLOCK_CONTROL0 &= ~CLOCK_CRYSTAL_SOURCE;
-    timer_rate = CRYSTAL_HZ;
-    clock_prepare(BOOT_HZ);
+    timer_rate = crystal;
+    clock_prepare(board_clocks.system_hz);
 
     critical_enter();
     CLOCK_CONTROL0 &= ~CLOCK_TEST_SOURCE;
@@ -103,7 +104,7 @@ void clock_start(void)
     delay(100);
     CLOCK_CONTROL0 &= ~CLOCK_MAIN_SELECT;
     pll_voltage();
-    pll_start();
+    pll_start(feedback);
     pll_apply_dividers();
     CLOCK_CONTROL0 |= CLOCK_MAIN_SELECT;
     interrupt_unlock();

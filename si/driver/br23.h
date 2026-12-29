@@ -36,8 +36,6 @@ typedef struct {
 
 _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tick timer");
 
-enum { CRYSTAL_HZ = 24000000 };
-
 /* The control word of timers 0 to 3. They count the low-speed bus clock
  * unless another source is selected. */
 enum {

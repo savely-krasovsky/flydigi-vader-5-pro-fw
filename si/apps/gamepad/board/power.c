@@ -2,6 +2,7 @@
 #include "apps/gamepad/board/io.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
+#include "driver/clock.h"
 #include "driver/gpio.h"
 #include "driver/p33.h"
 #include "driver/power.h"
@@ -12,12 +13,19 @@
 #include "apps/gamepad/settings/settings.h"
 #include "usb/bus.h"
 
+enum { CRYSTAL_HZ = 24000000, BOOT_MHZ = 192 };
+
+const ClockConfig board_clocks = {
+    .crystal_hz = CRYSTAL_HZ,
+    .system_hz = BOOT_MHZ * 1000000,
+};
+
 const PowerConfig board_power = {
     .oscillator_hz = CRYSTAL_HZ,
     .startup_us = 0,
     .flags = 0, /* Start both wake timers without registering the scheduler for sleep. */
     .source = SYSTEM_XTAL,
-    .delay_scale = 192, /* Loops per microsecond at the initial system clock. */
+    .delay_scale = BOOT_MHZ, /* Loops per microsecond at the initial system clock. */
     .vddiom = VDDIOM_3400_MV,
     .vddiow = VDDIOW_2800_MV,
     .weak_level = 4, /* Until the ADC measures the weak supply. */
