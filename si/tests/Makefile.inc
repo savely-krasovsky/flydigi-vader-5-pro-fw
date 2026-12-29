@@ -134,6 +134,10 @@ check-package: $(OUT)/si.bin sdk
 	    $(call package_image,$(APP),$(SDK_PACKAGE)); \
 	    cmp "$<" "$$root/consumer/out/si.bin"; \
 	    kit="$$root/br23-sdk"; \
+	    find "$$kit/include_lib" -name '*.h' | while read -r header; do \
+	        $(BOARD_CC) -iquote "$$kit/include_lib" -Wall -Wextra -Werror \
+	            -include "$$header" -x c -fsyntax-only /dev/null; \
+	    done; \
 	    cp "$$kit/liba/br23/btctrler.a" "$$kit/include_lib/liba/br23/btctrler.a"; \
 	    if $(kit_make) -n image > "$$root/log" 2>&1; then exit 1; fi; \
 	    grep -q 'Inconsistent SI SDK' "$$root/log"
