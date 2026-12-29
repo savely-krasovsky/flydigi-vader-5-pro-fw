@@ -1,0 +1,10 @@
+--- a/cpu/br23/spi.c
++++ b/cpu/br23/spi.c
+@@ -92,5 +92,5 @@
+             .cs_pin = -1,
+-            .di_pin = IO_PORTB_08,
++            .di_pin = -1,
+             .do_pin = IO_PORTB_10,
+-            .clk_pin = IO_PORTB_09,
++            .clk_pin = -1,
+             .d2_pin = -1,

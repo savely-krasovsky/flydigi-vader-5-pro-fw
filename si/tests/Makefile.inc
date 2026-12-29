@@ -47,9 +47,11 @@ PARALLEL := -n $(TEST_JOBS) --dist worksteal
 
 # Check the local platform declarations on every full test run. The optional
 # SDK comparison also checks their types and initializers against another kit.
-BOARD_CC := $(PI32_CLANG) $(TARGET_FLAGS) -std=c11 -ffreestanding -Oz -isystem $(BIN)../include
-SDK_INCLUDES = -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/include_lib/system" \
-               -I"$(SDK_ROOT)/include_lib/system/generic" -I"$(SDK_ROOT)/include_lib/driver/cpu/br23"
+PROBE_CC := $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -isystem $(abspath $(BIN)../include)
+BOARD_CC := $(PROBE_CC) -std=c11
+SDK_PATH = $(abspath $(SDK_ROOT))
+SDK_INCLUDES = -I"$(SDK_PATH)" -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
+               -I"$(SDK_PATH)/include_lib/system/generic" -I"$(SDK_PATH)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
 check-board-abi: compat/board.c tests/sdk/clock.c tests/sdk/application.c
@@ -70,6 +72,29 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	$(BOARD_CC) -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/$*.o
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
+
+# Soundbox 0.0.6 ships the Earphone 0.2.1 driver with SPI2 switched off.
+# Recompile on every probe, including after an in-place SDK replacement.
+SPI_PROBE := $(OUT)/tests/sdk-spi
+$(SPI_PROBE)/spi.o: compat/br23-spi.patch FORCE | check-sdk-spi
+	@mkdir -p $(@D)
+	sed '/^#define SPI2_ENABLE /s/ 0 / 1 /' "$(SDK_ROOT)/cpu/br23/spi.c" > $(@D)/spi.c
+	patch -s -f -F0 -r - $(@D)/spi.c $<
+	cd $(@D) && $(PROBE_CC) -std=gnu11 -g -ffunction-sections -fdata-sections \
+	    -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ $(SDK_INCLUDES) -c spi.c -o $(@F)
+$(SPI_PROBE)/port.o: compat/br23_spi.c FORCE | check-sdk-spi
+	@mkdir -p $(@D)
+	$(BOARD_CC) -ffunction-sections -Wall -Wextra -Werror -Wmissing-prototypes -Icompat -iquote compat/include_lib \
+	    -iquote $(PLATFORM) -iquote $(PLATFORM)/include_lib $(SDK_INCLUDES) -c $< -o $@
+SPI_PLATFORM := $(filter-out $(OUT)/sdk/cpu/br23/spi.o $(OUT)/sdk/cpu/br23/spi_pins.o,$(PLATFORM_OBJECTS)) \
+                $(SPI_PROBE)/spi.o $(SPI_PROBE)/port.o
+$(SPI_PROBE)/si.elf: private PLATFORM_LIB := $(SPI_PLATFORM)
+$(SPI_PROBE)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB),$(LINK_INPUTS)) $(SPI_PLATFORM) tests/Makefile.inc
+	$(call link,$(APP_OBJECTS))
+.PHONY: check-sdk-spi-driver
+check-sdk-spi-driver: $(SPI_PROBE)/si.elf $(SPI_PROBE)/si.bin $(SPI_PROBE)/si.layout.json $(REF_LAYOUT) | $(EMU)
+	SI_ELF=$< $(PYTEST) tests/test_bus.py tests/test_lighting.py tests/image/test_boot.py
+	SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$< $(PYTEST) tests/diff/test_diff_bus.py tests/diff/test_diff_lighting.py
 
 # Compile the actual entry point with each SDK's app_core and task headers.
 # Check the candidate alone first. Only the task names need the SI path.

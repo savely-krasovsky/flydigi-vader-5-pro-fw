@@ -101,7 +101,12 @@ LE devices and radio calibration there. AC63 assigns 116 to RTC trim and,
 from 0.5.0, 117–127 to the BLE database. Both overlap gamepad records.
 
 `check-sdk-board` compares SPI and charger settings and clock callback
-registrations. Check pins separately. SPI2 must drive only PB10 because
+registrations. To run the SPI driver from Earphone 0.2.1 (`sdk`) or
+[Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out)
+(`cbp_out`), use `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
+It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
+[pin changes](../si/compat/br23-spi.patch) with `patch` and tests a separate
+emulator image. SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
 To pin new archives, update `F5_BR23_URL` and both hashes in
