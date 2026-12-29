@@ -96,11 +96,13 @@ Controller radio and receiver:
 - Reports that find their line or endpoint busy wait instead of being lost.
 - A stop of the rumble gets through when the queue of commands is full.
 
-Two tags keep the sources that reproduce the factory images byte for byte:
+The factory images can be rebuilt byte for byte from
 [reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/reconstruction-v1)
-for the two Telink images and
+for the two Telink images,
 [main-reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/main-reconstruction-v1)
-for Main.
+for Main and
+[si-reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/si-reconstruction-v1)
+for the SI application inside the update container.
 
 ## Documentation
 
