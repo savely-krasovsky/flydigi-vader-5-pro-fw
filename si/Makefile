@@ -54,6 +54,9 @@ endif
 # A binary SDK keeps the original vendor archives alongside the SI libraries.
 PREBUILT := $(wildcard $(PLATFORM)/liba/br23)
 ifneq ($(PREBUILT),)
+ifneq ($(wildcard $(PLATFORM)/kernel/reset.S),)
+$(error Mixed SI sources and binary SDK in $(PLATFORM). Unpack br23-sdk into a separate directory)
+endif
 BR23_LIB := $(PLATFORM)/include_lib/liba/br23
 KIT_INPUTS := $(PLATFORM)
 endif

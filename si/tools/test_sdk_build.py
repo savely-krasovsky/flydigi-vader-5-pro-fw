@@ -40,6 +40,13 @@ def check_sdk_move(si, env):
     result = subprocess.run([*command, "-q", obj], cwd=si, env=env)
     assert result.returncode == 1, (obj, result.returncode)
     subprocess.run([*command, obj], cwd=si, env=env, check=True)
+    (moved / "kernel").mkdir()
+    (moved / "kernel/reset.S").touch()
+    libs = moved / "liba/br23"
+    libs.mkdir(parents=True)
+    result = subprocess.run([*command, "libs"], cwd=si, env=env, capture_output=True)
+    assert result.returncode and b"Mixed SI sources" in result.stderr, result.stderr
+    libs.rmdir()
     moved.rename(si / "sdk")
 
 
