@@ -55,7 +55,7 @@ const SpiRoutes spi_routes[SPI_COUNT] = {
                   {{SPI_NO_PIN, PB(8), PB(10), PB(9), SPI_NO_PIN, SPI_NO_PIN},
                    {SPI_NO_PIN, PA(13), USB_DM, USB_DP, SPI_NO_PIN, SPI_NO_PIN}}}};
 
-void spi_pin(uint8_t pin, PinDirection direction)
+void spi_io_port_init(uint8_t pin, PinDirection direction)
 {
     if (pin == SPI_NO_PIN)
         return;
@@ -68,7 +68,7 @@ void spi_pin(uint8_t pin, PinDirection direction)
     gpio_pulldown(pin, false);
 }
 
-uint8_t spi_index(int device)
+uint8_t spi_get_info_id(int device)
 {
     if ((unsigned)device >= SPI_COUNT) {
         cpu_assert_debug();
@@ -78,9 +78,9 @@ uint8_t spi_index(int device)
     return device;
 }
 
-uint8_t spi_group(int device)
+uint8_t spi_get_info_port(int device)
 {
-    uint8_t index = spi_index(device);
+    uint8_t index = spi_get_info_id(device);
     uint8_t group = spi_config[index]->port;
     if ((unsigned)(group - 'A') >= spi_routes[index].count) {
         cpu_assert_debug();
@@ -90,10 +90,10 @@ uint8_t spi_group(int device)
     return group;
 }
 
-uint8_t spi_role(int device)
+uint8_t spi_get_info_role(int device)
 {
     /* A role query with no selected device returns the same code as SPI0. */
     if (device < 0)
         return SPI_NO_ROLE;
-    return spi_config[spi_index(device)]->role;
+    return spi_config[spi_get_info_id(device)]->role;
 }

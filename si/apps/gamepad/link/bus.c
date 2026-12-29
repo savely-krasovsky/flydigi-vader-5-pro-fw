@@ -21,9 +21,9 @@ _Alignas(uint32_t) Frame main_tx;
 
 INTERRUPT void bus_dma_irq(void)
 {
-    if (!spi_pending(SPI_MAIN))
+    if (!spi_get_pending(SPI_MAIN))
         return;
-    spi_ack(SPI_MAIN);
+    spi_clear_pending(SPI_MAIN);
     if (bus_state.transfer == BUS_REQUEST) {
         if (main_rx.sync[0] != SYNC_FIRST || main_rx.sync[1] != SYNC_SECOND) {
             bus_finish();
@@ -34,7 +34,7 @@ INTERRUPT void bus_dma_irq(void)
             command_receive(&main_rx, sizeof main_rx);
         memset(&main_rx, 0, sizeof main_rx);
         bus_state.transfer = BUS_REPLY;
-        spi_dma(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
+        spi_dma_set_addr_for_isr(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
     } else if (bus_state.transfer == BUS_REPLY || bus_state.transfer == BUS_POLL)
         bus_finish();
 }
@@ -68,7 +68,7 @@ INTERRUPT void bus_port_irq(void)
 
 void bus_finish(void)
 {
-    spi_interrupt(SPI_MAIN, false);
+    spi_set_ie(SPI_MAIN, false);
     spi_disable(SPI_MAIN);
     GPIO_C->direction |= MISO;
     bus_state.transfer = BUS_IDLE;
@@ -85,16 +85,16 @@ void bus_select(void)
     }
     GPIO_C->direction &= ~MISO;
     spi_enable(SPI_MAIN);
-    spi_interrupt(SPI_MAIN, true);
+    spi_set_ie(SPI_MAIN, true);
     if (!(GPIO_C->input & MOSI)) {
         bus_state.transfer = BUS_REQUEST;
         memset(&main_rx, 0, sizeof main_rx);
-        spi_dma(SPI_MAIN, &main_rx, sizeof main_rx, SPI_RECEIVE);
+        spi_dma_set_addr_for_isr(SPI_MAIN, &main_rx, sizeof main_rx, SPI_RECEIVE);
     } else {
         bus_state.transfer = BUS_POLL;
         if (bus_state.report)
             exchange_report();
-        spi_dma(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
+        spi_dma_set_addr_for_isr(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
     }
 }
 
@@ -109,7 +109,7 @@ void bus_start(void)
     memset(&main_tx, 0, sizeof main_tx);
     spi_open(SPI_MAIN);
     interrupt_register(IRQ_SPI1, BUS_PRIORITY, bus_dma_irq);
-    spi_interrupt(SPI_MAIN, false);
+    spi_set_ie(SPI_MAIN, false);
     spi_disable(SPI_MAIN);
     GPIO_C->direction |= MISO;
 

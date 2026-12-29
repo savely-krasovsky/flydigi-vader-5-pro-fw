@@ -24,12 +24,12 @@ _Static_assert(sizeof(SpiRoutes) == 16 && offsetof(SpiRoutes, group) == 4, "SPI 
 extern const struct spi_platform_data *const spi_config[SPI_COUNT];
 extern const SpiRoutes spi_routes[SPI_COUNT];
 
-void spi_pin(uint8_t pin, PinDirection direction);
+void spi_io_port_init(uint8_t pin, PinDirection direction);
 
 extern void (*const spi_mux[SPI_COUNT])(uint8_t group);
 
-uint8_t spi_index(int device);
-uint8_t spi_group(int device);
-uint8_t spi_role(int device);
+uint8_t spi_get_info_id(int device);
+uint8_t spi_get_info_port(int device);
+uint8_t spi_get_info_role(int device);
 
 #endif

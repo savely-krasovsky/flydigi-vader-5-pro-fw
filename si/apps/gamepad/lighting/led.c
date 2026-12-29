@@ -54,11 +54,11 @@ void led_submit(void)
     for (unsigned i = 0; i < sizeof player.leds; ++i)
         encode_channel(pulses[i], channels[i]);
     (void)semaphore_wait(&player.led_ready, 0);
-    spi_interrupt(SPI_LEDS, true);
+    spi_set_ie(SPI_LEDS, true);
     memcpy(led_dma, pulses, sizeof pulses);
     led_dma[PULSE_COUNT] = 0;
-    spi_set_rate(SPI_LEDS, LED_HZ);
-    spi_dma(SPI_LEDS, led_dma, sizeof led_dma, SPI_TRANSMIT);
+    spi_set_baud(SPI_LEDS, LED_HZ);
+    spi_dma_set_addr_for_isr(SPI_LEDS, led_dma, sizeof led_dma, SPI_TRANSMIT);
 }
 
 /* Dock colours arrive in strip order, already suitable for the LEDs. */
@@ -72,9 +72,9 @@ void led_upload(const uint8_t *data, uint16_t size)
 
 INTERRUPT void led_irq(void)
 {
-    if (!spi_pending(SPI_LEDS))
+    if (!spi_get_pending(SPI_LEDS))
         return;
-    spi_interrupt(SPI_LEDS, false);
-    spi_ack(SPI_LEDS);
+    spi_set_ie(SPI_LEDS, false);
+    spi_clear_pending(SPI_LEDS);
     semaphore_post(&player.led_ready);
 }

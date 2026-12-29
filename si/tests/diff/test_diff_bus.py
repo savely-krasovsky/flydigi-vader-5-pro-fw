@@ -158,7 +158,7 @@ def test_drivers(elf, app):
             counts["GPIO"] += 1
 
     for device, role in ((0, 0xFF), (1, 1), (2, 0), (0xFFFFFFFF, 0xFF)):
-        require(factory.call("spi_role", device) == rebuilt.call("spi_role", device) == role,
+        require(factory.call("spi_get_info_role", device) == rebuilt.call("spi_get_info_role", device) == role,
                 f"SPI{device} board role")
         counts["SPI role"] += 1
     # Enabling an SPI port must retain the pending interrupt and the
@@ -182,10 +182,10 @@ def test_drivers(elf, app):
         for bus in (factory, rebuilt):
             bus.io.clear()
             bus.regs[port] = prior
-            bus.call("spi_interrupt", device, enable)
+            bus.call("spi_set_ie", device, enable)
             expected = prior ^ ENABLE_IRQ
             require(bus.regs[port] == expected, "SPI interrupt mask")
-            status = bus.call("spi_pending", device)
+            status = bus.call("spi_get_pending", device)
             require(status == bool(pending), "SPI pending bit")
         require(factory.io == rebuilt.io, "SPI IRQ access sequence")
         counts["SPI IRQ control"] += 1
@@ -195,7 +195,7 @@ def test_drivers(elf, app):
     for pin, direction in itertools.product((*range(63), 255), (0, 1, 2, 255)):
         for bus in (factory, rebuilt):
             bus.io.clear()
-            bus.call("spi_pin", pin, direction)
+            bus.call("spi_io_port_init", pin, direction)
         require(factory.io == rebuilt.io and factory.regs == rebuilt.regs,
                 f"SPI pin {pin} direction {direction}")
         if 56 <= pin < 61 or pin == 255:
@@ -205,7 +205,7 @@ def test_drivers(elf, app):
     for device, rate in itertools.product((1, 2), (0, 1, 5999999, 6000000, 7999999, 8000000,
                                                    12000000, 24000000, 48000000, 96000000)):
         regs = {a: rng.getrandbits(32) for a in REGISTERS}
-        for name, args in (("spi_open", (device,)), ("spi_set_rate", (device, 3000000))):
+        for name, args in (("spi_open", (device,)), ("spi_set_baud", (device, 3000000))):
             values = []
             for bus in (factory, rebuilt):
                 bus.regs = regs.copy()
@@ -249,7 +249,7 @@ def test_drivers(elf, app):
     # SPI0 is reserved for the flash driver. Its board route is absent.
     # Misaligned DMA and invalid device indices enter the same fatal path.
     for name, args in (("spi_open", (0,)), ("spi_enable", (3,)),
-                       ("spi_dma", (1, at("main_rx", "command"), 32, 0))):
+                       ("spi_dma_set_addr_for_isr", (1, at("main_rx", "command"), 32, 0))):
         for machine in (factory, rebuilt):
             machine.cpu.set_reg("icfg", 0x300)
             machine.write(LOCK_DEPTH, "I", 0)
@@ -276,7 +276,7 @@ def test_drivers(elf, app):
         return ord("B" if device == 2 else "A")
 
     for bus in (factory, rebuilt):
-        bus.hook("spi_group", alternate_group)
+        bus.hook("spi_get_info_port", alternate_group)
         bus.write(LOCK_DEPTH, "I", 0)
         bus.cpu.set_reg("icfg", 0x300)
         bus.write(CLOCKS, "III", 96000000, 48000000, 24000000)

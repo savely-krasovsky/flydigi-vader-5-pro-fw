@@ -29,7 +29,7 @@ def test_start(bus):
 def test_spi_clock_sources(bus):
     for system, peripheral, timer in ((192, 64, 24), (120, 40, 20), (96, 32, 16)):
         bus.write(CLOCKS, "III", system * 1000000, peripheral * 1000000, timer * 1000000)
-        assert bus.call("spi_set_rate", 1, 4000000) == 0
+        assert bus.call("spi_set_baud", 1, 4000000) == 0
         assert bus.regs[SPI + 4] == peripheral // 4 - 1
 
 
@@ -49,7 +49,7 @@ def test_spi_clock_lookup_order(bus):
         return bus.strcmp(left, right)
 
     bus.hook(STRCMP, compare)
-    assert bus.call("spi_set_rate", 1, 4000000) == 0
+    assert bus.call("spi_set_baud", 1, 4000000) == 0
     assert reads == [(b"spi", name) for name in (b"sys", b"lsb", b"uart", b"timer", b"sd", b"spi")]
 
 
@@ -62,7 +62,7 @@ def test_clock_and_route(bus):
     assert bus.regs[LED_SPI] == 0xA9
     assert bus.regs[0x1E504C] & (1 << 10) == 1 << 10
     bus.write(at("peripheral_rate"), "I", 5999999)
-    assert bus.call("spi_set_rate", 1, 6000000) == -22 & 0xFFFFFFFF
+    assert bus.call("spi_set_baud", 1, 6000000) == -22 & 0xFFFFFFFF
     assert bus.regs[SPI + 4] == 7
 
 
@@ -75,7 +75,7 @@ def test_spi_divider(bus, subtests):
                 bus.write(CLOCKS, "III", 96000000, clock, 24000000)
                 bus.regs[port + 4] = 123
                 bus.io.clear()
-                status = bus.call("spi_set_rate", device, rate)
+                status = bus.call("spi_set_baud", device, rate)
                 if clock < rate:
                     assert status == -22 & 0xFFFFFFFF
                     assert bus.regs[port + 4] == 123
