@@ -247,8 +247,10 @@ def connect_request(cpu, packet, kind, address, accuracy):
 def check_supervision(pair, link, state, reason):
     # CONNECT_IND requested 100 units of 10 ms. The timer must own this
     # link, and a late second expiry must not report the disconnect twice.
+    initial = {}
     for cpu in pair.both:
         timer, = timers(cpu, NORMAL)
+        initial[cpu] = timer
         require(cpu.read(timer + field("Timer.callback"), "II") ==
                 (cpu.at("le_supervision_expired"), link), "LE supervision callback")
         require(cpu.read(timer + field("Timer.interval"), "I") == (1000,),
@@ -267,7 +269,8 @@ def check_supervision(pair, link, state, reason):
         pair.call("le_apply_update", link, budget=30000)
         for cpu in pair.both:
             active, = timers(cpu, NORMAL)
-            require(active == timer and cpu.read(active + field("Timer.id"), "H") == (ident,) and
+            require(active == initial[cpu] and
+                    cpu.read(active + field("Timer.id"), "H") == (ident,) and
                     cpu.read(active + field("Timer.argument"), "I") == (link,),
                     "Update must retain the supervision timer")
             require(cpu.read(active + field("Timer.deadline"), "II") ==
@@ -329,10 +332,13 @@ def test_requests(elf, app):
             cpu.write(at("hci_info", "event_mask[7]"), "B", 0x20)
             cpu.write(at("le_info"), "B", 0x41)
         pair.call("le_adv_received", sender, packet, budget=30000)
-        link, callbacks = pair.factory.read(le_radio("context"), "II")
-        require(link and callbacks == CALLBACKS, "Transition to connection callbacks")
-        require(pair.factory.load(link, size("LeLink")) ==
-                pair.rebuilt.load(link, size("LeLink")), "Connection state")
+        link = pair.read_pointer(le_radio("context"))
+        for cpu in pair.both:
+            require(link and cpu.read(le_radio("callbacks"), "I") == (cpu.at(CALLBACKS),),
+                    "Transition to connection callbacks")
+            require(cpu.read(link, "I") == (cpu.at(SLOTS),), "Connection slot")
+        require(pair.factory.load(link + 4, size("LeLink") - 4) ==
+                pair.rebuilt.load(link + 4, size("LeLink") - 4), "Connection state")
         require(pair.factory.read(link + field("LeLink.parameters.widening"), "H") ==
                 (2 * ((500+ppm)*40*3//800+1),),
                 "SCA window widening")
@@ -370,7 +376,7 @@ def test_requests(elf, app):
         connect_request(cpu, packet, 1, PEER, 0)
         cpu.write(HANDLES, "HB", 0xFFFF, 0)
     pair.call("le_adv_received", sender, packet, budget=30000)
-    link, = pair.factory.read(le_radio("context"), "I")
+    link = pair.read_pointer(le_radio("context"))
     for cpu in pair.both:
         cpu.hook("cpu_assert_debug", asserted)
         try:

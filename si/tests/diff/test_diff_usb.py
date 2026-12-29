@@ -4,6 +4,7 @@ import random
 from itertools import product
 
 from addresses import at, field, size
+from baseband import register_value
 from board import controller
 from machine import require
 from memory import BASE
@@ -22,7 +23,9 @@ class UsbPair(MemoryPair):
         a, b = self.both
         require(a.usb == b.usb and a.transfers == b.transfers, f"{name}: USB registers")
         require(a.events == b.events, f"{name}: callbacks")
-        require(a.io == b.io, f"{name}: USB MMIO access order")
+        io = [(reg, width, write, register_value(b, reg, value))
+              for reg, width, write, value in b.io]
+        require(a.io == io, f"{name}: USB MMIO access order")
         require(a.p33.regs == b.p33.regs, f"{name}: P33 registers")
         for device in self.both:
             device.transfers.clear()

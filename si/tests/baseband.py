@@ -66,9 +66,10 @@ def free_header(data, block, end):
     if data[tail:tail+4] == LIVE:
         return first in (LIVE, RELEASED)
     # After coalescing, a longer payload can overwrite the first guard.
-    # The final guard and the copy of the length still identify the block.
+    # The length of a DMA packet is followed by zero claim/reference bytes.
+    # Two equal queue pointers before a released block also share a low half.
     tail = block + PACKET_END
-    original, = unpack_from("<H", data, block + field("Packet.length"))
+    original, = unpack_from("<I", data, block + field("Packet.length"))
     return data[tail:tail+4] == RELEASED and (first == RELEASED or original == length)
 
 

@@ -181,3 +181,22 @@ def test_only_the_actions_byte_retains_three_bits():
         changed = data.copy()
         changed[block + field("Buffer." + name)] ^= 1
         assert transmit_bits(changed, actions) == 0xff
+
+
+def test_dma_registers_do_not_translate_counts():
+    from baseband import LE_PORT, register_value
+    from bus import ADDRESS, COUNT, LED_SPI
+    from usb import ADDRESS as usb_address, COUNT as usb_count
+
+    cpu = Mock()
+    linked, original = 0x2000, 0x3000
+    cpu.origin.return_value = original
+    # The same value may appear in the address and transfer count registers.
+    for reg in (ADDRESS, LED_SPI + 12, *range(usb_address, usb_address + 36, 4),
+                0x1CFC44, 0x1CFC88, 0x1CFC84, 0x1CFCBC,
+                0x1CFC84 - LE_PORT, 0x1CFCBC - LE_PORT):
+        assert register_value(cpu, reg, linked) == original
+        assert register_value(cpu, reg, None) is None
+    for reg in (COUNT, LED_SPI + 16, *range(usb_count, usb_address, 4), usb_address + 36,
+                0x1CFC40, 0x1CFC48, 0x1CFC80, 0x1CFC80 - LE_PORT):
+        assert register_value(cpu, reg, linked) == linked

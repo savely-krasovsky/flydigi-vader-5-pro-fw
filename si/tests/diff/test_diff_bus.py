@@ -5,6 +5,7 @@ import random
 from collections import Counter
 
 from addresses import at, size
+from baseband import registers
 from board import BOARD, CONTROLLER, CONTROLLER_SIZE, RX, controller, packet
 from bus import (BUS_POINTERS, CLOCKS, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ,
                  REGISTERS, SPI, Bus)
@@ -15,7 +16,10 @@ from test_diff_kernel import KernelPair
 
 
 class TransferBus(Bus):
-    windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, CONTROLLER_SIZE))
+    buffers = ((BOARD, size("runtime")), (at("sniff_window"), size("sniff_window")),
+               (at("board"), size("board")), (at("firmware_revision"), 8),
+               (RX, 32), (at("main_tx"), 32), (at("pattern_buffer"), 8))
+    windows = (*buffers, (CONTROLLER, CONTROLLER_SIZE))
 
     def wait_for_controller(self, retries):
         # Start at the return from controller_launch. Each failed post to
@@ -50,7 +54,7 @@ def test_bus(elf, app):
         regs[SPI] &= 0x3FFF
         pins = [rng.getrandbits(16) for _ in range(3)]
         state = [(addr, rng.randbytes(length)) for addr, length in
-                 ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 5008))]
+                 (*TransferBus.buffers, (CONTROLLER, 5008))]
         statuses = []
         for bus in pair.both:
             bus.io.clear()
@@ -73,7 +77,7 @@ def test_bus(elf, app):
             if initial:
                 bus.store(RX, initial)
             result = run(bus)
-            statuses.append((result, bus.regs, bus.io, bus.events, bus.remaining))
+            statuses.append((result, registers(bus), bus.io, bus.events, bus.remaining))
         left, right = statuses
         for field, actual, expected in zip(("result", "registers", "I/O", "events", "DMA"),
                                            right, left, strict=True):

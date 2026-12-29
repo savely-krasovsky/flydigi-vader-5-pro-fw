@@ -1,7 +1,8 @@
 """BR23 pin edges and one-byte SPI clocks. All handlers run on the target CPU."""
 
 from addresses import at
-from board import PORTS, RX, Board, controller
+from baseband import register_value
+from board import PORTS, RX, TX, Board, controller
 from dongle_start import run_stage
 from machine import IRQ_CONTROL, VECTORS, require
 
@@ -36,6 +37,11 @@ class SpiClock:
     @property
     def phase(self):
         return self.read(PHASE, "I")[0]
+
+    def arm_dma(self, count):
+        frame = RX if self.regs[SPI] & RECEIVE else TX
+        require(self.regs[ADDRESS] == self.at(frame) and count == 32, "Main SPI DMA frame")
+        self.remaining = count
 
     def clock(self, value):
         control = self.regs[SPI]
@@ -83,9 +89,9 @@ class Bus(SpiClock, Board):
         if address not in REGISTERS or width != 4:
             return super().mmio(address, width, write, value)
         if not write:
-            self.io.append(("read", address, self.regs[address]))
+            self.io.append(("read", address, register_value(self, address, self.regs[address])))
             return self.regs[address]
-        self.io.append(("write", address, value, self.phase))
+        self.io.append(("write", address, register_value(self, address, value), self.phase))
         if IRQ_CONTROL <= address < IRQ_CONTROL + 32:
             self.regs[address] = value
             first = 2 * (address - IRQ_CONTROL)
@@ -103,8 +109,8 @@ class Bus(SpiClock, Board):
         else:
             self.regs[address] = value
         if address == COUNT:
-            self.remaining = value
-            self.io.append(("arm", self.regs[ADDRESS], value,
+            self.arm_dma(value)
+            self.io.append(("arm", self.origin(self.regs[ADDRESS]), value,
                             self.cpu.peek(self.regs[ADDRESS], value)))
         return None
 

@@ -6,6 +6,7 @@ from itertools import product
 from addresses import at, field, size
 from machine import require
 from test_diff_discovery import DATA, DESCRIPTOR, DiscoveryPort
+from test_diff_exchange import BASE
 from test_diff_lmp_release import connected
 from test_diff_radio_rx import expect_radio_assert
 
@@ -26,7 +27,11 @@ def fill(pair, link, frame, toggle=0, ready=3):
         cpu.write(frame + field("RadioFrame.tx_control"), "BB", 0x40 | (ready & 1),
                   0x80 | (ready >> 1))
     pair.call("radio_fill_tx", link, budget=50000)
-    return pair.factory.read(link + field("RadioLink.tx"), "II")
+    address = link + field("RadioLink.tx")
+    banks = pair.factory.read(address, "II")
+    require(pair.rebuilt.read(address, "II") == tuple(pair.moved(ptr) for ptr in banks),
+            "ACL transmit bank owners")
+    return banks
 
 
 def test_radio_tx(elf, app):
@@ -55,6 +60,10 @@ def test_radio_tx(elf, app):
                 size = min(remaining, maximum)
                 require(header >> 3 == size, "Slot-limited fragment")
                 require(header & 3 == (2 if remaining == length else 1), "Start or continuation")
+                data = packet + field("TransmitPacket.data") + (length - remaining)
+                for cpu in pair.both:
+                    offset, = cpu.read(frame + field(f"RadioFrame.tx_pointer[{bank}]"), "H")
+                    require(cpu.regs[BASE] + offset == cpu.at(data), "ACL fragment DMA address")
                 remaining -= size
         require(not remaining and not any(banks), "Release after the last fragment")
         require(pair.call("radio_tx_empty", link, result=True), "Both banks idle")

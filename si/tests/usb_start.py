@@ -6,10 +6,11 @@ from addresses import field, size
 from board import CONTROLLER, controller, packet
 from boot_contract import check_board, interrupt
 from charge_cycle import charge_frame, power_pointers, wake
+from pointers import moved_pointers
 from machine import require
 from test_diff_dongle import compare_state
 from test_diff_endpoint import TX
-from test_diff_usb_irq import IRQ, RX_DMA, TX_DMA
+from test_diff_usb_irq import IRQ, RX_DMA, TX_DMA, check_hid_dma
 from usb import ADDRESS, COUNT
 
 
@@ -53,8 +54,8 @@ def enumerate_switch(cpu, pulse):
     require(cpu.read(work + field("UsbWorkspace.device.state"), "B") == (4,),
             "Configured USB device")
     require(len(request(0x81, 6, 0x2200, 255)) == 203, "HID descriptor")
-    require(cpu.regs[ADDRESS+4] == TX_DMA and cpu.regs[ADDRESS+16] == RX_DMA and
-            cpu.usb[9] & 4, "EP1 IN and EP2 OUT enabled")
+    check_hid_dma(cpu)
+    require(cpu.usb[9] & 4, "EP2 OUT enabled")
 
 
 def stage_output(cpu, data):
@@ -107,7 +108,9 @@ def compare_usb(original, rebuilt, pointers):
     whole = size("UsbAllocation")
 
     def check_port():
-        require(pointers.expected(port, original.load(port, whole)) == rebuilt.load(port, whole),
+        expected = pointers.expected(port, original.load(port, whole))
+        actual = rebuilt.load(port, whole)
+        require(moved_pointers(port, expected, actual, rebuilt.image.moved) == actual,
                 "USB endpoint table and workspace")
         require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
                 "USB register transactions")
@@ -122,6 +125,7 @@ def compare_usb(original, rebuilt, pointers):
 
     check_port()
     enumerate_switch(original, pulse)
+    check_hid_dma(rebuilt)
 
     def output(data):
         for cpu in pair:

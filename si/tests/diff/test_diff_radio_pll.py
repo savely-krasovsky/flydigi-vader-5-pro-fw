@@ -135,7 +135,8 @@ def test_radio_pll(elf, app):
         pair.call("radio_apply_trim")
         pair.call("radio_pll_start", budget=100000)
         original = pair.factory.load(PLL, 81*12)
-        require(pair.factory.regs[BASE] == PLL, "Channel table base")
+        for cpu in pair.both:
+            require(cpu.regs[BASE] == cpu.at(PLL), "Channel table base")
         for i in range(81):
             control, divider, settle = pair.factory.read(PLL+12*i, "III")
             half_step = 6 <= i % 24 < 18

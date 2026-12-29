@@ -369,6 +369,13 @@ def check_workspace(pair):
     require(pair.factory.events == [("receive", DEVICE, request_area)], "OUT request workspace")
 
 
+def check_hid_dma(cpu):
+    # Compare the actual registers with this image's buffers. A stale factory
+    # address can point outside the linked objects and have no translation.
+    require(cpu.regs[ADDRESS+4] == cpu.at(TX_DMA) and cpu.regs[ADDRESS+16] == cpu.at(RX_DMA),
+            "EP1 IN and EP2 OUT DMA buffers")
+
+
 def test_enumeration(elf, app):
     counts, coverage = None, set()
     for mode, vendor, product_id in ((10, 0x45e, 0x028e), (11, 0x57e, 0x2009),
@@ -401,6 +408,7 @@ def test_enumeration(elf, app):
         pair.pulse("HID control OUT", 1)
         require(pair.factory.read(controller("motors"), "BB") == (121, 255), "Control rumble")
         for cpu in pair.both:
+            check_hid_dma(cpu)
             cpu.store(RX_DMA, bytes(range(64)))
             cpu.usb.update({(2, 20): 1, (2, 22): 64, (2, 23): 0})
         pair.pulse("HID interrupt OUT", tx=0, rx=4)

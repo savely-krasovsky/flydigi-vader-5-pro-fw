@@ -15,8 +15,9 @@ def test_sniff_window(elf, app):
     pair = setup(elf, app)
     pair.windows += ((at("power", "source"), 4),)
     pair.call("radio_sniff_init")
-    require(pair.factory.read(at("baseband", "window"), "I") == (0x2990,),
-            "Default window settings")
+    for cpu in pair.both:
+        require(cpu.read(at("baseband", "window"), "I") == (cpu.at("sniff_window"),),
+                "Default window settings")
     require(pair.factory.read(at("sniff_window"), "4HB") == (480, 160, 100, 140, 0), "Window sizes")
     pair.windows += ((at("sniff_window"), size("sniff_window")),)
     other = LINKS+320

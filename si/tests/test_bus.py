@@ -82,12 +82,12 @@ def test_roundtrip(bus):
     bus.select(True)
     assert bus.phase == 1
     assert bus.regs[SPI] & RECEIVE
-    assert (bus.regs[ADDRESS], bus.regs[COUNT]) == (RX, 32)
+    assert (bus.regs[ADDRESS], bus.regs[COUNT]) == (bus.at(RX), 32)
     for byte in packet(0x23, b"\x28\x72\x82"):
         bus.clock(byte)
     assert bus.phase == 2
     assert not bus.regs[SPI] & RECEIVE
-    assert (bus.regs[ADDRESS], bus.regs[COUNT]) == (TX, 32)
+    assert (bus.regs[ADDRESS], bus.regs[COUNT]) == (bus.at(TX), 32)
     assert bus.load(RX, 32) == bytes(32)
     assert bytes(bus.clock(0) for _ in range(32)) == packet(0x23, b"\x05\x36")
     assert bus.phase == 0
