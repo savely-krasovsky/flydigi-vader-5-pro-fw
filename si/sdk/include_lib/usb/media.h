@@ -16,20 +16,6 @@ enum {
     MASS_NO_MEDIA = 15
 };
 
-typedef struct {
-    /* Clear READY before resetting the count, then publish direction
-     * in a separate write to this shared transfer record. */
-    volatile uint8_t flags;
-    const char *task;
-    uint16_t sector, count;
-    uint8_t *data;
-    unsigned transferred;
-} MassTransfer;
-
-_Static_assert(sizeof(MassTransfer) == 20 && offsetof(MassTransfer, sector) == 8 &&
-                   offsetof(MassTransfer, transferred) == 16,
-               "bulk transfer");
-
 void mass_open_media(const char *name);
 void mass_close_media(void);
 unsigned mass_ready(Device *media);
