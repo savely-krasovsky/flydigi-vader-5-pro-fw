@@ -86,6 +86,8 @@ Both images share these faults of the factory firmware:
   addresses, and can write them to flash.
 * A Flashplay notification carries leftovers of the stack in unused contact
   slots, and sends them over the air.
+* The record of the Switch colours ends in two bytes that the stack had, and
+  they go to flash. The scenario of the cable does not compare them.
 
 These look like faults too, but only from reading the code. No test reproduces
 them, and this image keeps them. The first five let the other side of a

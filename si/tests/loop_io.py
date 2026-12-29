@@ -187,8 +187,10 @@ class FrameLoop(TimedFrame):
         self.pulse(line)
         return self._resume_input(0)
 
-    def next_frame(self):
-        return self._resume_input(1)
+    def next_frame(self, ticks=1):
+        """Run to the next pass of the input task. It takes more than one
+        tick when the task waits on its way."""
+        return self._resume_input(ticks)
 
     def _resume_input(self, expected_ticks):
         c = self.cpu
