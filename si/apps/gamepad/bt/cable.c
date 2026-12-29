@@ -2,7 +2,6 @@
 #include "apps/gamepad/bt/link.h"
 #include "apps/gamepad/task_state.h"
 #include "include_lib/btstack/hci.h"
-#include "driver/br23.h"
 #include "apps/gamepad/include/buttons.h"
 #include "driver/charger_detect.h"
 #include "driver/shutdown.h"
@@ -98,8 +97,8 @@ static void cable_button(void)
         save_and_reset(PENDING_CONNECT);
     } else if (charger_input_present()) {
         /* SI samples the port once more while the key is down. */
-        if (!(GPIO_A->input & WAKE_PIN))
-            (void)GPIO_A->input;
+        if (board_wake_pressed())
+            (void)board_wake_pressed();
         if (!mode_state()->pending) {
             mode_state_set_mode(MODE_SWITCH);
             mode_state_set_pending(IDLE_MODE);

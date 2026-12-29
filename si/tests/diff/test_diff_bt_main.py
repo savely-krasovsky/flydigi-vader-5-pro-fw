@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from addresses import at, field, size
-from board import BOARD, CONTROLLER, MODE, controller
+from board import BOARD, CONTROLLER, MODE, PORTS, controller
 from machine import RETURN, require
 from test_diff_host_init import Host, put
 from test_diff_kernel import KernelPair
@@ -348,6 +348,20 @@ def test_bt_main(elf, app):
         linked = peer or (delay == 1 and not (dirty and mode == 20))
         deliver(code, data, record,
                 local_handle=bool(code == LE and linked and wired and not power))
+    # The cable path samples PA15 again only while low. Neither read
+    # contributes to the hold counter used by the input task.
+    data = initial(19, input_power=1, pending_mode=2)
+    for levels in ((1 << 15,), (0, 1 << 15)):
+        for cpu in pair.both:
+            cpu.reads = iter(levels)
+            cpu.write(at("wake_samples"), "B", 17)
+        events = deliver(CABLE, data)
+        expected = [("delay", 1)] + [("input", PORTS[0])] * len(levels)
+        expected.append(("post", b"btmainstack", CABLE, 0, 0))
+        require(events == expected, "Cable wake sampling order")
+        for cpu in pair.both:
+            cpu.reads = None
+            require(cpu.read(at("wake_samples"), "B") == (17,), "Keep the wake hold counter")
     # The delayed page and the user retry take the same two snapshots
     # of the peer address. The Bluetooth task uses a longer page timeout.
     for index in range(6):

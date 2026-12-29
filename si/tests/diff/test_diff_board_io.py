@@ -3,7 +3,7 @@
 import itertools
 import random
 
-from board import CONTROLLER
+from board import CONTROLLER, PORTS
 from board_io import BoardIO, DISPLAY, WAKE_SAMPLES
 from machine import require
 from test_diff_memory import MemoryPair
@@ -31,7 +31,10 @@ def test_board_io(elf, app):
         for device in pair.both:
             device.write(WAKE_SAMPLES, "B", samples)
             device.pins[0] = high << 15
+            device.io.clear()
         held = pair.call("board_wake_held", result=True)
+        for device in pair.both:
+            require(device.io == [("pin", PORTS[0], high << 15)], "Read PA15 once per tick")
         # The eighteenth low sample fires and restarts the hold interval.
         # The threshold check precedes the wrapping byte increment.
         require(held == (not high and samples >= 17), "Active-low wake threshold")

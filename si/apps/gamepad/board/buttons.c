@@ -2,6 +2,9 @@
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/rtc_gpio.h"
+#include <stddef.h>
+
+enum { WAKE_PIN = 1u << 15 };
 
 /* The keys are sampled in the order of the report. The two trigger switches
  * are on the RTC port, which has no address on the bus. */
@@ -39,6 +42,17 @@ static const ButtonPin pins[] = {
     [MODE] = {GPIO_A, 2},
 };
 
+/* Each contact needs fresh reads of the registers shared with the other
+ * keys and the display. */
+static inline void input_pullup(Gpio *bank, unsigned bit)
+{
+    unsigned mask = 1u << bit;
+    bank->pulldown &= ~mask;
+    bank->pullup |= mask;
+    bank->direction |= mask;
+    bank->digital |= mask;
+}
+
 static inline void init_trigger(unsigned channel)
 {
     rtc_digital(channel, true);
@@ -55,7 +69,7 @@ void buttons_init(void)
             init_trigger(0);
             init_trigger(1);
         } else if (key != RT) {
-            BUTTON_INPUT_PULLUP(pins[key].port, pins[key].bit);
+            input_pullup(pins[key].port, pins[key].bit);
         }
     }
 }
@@ -86,13 +100,17 @@ void board_wake_init(void)
     GPIO_A->digital |= WAKE_PIN;
 }
 
+bool board_wake_pressed(void)
+{
+    return !(GPIO_A->input & WAKE_PIN);
+}
+
 static uint8_t wake_samples;
 
 bool board_wake_held(void)
 {
-    bool pressed = !(GPIO_A->input & WAKE_PIN);
     bool held = false;
-    if (pressed) {
+    if (board_wake_pressed()) {
         if (wake_samples++ >= HOLD_SAMPLES - 1) {
             wake_samples = 0;
             held = true;
@@ -112,8 +130,8 @@ bool board_home_released(void)
 
 void buttons_power_init(void)
 {
-    BUTTON_INPUT_PULLUP(GPIO_A, POWER_FIRST);
-    BUTTON_INPUT_PULLUP(GPIO_A, POWER_SECOND);
+    input_pullup(GPIO_A, POWER_FIRST);
+    input_pullup(GPIO_A, POWER_SECOND);
     /* Like the report path, sample PA9 only when PA8 is inactive. */
     if (GPIO_A->input & (1u << POWER_FIRST))
         (void)GPIO_A->input;

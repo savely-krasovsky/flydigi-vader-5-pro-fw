@@ -54,7 +54,7 @@ void board_io_start(void)
     board_wake_init();
     buttons_init();
     buttons_power_init();
-    if (!(GPIO_A->input & WAKE_PIN)) {
+    if (board_wake_pressed()) {
         board_set_display(false);
         board_pulse();
     } else
