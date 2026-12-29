@@ -177,7 +177,7 @@ def test_user_config(elf, app):
             require(not cpu.watching and
                     cpu.read(controller("settings.rf_power"), "B") == (expected,),
                     "RF record fallback and board override")
-            if cpu.tracing:
+            if cpu.factory:
                 visited.update(cpu.coverage())
     record = bytes(range(1, 10))
     for cpu in (WindowRead(app=app), WindowRead(elf=elf)):
@@ -187,7 +187,7 @@ def test_user_config(elf, app):
         require(cpu.changes == [record[:length].ljust(10, b"\xa5")
                                 for length in (0, 2, 4, 6, 8, 9)],
                 "LRC parameters before policy, preserving the tail byte")
-        if cpu.tracing:
+        if cpu.factory:
             visited.update(cpu.coverage())
     return Counter(user_config_load=len(cases), partial_settings=partial, sniff_settings=1,
                    rf_power_override=len(power_cases)), visited

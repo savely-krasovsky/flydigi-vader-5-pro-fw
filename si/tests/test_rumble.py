@@ -3,7 +3,7 @@
 import pytest
 
 from board import INPUT, Board, controller, packet
-from rumble import LATCHES, LEVELS, PROFILE
+from rumble import END, Feedback, LATCHES, LEVELS, PROFILE
 
 
 @pytest.fixture
@@ -13,6 +13,14 @@ def si(elf):
     si.write(controller("mode"), "B", 18)
     si.write(controller("hid_ready"), "B", 1)
     return si
+
+
+def test_traced_tick(elf, binary):
+    # Both flat images trace instructions. Only the factory inlines the tick.
+    si = Feedback(app=binary.read_bytes(), names=elf)
+    assert si.at(END) not in si.hooks
+    si.advance()
+    assert si.symbols["rumble_tick"] in si.visited
 
 
 def test_channels(si):

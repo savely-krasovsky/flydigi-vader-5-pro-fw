@@ -16,11 +16,11 @@ ADVANCE, END = at("gamepad_service") + 0x236, at("gamepad_service") + 0x34C
 class Feedback(Board):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        if self.tracing:
+        if self.factory:
             self.hook(END, lambda *_: self.cpu.set_reg("rets", RETURN))
 
     def advance(self):
-        if self.tracing:
+        if self.factory:
             self.cpu.set_reg(9, CONTROLLER)
             self.call(ADVANCE)
         else:
