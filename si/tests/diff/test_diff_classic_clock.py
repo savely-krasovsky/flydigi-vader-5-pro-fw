@@ -9,8 +9,8 @@ from test_diff_radio import CONFIG
 STATE, SLOTS = at("baseband"), 0x1CFD40
 LATCH, CLOCK, PHASE = 0x1C001C, 0x1C0020, 0x1C0024
 IRQ, CALLBACK, MESSAGE = 28, 0x1DF6000, 0x7200
-WINDOWS = ((STATE, size("Baseband")), (at("classic_rx_resumed"), 4), (LINK, 1024),
-           (CONFIG, size("radio_config")), (MESSAGE, 80))
+WINDOWS = ((STATE, size("Baseband")), (at("classic_rx_resumed"), size("classic_rx_resumed")),
+           (LINK, 1024), (CONFIG, size("radio_config")), (MESSAGE, 80))
 
 
 class ClassicPort(LePort):
