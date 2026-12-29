@@ -5,7 +5,7 @@
 #include "bluetooth/user_config.h"
 #include "control/bluetooth.h"
 #include "control/bluetooth_link.h"
-#include "control/board_io.h"
+#include "apps/gamepad/board/io.h"
 #include "control/task_state.h"
 #include "control/user.h"
 #include "driver/charger.h"

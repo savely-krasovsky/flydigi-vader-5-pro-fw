@@ -27,14 +27,6 @@ void boot_set_records(uint32_t start, uint32_t size)
     boot_info.vm.size = size;
 }
 
-/* No board-specific initialization or alternate boot path on this model. */
-void board_early_init(void) {}
-
-int board_boot_check(void)
-{
-    return 0;
-}
-
 uint16_t battery_trim(void)
 {
     enum { BATTERY_TRIM_MASK = 15 };

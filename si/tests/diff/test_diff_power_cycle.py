@@ -409,11 +409,16 @@ def test_settings(elf, app):
 def test_shutdown(elf, app):
     pair = UsbPair(elf, app, (SETTINGS, CONTROL_STATE, *WAKE_WINDOWS), PowerCycle)
     for cpu in pair.both:
-        cpu.hook("task_delay",
-                 lambda ticks, *_, cpu=cpu: cpu.events.append(("delay", ticks)))
+        def delay(ticks, *_, cpu=cpu):
+            require(cpu.read(controller("stopping"), "B") == (1,), "Stop latch before delay")
+            require(not cpu.p33.accesses, "RTC trigger before delay")
+            cpu.events.append(("delay", ticks))
+
+        cpu.hook("task_delay", delay)
         cpu.p33.regs.update({addr: 255 for addr in range(0x8099, 0x809E)})
     pair.call("shutdown_signal")
     require(pair.factory.events == [("delay", 1)], "Stop tick before trigger")
+    require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "RTC trigger access order")
     pair.call("usb_disable")
     require(all(pair.factory.regs[addr] == 0 for addr in (CONTROL, COMMAND, IO, IO+4)), "USB off")
     for installed, variant, source in itertools.product((False, True), (198, 255), (0, 2, 64)):

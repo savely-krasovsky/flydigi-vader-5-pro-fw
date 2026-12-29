@@ -11,22 +11,6 @@ uint8_t wake_mask = 0xff;
 
 enum { PORT_FILTER = 7u << 0 };
 
-static WakePin board_pins[] = {
-    {0, 0, WAKE_BLUETOOTH, PA(15)},
-    {1, 1, WAKE_BLUETOOTH, USB_DP},
-};
-const uint8_t wake_policy[] = {WAKE_BLUETOOTH, WAKE_BLUETOOTH};
-
-/* The two board variants point at the same PA15 and D+ configurations. */
-const WakeConfig wake_profiles[2] = {
-    {.ports = {[1] = &board_pins[0], [2] = &board_pins[1]},
-     .charge = &wake_policy[0],
-     .input = &wake_policy[1]},
-    {.ports = {[1] = &board_pins[0], [2] = &board_pins[1]},
-     .charge = &wake_policy[0],
-     .input = &wake_policy[1]},
-};
-
 const WakeConfig *active_wake;
 WakePin wake_pins[WAKE_CHANNELS];
 uint8_t charge_attributes, input_attributes;

@@ -9,13 +9,19 @@
 2. [kernel.c](../kernel/kernel.c) prepares the MMU and stack arena.
    [setup_arch](../cpu/br23/setup.c) sets up the watchdog, clocks, debug unit,
    timers and CRC. The kernel creates `app_core` and starts the scheduler.
-3. `app_core` runs the [board setup](../control/startup.c): system services,
-   record stores, pins and power. Then come the ADC, the
-   [user records](../bluetooth/user_config.c) and the devices. The charger is
-   the only device.
-4. The [application registry](../system/application.c) starts `dongle`. The
-   other application, `idle`, does nothing.
-5. The [dongle](../control/dongle.c) lowers the clock from 192 to 96 MHz, loads
+3. [The application task](../system/init.c) checks library versions and runs
+   the early and platform initcalls. The radio sets both crystal capacitors
+   to 4, the event service starts, then the file system and record stores.
+4. [The gamepad board](../apps/gamepad/board/board.c) starts GPIO and power.
+   It installs the [sleep callbacks](../apps/gamepad/board/power.c) before
+   reading record 123 to choose the wake pins. It then starts the ADC, reads
+   [user settings](../bluetooth/user_config.c) and starts the
+   [charger](../apps/gamepad/board/devices.c). It selects LDO15 on both
+   battery and external power.
+5. After the remaining initcalls the [application registry](../system/application.c)
+   calls [app_main](../apps/gamepad/app_main.c) to start `dongle`. The other
+   application, [idle](../control/apps.c), flushes the task queue on `ACTION_IDLE`.
+6. The [dongle](../control/dongle.c) lowers the clock from 192 to 96 MHz, loads
    the peers and the mode, and starts the Bluetooth controller, the
    [link to Main](main-link.md), the mapping, `user_main`, `btstack` and
    `btmainstack`. A USB connection raises the clock to 192 MHz again.

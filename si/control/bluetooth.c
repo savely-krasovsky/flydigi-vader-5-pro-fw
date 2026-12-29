@@ -8,7 +8,7 @@
 #include "control/bluetooth_report.h"
 #include "control/bluetooth_start.h"
 #include "control/bluetooth_state.h"
-#include "control/board_power.h"
+#include "control/user.h"
 #include "control/task_state.h"
 #include "driver/buttons.h"
 #include "driver/charger_detect.h"

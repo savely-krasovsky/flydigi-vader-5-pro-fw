@@ -5,5 +5,6 @@
 enum { USER_START = 0x400001, USER_TICK = 0x400003, USER_STOP = 0x400007 };
 
 void user_task(void);
+void shutdown_signal(void);
 
 #endif

@@ -15,7 +15,7 @@ channel frequency. The radio uses 81 channels from 2400 to 2480 MHz. The
 loop locks and falls back to bank 15.
 [Tests](../tests/diff/test_diff_radio_pll.py)
 
-The [radio defaults](../bluetooth/radio_defaults.c) set both oscillator
+The [radio defaults](../bluetooth/radio_config.c) set both oscillator
 capacitor codes to 4. Each code ranges from 0 to 15. Startup clears both
 fields of register `0x1e1920` together and then writes `cap_l` to bits
 11–14 and `cap_r` to bits 15–18. The four transmit power limits occupy

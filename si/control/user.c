@@ -1,4 +1,5 @@
 #include "control/user.h"
+#include "apps/gamepad/board/power.h"
 #include "base/state.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/search.h"
@@ -9,6 +10,7 @@
 #include "driver/charger_detect.h"
 #include "input/motion.h"
 #include "kernel/message.h"
+#include "kernel/task.h"
 #include "kernel/task_config.h"
 #include "lighting/render.h"
 #include "system/battery.h"
@@ -29,6 +31,13 @@ MODULE_STATE struct {
 } user_work;
 
 TaskState task_state;
+
+void shutdown_signal(void)
+{
+    task_state.stopping = 1;
+    task_delay(1);
+    board_trigger_low();
+}
 
 enum { CHARGE_PIN = 1u << 8, CHARGE_SAMPLES = 10 };
 /* A bit of link_flags(). */

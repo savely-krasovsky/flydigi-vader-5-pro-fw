@@ -60,7 +60,7 @@ never run. The factory repeats the query in every caller. Here it is one
 | Caller | Name | Bytes |
 | --- | --- | ---: |
 | [`dongle_transition`](../control/dongle.c) | sys | 112 |
-| [`app_core`](../control/app_task.c), [ADC startup](../driver/adc.c) | lsb | 102 |
+| [`app_core`](../system/init.c), [ADC startup](../driver/adc.c) | lsb | 102 |
 | [`tick_start`](../kernel/tick.c) | sys | 110 |
 | `tick_restart` | sys | 110 |
 | `tick_resume`, two queries | sys | 220 |
@@ -98,11 +98,11 @@ never run. The factory repeats the query in every caller. Here it is one
 
 ### Wake pads, Home and shutdown
 
-* The [board](../driver/wakeup.c) wakes from PA15, D+ and the
+* The [board](../apps/gamepad/board/power.c) wakes from PA15, D+ and the
   [charger](../driver/charger_start.c). Two returns in the factory's
   `wake_pin_configure` need a pin outside every group that the function itself
   selects from.
-* Home comes from Main over SPI. The [local key](../driver/buttons.c) always
+* Home comes from Main over SPI. The [local key](../apps/gamepad/board/buttons.c) always
   reads as released, so the branches for a held key in
   [gamepad.c](../input/gamepad.c) and [bluetooth.c](../control/bluetooth.c)
   never run.

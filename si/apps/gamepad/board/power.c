@@ -1,5 +1,5 @@
-#include "control/board_power.h"
-#include "control/task_state.h"
+#include "apps/gamepad/board/power.h"
+#include "driver/br23.h"
 #include "driver/buttons.h"
 #include "driver/gpio.h"
 #include "driver/p33.h"
@@ -7,35 +7,34 @@
 #include "driver/rtc_gpio.h"
 #include "driver/shutdown.h"
 #include "driver/wakeup.h"
-#include "kernel/task.h"
 #include "system/settings.h"
 #include "usb/bus.h"
 #include "usb/controller.h"
 #include "usb/device.h"
 
-void board_power_setup(void)
-{
-    /* The pin that the first wake channel uses to reset the chip. */
-    enum { PINR_ENABLE = 1, RESET_PIN = PD(10) };
-    power_set_board(board_sleep_enter, board_sleep_exit, board_power_off);
-    records_load_settings();
-    if (settings_state()->wake_variant == WAKE_ALTERNATE)
-        wake_configure(&wake_profiles[0]);
-    else
-        wake_configure(&wake_profiles[1]);
-    if ((p33_read(P3_PINR_CON) & PINR_ENABLE) && p33_read(P3_PORT_SEL10) == RESET_PIN)
-        p33_update(P3_PINR_CON, 2, 1, 0);
-}
+static WakePin board_pins[] = {
+    {0, 0, WAKE_BLUETOOTH, PA(15)},
+    {1, 1, WAKE_BLUETOOTH, USB_DP},
+};
+static const uint8_t wake_policy[] = {WAKE_BLUETOOTH, WAKE_BLUETOOTH};
+
+/* The two board variants point at the same PA15 and D+ configurations. */
+static const WakeConfig wake_profiles[2] = {
+    {.ports = {[1] = &board_pins[0], [2] = &board_pins[1]},
+     .charge = &wake_policy[0],
+     .input = &wake_policy[1]},
+    {.ports = {[1] = &board_pins[0], [2] = &board_pins[1]},
+     .charge = &wake_policy[0],
+     .input = &wake_policy[1]},
+};
 
 void board_disconnect_usb(void)
 {
     usb_disable();
 }
 
-void shutdown_signal(void)
+void board_trigger_low(void)
 {
-    task_state.stopping = 1;
-    task_delay(1);
     rtc_pullup(0, false);
     rtc_pulldown_disable(0);
     rtc_digital(0, true);
@@ -58,13 +57,21 @@ static void usb_input(unsigned pin, bool pullup)
     USB_IO |= DP_DIGITAL << line;
 }
 
-void board_power_off(void)
+/* Isolate a bank with a single read-modify-write per pad register. */
+#define BOARD_ISOLATE_PINS(port, mask)                                                             \
+    do {                                                                                           \
+        Gpio *const bank = (port);                                                                 \
+        const unsigned pins = (mask);                                                              \
+        bank->direction |= pins;                                                                   \
+        bank->pullup &= ~pins;                                                                     \
+        bank->pulldown &= ~pins;                                                                   \
+        bank->digital &= ~pins;                                                                    \
+    } while (0)
+
+static void board_power_off(void)
 {
     enum { PB2 = 1u << 2 };
-    rtc_pullup(0, false);
-    rtc_pulldown_disable(0);
-    rtc_digital(0, true);
-    rtc_trigger_low();
+    board_trigger_low();
     rtc_pullup(1, false);
     rtc_pulldown_disable(1);
     rtc_digital(1, false);
@@ -93,7 +100,7 @@ static void pa6_low(void)
     GPIO_A->output &= ~PA6;
 }
 
-void board_sleep_enter(unsigned stage)
+static void board_sleep_enter(unsigned stage)
 {
     if (stage == 1) {
         pa6_low();
@@ -112,10 +119,24 @@ void board_sleep_enter(unsigned stage)
     BOARD_ISOLATE_PINS(GPIO_C, UINT16_MAX);
 }
 
-void board_sleep_exit(uint32_t usec)
+static void board_sleep_exit(uint32_t usec)
 {
     (void)usec;
     GPIO_A->direction &= ~PA6;
     GPIO_A->output |= PA6;
     usb_resume();
+}
+
+void board_power_setup(void)
+{
+    /* The pin that the first wake channel uses to reset the chip. */
+    enum { PINR_ENABLE = 1, RESET_PIN = PD(10) };
+    power_set_board(board_sleep_enter, board_sleep_exit, board_power_off);
+    records_load_settings();
+    if (settings_state()->wake_variant == WAKE_ALTERNATE)
+        wake_configure(&wake_profiles[0]);
+    else
+        wake_configure(&wake_profiles[1]);
+    if ((p33_read(P3_PINR_CON) & PINR_ENABLE) && p33_read(P3_PORT_SEL10) == RESET_PIN)
+        p33_update(P3_PINR_CON, 2, 1, 0);
 }

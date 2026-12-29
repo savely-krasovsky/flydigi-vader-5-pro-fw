@@ -53,8 +53,8 @@ of its own layer. The kernel and the drivers are the one exception.
 | transport | `usb` `bluetooth` | the ways to a host |
 | input | `input` | buttons, sticks, motion and the reports made of them |
 | protocol | `switch` `profile` | the Switch commands, Flashplay mappings |
-| gamepad | `apps/gamepad/board` | board wiring and peripheral settings |
-| control | `control` | the applications and the tasks that join them all, startup, power |
+| gamepad | `apps/gamepad` | board wiring, peripheral settings and the initial application |
+| control | `control` | the applications and the tasks that join them all, power |
 
 **To call upwards**, the lower directory declares the function in its header
 and names the layer that provides it, and a file of that layer defines it.

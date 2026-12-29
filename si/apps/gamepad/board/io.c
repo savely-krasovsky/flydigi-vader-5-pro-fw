@@ -1,4 +1,4 @@
-#include "control/board_io.h"
+#include "apps/gamepad/board/io.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
 #include "kernel/timer_clock.h"

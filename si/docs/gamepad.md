@@ -42,7 +42,7 @@ interrupt, where it cannot wait, so it starts the transfer at once.
 
 ## Motors
 
-SI does not drive the motors: [motor_output](../driver/motors.c) is empty in
+SI does not drive the motors: [motor_output](../apps/gamepad/board/motors.c) is empty in
 this version. [rumble.c](../feedback/rumble.c) computes two levels, and Main
 reads them over SPI.
 
