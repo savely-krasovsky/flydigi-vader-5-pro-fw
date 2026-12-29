@@ -73,9 +73,9 @@ make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
 
 CI requires the [AC63 2.4 headers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2)
-with the pinned libraries to produce the same `si.bin`. The 2.4 controller
-library changes Bluetooth Classic allocation from the receive pool to the
-heap and fails factory comparisons. For AC63 2.1 and later add
+with the pinned libraries to produce the same `si.bin`. AC63 0.8.0 is the
+first release where the [Classic allocation test](../si/tests/test_bluetooth.py)
+observes heap use in place of SI's receive pool. For AC63 2.1 and later add
 `ROM_SCRIPT=si/sdk/linker/rom.ld` to the last command. Their ROM maps omit
 `sfc_suspend`, which SI still calls.
 
@@ -88,9 +88,9 @@ For a standalone build keep `si/` and `tools/toolchain.env` together. Set
 `F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
 and venv interpreter.
 
-`check-sdk-app` compares [app_main.c](../si/apps/gamepad/app_main.c) compiled
-with SI and JieLi headers. Both builds use the SI task names. Event handlers
-take a pointer, so check the
+Only `check-sdk-app` compiles [app_main.c](../si/apps/gamepad/app_main.c)
+with JieLi's `app_core.h` and `task.h`. The firmware keeps SI's application,
+task and event headers. Event handlers take a pointer, so check the
 [event layout](../si/sdk/include_lib/system/event.h) separately.
 SI and Earphone 0.2.1 use 20 bytes with `consumed` at offset 1.
 AC63 0.4.0 through 2.4.0 use 24 bytes with `consumed` at offset 2.
