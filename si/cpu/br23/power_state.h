@@ -65,9 +65,6 @@ _Static_assert(offsetof(PowerState, frequency) == 328 &&
                    sizeof(PowerState) == 372,
                "sleep timing");
 
-/* PowerState.flags */
-enum { SYSTEM_SLEEP = 1u << 2 };
-
 extern PowerState power;
 
 #endif

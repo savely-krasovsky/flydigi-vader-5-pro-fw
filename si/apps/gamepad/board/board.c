@@ -20,7 +20,7 @@ int board_boot_check(void)
 void board_init(void)
 {
     gpio_start();
-    power_start();
+    power_start(&board_power);
     board_power_setup();
     adc_start();
     user_config_load();

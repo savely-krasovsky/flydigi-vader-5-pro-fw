@@ -12,6 +12,17 @@
 #include "usb/controller.h"
 #include "usb/device.h"
 
+const PowerConfig board_power = {
+    .oscillator_hz = CRYSTAL_HZ,
+    .startup_us = 0,
+    .flags = 0, /* Start both wake timers without registering the scheduler for sleep. */
+    .source = SYSTEM_XTAL,
+    .delay_scale = 192, /* Loops per microsecond at the initial system clock. */
+    .vddiom = VDDIOM_3400_MV,
+    .vddiow = VDDIOW_2800_MV,
+    .weak_level = 4, /* Until the ADC measures the weak supply. */
+};
+
 static WakePin board_pins[] = {
     {0, 0, WAKE_BLUETOOTH, PA(15)},
     {1, 1, WAKE_BLUETOOTH, USB_DP},

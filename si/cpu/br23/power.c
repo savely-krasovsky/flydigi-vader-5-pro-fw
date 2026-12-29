@@ -149,11 +149,11 @@ void power_request_sleep(void)
 
     critical_enter();
     uint32_t timeout = power_timeout(&power.clients);
-    if (!power.source)
+    if (power.source == RC_OSCILLATOR)
         rc_calibrate();
     if (timeout > power.overhead_us + 1) {
         if (power.active_source != power.source)
-            select_sleep_clock(false);
+            select_sleep_clock(NULL);
         /* A running counter must not be programmed again. */
         if (sleep_timer_active(0))
             for (;;) {
@@ -216,21 +216,21 @@ uint8_t power_sleep_clock(void)
     return power.sleep_clock;
 }
 
-void power_start(void)
+void power_start(const PowerConfig *config)
 {
-    power.flags = 0;
-    power.sleep_clock = SYSTEM_XTAL;
-    power.startup_us = 0;
-    power.weak_level = 4; /* until adc_start() measures the supply */
-    power.source = SYSTEM_XTAL;
-    power.active_source = SYSTEM_XTAL;
-    power.oscillator_hz = CRYSTAL_HZ;
-    select_sleep_clock(true);
+    power.flags = config->flags;
+    power.sleep_clock = config->source;
+    power.startup_us = config->startup_us;
+    power.weak_level = config->weak_level;
+    power.source = config->source;
+    power.active_source = config->source;
+    power.oscillator_hz = config->oscillator_hz;
+    select_sleep_clock(config);
 
     p33_write(P3_WLDO12_AUTO, 0xa0);
     p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_FLASH);
-    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOM_LEVEL), 6);
-    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOW_LEVEL), 2);
+    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOM_LEVEL), config->vddiom);
+    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOW_LEVEL), config->vddiow);
     p33_read(P3_ANA_CON5);
     p33_read(P3_ANA_CON5);
     p33_or(P3_ANA_CON0, RC_250K_ENABLE);

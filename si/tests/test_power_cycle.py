@@ -9,6 +9,25 @@ from power_cycle import PowerCycle
 from sleep import USB_IDLE
 
 
+def test_board_power(elf):
+    si = PowerCycle(elf=elf)
+    config = si.call_stack
+    si.store(config, si.load(si.symbols["board_power"], si.image.size("PowerConfig")))
+    # The driver must use the levels and delay of the supplied board.
+    for name, value in (("delay_scale", 96), ("vddiom", 4), ("vddiow", 1), ("weak_level", 6)):
+        si.write(config + si.image.field(f"PowerConfig.{name}"), "B", value)
+    si.p33.regs[5] = 0xFF
+    si.write(at("power", "flags"), "B", 4)
+    delays = []
+    for name in ("flash_route", "sleep_timer_start"):
+        si.observe_call(name, lambda *_: delays.append(si.read(at("power", "delay_scale"), "B")[0]))
+    si.call("power_start", config, budget=30000)
+    assert delays == [0, 96]
+    assert si.read(at("power", "flags"), "B") == (0,)
+    assert si.read(at("power", "weak_level"), "B") == (6,)
+    assert si.p33.regs[5] == 0xDC
+
+
 def test_duration(elf):
     # 30 ticks become 9830 cycles at 32768 Hz. The conversion back
     # loses 13 us. An early wake uses the running counter instead.

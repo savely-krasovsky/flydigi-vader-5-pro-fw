@@ -35,34 +35,39 @@ class ClockPair(KernelPair):
 
 
 def test_sources(elf, app):
-    # Stock startup selects the system crystal. Supply each board setting
-    # immediately after flash routing, before the first source read.
+    # The factory stage begins after clock calibration and flash routing.
+    # Supply the same clock choices through the rebuilt driver's board data.
     pair = ClockPair(elf, app, CLOCK_WINDOWS, Clock)
     callback = pair.bind_pointer(controller("rc_ready"), "rc_calibrate")
     vector = pair.bind_pointer(VECTORS + IRQ * 4, "rc_timer_irq")
     for source, startup, running in ((2, 0, False), (1, 0, False),
                                      (0, 0, False), (0, 125, True)):
         for cpu, ready, irq in zip(pair.both, callback, vector, strict=True):
-            def configure(*_, cpu=cpu, source=source, startup=startup):
-                cpu.write(at("power", "source"), "BB", source, source)
-                cpu.write(at("power", "sleep_clock"), "B", 2)
-                cpu.write(at("power", "weak_level"), "B", 4)
-                cpu.write(at("power", "frequency"), "3I", 24000000, 24000000, startup)
-
             cpu.store(controller("rc_enabled"), bytes(24))
             cpu.write(VECTORS + 4 * IRQ, "I", 0)
             cpu.regs[PMU_CONTROL] = 0
             cpu.regs[CONTROL] = int(running)
-            configure()
-            if not cpu.factory:
-                # The factory stage starts after the first two calls and
-                # ends before the last one.
+            cpu.p33.regs[5] = 0xD9
+            cpu.write(at("power", "frequency"), "I", 24000000)
+            if cpu.factory:
+                cpu.write(at("power", "source"), "3B", source, source, source)
+                cpu.write(at("power", "weak_level"), "B", 4)
+                cpu.write(at("power", "oscillator_hz"), "2I", 24000000, startup)
+                cpu.cpu.set_reg(4, at("power", "flags"))
+                cpu.cpu.set_reg(8, POWER)
+                call_stage(cpu, SLEEP_SOURCE, SLEEP_TIMERS)
+            else:
                 cpu.hook("sleep_clock_set", lambda *_: 0)
-                cpu.hook("flash_route", configure)
+                cpu.hook("flash_route", lambda *_: 0)
                 cpu.hook("sleep_timer_start", lambda *_: 0)
-            cpu.cpu.set_reg(4, at("power", "flags"))
-            cpu.cpu.set_reg(8, POWER)
-            call_stage(cpu, SLEEP_SOURCE, SLEEP_TIMERS)
+                config = cpu.call_stack
+                defaults = cpu.symbols["board_power"]
+                cpu.store(config, cpu.load(defaults, cpu.image.size("PowerConfig")))
+                cpu.write(config + cpu.image.field("PowerConfig.source"), "B", source)
+                cpu.write(config + cpu.image.field("PowerConfig.startup_us"), "I", startup)
+                cpu.call(SLEEP_SOURCE.function, config)
+            require(cpu.p33.regs[5] == 0xEE, "VDDIOM and VDDIOW preserve the other P33 bits")
+            require(cpu.read(at("power", "delay_scale"), "B") == (192,), "Standby delay at boot")
             selector = (0x44, 0x43, 0x71)[source]
             require(cpu.p33.regs[0x31] == cpu.p33.regs[0x54] == selector,
                     "PMU and timer clock selection")

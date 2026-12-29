@@ -7,6 +7,20 @@
 
 #define POWER_FOREVER (UINT32_MAX - 1)
 
+/* Board choices for the PMU and its low-power timers. The two VDDIO
+ * supplies use different voltage scales in P3_ANA_CON5. */
+enum { SYSTEM_SLEEP = 1u << 2 };
+enum { RC_OSCILLATOR = 0, LOW_SPEED_XTAL = 1, SYSTEM_XTAL = 2 };
+enum { VDDIOM_3400_MV = 6, VDDIOW_2800_MV = 2 };
+
+typedef struct {
+    uint32_t oscillator_hz, startup_us;
+    uint8_t flags, source, delay_scale;
+    uint8_t vddiom, vddiow, weak_level;
+} PowerConfig;
+
+void power_start(const PowerConfig *config);
+
 typedef struct {
     const char *name;
     uint32_t (*timeout)(void *context);
@@ -35,7 +49,6 @@ uint8_t power_source(void);
 void power_set_source(uint8_t source);
 uint8_t power_sleep_clock(void);
 
-void power_start(void);
 void power_reset(void);
 void watchdog_command(uint8_t mask);
 void watchdog_feed(void);

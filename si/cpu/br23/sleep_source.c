@@ -17,9 +17,6 @@ enum { RC_OVERHEAD_US = 3500, XTAL_OVERHEAD_US = 1500 };
 /* What a sleep has to last besides the overhead. */
 enum { SAVE_MARGIN_US = 1150, SLEEP_MARGIN_US = 1500, WAKE_MARGIN_US = 1500 };
 
-/* Calibration of standby_delay() at 192 MHz. */
-enum { DELAY_LOOPS_PER_US = 192 };
-
 static void rc_start(void)
 {
     p33_write(P3_LRC_CON0, 0x41);
@@ -46,10 +43,10 @@ static uint32_t activate_source(uint8_t source)
     power.active_source = source;
     if (source == SYSTEM_XTAL)
         return power.oscillator_hz;
-    return source == RC ? rc_state.frequency : 0;
+    return source == RC_OSCILLATOR ? rc_state.frequency : 0;
 }
 
-void select_sleep_clock(bool startup)
+void select_sleep_clock(const PowerConfig *startup)
 {
     sleep_clock_set(startup ? power.oscillator_hz : activate_source(power.source));
     if (startup)
@@ -57,7 +54,7 @@ void select_sleep_clock(bool startup)
     if (power.source == SYSTEM_XTAL)
         power.frequency >>= XTAL_DIVIDER_SHIFT;
     if (startup) {
-        power.delay_scale = DELAY_LOOPS_PER_US;
+        power.delay_scale = startup->delay_scale;
         power.shunt = 0;
     }
 
@@ -76,7 +73,7 @@ void select_sleep_clock(bool startup)
         set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_SYSTEM_XTAL);
     } else if (power.source == LOW_SPEED_XTAL) {
         set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_LOW_SPEED_XTAL);
-    } else if (power.source == RC) {
+    } else if (power.source == RC_OSCILLATOR) {
         set_clock(power.startup_us + RC_OVERHEAD_US, CLOCK_CODE_RC);
         if (startup)
             rc_start();

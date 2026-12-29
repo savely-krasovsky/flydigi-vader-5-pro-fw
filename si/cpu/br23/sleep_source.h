@@ -1,12 +1,9 @@
 #ifndef SI_SLEEP_SOURCE_H
 #define SI_SLEEP_SOURCE_H
 
-#include <stdbool.h>
+#include "driver/power.h"
 
-/* The clock of the PMU, in PowerState.source. */
-enum { RC = 0, LOW_SPEED_XTAL = 1, SYSTEM_XTAL = 2 };
-
-/* Program the oscillator, at startup or after a request to change it. */
-void select_sleep_clock(bool startup);
+/* A live change of clock passes NULL and retains the board's calibration. */
+void select_sleep_clock(const PowerConfig *startup);
 
 #endif

@@ -34,7 +34,12 @@ the clients, saves the [peripherals](../cpu/br23/power_io.c) and lowers the
 regulators. The flash controller is off in standby. After an early wake the
 scheduler advances by the time that has really passed.
 
-This board clears the flag for system sleep (`0x04`) at startup, so no client
+The [board configuration](../apps/gamepad/board/power.c) uses the 24 MHz
+system crystal divided by 64 for the wake timers. It selects 3.4 V on VDDIOM
+and 2.8 V on VDDIOW. The [BR23 driver](../cpu/br23/power.c) programs those
+two fields separately, preserving the other bits of `P3_ANA_CON5`.
+
+The board starts with the system sleep flag (`0x04`) clear. No client
 registers and the emulated boots never enter standby. The
 [tests](../tests/diff/test_diff_power_cycle.py) set the flag themselves. Whether
 the controller ever sets it in use is not known.
