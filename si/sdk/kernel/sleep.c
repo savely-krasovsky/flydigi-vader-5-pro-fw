@@ -3,6 +3,7 @@
 #include "kernel/idle.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
+#include "include_lib/driver/cpu/br23/asm/power_interface.h"
 
 _Static_assert(sizeof(IdleTarget) == 8 && offsetof(IdleTarget, idle) == 4, "low-power target");
 
@@ -38,8 +39,8 @@ uint32_t sleep_timeout(void *context)
 }
 
 static const PowerOps tick_ops = {
-    .timeout = sleep_timeout,
-    .suspend = tick_pause,
+    .get_timeout = sleep_timeout,
+    .suspend_post = tick_pause,
     .resume = tick_resume,
 };
 
@@ -50,5 +51,5 @@ void sleep_register(void)
     tick_client = power_add_system_client(NULL, &tick_ops);
 }
 
-REGISTER_LP_TARGET(otg_idle_target) = {otg_name, otg_idle};
-REGISTER_LP_TARGET(timer_idle_target) = {high_timer_name, timer_high_idle};
+REGISTER_IDLE_TARGET(otg_idle_target) = {otg_name, otg_idle};
+REGISTER_IDLE_TARGET(timer_idle_target) = {high_timer_name, timer_high_idle};

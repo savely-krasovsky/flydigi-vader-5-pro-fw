@@ -75,6 +75,7 @@ def check_vendor_headers(root, env):
         out / "apps/gamepad/board/spi.o": asm / "spi.h",
         out / "apps/gamepad/board/charge.o": asm / "charge.h",
         out / "sdk/kernel/tick.o": asm / "clock.h",
+        out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",
         out / "sdk/btctrler/transport.o": hci,
     }

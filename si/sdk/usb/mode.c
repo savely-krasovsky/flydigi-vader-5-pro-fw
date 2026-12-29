@@ -72,4 +72,4 @@ static uint8_t usb_idle(void)
 }
 
 static const char usb_name[] = "usb";
-REGISTER_LP_TARGET(usb_idle_target) = {usb_name, usb_idle};
+REGISTER_IDLE_TARGET(usb_idle_target) = {usb_name, usb_idle};

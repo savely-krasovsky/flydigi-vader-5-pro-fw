@@ -53,7 +53,7 @@ SDK build tests and three native tests need the source tree. To reuse only
 the Bluetooth pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`.
 
 An unpacked [JieLi AC63 0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
-supplies GPIO, SPI, charger, clock, initcall and HCI transport headers,
+supplies GPIO, SPI, charger, power, clock, initcall and HCI transport headers,
 the ROM map and two libraries. The [adapters](../si/compat/) still need
 `si/sdk/`. For Earphone 0.2.1 and AC63 `fdc018de`, keep the installed
 libraries and ROM map with `SDK_HEADERS_ONLY=1`.

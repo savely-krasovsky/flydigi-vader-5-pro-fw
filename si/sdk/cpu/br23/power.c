@@ -13,6 +13,13 @@
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
+#include "include_lib/driver/cpu/br23/asm/power_interface.h"
+
+_Static_assert(sizeof(PowerOps) == 36 && offsetof(PowerOps, get_timeout) == 4 &&
+                   offsetof(PowerOps, suspend_probe) == 8 &&
+                   offsetof(PowerOps, suspend_post) == 12 && offsetof(PowerOps, resume) == 16 &&
+                   offsetof(PowerOps, resume_post) == 20,
+               "power operations");
 
 PowerState power;
 
@@ -42,8 +49,8 @@ uint32_t power_timeout(ListHead *head)
     for (ListHead *link = head->next; link != head; link = link->next) {
         PowerClient *client = (PowerClient *)link;
         uint32_t usec = UINT32_MAX;
-        if (client->ops && client->ops->timeout) {
-            usec = client->ops->timeout(client->context);
+        if (client->ops && client->ops->get_timeout) {
+            usec = client->ops->get_timeout(client->context);
             if (!usec)
                 return 0;
         }

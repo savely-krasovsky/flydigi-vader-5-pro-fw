@@ -6,6 +6,7 @@
 #include "btctrler/slot_timer.h"
 #include "btctrler/slots.h"
 #include "kernel/fault.h"
+#include "include_lib/driver/cpu/br23/asm/power_interface.h"
 
 /* BT_SLEEP_CONTROL */
 enum { SLEEP_RESUME_CLOCK = 1 << 3 };
@@ -106,9 +107,9 @@ static void classic_sleep_finish(void *context, uint32_t usec)
 
 const PowerOps classic_power_ops = {
     .name = "edr",
-    .timeout = classic_sleep_timeout,
-    .prepare = classic_sleep_prepare,
-    .suspend = classic_sleep_suspend,
+    .get_timeout = classic_sleep_timeout,
+    .suspend_probe = classic_sleep_prepare,
+    .suspend_post = classic_sleep_suspend,
     .resume = classic_sleep_resume,
-    .finish = classic_sleep_finish,
+    .resume_post = classic_sleep_finish,
 };

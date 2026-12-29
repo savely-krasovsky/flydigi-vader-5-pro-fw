@@ -6,6 +6,7 @@
 #include "cpu/br23/sleep_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/sleep.h"
+#include "include_lib/driver/cpu/br23/asm/power_interface.h"
 
 enum { SECOND_US = 1000000 };
 
@@ -25,13 +26,13 @@ void power_suspend(ListHead *head, uint32_t usec)
     /* Every client gets to prepare before any clocks are suspended. */
     for (ListHead *link = head->next; link != head; link = link->next) {
         PowerClient *client = (PowerClient *)link;
-        if (client->ops && client->ops->prepare)
-            client->ops->prepare(client->context);
+        if (client->ops && client->ops->suspend_probe)
+            client->ops->suspend_probe(client->context);
     }
     for (ListHead *link = head->next; link != head; link = link->next) {
         PowerClient *client = (PowerClient *)link;
-        if (client->ops && client->ops->suspend)
-            client->ops->suspend(client->context, usec);
+        if (client->ops && client->ops->suspend_post)
+            client->ops->suspend_post(client->context, usec);
     }
 }
 
@@ -72,8 +73,8 @@ void power_resume_clients(uint32_t usec)
     while (link != &power.clients) {
         PowerClient *client = (PowerClient *)link;
         link = link->next;
-        if (client->ops && client->ops->finish)
-            client->ops->finish(client->context, usec);
+        if (client->ops && client->ops->resume_post)
+            client->ops->resume_post(client->context, usec);
     }
 }
 

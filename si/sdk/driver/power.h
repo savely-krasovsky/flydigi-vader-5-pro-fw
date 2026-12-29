@@ -21,19 +21,7 @@ typedef struct {
 
 void power_start(const PowerConfig *config);
 
-typedef struct {
-    const char *name;
-    uint32_t (*timeout)(void *context);
-    void (*prepare)(void *context);
-    void (*suspend)(void *context, uint32_t usec);
-    void (*resume)(void *context, uint32_t usec);
-    void (*finish)(void *context, uint32_t usec);
-    void (*prepare_off)(void *context);
-    void (*power_off)(void *context, uint32_t usec);
-    void (*power_on)(void *context);
-} PowerOps;
-
-_Static_assert(sizeof(PowerOps) == 36 && offsetof(PowerOps, resume) == 16, "power operations");
+typedef struct low_power_operation PowerOps;
 
 /* The board's part of a sleep and of the way down to it. */
 void power_set_board(void (*enter)(unsigned stage), void (*exit)(uint32_t usec),

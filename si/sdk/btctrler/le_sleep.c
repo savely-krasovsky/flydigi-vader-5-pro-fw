@@ -2,6 +2,7 @@
 #include "btctrler/le_deadline.h"
 #include "btctrler/radio_sleep.h"
 #include "kernel/assert.h"
+#include "include_lib/driver/cpu/br23/asm/power_interface.h"
 
 static void le_sleep_prepare(void *context)
 {
@@ -103,11 +104,11 @@ static void le_sleep_finish(void *context, uint32_t usec)
 static const char le_sleep_name[] = "ble";
 static const PowerOps le_power_ops = {
     .name = le_sleep_name,
-    .timeout = le_sleep_timeout,
-    .prepare = le_sleep_prepare,
-    .suspend = le_sleep_suspend,
+    .get_timeout = le_sleep_timeout,
+    .suspend_probe = le_sleep_prepare,
+    .suspend_post = le_sleep_suspend,
     .resume = le_sleep_resume,
-    .finish = le_sleep_finish,
+    .resume_post = le_sleep_finish,
 };
 
 void le_register_power(LeSlot *slot)
