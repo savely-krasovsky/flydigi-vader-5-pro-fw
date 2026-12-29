@@ -23,25 +23,25 @@ typedef struct {
     int value;
 } DeviceEvent;
 
-/* The queue copies all of it, even for a key. */
-typedef union {
-    struct {
-        uint8_t type, consumed;
-        uint32_t source;
-        union {
-            DeviceEvent device;
-            uint8_t payload[12];
-        };
+/* SI uses a u8 event type where AC63 0.4.0 uses u16. The queue copies
+ * all 20 bytes, including the padding and the unused payload. */
+typedef struct sys_event {
+    uint8_t type, consumed;
+    uint32_t source;
+    union {
+        DeviceEvent device;
+        uint8_t payload[12];
+        struct {
+            uint8_t origin, action, value;
+        } key;
     };
-    struct {
-        uint8_t type, consumed;
-        uint32_t source;
-        uint8_t origin, action, value;
-    } key;
 } SystemEvent;
 
-_Static_assert(sizeof(DeviceEvent) == 8 && offsetof(SystemEvent, source) == 4 &&
-                   offsetof(SystemEvent, device) == 8 && sizeof(SystemEvent) == 20,
+_Static_assert(sizeof(SystemEvent) == 20 && offsetof(SystemEvent, consumed) == 1 &&
+                   offsetof(SystemEvent, source) == 4 && offsetof(SystemEvent, payload) == 8,
+               "SI system event");
+_Static_assert(sizeof(DeviceEvent) == 8 && offsetof(SystemEvent, device) == 8 &&
+                   offsetof(SystemEvent, device.value) == 12,
                "device event");
 _Static_assert(offsetof(SystemEvent, key.origin) == 8 && offsetof(SystemEvent, key.action) == 9 &&
                    offsetof(SystemEvent, key.value) == 10,

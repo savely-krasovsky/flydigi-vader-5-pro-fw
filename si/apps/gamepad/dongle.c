@@ -196,7 +196,7 @@ static int dongle_transition(struct application *app, enum app_state state, stru
     return 0;
 }
 
-static int dongle_event(struct application *app, SystemEvent *event)
+static int dongle_event(struct application *app, struct sys_event *event)
 {
     (void)app;
     if (event->type == EVENT_DEVICE && event->source == SOURCE_CHARGER)

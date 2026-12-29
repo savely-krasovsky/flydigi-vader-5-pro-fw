@@ -12,7 +12,7 @@ static int idle_transition(struct application *app, enum app_state state, struct
     return 0;
 }
 
-static int idle_event(struct application *app, SystemEvent *event)
+static int idle_event(struct application *app, struct sys_event *event)
 {
     (void)app;
     (void)event;

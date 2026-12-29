@@ -35,7 +35,7 @@ struct application;
 
 struct application_operation {
     int (*state_machine)(struct application *app, enum app_state state, struct intent *intent);
-    int (*event_handler)(struct application *app, SystemEvent *event);
+    int (*event_handler)(struct application *app, struct sys_event *event);
 };
 
 struct application {
@@ -54,7 +54,6 @@ _Static_assert(sizeof(struct intent) == 16 && offsetof(struct intent, action) ==
 _Static_assert(sizeof(struct application_operation) == 8 &&
                    offsetof(struct application_operation, event_handler) == 4,
                "application operations");
-_Static_assert(offsetof(SystemEvent, consumed) == 1, "SI event type and consumed flag");
 _Static_assert(sizeof(struct application) == 32 && offsetof(struct application, action) == 4 &&
                    offsetof(struct application, data) == 8 &&
                    offsetof(struct application, name) == 12 &&
