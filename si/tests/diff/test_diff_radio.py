@@ -39,7 +39,7 @@ def test_radio(elf, app):
     pair = radio_pair(elf, app)
     for frequency in (0, 999999, 1000000, 24000000, 48000000, 96000000, 256000000):
         pair.call("radio_set_clock", frequency)
-    pair.call("radio_set_fixed_power")
+    pair.call("radio_set_default_caps", stage="radio_set_fixed_power")
     pair.call("radio_set_max_power")
     for cpu in pair.both:
         cpu.store(at("radio_config", "bank_limit"), bytes(range(0, 248, 8))+b"\x16")

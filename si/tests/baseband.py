@@ -34,6 +34,11 @@ def transmit_bits(data, offset):
     return 0xff
 
 
+def oscillator_caps(cpu):
+    """The reference tag called the two capacitor settings Classic and LE power."""
+    return cpu.image.address("radio_config", "classic_power" if cpu.factory else "cap_l")
+
+
 def radio_value(cpu, address, value):
     """Only the Classic and LE exchange bounds and the PLL table are RAM addresses."""
     # The LE model records offsets from its port, the bus absolute addresses.

@@ -3,6 +3,6 @@
 
 #include <stdint.h>
 
-void radio_gain_start(uint8_t classic, uint8_t le);
+void radio_gain_start(uint8_t cap_l, uint8_t cap_r);
 
 #endif

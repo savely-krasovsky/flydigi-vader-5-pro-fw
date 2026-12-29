@@ -4,6 +4,7 @@ from collections import Counter
 
 from addresses import at, size
 from app_stages import ENTRY, PORTS, check_frame, stage
+from baseband import oscillator_caps
 from board import controller
 from events import DISPATCHER
 from files import entry
@@ -174,8 +175,8 @@ def test_services(elf, app):
         device.cpu.add_breakpoint(end)
         require(device.resume(device.cpu.pc, 500000, (end,)) == end, "Service setup")
         check_frame(device, device.call_stack, "Core service frame")
+        require(device.read(oscillator_caps(device), "BB") == (4, 4), "Oscillator defaults")
     pair.check("app_core service tables")
     require(cpu.read(DISPATCHER, "B") == (1,), "Event task started")
-    require(cpu.read(at("radio_config", "classic_power"), "BB") == (4, 4), "Radio defaults")
     require(cpu.read(at("addresses"), "I") == (BTIF,), "Address volume loaded")
     return pair.results()

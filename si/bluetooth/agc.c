@@ -95,18 +95,17 @@ static const GainEntry gain_program[] = {
 _Static_assert(sizeof(GainEntry) == 8, "BR23 AGC row");
 _Static_assert(sizeof gain_program == GAIN_ENTRIES * sizeof(GainEntry), "BR23 gain table");
 
-void radio_gain_start(uint8_t classic, uint8_t le)
+void radio_gain_start(uint8_t cap_l, uint8_t cap_r)
 {
-    /* Saturate the two power fields independently. The second register
-     * update must present both nibbles to the analog block at once. */
-    enum { MAX_POWER = 15, POWER_FIELDS = 0xff };
-    if (classic > MAX_POWER)
-        classic = MAX_POWER;
-    if (le > MAX_POWER)
-        le = MAX_POWER;
-    unsigned power = (classic << ANALOG_CLASSIC_POWER_SHIFT) | (le << ANALOG_LE_POWER_SHIFT);
-    WIRELESS_ANALOG[ANALOG_POWER] &= ~(POWER_FIELDS << ANALOG_CLASSIC_POWER_SHIFT);
-    WIRELESS_ANALOG[ANALOG_POWER] |= power;
+    /* Clear both oscillator capacitor settings before applying them together. */
+    enum { MAX_CAP = 15, CAP_FIELDS = 0xff };
+    if (cap_l > MAX_CAP)
+        cap_l = MAX_CAP;
+    if (cap_r > MAX_CAP)
+        cap_r = MAX_CAP;
+    unsigned caps = (cap_l << ANALOG_CAP_L_SHIFT) | (cap_r << ANALOG_CAP_R_SHIFT);
+    WIRELESS_ANALOG[ANALOG_POWER] &= ~(CAP_FIELDS << ANALOG_CAP_L_SHIFT);
+    WIRELESS_ANALOG[ANALOG_POWER] |= caps;
 
     BT_RADIO_CONTROL |= RADIO_SETUP;
     BT_AGC->address = 0;

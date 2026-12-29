@@ -16,21 +16,20 @@ RadioConfig radio_config = {
 
 enum { HZ_PER_MHZ = 1000000 };
 
-/* The powers are indices into the tables of radio_frame.c, not dBm. */
-enum { FIXED_POWER = 4 };
-
 void radio_set_clock(unsigned frequency)
 {
     radio_config.cycles_per_us = frequency / HZ_PER_MHZ;
     radio_config.pll_parameter = 10;
 }
 
-void radio_set_fixed_power(void)
+void radio_set_default_caps(void)
 {
-    radio_config.classic_power = FIXED_POWER;
-    radio_config.le_power = FIXED_POWER;
+    enum { DEFAULT_CAP = 4 };
+    radio_config.cap_l = DEFAULT_CAP;
+    radio_config.cap_r = DEFAULT_CAP;
 }
 
+/* The power levels index the tables in radio_frame.c. */
 void radio_set_max_power(void)
 {
     radio_config.maximum = (RadioPower){.classic = 10, .page = 5, .inquiry = 8, .le = 9};

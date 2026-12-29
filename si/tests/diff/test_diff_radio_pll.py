@@ -4,7 +4,7 @@ import random
 from binascii import crc_hqx
 
 from addresses import at, size
-from baseband import radio_value
+from baseband import oscillator_caps, radio_value
 from machine import require
 from test_diff_radio import CONFIG, Calibration
 from test_diff_storage import WINDOWS, StoragePair
@@ -64,7 +64,7 @@ class RadioHardware:
             return super().mmio(address, width, write, value)
         require(width == 4, f"Radio port {address:#x}")
         if address == ANALOG+32:
-            self.power_accesses.append((write, self.cpu.pc))
+            self.power_accesses.append((write, self.cpu.pc, value if write else self.regs[address]))
         if write:
             self.regs[address] = value
             if address == ANALOG+44:
@@ -243,15 +243,15 @@ def test_start(elf, app):
     # address increases while the table index decreases.
     gain_words = [word for i in reversed(range(64))
                   for word in pair.factory.read(GAIN_PROGRAM+8*i, "II")]
-    power_pairs = [(level, 255-level) for level in (0, 4, 14, 15, 16, 255)]
-    power_pairs.extend(((4, 9), (14, 16), (15, 15), (16, 14)))
+    cap_pairs = [(level, 255-level) for level in (0, 4, 14, 15, 16, 255)]
+    cap_pairs.extend(((4, 9), (14, 16), (15, 15), (16, 14)))
     for status in (0, 1):
-        for classic, le in power_pairs:
+        for left, right in cap_pairs:
             settings = {address: rng.getrandbits(32) for address in PORTS}
             for cpu in pair.both:
                 cpu.regs.update(settings)
                 cpu.power_accesses.clear()
-                cpu.write(at("radio_config", "classic_power"), "BB", classic, le)
+                cpu.write(oscillator_caps(cpu), "BB", left, right)
                 cpu.write(at("radio_config", "cycles_per_us"), "B", 1)
                 cpu.write(at("radio_config", "tx_rx_status"), "B", status)
                 cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
@@ -266,10 +266,14 @@ def test_start(elf, app):
                 # Each update is a single PI32 read-modify-write instruction.
                 # Compare the boundary, since PCs differ between builds.
                 updates = cpu.power_accesses[-4:]
-                require(len(updates) == 4, "Radio power clear and set")
+                require(len(updates) == 4, "Oscillator capacitor clear and set")
                 for read, write in zip(updates[::2], updates[1::2]):
                     require(not read[0] and write[0] and read[1] == write[1],
-                            "Split radio power register update")
+                            "Split oscillator capacitor update")
+                cleared = updates[0][2] & ~(0xff << 11)
+                require(updates[1][2] == cleared, "Clear both oscillator settings together")
+                caps = min(15, left) | min(15, right) << 4
+                require(updates[3][2] == cleared | (caps << 11), "Oscillator capacitor limits")
                 require(cpu.gain_words == gain_words, "AGC RAM program")
                 # Each row uses two adjacent PI32 instructions. These
                 # strobes repeat every seven instructions for all 64 rows.
@@ -285,6 +289,4 @@ def test_start(elf, app):
                         "SI AGC control, threshold, attack, release, limit and offset")
                 require(not cpu.regs[MODEM+80] & 0x40 and cpu.regs[MODEM+124] & 1,
                         "AGC gate and modem enable")
-            levels = (pair.factory.regs[ANALOG+32] >> 11) & 255
-            require(levels == min(15, classic) | min(15, le) << 4, "Radio power limits")
     return pair.results()

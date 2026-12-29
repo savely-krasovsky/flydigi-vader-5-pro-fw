@@ -91,7 +91,7 @@ static void radio_run(void)
     WIRELESS_ANALOG[ANALOG_BANK] &= ~(1u << 10);
     radio_analog_enable(true);
     radio_pll_start();
-    radio_gain_start(radio_config.classic_power, radio_config.le_power);
+    radio_gain_start(radio_config.cap_l, radio_config.cap_r);
     BT_RADIO_CONTROL &= ~RADIO_SETUP;
     BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
     delay(10 * radio_config.cycles_per_us);

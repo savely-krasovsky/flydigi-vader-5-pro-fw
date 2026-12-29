@@ -3,7 +3,7 @@
 
 int radio_defaults(void)
 {
-    radio_set_fixed_power();
+    radio_set_default_caps();
     return 0;
 }
 

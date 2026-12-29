@@ -3,8 +3,9 @@
 [SI 3.6.0.5](../README.md)
 
 Classic and Low Energy share one radio, its calibration and one controller
-task. The public [BR23 library](building.md#the-br23-libraries) is close to
-this code but not equal to it. Nothing here has been measured on hardware.
+task. The [BR23 library used in the build](building.md#the-br23-libraries)
+is from AC63 0.4.0. The exact SDK release in the controller is unknown.
+Nothing here has been measured on hardware.
 
 ## Synthesizer
 
@@ -14,12 +15,22 @@ channel frequency. The radio uses 81 channels from 2400 to 2480 MHz. The
 loop locks and falls back to bank 15.
 [Tests](../tests/diff/test_diff_radio_pll.py)
 
-This firmware differs from the public library in two places:
+The [radio defaults](../bluetooth/radio_defaults.c) set both oscillator
+capacitor codes to 4. Each code ranges from 0 to 15. Startup clears both
+fields of register `0x1e1920` together and then writes `cap_l` to bits
+11–14 and `cap_r` to bits 15–18. The four transmit power limits occupy
+the first two bytes of [RadioConfig](../bluetooth/radio_config.h).
 
-| | SI | Library |
+| | SI | AC63 0.4.0 |
 | --- | --- | --- |
 | [Configuration](../bluetooth/radio_config.h) | Delay scale at offset 11, bank limits at 24 | 10 and 22 |
 | [Gain controller](../bluetooth/agc.c) | Sets the top divider bits to `10`, writes `f0088` | Clears them, writes `f0000` |
+
+The [startup test](../tests/diff/test_diff_radio_pll.py) checks the 64 gain
+rows and the register writes separately. The April 2021 Soundbox 0.0.7
+patch for calls with two devices has the same 512 bytes of gain data as
+SI. It sets the threshold, attack and release registers to `20715d14`,
+`20715d55` and `20715d00`. SI writes `1872e014`, `1872e055` and `1872e000`.
 
 ## Calibration
 

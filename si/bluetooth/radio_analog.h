@@ -29,8 +29,8 @@ enum {
 enum {
     ANALOG_LDO_SHIFT = 2,
     ANALOG_BIAS_SHIFT = 6,
-    ANALOG_CLASSIC_POWER_SHIFT = 11,
-    ANALOG_LE_POWER_SHIFT = 15,
+    ANALOG_CAP_L_SHIFT = 11,
+    ANALOG_CAP_R_SHIFT = 15,
     ANALOG_TRIM_SHIFT = 13, /* six bits that the vendor command reads as the trim */
 };
 
