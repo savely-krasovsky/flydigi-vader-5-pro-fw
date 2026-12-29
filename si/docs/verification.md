@@ -33,9 +33,10 @@ its fields to the variables of this image, so a new or moved variable belongs
 there.
 
 The functions of [the profile](flashplay.md) take their state as arguments,
-which the factory functions do not. [state_arguments.py](../tests/state_arguments.py)
-names this state for each of them. A test passes the arguments that both
-images take, and the emulator puts the state in front of them for this image.
+which the factory functions do not. [state_arguments/](../tests/state_arguments)
+names this state for each of them, in one file for each module of the
+firmware. A test passes the arguments that both images take, and the emulator
+puts the state in front of them for this image.
 This code no longer has the instructions of the factory image.
 [One scenario](../tests/scenario/test_flashplay_profiles.py) plays profiles of
 every kind of binding against both images and compares the reports and the

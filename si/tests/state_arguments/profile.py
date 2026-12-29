@@ -1,11 +1,4 @@
-"""The state that functions of this image take as arguments.
-
-The factory image keeps nearly all of its state in the Controller and reaches
-it by address. Here si/profile has its state in one file, and every other
-function there gets a pointer to what it uses. A test that calls such a
-function in both images names the arguments that both take; Machine.call puts
-these in front of them for this image.
-"""
+"""The state of si/profile, which frame.c owns."""
 
 MAPPER = ("mapper",)
 PROFILE = ("mapper", "mapping")
