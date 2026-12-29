@@ -3,6 +3,7 @@
 #include "kernel/context.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
+#include "system/task.h"
 #include <string.h>
 
 const char core_name[] = "app_core";
@@ -15,7 +16,7 @@ const char update_name[] = "dw_update";
 
 const char *task_name(const char *name)
 {
-    const TaskConfig *config = task_configs;
+    const struct task_info *config = task_info_table;
     const char *candidate;
     while ((candidate = config++->name))
         if (!strcmp(candidate, name))
@@ -44,14 +45,14 @@ static void task_launch_failed(void)
 
 void task_launch(TaskEntry entry, const char *name)
 {
-    const TaskConfig *config = task_configs;
+    const struct task_info *config = task_info_table;
     while (config->name && strcmp(config->name, name) != 0)
         ++config;
     if (!config->name) {
         task_launch_failed();
         return;
     }
-    if (task_spawn(entry, config->priority, config->stack_words, config->queue_bytes, name))
+    if (task_spawn(entry, config->prio, config->stack_size, config->qsize, name))
         task_launch_failed();
 }
 

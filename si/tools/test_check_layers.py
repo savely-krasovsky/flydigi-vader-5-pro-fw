@@ -186,6 +186,8 @@ def check_jieli_headers():
                    (f"{relative}:2:", check_layers.JIELI_RULE))
     expect({"include_lib/driver/cpu/br23/asm/spi.h": "#include <stdint.h>\n",
             "include_lib/system/init.h": "#include <stddef.h>\n",
+            "include_lib/system/task.h": "#include <stdint.h>\n",
+            "kernel/task_config.c": '#include "system/task.h"\n',
             board: '#include "driver/cpu/br23/asm/spi.h"\n#include "system/init.h"\n',
             "lib/curve.c": '#include <sys/types.h>\n#include "uECC.h"\n'})
     print("Only the adapters import JieLi headers directly")

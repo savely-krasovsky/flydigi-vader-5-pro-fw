@@ -66,10 +66,10 @@ def layer_of(directory, layers):
 
 def directory_of(name, layers, public=()):
     """The nearest named directory owns a file, including its private state."""
-    # JieLi declares kernel initcalls under system. The two Bluetooth
+    # JieLi declares kernel initcalls and tasks under system. The two Bluetooth
     # libraries share their interfaces but keep their own private headers.
     if name in public:
-        if name == "system/init.h":
+        if name in ("system/init.h", "system/task.h"):
             return "kernel"
         if name.split("/", 1)[0] in BLUETOOTH:
             return "include_lib"
