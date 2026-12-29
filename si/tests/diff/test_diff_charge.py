@@ -90,6 +90,63 @@ def test_charge(elf, app):
     return pair.results()
 
 
+def test_comparator_dropout(elf, app):
+    pair = ChargePair(elf, app)
+    pair.bind_pointer(controller("charger"), BOARD_CHARGER)
+    for device in pair.both:
+        device.write(controller("charger"), "I", BOARD_CHARGER)
+        device.p33.regs.update({LDO5V: DETECT, LVCMP: DETECT})
+
+    def quiet(count):
+        for _ in range(count):
+            pair.poll("charge debounce")
+            require(not pair.factory.events, "Premature charger event")
+
+    pair.call("charger_input_wake")
+    quiet(50)
+    pair.poll("input present")
+    require(pair.factory.events == [("charge", 4), ("charge", 0)], "Input and start")
+    quiet(1)  # Collect the cancelled timer.
+
+    # Lose LVCMP on the last sample before FULL. With 5 V still detected,
+    # one miss restarts the full count without clearing the input report.
+    for device in pair.both:
+        device.p33.regs[SOURCE] = 64
+    pair.call("charger_input_wake")
+    pair.call("charger_full_wake")
+    quiet(25)
+    for device in pair.both:
+        device.p33.regs[LVCMP] &= ~DETECT
+    quiet(1)
+    require(pair.factory.read(INPUT_POWER, "B") == (1,), "Hold input power during a miss")
+    for device in pair.both:
+        device.p33.regs[LVCMP] |= DETECT
+    quiet(25)
+    pair.poll("full after comparator recovery")
+    require(pair.factory.events == [("charge", 2)], "Full on the 26th consecutive sample")
+    require(pair.factory.read(FULL_TIMER, "I") == (0,), "Full timer released")
+
+    # A sustained loss eventually moves to KEEP on the same input timer.
+    for device in pair.both:
+        device.p33.regs[LVCMP] &= ~DETECT
+    quiet(50)
+    require(pair.factory.read(INPUT_POWER, "B") == (1,), "Hold input power through sample 50")
+    pair.poll("input keep")
+    require(pair.factory.events == [("charge", 3)], "Keep on sample 51")
+    require(pair.factory.read(INPUT_POWER, "B") == (0,), "Clear input power in KEEP")
+
+    # The board's off filter adds 100 polls before disconnect.
+    for device in pair.both:
+        device.p33.regs[LDO5V] &= ~DETECT
+    pair.call("charger_input_wake")
+    quiet(110)
+    require(pair.factory.read(ONLINE, "B") == (1,), "Online through sample 110")
+    pair.poll("input removed")
+    require(pair.factory.events == [("charge", 1), ("charge", 5)], "Close before off")
+    require(pair.factory.read(ONLINE, "B") == (0,), "Offline on sample 111")
+    return pair.results()
+
+
 def compare_cancellation(pair):
     # The timer service receives a 16-bit ID. The wake ISR can still see
     # the previous 32-bit handle until cancellation returns.
@@ -144,7 +201,10 @@ def test_start(elf, app):
         rng.shuffle(samples)
         rate = (24000000, 32768, 12500000, 96000000)[i % 4]
         next_rate = 48000000 if i % 3 == 0 else rate
-        settings = (1, 0, target, rng.randrange(8), rng.randrange(16), i % 2, 100)
+        # Both policy flags vary independently of the current codes. SI
+        # programs the two limits even when charging is disabled.
+        full, current = rng.randrange(8), rng.randrange(16)
+        settings = (i >> 1 & 1, i >> 2 & 1, target, full, current, i % 2, 100)
         for device in pair.both:
             device.write(at("timer_rate"), "I", rate)
             # Leave the board defaults intact so a driver reading them directly fails.
@@ -153,6 +213,9 @@ def test_start(elf, app):
         pair.call("charger_start", 0, CONFIG, result=True, budget=30000)
         a, b = pair.both
         require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
+        require(a.p33.regs[0x1B] >> 4 == current and a.p33.regs[0x1C] >> 4 & 7 == full,
+                "Charge and termination current codes")
+        require(a.p33.regs[0x1A] & 3 == 0, "Charger and bandgap left off")
         for device in pair.both:
             require(device.read(controller("charger"), "I") == (CONFIG,),
                     "Charger retains the supplied configuration")
