@@ -90,9 +90,11 @@ def check_vendor_headers(root, env):
     for header in targets.values():
         header.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PLATFORM / header.relative_to(kit), header)
+    with hci.open("a") as f:
+        f.write("extern const hci_transport_t *hci_transport;\n")
     types = kit / "include_lib/system/generic/typedef.h"
     types.parent.mkdir(parents=True)
-    types.touch()
+    types.write_text('#include "asm/cpu.h"\n#include "system/malloc.h"\n')
     command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", "SDK_HEADERS_ONLY=1",
                f"OUT={out}", *targets]
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
