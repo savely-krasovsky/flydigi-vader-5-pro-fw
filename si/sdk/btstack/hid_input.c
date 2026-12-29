@@ -4,7 +4,6 @@
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/hid_packet.h"
 #include "include_lib/btstack/le_packet.h"
-#include "kernel/heap.h"
 #include "system/connection.h"
 #include "system/pacing.h"
 
@@ -35,31 +34,15 @@ void hid_input_header(unsigned payload, HidInputHeader *header)
     hid_write_header(payload, header);
 }
 
-static void send_report(const HidInputHeader *header)
+void hid_send_report(const HidInputHeader *header)
 {
     hci_send_acl((const uint8_t *)header + H4_HANDLE, header->acl_size[0] + L2CAP_HEADER);
     pacing_set_sent(pacing_state()->sent + 1);
-}
-
-void hid_send_status(uint8_t status)
-{
-    enum { STATUS_REPORT = 2, PACKET_BYTES = 24 };
-    typedef struct {
-        HidInputHeader header;
-        uint8_t report, value, end;
-    } Status;
-    Status *packet = malloc(PACKET_BYTES);
-    hid_input_header(sizeof packet->report + sizeof packet->value, &packet->header);
-    packet->report = STATUS_REPORT;
-    packet->value = status;
-    packet->end = 0;
-    send_report(&packet->header);
-    free(packet);
 }
 
 void hid_handshake(uint8_t result)
 {
     HidInputHeader packet;
     write_header(&packet, 0, &classic_session.channels.remote_control, result);
-    send_report(&packet);
+    hid_send_report(&packet);
 }

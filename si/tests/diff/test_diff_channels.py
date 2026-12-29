@@ -94,10 +94,16 @@ def test_channels(elf, app):
         require(pair.factory.read(BUFFER, "BHHHHB") ==
                 (2, 0x2030, (length+5) & 65535, (length+1) & 65535, 0xabcd, 0xa1),
                 "ACL and L2CAP lengths")
+    # The Home report keeps the H4 type and a trailing zero in its allocation.
+    # Neither byte goes to the ACL sender.
+    for cpu in pair.both:
+        cpu.observe_call("malloc", lambda count, *_, cpu=cpu: cpu.event("allocate", count))
+        cpu.observe_call("free", lambda block, *_, cpu=cpu: cpu.event("free", cpu.load(block, 13)))
     for status in (0, 1, 2, 4, 0x80, 0xff):
         pair.call("hid_send_status", status)
         packet = pack("<HHHHBBB", 0x2030, 7, 3, 0xabcd, 0xa1, 2, status)
-        require(pair.factory.events == pair.rebuilt.events == [("hci", 2, packet)], "HID status")
+        expected = [("allocate", 24), ("hci", 2, packet), ("free", b"\x02" + packet + b"\x00")]
+        require(pair.factory.events == pair.rebuilt.events == expected, "HID status")
     require(pair.factory.read(controller("acl_sent"), "I") == (90,), "Host ACL accounting")
     # The CID and identifier were allocated before copying. The handle
     # comes from the interval between the final copy and identifier restore.

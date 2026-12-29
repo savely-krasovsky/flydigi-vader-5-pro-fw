@@ -13,8 +13,9 @@ _Static_assert(sizeof(HidInputHeader) == 10 && offsetof(HidInputHeader, channel)
 
 /* The same as hid_write_header. */
 void hid_input_header(unsigned payload, HidInputHeader *header);
+/* Send the framed packet and count it against the outstanding ACL packets. */
+void hid_send_report(const HidInputHeader *header);
 /* Answer a request on the control channel. */
 void hid_handshake(uint8_t result);
-void hid_send_status(uint8_t status);
 
 #endif

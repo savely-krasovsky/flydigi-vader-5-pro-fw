@@ -1,6 +1,5 @@
 #include "apps/gamepad/bt/report.h"
 #include "apps/gamepad/bt/state.h"
-#include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/hid_input.h"
 #include "apps/gamepad/input/reports.h"
 #include "kernel/heap.h"
@@ -48,6 +47,24 @@ void report_delay(void)
         task_delay(2);
 }
 
+void hid_send_status(uint8_t status)
+{
+    enum { HOME_REPORT = 2, PACKET_BYTES = 24 };
+    typedef struct {
+        HidInputHeader header;
+        uint8_t report, value, end;
+    } Status;
+    _Static_assert(sizeof(Status) == 13 && offsetof(Status, value) == 11, "Xbox Home report");
+
+    Status *packet = malloc(PACKET_BYTES);
+    hid_input_header(sizeof packet->report + sizeof packet->value, &packet->header);
+    packet->report = HOME_REPORT;
+    packet->value = status;
+    packet->end = 0;
+    hid_send_report(&packet->header);
+    free(packet);
+}
+
 static void send_xbox(void)
 {
     typedef struct {
@@ -60,8 +77,7 @@ static void send_xbox(void)
     uint8_t *input = (uint8_t *)&packet->input;
     for (size_t i = 0; i < sizeof packet->input; ++i)
         input[i] = report[i];
-    hci_send_acl((const uint8_t *)packet + 1, packet->header.acl_size[0] + SWITCH_ACL_HEADER);
-    pacing_set_sent(pacing_state()->sent + 1);
+    hid_send_report(&packet->header);
     free(packet);
     pacing_set_timeout(PACING_TIMEOUT);
 }
@@ -80,14 +96,11 @@ static void send_simple(void)
     input[0] = SWITCH_SIMPLE;
     for (size_t i = 1; i < sizeof packet->input; i++)
         input[i] = report[i];
-    const uint8_t *data = (const uint8_t *)packet + 1;
-    unsigned length = packet->header.acl_size[0] + SWITCH_ACL_HEADER;
-    if (switch_state()->usb) {
-        usb_send_report(data, length);
-    } else {
-        hci_send_acl(data, length);
-        pacing_set_sent(pacing_state()->sent + 1);
-    }
+    if (switch_state()->usb)
+        usb_send_report((const uint8_t *)packet + 1,
+                        packet->header.acl_size[0] + SWITCH_ACL_HEADER);
+    else
+        hid_send_report(&packet->header);
     free(packet);
     pacing_set_timeout(PACING_TIMEOUT);
     if (switch_count_startup()) {
