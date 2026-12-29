@@ -97,8 +97,8 @@ AC63 0.4.0 through 2.4.0 use 24 bytes with `consumed` at offset 2.
 
 Keep [gamepad record IDs](../si/apps/gamepad/include/records.h) when updating.
 Earphone uses 104 for system volume and 93 for DAC trim. SI stores paired
-LE devices and radio calibration there. AC63 2.4 also uses some of the
-gamepad profile IDs for its BLE database.
+LE devices and radio calibration there. AC63 assigns 116 to RTC trim and,
+from 0.5.0, 117–127 to the BLE database. Both overlap gamepad records.
 
 `check-sdk-board` compares SPI and charger settings and clock callback
 registrations. Check pins separately. SPI2 must drive only PB10 because
