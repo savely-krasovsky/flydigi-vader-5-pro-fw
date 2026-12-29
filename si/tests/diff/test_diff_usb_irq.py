@@ -15,8 +15,6 @@ IRQ = 9
 TX_DMA, RX_DMA = at("usb_bulk"), at("hid_rx")
 PORT_WINDOWS = ((CONTROLLER, CONTROLLER_SIZE), (RX_DMA, size("hid_rx")),
                 (at("control_dma"), size("control_dma")), (0x2cc00, 0x3380))
-PORT_BUFFERS = ((0x19000, size("UsbAllocation")), (0x19400, size("UsbAllocation")),
-                (0x19800, size("UsbWorkspace")))
 PHASE = DEVICE + field("UsbDevice.phase")
 DEVICE_STATE = DEVICE + field("UsbDevice.state")
 FLAGS = DEVICE + field("UsbDevice.flags")
@@ -476,10 +474,10 @@ def test_port(elf, app):
 def verify_port_buffers(pair):
     # A preemption during either ROM fill can replace the published USB
     # storage. The endpoint table and EP0 state each have their own owner.
-    first, second, control = (start for start, _ in PORT_BUFFERS)
+    first, second, control = 0x19000, 0x19400, 0x19800
     endpoints, workspace_offset = size("UsbEndpoints"), field("UsbAllocation.workspace")
     whole = size("UsbAllocation")
-    pair.windows += PORT_BUFFERS
+    pair.windows += ((first, whole), (second, whole), (control, size("UsbWorkspace")))
     for cpu in pair.both:
         def allocate(length, *_, c=cpu):
             c.events.append(("allocate", length))

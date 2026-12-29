@@ -168,7 +168,7 @@ CONTROLLER = variable(0x7310, 6712, "state", {
     "mass": (228, 4, "mass_state.storage"),
     "mass_running": (232, 1, "mass_state.running"),
     "usb_idle": (236, 4, "usb_state.idle"),
-    "usb_port_state": (240, 4, "usb_port_state"),
+    "usb_port_state": (240, 4, "usb_config_var"),
     "update_ready": (244, 1, "updater.ready"),
     "update_chunks": (248, 4, "updater.chunks"),
     "feedback_buttons": (252, 4, "flashplay_state.feedback_buttons"),

@@ -1,17 +1,14 @@
 #include "usb/mode.h"
-#include "base/state.h"
 #include "driver/gpio.h"
 #include "driver/usb.h"
 #include "kernel/sleep.h"
-#include "usb/bus.h"
+#include "usb/config.h"
 #include "usb/endpoint_config.h"
 #include "usb/irq.h"
 #include "usb/mass.h"
 #include "usb/standard.h"
 #include "usb/usb_state.h"
 #include "system/os/os_api.h"
-
-MODULE_STATE UsbPort usb_port_state;
 
 enum {
     USB_PRIORITY = 3,
@@ -40,7 +37,7 @@ static void disconnect(uint8_t port)
     gpio_digital(dm, true);
     gpio_digital(dp, true);
     usb_phy_stop();
-    usb_release_port(&usb_port_state, port);
+    usb_release(port);
 }
 
 void usb_mode(uint8_t port, unsigned classes)
@@ -50,7 +47,7 @@ void usb_mode(uint8_t port, unsigned classes)
         return;
     }
     usb_select_classes(port, classes);
-    usb_prepare_port(&usb_port_state, port);
+    usb_config(port);
     gpio_digital(USB_DM + 2 * port, true);
     gpio_digital(USB_DP + 2 * port, true);
     usb_phy_start();
