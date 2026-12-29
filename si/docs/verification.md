@@ -145,6 +145,39 @@ that none notices is one that an error could make too.
 image in `out/` change while it runs, so nothing else can build in that
 checkout until it ends.
 
+## Refactoring a module
+
+The code of the application is to lose its global state, as
+[si/profile](../profile) has: [frame.c](../profile/frame.c) owns the state,
+and the functions of the other files get pointers to what they use. Such a
+module agrees with the factory image in what it does and no longer in its
+instructions, so a scenario has to take over from the comparisons of
+functions. Each step ends with `make diff` and `make check` passing.
+
+1. **List the state.** The variables of the module, who reads them from
+   outside (`extern` in a header, [factory_state.py](../tests/factory_state.py)),
+   and the comparisons and scenarios that pass through the module.
+2. **Measure the scenarios.** `make lines D=<module>`. For each line that no
+   scenario reaches, decide: a scenario can reach it, a comparison of its
+   function stays for it, or the board cannot reach it.
+3. **Write the scenario.** It plays what is outside the module against both
+   images and after each step compares the exchange and the state of the
+   module, as `STATE` does in
+   [test_flashplay_profiles.py](../tests/scenario/test_flashplay_profiles.py).
+4. **Change the code on purpose.** `make mutations` with twenty or more
+   changes to constants and conditions of the module. For each that the
+   scenario misses, make the scenario stronger, keep a comparison that notices
+   it, or show that the change alters nothing.
+5. **Move the state.** One file owns it, and the others take pointers, `const`
+   where they do not write. Readers outside get functions in place of
+   `extern`. A function that a test calls gets a line in the module's file of
+   [state_arguments/](../tests/state_arguments).
+6. **Remove comparisons.** A comparison of a function goes only when the
+   scenario reaches all of the factory code that it reached, so that
+   `execution.json` loses nothing, and when no change of step 4 is noticed by
+   it alone.
+7. **Describe the module** on its page here, in the same commits.
+
 ## The emulator
 
 The tests use a [patched copy](../tools/emulator.py) of the pinned
