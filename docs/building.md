@@ -48,9 +48,11 @@ tar xzf si/out/br23-sdk.tar.gz -C si/out
 make TARGET=si SDK_ROOT=si/out/br23-sdk
 ```
 
-The kit includes the headers, linker scripts, startup objects and libraries.
-SDK build tests and three native tests need the source tree. To reuse only
-the Bluetooth pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`.
+The kit contains headers and linker scripts. `liba/br23/` holds four locally
+built libraries and two startup objects. `support.a` includes micro-ecc.
+`include_lib/liba/br23/` holds the two vendor archives, from AC63 0.4.0 by
+default. SDK build tests and three native tests need the sources. To reuse
+just the SI Bluetooth pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`.
 
 An unpacked [JieLi AC63 0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 supplies GPIO, SPI, charger, power, clock, initcall and HCI transport headers,
@@ -64,9 +66,9 @@ make TARGET=si SDK_ROOT=/path/to/earphone/sdk SDK_HEADERS_ONLY=1
 ```
 
 There are two `btctrler.a` files. The [link](../si/sdk.mk) uses SI's controller
-and selected routines from AC63. The Classic and LE link structures differ
-in size, in bytes. SI uses 144/304, Earphone 0.2.1 uses 136/300, Soundbox
-V006 and V007 use 140/308, and AC63 0.4.0 uses 216/388.
+and selected routines from AC63. The Classic and LE link structures occupy
+144/304 bytes in SI, 136/300 in Earphone 0.2.1, 140/308 in Soundbox V006 and
+V007, and 216/388 in AC63 0.4.0.
 
 For a standalone build keep `si/` and `tools/toolchain.env` together. Set
 `F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
