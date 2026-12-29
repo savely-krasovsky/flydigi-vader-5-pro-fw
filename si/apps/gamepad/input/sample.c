@@ -1,6 +1,6 @@
-#include "apps/gamepad/input/sample.h"
-#include "apps/gamepad/link/wire.h"
-#include "apps/gamepad/link/exchange.h"
+#include "input/sample.h"
+#include "link/wire.h"
+#include "link/exchange.h"
 
 enum { BATTERY_LEVEL_MASK = 15 };
 

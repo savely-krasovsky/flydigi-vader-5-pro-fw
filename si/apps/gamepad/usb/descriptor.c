@@ -1,5 +1,5 @@
 #include "usb/descriptor.h"
-#include "apps/gamepad/state/mode_state.h"
+#include "state/mode_state.h"
 #include "usb/control.h"
 #include "usb/interface.h"
 #include <stddef.h>

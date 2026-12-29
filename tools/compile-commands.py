@@ -1,7 +1,7 @@
 """Add the sources of main/ or si/ to compile_commands.json at the top of the
 repository, for clangd and CLion:
 
-    compile-commands.py PART SOURCE... -- FLAG...
+    compile-commands.py PART SOURCE... -- FLAG... [--next SOURCE... -- FLAG...]
 
 The flags are the ones "make lint" gives clang-tidy, and the paths in them
 count from the directory PART, which the entries name as theirs. Entries with
@@ -16,17 +16,26 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 OUTPUT = REPOSITORY / "compile_commands.json"
 
 
+def commands(part, args):
+    """Each source group has its own include paths."""
+    while args:
+        end = args.index("--next") if "--next" in args else len(args)
+        split = args.index("--", 0, end)
+        flags = args[split + 1:end]
+        for source in args[:split]:
+            yield {"directory": part.as_posix(), "file": (part / source).as_posix(),
+                   "arguments": ["clang", *flags, "-c", source]}
+        args = args[end + 1:]
+
+
 def main():
-    split = sys.argv.index("--")
     part = REPOSITORY / sys.argv[1]
-    sources, flags = sys.argv[2:split], sys.argv[split + 1:]
     rows = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else []
     rows = [row for row in rows if Path(row["directory"]).name != part.name]
-    for source in sources:
-        rows.append({"directory": part.as_posix(), "file": (part / source).as_posix(),
-                     "arguments": ["clang", *flags, "-c", source]})
+    added = list(commands(part, sys.argv[2:]))
+    rows.extend(added)
     OUTPUT.write_text(json.dumps(rows, indent=1) + "\n")
-    print(f"compile_commands.json: {len(sources)} sources of {part.name}/")
+    print(f"compile_commands.json: {len(added)} sources of {part.name}/")
 
 
 if __name__ == "__main__":

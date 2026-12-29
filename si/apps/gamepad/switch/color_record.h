@@ -1,8 +1,8 @@
 #ifndef SI_SWITCH_COLOR_RECORD_H
 #define SI_SWITCH_COLOR_RECORD_H
 
-#include "apps/gamepad/include/records.h"
-#include "apps/gamepad/switch/calibration.h"
+#include "records.h"
+#include "switch/calibration.h"
 
 enum { COLOR_SIGNATURE = 0x35 };
 

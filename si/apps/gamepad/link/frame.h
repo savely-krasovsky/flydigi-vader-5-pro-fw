@@ -1,7 +1,7 @@
 #ifndef SI_FRAME_H
 #define SI_FRAME_H
 
-#include "apps/gamepad/link/wire.h"
+#include "link/wire.h"
 
 typedef enum { FRAME_OK, FRAME_UNAVAILABLE = 4 } FrameResult;
 

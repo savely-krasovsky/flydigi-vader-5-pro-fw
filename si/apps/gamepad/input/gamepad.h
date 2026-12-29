@@ -1,7 +1,7 @@
 #ifndef SI_GAMEPAD_H
 #define SI_GAMEPAD_H
 
-#include "apps/gamepad/input/stick.h"
+#include "input/stick.h"
 #include <stdint.h>
 
 /* Button positions in the SI gamepad state, after Main's mapping. */

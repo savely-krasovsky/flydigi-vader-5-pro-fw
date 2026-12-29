@@ -1,8 +1,8 @@
-#include "apps/gamepad/link/identity.h"
+#include "link/identity.h"
 #include "base/state.h"
-#include "apps/gamepad/link/board.h"
-#include "apps/gamepad/link/frame.h"
-#include "apps/gamepad/settings/settings.h"
+#include "link/board.h"
+#include "link/frame.h"
+#include "settings/settings.h"
 #include <string.h>
 
 MODULE_STATE uint8_t main_serial_number[SERIAL_SIZE];

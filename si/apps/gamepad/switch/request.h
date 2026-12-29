@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_REQUEST_H
 #define SI_SWITCH_REQUEST_H
 
-#include "apps/gamepad/switch/session.h"
+#include "switch/session.h"
 
 /* Bits of report_flags(). */
 enum {

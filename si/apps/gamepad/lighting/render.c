@@ -1,10 +1,10 @@
-#include "apps/gamepad/lighting/render.h"
+#include "lighting/render.h"
 #include "base/state.h"
-#include "apps/gamepad/lighting/animation.h"
-#include "apps/gamepad/lighting/led.h"
-#include "apps/gamepad/lighting/pattern_state.h"
-#include "apps/gamepad/lighting/patterns.h"
-#include "apps/gamepad/lighting/player.h"
+#include "lighting/animation.h"
+#include "lighting/led.h"
+#include "lighting/pattern_state.h"
+#include "lighting/patterns.h"
+#include "lighting/player.h"
 #include <string.h>
 
 MODULE_STATE struct {

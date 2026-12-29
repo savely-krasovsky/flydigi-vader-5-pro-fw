@@ -2,9 +2,9 @@
 #define SI_BUS_PORT_H
 
 #include "kernel/interrupt.h"
-#include "apps/gamepad/link/wire.h"
+#include "link/wire.h"
 #include "driver/gpio.h"
-#include "apps/gamepad/link/bus.h"
+#include "link/bus.h"
 
 /* Bits of port C, and the pin number of the first. */
 enum {

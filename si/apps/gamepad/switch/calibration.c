@@ -1,7 +1,7 @@
-#include "apps/gamepad/switch/calibration.h"
-#include "apps/gamepad/include/records.h"
-#include "apps/gamepad/switch/color_record.h"
-#include "apps/gamepad/switch/session.h"
+#include "switch/calibration.h"
+#include "records.h"
+#include "switch/color_record.h"
+#include "switch/session.h"
 #include <string.h>
 
 #define PAIR(x, y)  {(x) & 255, ((x) >> 8) | (((y) & 15) << 4), (y) >> 4}

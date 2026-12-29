@@ -24,11 +24,11 @@ def check_tool_changes(si, env):
     subprocess.run(["make", "-q", "libs"], cwd=si, env=env, check=True)
     # The archives were built without a board map. Adding one and changing
     # the application must leave them current.
-    other = si / "other"
-    other.mkdir()
+    other = si / "apps/other"
+    other.mkdir(parents=True)
     (other / "app.c").write_text("#error not built by the SDK\n")
     (si / "flash.ld").touch()
-    subprocess.run(["make", "-q", "libs", "APP=other"], cwd=si, env=env, check=True)
+    subprocess.run(["make", "-q", "libs", "APP_CASE=other"], cwd=si, env=env, check=True)
     (si / "flash.ld").unlink()
     for change in ("F5_TOOLS=..", "PI32_CLANG=/bin/false"):
         for obj in ("out/sdk/btstack/host.o", "out/sdk/btctrler/radio.o"):
@@ -46,10 +46,10 @@ def check_public_headers(si, env):
     public.write_text("#define PUBLIC_VALUE 2\n")
     (si / "sdk/base/list.c").write_text(
         '#include "base/private.h"\n#include "base/value.h"\nint list = SDK_VALUE + PUBLIC_VALUE;\n')
-    app = si / "other/app.c"
+    app = si / "apps/other/app.c"
     app.write_text('#include "base/value.h"\nint app = PUBLIC_VALUE;\n')
-    command = ["make", "-s", "APP=other", "out/other/app.o"]
-    objects = [si / "out/other/app.o", si / "out/sdk/base/list.o"]
+    command = ["make", "-s", "APP_CASE=other", "out/apps/other/app.o"]
+    objects = [si / "out/apps/other/app.o", si / "out/sdk/base/list.o"]
     both = [*command, "out/sdk/base/list.o"]
     subprocess.run(both, cwd=si, env=env, check=True)
     previous = [obj.read_bytes() for obj in objects]
@@ -60,9 +60,10 @@ def check_public_headers(si, env):
     for obj, old in zip(objects, previous):
         assert obj.read_bytes() != old, f"{obj} still uses the old public header"
     subprocess.run([*both, "-q"], cwd=si, env=env, check=True)
-    app.write_text('#include "base/private.h"\n')
-    result = subprocess.run(command, cwd=si, env=env, capture_output=True)
-    assert result.returncode and b"base/private.h" in result.stderr, result.stderr
+    for path in ("base/private.h", "sdk/base/private.h"):
+        app.write_text(f'#include "{path}"\n')
+        result = subprocess.run(command, cwd=si, env=env, capture_output=True)
+        assert result.returncode and path.encode() in result.stderr, result.stderr
 
 
 def check_sdk_move(si, env):

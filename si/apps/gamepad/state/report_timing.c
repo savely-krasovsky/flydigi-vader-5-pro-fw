@@ -1,4 +1,4 @@
-#include "apps/gamepad/state/report_timing.h"
+#include "state/report_timing.h"
 
 static ReportTiming report_values;
 

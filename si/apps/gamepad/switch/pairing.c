@@ -1,10 +1,10 @@
-#include "apps/gamepad/switch/pairing.h"
+#include "switch/pairing.h"
 #include "btstack/hid_packet.h"
-#include "apps/gamepad/switch/reply.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/state/flags.h"
-#include "apps/gamepad/state/peers.h"
-#include "apps/gamepad/usb/hid.h"
+#include "switch/reply.h"
+#include "switch/session.h"
+#include "state/flags.h"
+#include "state/peers.h"
+#include "usb/app_hid.h"
 #include <stdbool.h>
 
 enum { PAIR_ADDRESS = 1, PAIR_KEY = 2, PAIR_CONFIRM = 3, PAIR_RECONNECT = 4 };

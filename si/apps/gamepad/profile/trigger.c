@@ -1,7 +1,7 @@
-#include "apps/gamepad/profile/trigger.h"
-#include "apps/gamepad/profile/axis.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/track.h"
+#include "profile/trigger.h"
+#include "profile/axis.h"
+#include "profile/mapping.h"
+#include "profile/track.h"
 
 enum {
     LOWEST_THRESHOLD = 30,

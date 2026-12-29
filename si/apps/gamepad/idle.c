@@ -1,4 +1,4 @@
-#include "apps/gamepad/include/app_action.h"
+#include "app_action.h"
 #include "kernel/message.h"
 #include "system/app_core.h"
 

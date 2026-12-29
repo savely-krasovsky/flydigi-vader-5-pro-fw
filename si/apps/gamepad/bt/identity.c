@@ -1,7 +1,7 @@
 #include "btstack/product.h"
 #include "btctrler/bytes.h"
-#include "apps/gamepad/state/mode_state.h"
-#include "apps/gamepad/state/peers.h"
+#include "state/mode_state.h"
+#include "state/peers.h"
 #include <string.h>
 
 /* Octet 3 of the Classic address. The console and a PC each see the pad

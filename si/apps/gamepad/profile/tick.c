@@ -1,10 +1,10 @@
-#include "apps/gamepad/profile/tick.h"
-#include "apps/gamepad/include/buttons.h"
-#include "apps/gamepad/profile/follow.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/sequence.h"
-#include "apps/gamepad/profile/track.h"
-#include "apps/gamepad/profile/trigger.h"
+#include "profile/tick.h"
+#include "buttons.h"
+#include "profile/follow.h"
+#include "profile/mapping.h"
+#include "profile/sequence.h"
+#include "profile/track.h"
+#include "profile/trigger.h"
 
 enum {
     CANCEL_COOLDOWN = 30,

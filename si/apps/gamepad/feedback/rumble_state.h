@@ -1,7 +1,7 @@
 #ifndef SI_FEEDBACK_RUMBLE_STATE_H
 #define SI_FEEDBACK_RUMBLE_STATE_H
 
-#include "apps/gamepad/feedback/rumble.h"
+#include "feedback/rumble.h"
 
 typedef struct {
     Rumble rumble;

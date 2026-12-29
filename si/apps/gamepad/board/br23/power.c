@@ -1,8 +1,8 @@
-#include "apps/gamepad/board/br23/power.h"
-#include "apps/gamepad/board/br23/io.h"
+#include "power.h"
+#include "io.h"
 #include "board_config.h"
 #include "driver/br23.h"
-#include "apps/gamepad/include/buttons.h"
+#include "buttons.h"
 #include "driver/clock.h"
 #include "driver/gpio.h"
 #include "driver/p33.h"
@@ -11,7 +11,7 @@
 #include "driver/shutdown.h"
 #include "driver/usb.h"
 #include "driver/wakeup.h"
-#include "apps/gamepad/settings/settings.h"
+#include "settings/settings.h"
 #include "usb/bus.h"
 
 const ClockConfig board_clocks = {

@@ -1,9 +1,9 @@
-#include "apps/gamepad/link/display.h"
-#include "apps/gamepad/lighting/animation.h"
-#include "apps/gamepad/lighting/render.h"
-#include "apps/gamepad/link/board_state.h"
-#include "apps/gamepad/link/command.h"
-#include "apps/gamepad/link/identity.h"
+#include "link/display.h"
+#include "lighting/animation.h"
+#include "lighting/render.h"
+#include "link/board_state.h"
+#include "link/command.h"
+#include "link/identity.h"
 #include <stdbool.h>
 #include <string.h>
 

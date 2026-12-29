@@ -1,9 +1,9 @@
-#include "apps/gamepad/switch/request.h"
+#include "switch/request.h"
 #include "kernel/heap.h"
-#include "apps/gamepad/switch/mcu.h"
-#include "apps/gamepad/switch/report.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/state/flags.h"
+#include "switch/mcu.h"
+#include "switch/report.h"
+#include "switch/session.h"
+#include "state/flags.h"
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */
 typedef struct {

@@ -5,7 +5,7 @@
 
 void render_tick(void);
 
-/* Provided by apps/gamepad/link/: whether a command of Main draws on the strip itself. */
+/* Main can take control of the LED strip over the board link. */
 bool leds_borrowed(void);
 
 #endif

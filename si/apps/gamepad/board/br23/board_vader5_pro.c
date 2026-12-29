@@ -1,6 +1,6 @@
 #include "board_config.h"
-#include "apps/gamepad/board/br23/power.h"
-#include "apps/gamepad/user_cfg.h"
+#include "power.h"
+#include "user_cfg.h"
 #include "driver/adc.h"
 #include "driver/boot.h"
 #include "driver/charger_detect.h"

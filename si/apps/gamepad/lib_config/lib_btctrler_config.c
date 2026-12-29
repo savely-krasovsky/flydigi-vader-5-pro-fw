@@ -1,4 +1,4 @@
-#include "apps/gamepad/include/app_config.h"
+#include "app_config.h"
 #include "btctrler/btcontroller_modules.h"
 #include <stdint.h>
 

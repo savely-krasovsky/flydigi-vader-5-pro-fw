@@ -1,5 +1,5 @@
-#include "apps/gamepad/user_cfg.h"
-#include "apps/gamepad/include/records.h"
+#include "user_cfg.h"
+#include "records.h"
 #include "base/state.h"
 #include "btctrler/bytes.h"
 #include "btctrler/radio_setup.h"

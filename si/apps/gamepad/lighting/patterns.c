@@ -1,7 +1,7 @@
-#include "apps/gamepad/lighting/patterns.h"
-#include "apps/gamepad/lighting/animation.h"
-#include "apps/gamepad/lighting/pattern_state.h"
-#include "apps/gamepad/lighting/player.h"
+#include "lighting/patterns.h"
+#include "lighting/animation.h"
+#include "lighting/pattern_state.h"
+#include "lighting/player.h"
 #include <string.h>
 
 #define RGB(r, g, b) ((Color){(r), (g), (b)})

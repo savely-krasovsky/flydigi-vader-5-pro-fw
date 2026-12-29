@@ -1,8 +1,8 @@
-#include "apps/gamepad/settings/settings.h"
+#include "settings/settings.h"
 #include "base/state.h"
-#include "apps/gamepad/include/records.h"
-#include "apps/gamepad/state/mode_state.h"
-#include "apps/gamepad/settings/rumble_profile.h"
+#include "records.h"
+#include "state/mode_state.h"
+#include "settings/rumble_profile.h"
 #include <string.h>
 
 static SettingsState settings_values;

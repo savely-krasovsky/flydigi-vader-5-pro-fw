@@ -1,7 +1,7 @@
-#include "apps/gamepad/state/peers.h"
-#include "apps/gamepad/include/records.h"
+#include "state/peers.h"
+#include "records.h"
 #include "system/connection.h"
-#include "apps/gamepad/state/mode_state.h"
+#include "state/mode_state.h"
 #include "system/os/os_api.h"
 #include <stdbool.h>
 #include <string.h>

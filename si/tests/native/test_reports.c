@@ -1,8 +1,8 @@
 /* What a USB host makes of the descriptors: the items of the report
  * descriptors and the lengths and endpoint counts of the interfaces. */
 #include "base/hid_items.h"
-#include "apps/gamepad/input/reports.h"
-#include "apps/gamepad/usb/reports.h"
+#include "input/reports.h"
+#include "usb/reports.h"
 #include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>

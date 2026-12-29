@@ -1,5 +1,5 @@
-#include "apps/gamepad/lighting/indicator.h"
-#include "apps/gamepad/state/flags.h"
+#include "lighting/indicator.h"
+#include "state/flags.h"
 #include <stdint.h>
 
 static IndicatorState indicator_values;

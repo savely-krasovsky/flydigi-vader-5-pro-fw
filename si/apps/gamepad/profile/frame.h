@@ -1,7 +1,7 @@
 #ifndef SI_PROFILE_FRAME_H
 #define SI_PROFILE_FRAME_H
 
-#include "apps/gamepad/profile/report.h"
+#include "profile/report.h"
 
 void flashplay_frame(FlashplayInput *input);
 

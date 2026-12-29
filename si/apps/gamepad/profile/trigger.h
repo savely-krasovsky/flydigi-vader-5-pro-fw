@@ -1,7 +1,7 @@
 #ifndef SI_TRIGGER_H
 #define SI_TRIGGER_H
 
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/mapping.h"
 
 #include <stdint.h>
 

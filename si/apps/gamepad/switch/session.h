@@ -1,16 +1,15 @@
 #ifndef SI_SWITCH_SESSION_H
 #define SI_SWITCH_SESSION_H
 
-#include "apps/gamepad/switch/calibration.h"
-#include "apps/gamepad/switch/mcu.h"
-#include "apps/gamepad/switch/rumble.h"
+#include "switch/calibration.h"
+#include "switch/mcu.h"
+#include "switch/rumble.h"
 #include <stdbool.h>
 #include <stdint.h>
 
 enum { MCU_MAILBOX_BYTES = 100 };
 
-/* What the pad remembers of a console. session.c has the only one, and the
- * other files of si/apps/gamepad/switch get a pointer to it. */
+/* session.c owns the state of the attached console. */
 typedef struct SwitchSession {
     uint8_t subcommand;
     uint8_t report_id;

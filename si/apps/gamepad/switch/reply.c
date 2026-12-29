@@ -1,12 +1,12 @@
-#include "apps/gamepad/switch/reply.h"
+#include "switch/reply.h"
 #include "btstack/hci.h"
 #include "btstack/hid_packet.h"
-#include "apps/gamepad/input/reports.h"
-#include "apps/gamepad/switch/acknowledge.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/power/battery.h"
+#include "input/reports.h"
+#include "switch/acknowledge.h"
+#include "switch/session.h"
+#include "power/battery.h"
 #include "system/pacing.h"
-#include "apps/gamepad/state/peers.h"
+#include "state/peers.h"
 
 enum { REPLY = 0x21 };
 

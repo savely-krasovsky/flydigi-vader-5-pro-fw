@@ -1,9 +1,9 @@
-#include "apps/gamepad/input/reports.h"
-#include "apps/gamepad/input/gamepad.h"
-#include "apps/gamepad/input/pad_input.h"
-#include "apps/gamepad/input/pad_reports.h"
-#include "apps/gamepad/state/flags.h"
-#include "apps/gamepad/usb/hid.h"
+#include "input/reports.h"
+#include "input/gamepad.h"
+#include "input/pad_input.h"
+#include "input/pad_reports.h"
+#include "state/flags.h"
+#include "usb/app_hid.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>

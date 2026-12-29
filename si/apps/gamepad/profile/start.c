@@ -1,6 +1,6 @@
-#include "apps/gamepad/profile/start.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/track.h"
+#include "profile/start.h"
+#include "profile/mapping.h"
+#include "profile/track.h"
 
 enum { JITTER_DIVISOR = 8 };
 

@@ -1,8 +1,8 @@
 #ifndef SI_BOARD_STATE_H
 #define SI_BOARD_STATE_H
 
-#include "apps/gamepad/link/board.h"
-#include "apps/gamepad/link/upload.h"
+#include "link/board.h"
+#include "link/upload.h"
 
 typedef struct {
     Upload animation, colors;

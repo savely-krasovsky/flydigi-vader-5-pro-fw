@@ -1,5 +1,5 @@
-#include "apps/gamepad/link/frame.h"
-#include "apps/gamepad/link/bus_state.h"
+#include "link/frame.h"
+#include "link/bus_state.h"
 #include <string.h>
 
 void frame_init(Frame *frame, Command command)

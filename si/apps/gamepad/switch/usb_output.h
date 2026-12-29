@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_USB_OUTPUT_H
 #define SI_SWITCH_USB_OUTPUT_H
 
-#include "apps/gamepad/switch/session.h"
+#include "switch/session.h"
 #include <stdint.h>
 
 /* Take a report of the host on the cable. */

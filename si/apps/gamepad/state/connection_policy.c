@@ -1,4 +1,4 @@
-#include "apps/gamepad/state/connection_policy.h"
+#include "state/connection_policy.h"
 
 static ConnectionPolicy policy_values;
 

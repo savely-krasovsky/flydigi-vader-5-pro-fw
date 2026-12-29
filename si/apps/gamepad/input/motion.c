@@ -1,6 +1,6 @@
-#include "apps/gamepad/input/motion.h"
+#include "input/motion.h"
 #include "base/state.h"
-#include "apps/gamepad/input/sample.h"
+#include "input/sample.h"
 
 MODULE_STATE struct {
     MotionReading current;

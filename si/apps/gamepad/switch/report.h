@@ -1,10 +1,10 @@
 #ifndef SI_SWITCH_REPORT_H
 #define SI_SWITCH_REPORT_H
 
-#include "apps/gamepad/input/reports.h"
-#include "apps/gamepad/switch/calibration.h"
-#include "apps/gamepad/switch/mcu.h"
-#include "apps/gamepad/switch/session.h"
+#include "input/reports.h"
+#include "switch/calibration.h"
+#include "switch/mcu.h"
+#include "switch/session.h"
 
 /* HID uses the same packet capacity for a standard input and a reply. */
 enum { SWITCH_PACKET_CAPACITY = 100 };

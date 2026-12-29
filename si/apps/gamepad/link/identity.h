@@ -1,7 +1,7 @@
 #ifndef SI_IDENTITY_H
 #define SI_IDENTITY_H
 
-#include "apps/gamepad/link/wire.h"
+#include "link/wire.h"
 
 enum { SI_VERSION = 0x3605, MAIN_FALLBACK = 0x7121 };
 

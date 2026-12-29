@@ -1,10 +1,10 @@
-#include "apps/gamepad/switch/acknowledge.h"
+#include "switch/acknowledge.h"
 #include "driver/charger_detect.h"
-#include "apps/gamepad/input/reports.h"
-#include "apps/gamepad/switch/reply.h"
-#include "apps/gamepad/switch/report_input.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/power/battery.h"
+#include "input/reports.h"
+#include "switch/reply.h"
+#include "switch/report_input.h"
+#include "switch/session.h"
+#include "power/battery.h"
 
 /* Subcommand replies use the charger state. Periodic reports consult the
  * filtered charge level instead. */

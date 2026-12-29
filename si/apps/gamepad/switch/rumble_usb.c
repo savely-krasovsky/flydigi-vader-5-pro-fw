@@ -1,5 +1,5 @@
-#include "apps/gamepad/switch/rumble_usb.h"
-#include "apps/gamepad/switch/rumble_band.h"
+#include "switch/rumble_usb.h"
+#include "switch/rumble_band.h"
 
 static inline bool usb_high(const RumbleBand *band, uint16_t frequency, uint8_t amplitude)
 {

@@ -1,7 +1,7 @@
-#include "apps/gamepad/profile/action.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/start.h"
-#include "apps/gamepad/profile/track.h"
+#include "profile/action.h"
+#include "profile/mapping.h"
+#include "profile/start.h"
+#include "profile/track.h"
 #include <stdbool.h>
 
 enum { DELAYED_TICKS = 8, RESTART_TICKS = 2, PULSE_TICKS = 18 };

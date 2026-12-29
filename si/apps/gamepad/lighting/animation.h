@@ -1,7 +1,7 @@
 #ifndef SI_ANIMATION_H
 #define SI_ANIMATION_H
 
-#include "apps/gamepad/lighting/patterns.h"
+#include "lighting/patterns.h"
 #include <stdbool.h>
 
 typedef enum { ANIMATION_LOOP, ANIMATION_ONCE } AnimationMode;

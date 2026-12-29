@@ -1,7 +1,7 @@
 #ifndef SI_GAMEPAD_REPORTS_H
 #define SI_GAMEPAD_REPORTS_H
 
-#include "apps/gamepad/input/stick.h"
+#include "input/stick.h"
 #include <stddef.h>
 
 typedef struct {

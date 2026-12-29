@@ -1,8 +1,8 @@
 """Check the rules of "Layers" in si/README.md against the #include lines.
 
-    python check-layers.py [root] [--sdk directory]
+    python check-layers.py [root] [--sdk directory] [--app apps/gamepad]
 
-The application tree is root/apps and the SDK defaults to root/sdk.
+The application defaults to root/apps/gamepad and the SDK to root/sdk.
 Paths in diagnostics match the names used in includes.
 
 Reads every .c, .h and .S under the directories named in LAYERS and assigns
@@ -41,7 +41,7 @@ MUTUAL = ["board"]
 
 LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it"
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
-BOARD = "apps/gamepad/board/"
+APP = "apps/gamepad"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
 BLUETOOTH = {"btstack", "btctrler"}
 PATH_RULE = "use a quoted path from the application or public SDK include path"
@@ -94,12 +94,13 @@ def includes(text):
         yield text.count("\n", 0, found.start()) + 1, name, bool(found[2])
 
 
-def sources(root, sdk, layers):
+def sources(root, sdk, layers, app):
     """Walk each tree once, even when its subdirectories have separate rules."""
-    trees = {directory.split("/")[0] for directories in layers.values() for directory in directories}
+    trees = {app if directory.startswith(app + "/") or directory == app else directory.split("/")[0]
+             for directories in layers.values() for directory in directories}
     files, public, duplicates = {}, set(), set()
     for tree in sorted(trees):
-        parent = root if tree == "apps" else sdk
+        parent = root if tree == app else sdk
         for path in sorted((parent / tree).rglob("*.[chS]")):
             name = path.relative_to(parent).as_posix()
             if tree == "include_lib":
@@ -112,59 +113,96 @@ def sources(root, sdk, layers):
     return files, public, duplicates
 
 
-def state_headers(files, layers, public):
+def dependencies(files, public, app, findings):
+    """Map the application's -iquote paths to files and reject ambiguous names."""
+    headers = {}
+    for root in (f"{app}/include/", f"{app}/board/br23/", f"{app}/"):
+        for name in files:
+            if name.startswith(root) and name.endswith(".h"):
+                path = name.removeprefix(root)
+                if path in public or path in headers:
+                    other = headers.get(path, f"include_lib/{path}")
+                    findings.append(f"{name}: {other} has the same include path {path}")
+                headers.setdefault(path, name)
+
+    def resolve(name, path):
+        # The directory of the including file precedes every -iquote path.
+        # The public and private SDK headers live in separate trees.
+        local = name.rpartition("/")[0] + "/" + path
+        if local in files and (local in public) == (name in public):
+            if path in public and path not in headers and name.startswith(app + "/"):
+                findings.append(f"{local}: shadows include_lib/{path} in {name}")
+            return local
+        # Resolve attempted imports of application headers by the SDK as
+        # upward dependencies, even though its compiler path excludes them.
+        if path not in files or name.startswith(app + "/") and path not in public:
+            return headers.get(path, path)
+        return path
+
+    return {name: [(line, path, resolve(name, path), angle) for line, path, angle in includes(text)]
+            for name, text in files.items()}
+
+
+def state_headers(files, layers, public, edges):
     """The headers that declare a variable or include such a header of their
     own directory."""
     headers = {name: text for name, text in files.items() if name.endswith(".h")}
     found = {name for name, text in headers.items() if VARIABLE.search(without_comments(text))}
     while True:
-        more = {name for name, text in headers.items() if name not in found
+        more = {name for name in headers if name not in found
                 and any(included in found and directory_of(included, layers, public) == directory_of(name, layers, public)
-                        for _, included, _ in includes(text))}
+                        for _, _, included, angle in edges[name] if not angle)}
         if not more:
             return found
         found |= more
 
 
-def check(root, layers=None, mutual=None, *, sdk=None):
+def check(root, layers=None, mutual=None, *, sdk=None, app=APP):
     """Return the findings for the tree at root, one line each."""
-    layers = LAYERS if layers is None else layers
+    if layers is None:
+        layers = {layer: [directory.replace(APP, app) for directory in directories]
+                  for layer, directories in LAYERS.items()}
+    board = app + "/board/"
     mutual = MUTUAL if mutual is None else mutual
 
     findings = []
     order = list(layers)
     root = Path(root)
-    files, public, duplicates = sources(root, Path(sdk) if sdk else root / "sdk", layers)
+    files, public, duplicates = sources(root, Path(sdk) if sdk else root / "sdk", layers, app)
     for name in sorted(duplicates):
         findings.append(f"{name}: private header and include_lib/{name} have the same include path")
-    state = state_headers(files, layers, public)
-    for name, text in files.items():
+    edges = dependencies(files, public, app, findings)
+    state = state_headers(files, layers, public, edges)
+    for name, imports in edges.items():
         directory = directory_of(name, layers, public)
         layer = layer_of(directory, layers)
-        for line, included, angle in includes(text):
+        for line, path, included, angle in imports:
             target = directory_of(included, layers, public)
             target_layer = layer_of(target, layers)
-            where = f"{name}:{line}: includes {included}:"
+            where = f"{name}:{line}: includes {path}:"
             # With a JieLi SDK these paths can skip the public SI declarations.
-            if (included.startswith(("asm/", "generic/", "os/"))
-                    or included in ("jieli_types.h", "init.h", "syscfg_id.h")):
+            if (path.startswith(("asm/", "generic/", "os/"))
+                    or path in ("jieli_types.h", "init.h", "syscfg_id.h")):
                 findings.append(f"{where} {JIELI_RULE}")
                 continue
-            if (included.startswith(("sdk/", "compat/", "include_lib/", "/"))
-                    or ".." in included.split("/") or (angle and target_layer)):
+            if (path.startswith(("sdk/", "compat/", "include_lib/", "/"))
+                    or ".." in path.split("/") or (angle and target_layer)
+                    or (name.startswith(app + "/") and path.startswith("apps/"))):
                 findings.append(f"{where} {PATH_RULE}")
                 continue
             if angle:
                 continue
-            if (name.startswith(BOARD) and target == "apps/gamepad"
-                    and not included.startswith(BOARD) and included != "apps/gamepad/user_cfg.h"):
+            if (name.startswith(board) and target == app
+                    and not included.startswith(board) and included != app + "/user_cfg.h"):
                 findings.append(f"{where} {BOARD_RULE}")
-            if ((name.startswith("apps/") or name in public) and not included.startswith("apps/")
+            if ((name.startswith(app + "/") or name in public) and not included.startswith(app + "/")
                     and included not in public and target_layer):
                 findings.append(f"{where} {API_RULE}")
                 continue
-            if "/" not in included or target == directory:
-                # An include without a directory names no layer.
+            if included not in files and name.startswith(app + "/"):
+                findings.append(f"{where} no header on the include path")
+                continue
+            if target == directory or "/" not in included:
                 continue
             if target_layer is None:
                 findings.append(f"{where} {target} is a directory of no layer")
@@ -184,10 +222,15 @@ def main(arguments):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--sdk", type=Path)
+    parser.add_argument("--app", type=Path, default=Path(APP))
     args = parser.parse_args(arguments)
+    if args.app.is_absolute() or ".." in args.app.parts:
+        parser.error("--app must be relative to the project's root")
+    if args.app != Path(APP) and not (args.root / args.app).is_dir():
+        parser.error(f"no application directory at {args.app}")
     if args.sdk and not args.sdk.is_dir():
         parser.error(f"no SDK directory at {args.sdk}")
-    findings = check(args.root, sdk=args.sdk)
+    findings = check(args.root, sdk=args.sdk, app=args.app.as_posix())
     for finding in findings:
         print(finding)
     if findings:

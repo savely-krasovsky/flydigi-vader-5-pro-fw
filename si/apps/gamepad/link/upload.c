@@ -1,4 +1,4 @@
-#include "apps/gamepad/link/upload.h"
+#include "link/upload.h"
 #include <stdbool.h>
 #include <string.h>
 

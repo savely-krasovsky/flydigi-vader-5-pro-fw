@@ -1,11 +1,11 @@
 #include "btstack/gatt.h"
-#include "apps/gamepad/bt/gatt_database.h"
-#include "apps/gamepad/bt/serial.h"
-#include "apps/gamepad/profile/frame.h"
+#include "bt/gatt_database.h"
+#include "bt/serial.h"
+#include "profile/frame.h"
 #include "base/state.h"
 #include "system/connection.h"
-#include "apps/gamepad/state/report_timing.h"
-#include "apps/gamepad/state/peers.h"
+#include "state/report_timing.h"
+#include "state/peers.h"
 
 _Static_assert(FLASHPLAY_SERIAL_SIZE <= ATT_TRANSFER_SIZE, "Flashplay serial reply");
 

@@ -1,4 +1,4 @@
-#include "apps/gamepad/bt/gatt_database.h"
+#include "bt/gatt_database.h"
 #include "base/hid_items.h"
 #include "btstack/gatt.h"
 #include "btstack/le_packet.h"

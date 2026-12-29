@@ -1,13 +1,13 @@
-#include "apps/gamepad/switch/wireless_output.h"
-#include "apps/gamepad/link/board.h"
-#include "apps/gamepad/switch/request.h"
-#include "apps/gamepad/switch/rumble.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/switch/subcommand.h"
+#include "switch/wireless_output.h"
+#include "link/board.h"
+#include "switch/request.h"
+#include "switch/rumble.h"
+#include "switch/session.h"
+#include "switch/subcommand.h"
 #include "system/connection.h"
-#include "apps/gamepad/state/connection_policy.h"
-#include "apps/gamepad/state/flags.h"
-#include "apps/gamepad/state/mode_state.h"
+#include "state/connection_policy.h"
+#include "state/flags.h"
+#include "state/mode_state.h"
 
 enum { HID_DATA_OUT = 0xa2 };
 

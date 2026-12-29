@@ -1,13 +1,13 @@
-#include "apps/gamepad/link/exchange.h"
-#include "apps/gamepad/include/buttons.h"
+#include "link/exchange.h"
+#include "buttons.h"
 #include "driver/charger_detect.h"
-#include "apps/gamepad/feedback/rumble.h"
-#include "apps/gamepad/link/board.h"
-#include "apps/gamepad/link/board_state.h"
-#include "apps/gamepad/link/bus_state.h"
-#include "apps/gamepad/state/cable.h"
-#include "apps/gamepad/state/flags.h"
-#include "apps/gamepad/state/mode_state.h"
+#include "feedback/rumble.h"
+#include "link/board.h"
+#include "link/board_state.h"
+#include "link/bus_state.h"
+#include "state/cable.h"
+#include "state/flags.h"
+#include "state/mode_state.h"
 #include <stdbool.h>
 #include <string.h>
 

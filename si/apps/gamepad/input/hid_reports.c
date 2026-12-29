@@ -1,8 +1,8 @@
-#include "apps/gamepad/input/hid_reports.h"
+#include "input/hid_reports.h"
 #include "base/state.h"
-#include "apps/gamepad/input/pad_input.h"
-#include "apps/gamepad/input/pad_reports.h"
-#include "apps/gamepad/input/reports.h"
+#include "input/pad_input.h"
+#include "input/pad_reports.h"
+#include "input/reports.h"
 #include <string.h>
 
 enum { XBOX_INPUT_REPORT = 1 };

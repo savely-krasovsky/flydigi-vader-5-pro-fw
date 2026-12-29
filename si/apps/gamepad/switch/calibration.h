@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_CALIBRATION_H
 #define SI_SWITCH_CALIBRATION_H
 
-#include "apps/gamepad/input/stick.h"
+#include "input/stick.h"
 #include <stddef.h>
 #include <stdint.h>
 

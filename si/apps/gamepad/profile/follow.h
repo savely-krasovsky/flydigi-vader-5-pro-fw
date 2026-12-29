@@ -1,7 +1,7 @@
 #ifndef SI_FOLLOW_H
 #define SI_FOLLOW_H
 
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/mapping.h"
 
 #include <stdint.h>
 

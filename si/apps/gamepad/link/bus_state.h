@@ -1,9 +1,9 @@
 #ifndef SI_LINK_BUS_STATE_H
 #define SI_LINK_BUS_STATE_H
 
-#include "apps/gamepad/link/wire.h"
-#include "apps/gamepad/link/bus.h"
-#include "apps/gamepad/link/frame.h"
+#include "link/wire.h"
+#include "link/bus.h"
+#include "link/frame.h"
 
 typedef struct {
     volatile BusPhase transfer;

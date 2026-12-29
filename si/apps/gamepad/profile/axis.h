@@ -1,7 +1,7 @@
 #ifndef SI_PROFILE_AXIS_H
 #define SI_PROFILE_AXIS_H
 
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/mapping.h"
 
 #include <stdbool.h>
 #include <stdint.h>

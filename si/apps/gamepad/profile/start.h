@@ -1,7 +1,7 @@
 #ifndef SI_START_H
 #define SI_START_H
 
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/mapping.h"
 
 #include <stdint.h>
 

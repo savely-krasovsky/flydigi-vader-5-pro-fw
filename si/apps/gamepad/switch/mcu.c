@@ -1,6 +1,6 @@
-#include "apps/gamepad/switch/mcu.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/state/flags.h"
+#include "switch/mcu.h"
+#include "switch/session.h"
+#include "state/flags.h"
 
 /* McuResponse.type. */
 enum { NFC_STATUS = 0x2a, NFC_DATA = 0x3a };

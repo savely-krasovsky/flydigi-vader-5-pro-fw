@@ -1,9 +1,9 @@
-#include "apps/gamepad/input/stick.h"
+#include "input/stick.h"
 #include "base/state.h"
-#include "apps/gamepad/input/pad_input.h"
-#include "apps/gamepad/input/sample.h"
-#include "apps/gamepad/include/records.h"
-#include "apps/gamepad/state/mode_state.h"
+#include "input/pad_input.h"
+#include "input/sample.h"
+#include "records.h"
+#include "state/mode_state.h"
 #include <stddef.h>
 
 MODULE_STATE struct {

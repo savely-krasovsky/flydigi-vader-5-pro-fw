@@ -1,11 +1,11 @@
-#include "apps/gamepad/link/command.h"
-#include "apps/gamepad/link/board_state.h"
-#include "apps/gamepad/link/display.h"
-#include "apps/gamepad/link/exchange.h"
-#include "apps/gamepad/link/frame.h"
-#include "apps/gamepad/link/identity.h"
-#include "apps/gamepad/link/mode.h"
-#include "apps/gamepad/link/upload.h"
+#include "link/command.h"
+#include "link/board_state.h"
+#include "link/display.h"
+#include "link/exchange.h"
+#include "link/frame.h"
+#include "link/identity.h"
+#include "link/mode.h"
+#include "link/upload.h"
 #include <stdbool.h>
 
 void command_ack(Command command, uint8_t value)

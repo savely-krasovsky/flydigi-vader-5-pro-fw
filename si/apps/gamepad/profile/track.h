@@ -1,7 +1,7 @@
 #ifndef SI_PROFILE_TRACK_H
 #define SI_PROFILE_TRACK_H
 
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/mapping.h"
 
 /* A track has 32 units for each step of a coordinate in the profile. */
 enum {

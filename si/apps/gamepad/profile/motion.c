@@ -1,9 +1,9 @@
-#include "apps/gamepad/profile/motion.h"
-#include "apps/gamepad/include/buttons.h"
-#include "apps/gamepad/profile/axis.h"
-#include "apps/gamepad/profile/report.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/track.h"
+#include "profile/motion.h"
+#include "buttons.h"
+#include "profile/axis.h"
+#include "profile/report.h"
+#include "profile/mapping.h"
+#include "profile/track.h"
 
 enum {
     HELD_TICKS = 2,

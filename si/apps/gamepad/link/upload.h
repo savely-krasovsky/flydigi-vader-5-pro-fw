@@ -1,7 +1,7 @@
 #ifndef SI_UPLOAD_H
 #define SI_UPLOAD_H
 
-#include "apps/gamepad/link/wire.h"
+#include "link/wire.h"
 
 typedef void (*UploadComplete)(const uint8_t *buffer, uint16_t size);
 

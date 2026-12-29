@@ -62,8 +62,8 @@ check-sdk-headers: compat/board.c check-board-abi
 	done
 	$(BOARD_CC) $(SDK_INCLUDES) -fsyntax-only $<
 check-sdk-board: $(BOARD_CHECKS)
-check-sdk-spi: apps/gamepad/board/br23/spi.c
-check-sdk-charge: apps/gamepad/board/br23/charge.c
+check-sdk-spi: $(APP)/board/br23/spi.c
+check-sdk-charge: $(APP)/board/br23/charge.c
 check-sdk-clock: tests/sdk/clock.c
 $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check
@@ -76,12 +76,12 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 # The BR23 HID project selects the PI32v2 port of FreeRTOS for task.h.
 SDK_APP_FLAGS = $(SDK_INCLUDES) -DCONFIG_FREE_RTOS_ENABLE -D__GCC_PI32V2__
 .PHONY: check-sdk-app
-check-sdk-app: apps/gamepad/app_main.c tests/sdk/application.c
+check-sdk-app: $(APP)/app_main.c tests/sdk/application.c
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@mkdir -p $(OUT)/board-check
 	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -fsyntax-only tests/sdk/application.c
-	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/app.o
-	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -idirafter $(PLATFORM)/include_lib \
+	$(BOARD_CC) $(APP_INCLUDES) -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/app.o
+	$(BOARD_CC) $(APP_INCLUDES) $(SDK_APP_FLAGS) -idirafter $(PLATFORM)/include_lib \
 	    -c $< -o $(OUT)/board-check/app.sdk.o
 	cmp $(OUT)/board-check/app.o $(OUT)/board-check/app.sdk.o
 
@@ -113,16 +113,18 @@ EXPORT_TOOLS := PI32_CLANG="$(abspath $(PI32_CLANG))" \
 
 # Only the compiler comes from the installation. Even the ROM map comes
 # from the kit.
-kit_make = $(MAKE) -C "$$root/consumer" APP="$(1)" OUT=out SDK_ROOT="$$root/br23-sdk" \
+kit_make = $(MAKE) -C "$$root/consumer" APP=apps/example \
+    OUT=out SDK_ROOT="$$root/br23-sdk" \
     ROM_SCRIPT="$$root/br23-sdk/linker/rom.ld" SDK_HEADERS_ONLY=0 BT_LIB_DIR= \
     F5_TOOLS="$$root/tools" $(EXPORT_TOOLS)
 
-# Build application $(1) from package $(2) with the board's flash layout.
+# Build $(1) under a different project name to catch fixed paths back into the checkout.
 define package_image
-mkdir "$$root/consumer"; \
-cp -R --parents Makefile sdk.mk flash.ld tools "$(1)" "$$root/consumer/"; \
+mkdir -p "$$root/consumer/apps"; \
+cp -R Makefile sdk.mk flash.ld tools "$$root/consumer/"; \
+cp -R "$(1)" "$$root/consumer/apps/example"; \
 tar xzf "$(2)" -C "$$root"; \
-$(call kit_make,$(1)) image
+$(kit_make) image
 endef
 
 check-package: $(OUT)/si.bin sdk
@@ -133,7 +135,7 @@ check-package: $(OUT)/si.bin sdk
 	    cmp "$<" "$$root/consumer/out/si.bin"; \
 	    kit="$$root/br23-sdk"; \
 	    cp "$$kit/liba/br23/btctrler.a" "$$kit/include_lib/liba/br23/btctrler.a"; \
-	    if $(call kit_make,$(APP)) -n image > "$$root/log" 2>&1; then exit 1; fi; \
+	    if $(kit_make) -n image > "$$root/log" 2>&1; then exit 1; fi; \
 	    grep -q 'Inconsistent SI SDK' "$$root/log"
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
@@ -187,20 +189,23 @@ HOSTCC ?= cc
 HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-strict-aliasing \
              -fsanitize=address,undefined -fno-sanitize-recover=all
 NATIVE := $(OUT)/native
-NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
-ifneq ($(PREBUILT),)
-NATIVE_TESTS := $(filter-out $(addprefix $(NATIVE)/test_,event_queue list smp),$(NATIVE_TESTS))
-endif
-$(NATIVE)/test_axis: apps/gamepad/profile/axis.c
-$(NATIVE)/test_battery: apps/gamepad/power/battery.c
+NATIVE_SDK := $(addprefix $(NATIVE)/test_,event_queue list smp)
+NATIVE_TEST_FILES := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
+NATIVE_APP := $(filter-out $(NATIVE_SDK),$(NATIVE_TEST_FILES))
+NATIVE_TESTS := $(NATIVE_APP) $(if $(PREBUILT),,$(NATIVE_SDK))
+$(NATIVE_APP): private HOST_INCLUDES := $(APP_INCLUDES)
+$(NATIVE_SDK): private HOST_INCLUDES := -iquote $(PLATFORM)
+$(NATIVE)/test_axis: $(APP)/profile/axis.c
+$(NATIVE)/test_battery: $(APP)/power/battery.c
 $(NATIVE)/test_event_queue: $(PLATFORM)/system/event_queue.c
-$(NATIVE)/test_frame: apps/gamepad/link/frame.c
+$(NATIVE)/test_frame: $(APP)/link/frame.c
 $(NATIVE)/test_list: $(PLATFORM)/base/list.c
-$(NATIVE)/test_reports: apps/gamepad/usb/reports.c
+$(NATIVE)/test_reports: $(APP)/usb/reports.c
 $(NATIVE)/test_smp: $(PLATFORM)/btstack/aes128.c $(PLATFORM)/btstack/smp_block.c
 $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	@mkdir -p $(@D)
-	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -I$(PLATFORM)/include_lib -I$(PLATFORM) $(filter %.c,$^) -o $@
+	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -iquote $(PLATFORM)/include_lib \
+	    $(HOST_INCLUDES) $(filter %.c,$^) -o $@
 native: $(NATIVE_TESTS)
 ifneq ($(PREBUILT),)
 	@echo "Binary SDK. The SDK build tests and native event_queue, list and smp tests need sources."

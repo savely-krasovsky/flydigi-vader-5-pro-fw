@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_RUMBLE_H
 #define SI_SWITCH_RUMBLE_H
 
-#include "apps/gamepad/feedback/rumble.h"
+#include "feedback/rumble.h"
 #include <stdbool.h>
 
 /* Wireless output frames arrive after removal of the H4 packet type. */

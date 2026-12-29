@@ -1,7 +1,7 @@
 #ifndef SI_TOUCH_H
 #define SI_TOUCH_H
 
-#include "apps/gamepad/profile/report.h"
+#include "profile/report.h"
 #include <stdint.h>
 
 /* How often a changed contact is reported. */

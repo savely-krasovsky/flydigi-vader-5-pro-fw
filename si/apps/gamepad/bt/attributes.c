@@ -1,11 +1,11 @@
 #include "btstack/gatt.h"
-#include "apps/gamepad/bt/gatt_database.h"
-#include "apps/gamepad/link/board.h"
+#include "bt/gatt_database.h"
+#include "link/board.h"
 #include "base/state.h"
-#include "apps/gamepad/include/bluetooth_events.h"
+#include "bluetooth_events.h"
 #include "system/connection.h"
-#include "apps/gamepad/state/connection_policy.h"
-#include "apps/gamepad/state/peers.h"
+#include "state/connection_policy.h"
+#include "state/peers.h"
 #include "system/os/os_api.h"
 #include <string.h>
 

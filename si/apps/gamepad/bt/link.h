@@ -1,7 +1,7 @@
 #ifndef SI_GAMEPAD_BT_LINK_H
 #define SI_GAMEPAD_BT_LINK_H
 
-#include "apps/gamepad/include/bluetooth_events.h"
+#include "bluetooth_events.h"
 #include <stdbool.h>
 
 /* Post an event to the Bluetooth application. */

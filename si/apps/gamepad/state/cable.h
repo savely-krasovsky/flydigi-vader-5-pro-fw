@@ -4,9 +4,8 @@
 #include <stdint.h>
 
 /* The USB connection as the rest of the firmware sees it. The gamepad sets
- * linked in apps/gamepad/usb/setup.c when the host configures the device.
- * phase is how far the Switch handshake over USB has come: apps/gamepad/switch/ advances
- * it, and a new configuration starts it again. */
+ * linked in usb/setup.c when the host configures the device.
+ * phase tracks the Switch handshake. Each new configuration restarts it. */
 typedef struct {
     uint8_t phase;
     volatile uint8_t linked;

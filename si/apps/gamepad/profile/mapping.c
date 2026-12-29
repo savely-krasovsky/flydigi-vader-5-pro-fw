@@ -1,6 +1,6 @@
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/axis.h"
-#include "apps/gamepad/profile/index.h"
+#include "profile/mapping.h"
+#include "profile/axis.h"
+#include "profile/index.h"
 #include <string.h>
 
 void mapping_clear(Mapper *mapper, Mapping *mapping)

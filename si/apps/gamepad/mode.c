@@ -1,10 +1,10 @@
 #include "driver/boot.h"
 #include "driver/charger_detect.h"
 #include "driver/p33.h"
-#include "apps/gamepad/link/mode.h"
-#include "apps/gamepad/settings/settings.h"
-#include "apps/gamepad/state/connection_policy.h"
-#include "apps/gamepad/state/flags.h"
+#include "link/mode.h"
+#include "settings/settings.h"
+#include "state/connection_policy.h"
+#include "state/flags.h"
 
 static void select_action(Group group, Action action)
 {

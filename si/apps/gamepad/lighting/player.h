@@ -2,7 +2,7 @@
 #define SI_LIGHTING_PLAYER_H
 
 #include "kernel/semaphore.h"
-#include "apps/gamepad/lighting/animation.h"
+#include "lighting/animation.h"
 
 typedef struct {
     uint8_t bank;

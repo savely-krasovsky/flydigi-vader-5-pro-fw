@@ -1,7 +1,7 @@
-#include "apps/gamepad/feedback/rumble.h"
-#include "apps/gamepad/include/motors.h"
-#include "apps/gamepad/feedback/rumble_state.h"
-#include "apps/gamepad/settings/rumble_profile.h"
+#include "feedback/rumble.h"
+#include "motors.h"
+#include "feedback/rumble_state.h"
+#include "settings/rumble_profile.h"
 #include <stddef.h>
 
 /* All times count calls of rumble_tick(). */

@@ -1,4 +1,4 @@
-#include "apps/gamepad/power/battery.h"
+#include "power/battery.h"
 #include "driver/adc.h"
 
 static BatteryState battery_values;

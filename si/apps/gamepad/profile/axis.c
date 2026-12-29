@@ -1,5 +1,5 @@
-#include "apps/gamepad/profile/axis.h"
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/axis.h"
+#include "profile/mapping.h"
 
 /* GAIN stretches what is left of the travel after the dead zone back to SCALE. */
 enum { FULL_TRAVEL = 115, DEAD_ZONE = 30, SCALE = 128, GAIN = 168, LAST = INT8_MAX };

@@ -2,8 +2,8 @@
 #define SI_SWITCH_SUBCOMMAND_H
 
 #include "btstack/hid_input.h"
-#include "apps/gamepad/switch/report.h"
-#include "apps/gamepad/switch/rumble.h"
+#include "switch/report.h"
+#include "switch/rumble.h"
 
 /* Subcommands 10 and 11 carry a little-endian 32-bit SPI address.
  * SI selects its emulated page using the low two bytes only. */

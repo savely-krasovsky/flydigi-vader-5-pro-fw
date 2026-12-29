@@ -20,22 +20,29 @@ CLEAN = {
     "storage/records.c": '#include "storage/records.h"\n#include "driver/clock.h"\n',
     "include_lib/system/connection.h": "const struct Connection *connection(void);\n",
     "system/connection.c": '#include "system/connection.h"\n#include "storage/records.h"\n',
+    "apps/gamepad/user.h": "",
+    "apps/gamepad/lighting/patterns.h": "",
+    "apps/gamepad/link/bus.h": '#include "buttons.h"\n',
+    "apps/gamepad/input/reports.h": "",
+    "apps/gamepad/profile/report.h": "",
+    "apps/gamepad/switch/report.h": "",
+    "apps/gamepad/feedback/rumble.h": "",
     "apps/gamepad/include/buttons.h": "#include <stdint.h>\n",
     "apps/gamepad/state/flags.h": "const struct Flags *flags(void);\n",
-    "apps/gamepad/state/peers.c": '#include "apps/gamepad/state/flags.h"\n#include "system/connection.h"\n',
-    "apps/gamepad/link/bus.c": '#include "apps/gamepad/link/bus.h"\n#include "system/connection.h"\n',
+    "apps/gamepad/state/peers.c": '#include "state/flags.h"\n#include "system/connection.h"\n',
+    "apps/gamepad/link/bus.c": '#include "link/bus.h"\n#include "system/connection.h"\n',
     "include_lib/usb/device.h": '#include "system/connection.h"\n',
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
     "include_lib/usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
     "include_lib/btstack/hci.h": "#include <stdint.h>\n",
     "btstack/hci.c": '#include "btstack/hci.h"\n#include "system/connection.h"\n',
-    "apps/gamepad/usb/hid.c": '#include "usb/device.h"\n#include "apps/gamepad/feedback/rumble.h"\n',
-    "apps/gamepad/input/reports.c": '#include "apps/gamepad/input/reports.h"\n#include "apps/gamepad/usb/reports.h"\n',
+    "apps/gamepad/usb/hid.c": '#include "usb/device.h"\n#include "feedback/rumble.h"\n',
+    "apps/gamepad/input/reports.c": '#include "input/reports.h"\n#include "usb/reports.h"\n',
     "apps/gamepad/usb/reports.h": "#include <stdint.h>\n",
-    "apps/gamepad/switch/report.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/input/reports.h"\n',
-    "apps/gamepad/profile/report.c": '#include "apps/gamepad/profile/report.h"\n#include "btstack/hci.h"\n',
+    "apps/gamepad/switch/report.c": '#include "switch/report.h"\n#include "input/reports.h"\n',
+    "apps/gamepad/profile/report.c": '#include "profile/report.h"\n#include "btstack/hci.h"\n',
     "apps/gamepad/board/br23/board_vader5_pro.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
-    "apps/gamepad/user.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/profile/report.h"\n',
+    "apps/gamepad/user.c": '#include "switch/report.h"\n#include "profile/report.h"\n',
 }
 
 
@@ -73,13 +80,13 @@ def check_layer_rules():
                          ("driver/gpio.h", "apps/gamepad/include/buttons.h"),
                          ("btstack/hci.c", "apps/gamepad/power/battery.h"),
                          ("btstack/hci.c", "apps/gamepad/link/bus.h"), ("btstack/hci.c", "apps/gamepad/input/reports.h"),
-                         ("apps/gamepad/input/reports.c", "apps/gamepad/switch/report.h"),
-                         ("apps/gamepad/profile/report.c", "apps/gamepad/user.h"),
+                         ("apps/gamepad/input/reports.c", "switch/report.h"),
+                         ("apps/gamepad/profile/report.c", "user.h"),
                          ("usb/device.c", "apps/gamepad/link/bus.h"),
                          ("btctrler/controller.c", "apps/gamepad/profile/report.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/br23/power.h"),
                          ("btstack/hci.c", "apps/gamepad/bt/task.h"),
-                         ("apps/gamepad/usb/hid.c", "apps/gamepad/input/reports.h"),
+                         ("apps/gamepad/usb/hid.c", "input/reports.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
         relative = name.removeprefix("include_lib/")
         directory = check_layers.directory_of(relative, check_layers.LAYERS, {relative} if relative != name else ())
@@ -87,15 +94,16 @@ def check_layer_rules():
         expect({name: f'#include <stdint.h>\n#include "{target}"\n'},
                (f"{relative}:2: includes {target}:", f"{layer} includes itself and the layers below"))
     board = "apps/gamepad/board/br23/board_vader5_pro.c"
-    expect({board: '#include "apps/gamepad/user_cfg.h"\n#include "apps/gamepad/board/br23/power.h"\n'})
+    expect({"apps/gamepad/user_cfg.h": "", "apps/gamepad/board/br23/power.h": "",
+            board: '#include "user_cfg.h"\n#include "power.h"\n'})
     for header in ("user.h", "task_state.h", "bt/task.h"):
-        expect({board: f'#include "apps/gamepad/{header}"\n'},
+        expect({f"apps/gamepad/{header}": "", board: f'#include "{header}"\n'},
                (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
-    for name, target in (("apps/gamepad/feedback/rumble.c", "apps/gamepad/lighting/patterns.h"),
+    for name, target in (("apps/gamepad/feedback/rumble.c", "lighting/patterns.h"),
                          ("usb/setup.c", "btstack/att.h"), ("btstack/hci.c", "usb/device.h"),
                          ("btctrler/transport.c", "btstack/host_state.h"),
-                         ("apps/gamepad/switch/report.c", "apps/gamepad/profile/report.h")):
+                         ("apps/gamepad/switch/report.c", "profile/report.h")):
         expect({name: f'#include "{target}"\n'},
                (f"{name}:1: includes {target}:", "are of one layer and do not include each other"))
     expect({"apps/gamepad/bt/task.c": '#include "btstack/host_state.h"\n'},
@@ -176,6 +184,32 @@ def check_exports():
     print("Only public SDK headers cross the application boundary")
 
 
+def check_application_headers():
+    source = "apps/gamepad/user.c"
+    for path in ("apps/gamepad/input/reports.h", "apps/other/user.h"):
+        expect({source: f'#include "{path}"\n'}, (f"{source}:1:", check_layers.PATH_RULE))
+    for path in ("missing.h", "bt/missing.h"):
+        expect({source: f'#include "{path}"\n'}, (f"{source}:1:", "no header on the include path"))
+    for prefix in ("", "include/", "board/br23/"):
+        name = f"apps/gamepad/{prefix}usb/device.h"
+        expect({name: ""}, (f"{name}:", "same include path"))
+    expect({"apps/gamepad/input/usb/device.h": "",
+            "apps/gamepad/input/reports.c": '#include "usb/device.h"\n'},
+           ("apps/gamepad/input/usb/device.h:", "shadows include_lib/usb/device.h"))
+    expect({"kernel/tick.c": '#include "buttons.h"\n'},
+           ("kernel/tick.c:1:", "gamepad interfaces is above it"))
+    # A sibling wins over the global application root and propagates private state.
+    expect({"apps/gamepad/data.h": "",
+            "apps/gamepad/input/data.h": "extern int sample;\n",
+            "apps/gamepad/input/wrapper.h": '#include "./data.h"\n',
+            source: '#include "input/wrapper.h"\n'},
+           (f"{source}:1:", "shows variables of apps/gamepad/input"))
+    expect({"apps/gamepad/input/reports.c": '#include "board_config.h"\n',
+            "apps/gamepad/board/br23/board_config.h": ""},
+           ("apps/gamepad/input/reports.c:1:", "gamepad is above it"))
+    print("Application include paths and local headers passed")
+
+
 def check_jieli_headers():
     board = "apps/gamepad/board/br23/board_vader5_pro.c"
     for name in (board, "cpu/br23/clock.c", "include_lib/driver/clock.h"):
@@ -221,6 +255,9 @@ def check_command_line():
         (sdk / "include_lib/usb").mkdir(parents=True)
         (sdk / "include_lib/usb/state.h").write_text("extern int counter;\n")
         assert "usb/state.h shows variables of usb" in finding(root, "--sdk", str(sdk))
+        Path(root, "apps/gamepad").rename(Path(root, "apps/vader"))
+        result = finding(root, "--sdk", str(sdk), "--app", "apps/vader")
+        assert result.startswith("apps/vader/user.c:1: includes usb/state.h:")
     print("Exit status and output of the command passed")
 
 
@@ -233,5 +270,6 @@ if __name__ == "__main__":
     check_nested_directories()
     check_parsing()
     check_exports()
+    check_application_headers()
     check_jieli_headers()
     check_command_line()

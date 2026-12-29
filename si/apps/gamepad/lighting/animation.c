@@ -1,6 +1,6 @@
-#include "apps/gamepad/lighting/animation.h"
-#include "apps/gamepad/lighting/pattern_state.h"
-#include "apps/gamepad/lighting/player.h"
+#include "lighting/animation.h"
+#include "lighting/pattern_state.h"
+#include "lighting/player.h"
 #include <string.h>
 
 /* The renderer ticks in one unit of Pattern.interval. */

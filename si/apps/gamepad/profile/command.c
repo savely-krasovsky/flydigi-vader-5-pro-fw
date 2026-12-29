@@ -1,11 +1,11 @@
-#include "apps/gamepad/profile/command.h"
-#include "apps/gamepad/input/sample.h"
-#include "apps/gamepad/lighting/patterns.h"
-#include "apps/gamepad/link/board.h"
-#include "apps/gamepad/link/identity.h"
-#include "apps/gamepad/profile/report.h"
-#include "apps/gamepad/profile/index.h"
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/command.h"
+#include "input/sample.h"
+#include "lighting/patterns.h"
+#include "link/board.h"
+#include "link/identity.h"
+#include "profile/report.h"
+#include "profile/index.h"
+#include "profile/mapping.h"
 #include <string.h>
 
 enum {

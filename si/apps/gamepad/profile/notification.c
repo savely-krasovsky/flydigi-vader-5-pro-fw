@@ -1,4 +1,4 @@
-#include "apps/gamepad/profile/notification.h"
+#include "profile/notification.h"
 #include "btstack/notification.h"
 
 /* The touch report bypasses the subscription check. The serial profile

@@ -1,13 +1,13 @@
-#include "apps/gamepad/link/bus.h"
+#include "link/bus.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "driver/spi.h"
-#include "apps/gamepad/link/board.h"
-#include "apps/gamepad/link/board_state.h"
-#include "apps/gamepad/link/bus_port.h"
-#include "apps/gamepad/link/bus_state.h"
-#include "apps/gamepad/link/command.h"
-#include "apps/gamepad/link/exchange.h"
+#include "link/board.h"
+#include "link/board_state.h"
+#include "link/bus_port.h"
+#include "link/bus_state.h"
+#include "link/command.h"
+#include "link/exchange.h"
 #include <string.h>
 
 enum { SPI_MAIN = SPI_BUS1 };

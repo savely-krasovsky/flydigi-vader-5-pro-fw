@@ -1,8 +1,8 @@
-#include "apps/gamepad/profile/report.h"
-#include "apps/gamepad/link/wire.h"
-#include "apps/gamepad/profile/notification.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/touch.h"
+#include "profile/report.h"
+#include "link/wire.h"
+#include "profile/notification.h"
+#include "profile/mapping.h"
+#include "profile/touch.h"
 #include "system/connection.h"
 #include "system/pacing.h"
 #include <string.h>

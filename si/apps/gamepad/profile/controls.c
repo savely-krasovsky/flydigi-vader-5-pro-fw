@@ -1,11 +1,11 @@
-#include "apps/gamepad/profile/controls.h"
-#include "apps/gamepad/include/buttons.h"
-#include "apps/gamepad/profile/action.h"
-#include "apps/gamepad/profile/axis.h"
-#include "apps/gamepad/profile/report.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/start.h"
-#include "apps/gamepad/profile/track.h"
+#include "profile/controls.h"
+#include "buttons.h"
+#include "profile/action.h"
+#include "profile/axis.h"
+#include "profile/report.h"
+#include "profile/mapping.h"
+#include "profile/start.h"
+#include "profile/track.h"
 
 enum {
     CHORD_WINDOW = 3,

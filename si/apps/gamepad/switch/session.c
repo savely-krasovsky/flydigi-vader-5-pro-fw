@@ -1,8 +1,8 @@
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/switch/report.h"
-#include "apps/gamepad/switch/request.h"
-#include "apps/gamepad/switch/usb_output.h"
-#include "apps/gamepad/switch/wireless_output.h"
+#include "switch/session.h"
+#include "switch/report.h"
+#include "switch/request.h"
+#include "switch/usb_output.h"
+#include "switch/wireless_output.h"
 
 /* The state of the Switch modes. Only the calls from outside, in this file,
  * name it; everything else gets it from them. */

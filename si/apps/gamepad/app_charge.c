@@ -1,5 +1,5 @@
-#include "apps/gamepad/app_charge.h"
-#include "apps/gamepad/power/battery.h"
+#include "app_charge.h"
+#include "power/battery.h"
 #include "system/event.h"
 
 static const char otg_port[] = "s:0";

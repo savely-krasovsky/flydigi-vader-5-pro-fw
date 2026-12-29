@@ -1,9 +1,9 @@
-#include "apps/gamepad/lighting/led.h"
+#include "lighting/led.h"
 #include "driver/spi.h"
 #include "kernel/semaphore.h"
-#include "apps/gamepad/lighting/animation.h"
-#include "apps/gamepad/lighting/patterns.h"
-#include "apps/gamepad/lighting/player.h"
+#include "lighting/animation.h"
+#include "lighting/patterns.h"
+#include "lighting/player.h"
 #include "system/os/os_api.h"
 #include <string.h>
 

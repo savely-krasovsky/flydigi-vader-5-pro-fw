@@ -1,8 +1,8 @@
 #ifndef SI_SWITCH_REPLY_H
 #define SI_SWITCH_REPLY_H
 
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/switch/subcommand.h"
+#include "switch/session.h"
+#include "switch/subcommand.h"
 
 enum {
     GET_CONTROLLER_STATE = 0x00,

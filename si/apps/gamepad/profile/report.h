@@ -1,7 +1,7 @@
 #ifndef SI_PROFILE_REPORT_H
 #define SI_PROFILE_REPORT_H
 
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/mapping.h"
 #include <stddef.h>
 #include <stdint.h>
 

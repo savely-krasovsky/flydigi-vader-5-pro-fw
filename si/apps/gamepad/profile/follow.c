@@ -1,7 +1,7 @@
-#include "apps/gamepad/profile/follow.h"
-#include "apps/gamepad/profile/axis.h"
-#include "apps/gamepad/profile/mapping.h"
-#include "apps/gamepad/profile/track.h"
+#include "profile/follow.h"
+#include "profile/axis.h"
+#include "profile/mapping.h"
+#include "profile/track.h"
 
 enum {
     SLOW_DIVISOR = 12, /* A held modifier makes the movement three times finer. */

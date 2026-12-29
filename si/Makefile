@@ -94,6 +94,7 @@ include sdk.mk
 APP_CASE ?= gamepad
 APP ?= apps/$(APP_CASE)
 APP_RULES := $(wildcard $(APP)/Makefile)
+APP_INCLUDES := -iquote $(APP)/include -iquote $(APP)/board/br23 -iquote $(APP)
 APP_DIRS := *
 include $(APP_RULES)
 APP_SOURCES := $(wildcard $(APP)/*.c $(foreach dir,$(APP_DIRS),$(APP)/$(dir)/*.c))
@@ -128,8 +129,8 @@ SDK_FLAGS := -working-directory $(abspath $(PLATFORM)) -iquote $(abspath $(PLATF
 $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(COMPILE_RULES)
 	$(call compile,./$*.c,$(SDK_FLAGS))
 
-# Only the application and its tests need the application include path.
-$(APP_OBJECTS): CFLAGS += -iquote .
+# An application carries its board and its own headers wherever it is built.
+$(APP_OBJECTS): CFLAGS += $(APP_INCLUDES)
 # The vendor archives read the application's constants during LTO.
 $(APP_CONFIG): CFLAGS += -flto
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
@@ -188,16 +189,17 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # plain pointer as here. tools/lint.h stands in for the compiler's builtins.
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
-LINTED := $(SDK_SOURCES) $(APP_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
+SDK_LINTED := $(SDK_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
 TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
               -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(PUBLIC_INCLUDES) \
-              -iquote . -iquote $(PLATFORM) -include tools/lint.h \
-              -isystem $(abspath $(BIN)../include)
-LINT_TARGETS := $(addprefix lint/,$(LINTED))
+              -include tools/lint.h -isystem $(abspath $(BIN)../include)
+LINT_TARGETS := $(addprefix lint/,$(SDK_LINTED) $(APP_SOURCES))
+$(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
+$(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands
 lint: lint-layers $(LINT_TARGETS)
 lint-layers:
-	$(PYTHON) -B tools/check-layers.py --sdk "$(PLATFORM)"
+	$(PYTHON) -B tools/check-layers.py --sdk "$(PLATFORM)" --app "$(APP)"
 	$(PYTHON) -B tools/test_check_layers.py
 # clang-tidy normally inherits its settings from the directory of the
 # source file. An external SDK needs the same checks as the bundled copy.
@@ -215,10 +217,11 @@ $(LINT_TARGETS): lint/%:
 	@$(CLANG_TIDY) $(LINT_OPTIONS) --quiet --warnings-as-errors='*' $(TIDY_CHECKS) $* -- $(TIDY_FLAGS)
 # The service records nest macros that repeat their arguments. The checks that
 # walk the whole syntax tree do not get through them.
-lint/apps/gamepad/bt/sdp_database.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
+lint/$(APP)/bt/sdp_database.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
 
 compile-commands:
-	@$(PYTHON) -B ../tools/compile-commands.py si $(LINTED) -- $(TIDY_FLAGS)
+	@$(PYTHON) -B ../tools/compile-commands.py si $(SDK_LINTED) -- $(TIDY_FLAGS) -iquote $(PLATFORM) \
+	    --next $(APP_SOURCES) -- $(TIDY_FLAGS) $(APP_INCLUDES)
 
 # Firmware-only checkouts can omit the comparison and emulator tests.
 include $(wildcard tests/Makefile.inc)

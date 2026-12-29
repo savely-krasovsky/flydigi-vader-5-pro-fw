@@ -1,5 +1,5 @@
 #include "btstack/host_event.h"
-#include "apps/gamepad/bt/connect.h"
+#include "bt/connect.h"
 #include "btctrler/bytes.h"
 #include "btctrler/hci_codes.h"
 #include "btctrler/hci_command.h"
@@ -7,11 +7,11 @@
 #include "btstack/commands.h"
 #include "btstack/hci.h"
 #include "system/connection.h"
-#include "apps/gamepad/state/connection_policy.h"
-#include "apps/gamepad/state/flags.h"
-#include "apps/gamepad/state/mode_state.h"
-#include "apps/gamepad/state/report_timing.h"
-#include "apps/gamepad/state/peers.h"
+#include "state/connection_policy.h"
+#include "state/flags.h"
+#include "state/mode_state.h"
+#include "state/report_timing.h"
+#include "state/peers.h"
 #include "system/os/os_api.h"
 #include <stdbool.h>
 

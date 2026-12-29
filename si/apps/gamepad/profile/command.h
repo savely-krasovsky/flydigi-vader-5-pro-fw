@@ -1,8 +1,8 @@
 #ifndef SI_PROFILE_COMMAND_H
 #define SI_PROFILE_COMMAND_H
 
-#include "apps/gamepad/profile/report.h"
-#include "apps/gamepad/profile/mapping.h"
+#include "profile/report.h"
+#include "profile/mapping.h"
 #include <stdint.h>
 
 /* A command of the phone, as flashplay_command gets it. */

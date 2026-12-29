@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_RUMBLE_BAND_H
 #define SI_SWITCH_RUMBLE_BAND_H
 
-#include "apps/gamepad/switch/rumble.h"
+#include "switch/rumble.h"
 
 /* The high frequency has a ninth bit in the low bit of its amplitude. */
 enum { FREQUENCY_EXTENSION = 256, HIGH_AMPLITUDE_MAX = 200 };

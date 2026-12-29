@@ -2,9 +2,9 @@
 #define SI_SWITCH_REPORT_INPUT_H
 
 #include "driver/charger_detect.h"
-#include "apps/gamepad/input/reports.h"
-#include "apps/gamepad/switch/report.h"
-#include "apps/gamepad/power/battery.h"
+#include "input/reports.h"
+#include "switch/report.h"
+#include "power/battery.h"
 
 /* SwitchState.shared while the pad charges, as in a charging grip. */
 enum { CHARGING_GRIP = 0x80 };

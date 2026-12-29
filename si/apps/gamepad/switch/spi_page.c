@@ -1,8 +1,8 @@
-#include "apps/gamepad/switch/spi_page.h"
-#include "apps/gamepad/switch/acknowledge.h"
-#include "apps/gamepad/switch/reply.h"
-#include "apps/gamepad/switch/session.h"
-#include "apps/gamepad/state/flags.h"
+#include "switch/spi_page.h"
+#include "switch/acknowledge.h"
+#include "switch/reply.h"
+#include "switch/session.h"
+#include "state/flags.h"
 #include <stdbool.h>
 
 /* The controller has no such flash. Two of its pages are kept in RAM. */

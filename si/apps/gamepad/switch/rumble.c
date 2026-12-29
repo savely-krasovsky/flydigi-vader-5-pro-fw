@@ -1,7 +1,7 @@
-#include "apps/gamepad/switch/rumble.h"
-#include "apps/gamepad/switch/rumble_band.h"
-#include "apps/gamepad/switch/rumble_usb.h"
-#include "apps/gamepad/switch/session.h"
+#include "switch/rumble.h"
+#include "switch/rumble_band.h"
+#include "switch/rumble_usb.h"
+#include "switch/session.h"
 
 enum { LEVEL_BIAS = 64, LEVEL_SILENT = 96, MOTOR_FULL = 255 };
 
