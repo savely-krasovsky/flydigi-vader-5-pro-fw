@@ -29,6 +29,7 @@
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/rumble_profile.h"
 #include "apps/gamepad/settings/settings.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 
 BluetoothWork bluetooth_work;
@@ -52,7 +53,7 @@ enum { SWITCH_STARTUP = 100 };
 
 static void flashplay_tick(void)
 {
-    task_delay(1);
+    os_time_dly(1);
     profiles_save();
     if (connection_state()->peer) {
         link_flags_set(PEER_LINKED);
@@ -113,10 +114,10 @@ static void power_off_tick(void)
     profiles_save();
     disconnect();
     policy_set_wake_delay(connection_policy()->wake_delay + 1);
-    task_delay(1);
+    os_time_dly(1);
     if (!power_off_waits()) {
         shutdown_signal();
-        task_delay(1);
+        os_time_dly(1);
         shutdown_power_off();
     }
     link_queue_power_off();

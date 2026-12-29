@@ -81,7 +81,7 @@ class Dongle(Bus):
         return super().copy(dst, src, length, unused)
 
     def startup(self):
-        run_stage(self, self.startup_image, "board_io_start", "task_delay")
+        run_stage(self, self.startup_image, "board_io_start", "os_time_dly")
 
 
 def test_dongle(elf, app):

@@ -69,7 +69,7 @@ def directory_of(name, layers, public=()):
     # JieLi declares kernel initcalls and tasks under system. The two Bluetooth
     # libraries share their interfaces but keep their own private headers.
     if name in public:
-        if name in ("system/init.h", "system/task.h"):
+        if name in ("system/init.h", "system/os/os_api.h", "system/task.h"):
             return "kernel"
         if name.split("/", 1)[0] in BLUETOOTH:
             return "include_lib"
@@ -144,7 +144,7 @@ def check(root, layers=None, mutual=None, *, sdk=None):
             target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {included}:"
             # With a JieLi SDK these paths can skip the public SI declarations.
-            if included.startswith(("asm/", "generic/")) or included in ("jieli_types.h", "init.h"):
+            if included.startswith(("asm/", "generic/", "os/")) or included in ("jieli_types.h", "init.h"):
                 findings.append(f"{where} {JIELI_RULE}")
                 continue
             if (included.startswith(("sdk/", "compat/", "include_lib/", "/"))

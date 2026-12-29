@@ -3,13 +3,13 @@
 #include "driver/gpio.h"
 #include "driver/usb.h"
 #include "kernel/sleep.h"
-#include "kernel/task.h"
 #include "usb/bus.h"
 #include "usb/endpoint_config.h"
 #include "usb/irq.h"
 #include "usb/mass.h"
 #include "usb/standard.h"
 #include "usb/usb_state.h"
+#include "system/os/os_api.h"
 
 MODULE_STATE UsbPort usb_port_state;
 
@@ -31,7 +31,7 @@ static void disconnect(uint8_t port)
     gpio_pulldown(dp, false);
     gpio_digital(dp, false);
 
-    task_delay(DISCONNECT_TICKS);
+    os_time_dly(DISCONNECT_TICKS);
     gpio_digital(dm, true);
     gpio_digital(dp, true);
     mass_stop();

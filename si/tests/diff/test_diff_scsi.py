@@ -456,7 +456,7 @@ def test_scsi(elf, app):
             cpu.submit(None, b"", **args)
         pair.check("Ignored message")
     for cpu in pair.both:
-        delay = cpu.symbols["task_delay"]
+        delay = cpu.symbols["os_time_dly"]
         cpu.stops += (delay, delay+0x2000000)
         for pc in cpu.stops[-2:]:
             cpu.cpu.add_breakpoint(pc)

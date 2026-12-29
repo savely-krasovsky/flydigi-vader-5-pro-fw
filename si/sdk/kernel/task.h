@@ -39,6 +39,5 @@ int task_delete(const char *name);
 Task *task_current(void);
 /* Defined in scheduler.c, as the search walks its lists. */
 Task *task_find(const char *name);
-void task_delay(unsigned duration);
 
 #endif

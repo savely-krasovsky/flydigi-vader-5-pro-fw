@@ -21,7 +21,7 @@ class UpdatePort(Nor):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.ack_after = 0
-        self.hook("task_delay", self.delay)
+        self.hook("os_time_dly", self.delay)
         self.hook("watchdog_feed",
                   lambda *_: self.events.append(("feed",)))
 

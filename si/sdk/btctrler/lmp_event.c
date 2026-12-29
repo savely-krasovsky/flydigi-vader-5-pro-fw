@@ -21,8 +21,8 @@
 #include "btctrler/transport.h"
 #include "btctrler/voice_port.h"
 #include "kernel/fault.h"
-#include "kernel/task.h"
 #include "kernel/task_timer.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 enum {
@@ -71,7 +71,7 @@ static void limit_peer_receive(const LmpConnection *connection)
     for (LmpConnection *peer = connections; peer < connections + BR_EDR_LINKS; ++peer) {
         if (peer->link && peer != connection) {
             radio_receive_limit(peer->link->index, PEER_RECEIVE_PERCENT);
-            task_delay(2);
+            os_time_dly(2);
         }
     }
 }

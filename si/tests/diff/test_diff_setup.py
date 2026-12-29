@@ -111,10 +111,10 @@ def test_standard(elf, app):
     for cpu in pair.both:
         cpu.write(DEVICE + field("UsbDevice.buffer"), "I", WORK)
         cpu.write(controller("endpoints"), "I", STATE)
-        for symbol in ("p33_reset", "task_delay", "bluetooth_disconnect"):
+        for symbol in ("p33_reset", "os_time_dly", "bluetooth_disconnect"):
             def observe(arg, *_, c=cpu, name=symbol):
-                c.events.append((name, arg if name == "task_delay" else None))
-                if name == "task_delay" and replacement is not None:
+                c.events.append((name, arg if name == "os_time_dly" else None))
+                if name == "os_time_dly" and replacement is not None:
                     c.write(REQUEST + field("UsbRequest.value"), "HHH", replacement, 0, 40)
             cpu.hook(symbol, observe)
     for power in (0, 1, 64, 255):
@@ -138,7 +138,7 @@ def test_standard(elf, app):
         request(0x80, 6, 0x100, length=length)
         reset = (length == 8 and mode != 18) or (length == 64 and pending)
         expected = ([("bluetooth_disconnect", None)] if connected else []) + [
-            ("task_delay", 1), ("p33_reset", None)]
+            ("os_time_dly", 1), ("p33_reset", None)]
         require(pair.factory.events == (expected if reset else []), "USB mode detection")
 
     # The mode detection delay can yield to another EP0 SETUP. The string

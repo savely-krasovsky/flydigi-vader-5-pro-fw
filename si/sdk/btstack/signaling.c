@@ -8,9 +8,9 @@
 #include "btstack/commands.h"
 #include "btstack/hci.h"
 #include "btstack/host.h"
-#include "kernel/task.h"
 #include "system/connection.h"
 #include "system/pacing.h"
+#include "system/os/os_api.h"
 
 MODULE_STATE uint16_t source_channel;
 
@@ -86,7 +86,7 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
     reply->value[0] = local;
     reply->value[1] = ((const uint8_t *)&channels->last)[1];
     send_signal(reply, sizeof connect_response);
-    task_delay(1);
+    os_time_dly(1);
     channels_configure(classic_session.channel_service);
 }
 

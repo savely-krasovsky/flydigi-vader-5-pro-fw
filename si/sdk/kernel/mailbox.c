@@ -5,6 +5,7 @@
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
 #include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 
 typedef struct {
     ListHead link;
@@ -145,7 +146,7 @@ KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
     Task *task = task_current();
     Queue *queue;
     while (!(queue = mailbox_find(task)))
-        task_delay(ATTACH_POLL_TICKS);
+        os_time_dly(ATTACH_POLL_TICKS);
 
     MessageHeader header;
     while (queue_receive(queue, &header, UINT32_MAX, true)) {

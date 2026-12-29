@@ -261,12 +261,12 @@ def test_scheduler(elf, app):
             seed_scheduler(machine, now=start)
             empty(machine, LIST)
         if action == "sleep":
-            pair.call("task_delay", duration)
+            pair.call("os_time_dly", duration)
         else:
             pair.call("scheduler_suspend")
             pair.call("scheduler_wait", LIST, duration)
             pair.call("scheduler_resume", result=True)
-            pair.call("task_delay", 0)
+            pair.call("os_time_dly", 0)
         for machine in pair.both:
             switch(machine)
         if action == "defer":
@@ -383,7 +383,7 @@ def test_queues(elf, app):
         pair.call("scheduler_suspend")
         pair.call("scheduler_wait", QUEUE + (SENDERS if receiving else RECEIVERS), duration)
         pair.call("scheduler_resume", result=True)
-        pair.call("task_delay", 0)
+        pair.call("os_time_dly", 0)
         for machine in pair.both:
             switch(machine)
         require(pair.factory.read(RUNNING, "I") == (idle,), "Task did not block")
@@ -404,7 +404,7 @@ def test_queues(elf, app):
         if suspended:
             pair.call("scheduler_resume", result=True)
         elif operation != "task_receive":
-            pair.call("task_delay", 0)
+            pair.call("os_time_dly", 0)
         for machine in pair.both:
             switch(machine)
         require(pair.factory.read(RUNNING, "I") == (waiting,), "Woken task")
@@ -424,7 +424,7 @@ def test_queues(elf, app):
             pair.call("scheduler_suspend")
             pair.call("scheduler_wait", waiters, MAX)
             pair.call("scheduler_resume", result=True)
-            pair.call("task_delay", 0)
+            pair.call("os_time_dly", 0)
             for machine in pair.both:
                 switch(machine)
         pair.call("scheduler_suspend")

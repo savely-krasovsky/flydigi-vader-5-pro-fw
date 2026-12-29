@@ -32,7 +32,7 @@ def test_scheduler_ram(si, subtests):
                  "scheduler_select", "scheduler_resume", "task_find", "mailbox_find",
                  "enqueue", "scheduler_wake", "queue_send_irq", "mailbox_send",
                  "task_post_user", "task_current", "list_insert", "delay_current",
-                 "task_delay", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
+                 "os_time_dly", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
                  "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
                  "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
                  "application_wait", "interrupt_masked", "mutex_lock", "task_current_name",
@@ -81,7 +81,7 @@ def test_round_robin(si):
 
 def test_wrap(si):
     idle, task = seed_scheduler(si, now=MAX - 1)
-    si.call("task_delay", 3)
+    si.call("os_time_dly", 3)
     switch(si)
     assert si.call("task_current") == idle
     assert si.call("scheduler_tick") == 0
@@ -111,7 +111,7 @@ def test_deferred_wakeup(si):
     idle, task = seed_scheduler(si)
     empty(si, LIST)
     si.call("scheduler_wait", LIST, MAX)
-    si.call("task_delay", 0)
+    si.call("os_time_dly", 0)
     switch(si)
     assert si.call("task_current") == idle
     si.call("scheduler_suspend")
@@ -181,7 +181,7 @@ def test_priority_inheritance(elf):
     _, owner, high = si.tasks
     assert si.start() == high
     si.invoke("mutex_create", QUEUE)
-    assert si.invoke("task_delay", 1) == owner
+    assert si.invoke("os_time_dly", 1) == owner
     si.invoke("mutex_lock", QUEUE, 0)
     assert si.tick() == high
     assert si.invoke("mutex_lock", QUEUE, 0) == owner

@@ -11,7 +11,6 @@
 #include "driver/charger_detect.h"
 #include "apps/gamepad/input/motion.h"
 #include "kernel/message.h"
-#include "kernel/task.h"
 #include "apps/gamepad/lighting/render.h"
 #include "apps/gamepad/power/battery.h"
 #include "apps/gamepad/include/bluetooth_events.h"
@@ -22,6 +21,7 @@
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 
 MODULE_STATE struct {
@@ -36,7 +36,7 @@ TaskState task_state;
 void shutdown_signal(void)
 {
     task_state.stopping = 1;
-    task_delay(1);
+    os_time_dly(1);
     board_trigger_low();
 }
 
@@ -269,9 +269,9 @@ void user_task(void)
             continue;
         if (message[0] == USER_START) {
             task_state.stopping = 0;
-            task_delay(1);
+            os_time_dly(1);
         } else if (message[0] == USER_TICK) {
-            task_delay(1);
+            os_time_dly(1);
             /* Both requests can arrive during the delay. Any nonzero
              * stop request takes priority over an update pause. */
             if (task_state.stopping) {
@@ -281,7 +281,7 @@ void user_task(void)
             if (report_timing()->paused) {
                 /* Count one iteration after both delays. An incoming serial
                  * request can restart the counter during either delay. */
-                task_delay(2);
+                os_time_dly(2);
                 report_set_pause_count(report_timing()->pause_count + 1);
                 if (report_timing()->pause_count >= UPDATE_PAUSE_LIMIT) {
                     report_set_pause_count(0);

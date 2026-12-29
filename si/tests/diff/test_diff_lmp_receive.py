@@ -668,7 +668,7 @@ def complete_during_handoff(pair):
             cpu.events.append(("delay", ticks))
             cpu.write(classic("link"), "I", replacement)
 
-        cpu.hook(cpu.symbols["task_delay"], wait)
+        cpu.hook(cpu.symbols["os_time_dly"], wait)
     receive(pair, bytes([98]))
     delays(pair, 1)
     require(event(pair) == b"\x03\x0b\x00\x08\x00"+PEER+b"\x01\x00",

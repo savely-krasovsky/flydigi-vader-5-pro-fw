@@ -87,6 +87,9 @@ class Machine:
         names = elf or names
         self.image = reference_image() if self.factory else image(names) if names else None
         self.symbols = dict(self.image.symbols) if self.image else {}
+        if self.factory:
+            # si-reconstruction-v1 predates the identification of the JieLi API.
+            self.symbols["os_time_dly"] = self.symbols["task_delay"]
         self.ram_size = DATA_SIZE if self.factory or not names else self.symbols["__ram_size"]
         if self.watched:
             from watched_ram import WatchedCore

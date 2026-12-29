@@ -113,7 +113,7 @@ def test_blocking(elf, app):
     run("queue_receive", (QUEUE, target, 5, 0), idle)
     run("queue_send", (QUEUE, source), high, 1)
     require(factory.read(peek, "II") == (0x12345678, 0), "Popped during peek")
-    run("task_delay", (1,), low, 1)
+    run("os_time_dly", (1,), low, 1)
     require(factory.read(target, "I") == (0x12345678,), "Pending queue receiver")
     run("delay expired", None, high)
     run("queue_send", (QUEUE, source), high, 1)
@@ -140,15 +140,15 @@ def test_blocking(elf, app):
     run("queue_receive", (QUEUE, STORAGE+4, 0, 1), high, 1)
     require(factory.read(STORAGE+4, "4I") == (0xC0FFEE, 0xC0FFEE, 0xC0FFEE, 0),
             "Two peeks before the waiting consumer runs")
-    run("task_delay", (1,), low, 1)
+    run("os_time_dly", (1,), low, 1)
     require(factory.read(target, "I") == (0xC0FFEE,), "Consume after both peeks")
-    run("task_delay", (1,), idle, 1)
+    run("os_time_dly", (1,), idle, 1)
     run("wake readers", None, high)
 
     # A tick wakes the sender after the receiver observes an empty queue
     # but before it suspends scheduling. On resumption the reader must
     # see the posted item before joining the queue's waiter list.
-    run("task_delay", (1,), low)
+    run("os_time_dly", (1,), low)
     for machine in (factory, rebuilt):
         machine.write(source, "I", 0xA551)
         cpu = machine.cpu
@@ -165,7 +165,7 @@ def test_blocking(elf, app):
             cpu.del_breakpoint(address)
     run("wake sender", None, high)
     run("queue_send", (QUEUE, source), high, 1)
-    run("task_delay", (1,), low, 1)
+    run("os_time_dly", (1,), low, 1)
     require(factory.read(target, "I") == (0xA551,), "Reader rechecks queue after preemption")
     run("wake sender", None, high)
     run("semaphore_create", (QUEUE, 0), high)
@@ -177,7 +177,7 @@ def test_blocking(elf, app):
     run("semaphore_wait", (QUEUE, 0), low)
     run("semaphore_post", (QUEUE,), high, 0)
     run("mutex_create", (QUEUE,), high)
-    run("task_delay", (1,), low)
+    run("os_time_dly", (1,), low)
     run("mutex_lock", (QUEUE, 0), low, 0)
     run("delay expired", None, high)
     run("mutex_lock", (QUEUE, 0), low)
@@ -189,16 +189,16 @@ def test_blocking(elf, app):
     # priority without moving to a ready list. The waiter's timeout does
     # not restore that priority. Unlocking the last mutex does.
     run("mutex_unlock", (QUEUE,), high)
-    run("task_delay", (1,), low)
+    run("os_time_dly", (1,), low)
     run("mutex_lock", (QUEUE, 0), low, 0)
-    run("task_delay", (3,), idle)
+    run("os_time_dly", (3,), idle)
     run("waiter wakes", None, high)
     run("mutex_lock", (QUEUE, 1), idle)
     require(factory.read(priority, "I") == (7,), "Delayed owner priority")
     run("waiter timeout", None, high, 11)
     # Wake both tasks on the same tick. The owner was queued first at
     # that deadline. Dropping the inherited priority preempts its unlock.
-    run("task_delay", (1,), idle)
+    run("os_time_dly", (1,), idle)
     run("owner wakes", None, low)
     require(factory.read(priority, "I") == (7,) and
             factory.read(QUEUE + field("Queue.holder"), "I") == (low,),
@@ -207,7 +207,7 @@ def test_blocking(elf, app):
     require(factory.read(priority, "I") == (1,) and
             factory.read(QUEUE + field("Queue.count"), "I") == (1,),
             "Release without a pending waiter")
-    run("task_delay", (1,), low)
+    run("os_time_dly", (1,), low)
     extra, visited = compare_pressure(elf, app)
     pair.counts.update(extra)
     return pair.counts, factory.coverage() | visited

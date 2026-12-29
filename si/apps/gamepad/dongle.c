@@ -34,6 +34,7 @@
 #include "apps/gamepad/settings/settings.h"
 #include "apps/gamepad/usb/device.h"
 #include "apps/gamepad/usb/hid.h"
+#include "system/os/os_api.h"
 
 /* The value before the first sample of the battery. */
 enum { INITIAL_BATTERY = 160 };
@@ -176,13 +177,13 @@ static int dongle_transition(struct application *app, enum app_state state, stru
     board_io_start();
     dongle_identify();
     dongle_restore();
-    task_delay(1);
+    os_time_dly(1);
 
     event_register(USB_EVENT_PRIORITY, usb_device_dispatch);
     usb_events_reset();
     controller_launch();
     while (!controller_wait_ready())
-        task_delay(2);
+        os_time_dly(2);
 
     bus_start();
     mapping_start(dongle_random);

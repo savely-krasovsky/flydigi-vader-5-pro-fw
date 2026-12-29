@@ -317,7 +317,7 @@ def test_scheduled(elf, app):
             device.regs[PA_INPUT] = PA15
             device.call("sleep_clock_set", hz)
             device.start_event()
-            require(device.invoke("task_delay", delay, allow_idle=True) is None,
+            require(device.invoke("os_time_dly", delay, allow_idle=True) is None,
                     "Event delay should leave the idle task running")
             require(device.read(DEADLINE, "I") == (delay,), "Event deadline")
         pair.check("scheduled sleep entry")
@@ -416,7 +416,7 @@ def test_shutdown(elf, app):
             require(not cpu.p33.accesses, "RTC trigger before delay")
             cpu.events.append(("delay", ticks))
 
-        cpu.hook("task_delay", delay)
+        cpu.hook("os_time_dly", delay)
         cpu.p33.regs.update({addr: 255 for addr in range(0x8099, 0x809E)})
     pair.call("shutdown_signal")
     require(pair.factory.events == [("delay", 1)], "Stop tick before trigger")

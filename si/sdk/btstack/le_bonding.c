@@ -6,7 +6,7 @@
 #include "btstack/smp.h"
 #include "btstack/smp_block.h"
 #include "btstack/smp_packets.h"
-#include "kernel/task.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -58,7 +58,7 @@ static void send_key(uint8_t reply[SHORT_REPLY], const uint8_t *form, unsigned s
                      const uint8_t *value)
 {
     smp_send(reply, form, size, value);
-    task_delay(1);
+    os_time_dly(1);
 }
 
 void le_bonding_distribute(void)

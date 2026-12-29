@@ -4,6 +4,7 @@
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
 #include "kernel/stack.h"
+#include "system/os/os_api.h"
 
 KERNEL_RAM(core)
 int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned priority, Task **handle)
@@ -67,11 +68,11 @@ KERNEL_RAM(core) Task *task_current(void)
     return task;
 }
 
-KERNEL_RAM(core) void task_delay(unsigned duration)
+KERNEL_RAM(core) void os_time_dly(int time_tick)
 {
-    if (duration) {
+    if (time_tick) {
         scheduler_suspend();
-        delay_current(duration, false);
+        delay_current(time_tick, false);
         if (scheduler_resume())
             return;
     }

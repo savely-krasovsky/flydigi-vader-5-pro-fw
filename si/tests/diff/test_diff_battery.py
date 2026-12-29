@@ -26,7 +26,7 @@ class Battery(Machine):
         self.stops = (wait, wait + 0x2000000)
         for pc in (*self.stops, self.motion):
             self.cpu.add_breakpoint(pc)
-        self.hook(self.symbols["task_delay"], lambda *_: None)
+        self.hook(self.symbols["os_time_dly"], lambda *_: None)
 
     def run(self, count):
         if self.pending_window is None:

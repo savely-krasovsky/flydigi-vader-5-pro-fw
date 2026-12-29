@@ -1,10 +1,10 @@
 #include "apps/gamepad/lighting/led.h"
 #include "driver/spi.h"
 #include "kernel/semaphore.h"
-#include "kernel/task.h"
 #include "apps/gamepad/lighting/animation.h"
 #include "apps/gamepad/lighting/patterns.h"
 #include "apps/gamepad/lighting/player.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 enum {
@@ -39,7 +39,7 @@ void led_start(void)
     spi_open(SPI_LEDS);
     /* Continue setting up the strip even if the first low byte times out. */
     (void)spi_send_byte(SPI_LEDS, 0);
-    task_delay(1);
+    os_time_dly(1);
     interrupt_register(IRQ_SPI2, LED_PRIORITY, led_irq);
     semaphore_create(&player.led_ready, 1);
     animation_loop(BANK_OFF);

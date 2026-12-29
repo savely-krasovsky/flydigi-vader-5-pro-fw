@@ -1,6 +1,5 @@
 #include "apps/gamepad/switch/usb_output.h"
 #include "apps/gamepad/input/reports.h"
-#include "kernel/task.h"
 #include "apps/gamepad/switch/color_record.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
@@ -9,6 +8,7 @@
 #include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/usb/hid.h"
+#include "system/os/os_api.h"
 
 enum {
     SWITCH_HANDSHAKE = 0x80,
@@ -147,7 +147,7 @@ void switch_usb_report(SwitchSession *session, uint8_t *wireless_level, uint8_t 
     /* A sleep request gets the baud acknowledgement after a tick, even
      * if the command itself already sent an IN report. */
     if (session->suspend_reply) {
-        task_delay(1);
+        os_time_dly(1);
         session->suspend_reply = 0;
         send_baud_reply();
         link_flags_set(RESUME_CLASSIC);

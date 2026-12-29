@@ -30,7 +30,7 @@ def connected(elf, app, port=DiscoveryPort, *, reserved_frames=0):
         cpu.write(classic("handle"), "H", 8)
         cpu.write(classic("link"), "I", link)
         cpu.write(PENDING, "II", PENDING, PENDING)
-        cpu.hook(cpu.symbols["task_delay"],
+        cpu.hook(cpu.symbols["os_time_dly"],
                  lambda ticks, *_, m=cpu: m.events.append(("delay", ticks)))
     return pair, link
 

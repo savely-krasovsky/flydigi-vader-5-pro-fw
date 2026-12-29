@@ -28,7 +28,7 @@
 #include "btctrler/sniff_schedule.h"
 #include "btctrler/transport.h"
 #include "kernel/fault.h"
-#include "kernel/task.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 /* A switch starts this many slots after the answer, when the timer has begun to run. */
@@ -218,7 +218,7 @@ static void detached(LmpConnection *connection, uint8_t *payload)
         payload[0] = HCI_CONNECTION_TIMEOUT;
     connection->error = payload[0];
     connection->state |= DETACH_SENT;
-    task_delay(LMP_DETACH_TICKS);
+    os_time_dly(LMP_DETACH_TICKS);
 }
 
 /* An eSCO link keeps ACL packets as short as they are. */

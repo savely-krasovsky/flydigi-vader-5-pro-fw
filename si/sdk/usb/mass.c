@@ -4,7 +4,6 @@
 #include "kernel/heap.h"
 #include "kernel/mutex.h"
 #include "kernel/semaphore.h"
-#include "kernel/task.h"
 #include "kernel/task_config.h"
 #include "usb/control.h"
 #include "usb/endpoint_config.h"
@@ -12,6 +11,7 @@
 #include "usb/media.h"
 #include "usb/scsi.h"
 #include "usb/usb_state.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 MassState mass_state;
@@ -209,7 +209,7 @@ void mass_task(void)
                 /* The caller terminates this task. */
                 semaphore_post(message.payload.stopped);
                 for (;;)
-                    task_delay(10000);
+                    os_time_dly(10000);
             default:
                 break;
         }

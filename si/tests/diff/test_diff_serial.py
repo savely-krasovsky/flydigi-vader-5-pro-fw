@@ -68,7 +68,7 @@ class SerialDownload(Download):
         self.write(at("send_packet"), "I", HCI_SEND)
         self.hook(HCI_SEND, self.send)
         self.hook("att_notify_input", self.notify)
-        self.hook("task_delay", self.delay)
+        self.hook("os_time_dly", self.delay)
 
     def send(self, kind, address, length, _):
         require(kind == 2, "GATT transport")
@@ -308,7 +308,7 @@ def test_serial(elf, app):
                     if cpu.polls == deadline:
                         cpu.write(controller("update_status"), "B", 1)
 
-            cpu.hook("task_delay", delay)
+            cpu.hook("os_time_dly", delay)
         reply = pair.command(7, b"start")
         require(reply is not None and reply[4] == int(completion > 101),
                 "Verification polling deadline")

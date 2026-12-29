@@ -76,18 +76,18 @@ def test_startup(elf, app):
         worker, = device.read(handle, "I")
         device.track_task(entry, worker)
         device.start_event()
-        require(device.invoke("task_delay", 3) == worker, "First ready worker")
+        require(device.invoke("os_time_dly", 3) == worker, "First ready worker")
     pair.check("shared idle priority")
     for device in pair.both:
         # A voluntary yield switches to idle, which yields straight back
         # before reaching the halt instruction.
         irqs = device.cpu.get_reg("irq_entries")
         worker = device.entries[entry]
-        require(device.invoke("task_delay", 0) == worker, "Idle priority rotation")
+        require(device.invoke("os_time_dly", 0) == worker, "Idle priority rotation")
         require(device.cpu.get_reg("irq_entries") == irqs + 2, "Worker to idle and back")
     pair.check("idle yield")
     for device in pair.both:
-        require(device.invoke("task_delay", 1, allow_idle=True) is None,
+        require(device.invoke("os_time_dly", 1, allow_idle=True) is None,
                 "Idle should wait while both workers sleep")
         require(device.tick() == device.entries[entry], "Wake priority-zero task on tick")
     pair.check("idle worker delay")

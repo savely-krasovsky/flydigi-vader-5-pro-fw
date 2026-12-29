@@ -12,8 +12,8 @@
 #include "kernel/heap.h"
 #include "kernel/message.h"
 #include "kernel/semaphore.h"
-#include "kernel/task.h"
 #include "kernel/task_config.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 HostState host_state;
@@ -135,7 +135,7 @@ void host_task(void)
             case HOST_STOP:
                 semaphore_post(message.stop);
                 /* The task that asked for the stop deletes this one. */
-                task_delay(STOP_TICKS);
+                os_time_dly(STOP_TICKS);
                 break;
             default:
                 break;

@@ -224,7 +224,7 @@ def check_posting(pair):
             if len(device.events) == 2:
                 device.write(timer + field("Timer.posting"), "B", 0)
 
-        device.hook("task_delay", release)
+        device.hook("os_time_dly", release)
         return timer
 
     handle = pair.call("timer_add", 17, HANDLER, 200, result=True)

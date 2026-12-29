@@ -5,6 +5,7 @@
 #include "kernel/interrupt.h"
 #include "kernel/task_config.h"
 #include "system/event.h"
+#include "system/os/os_api.h"
 #include <stdarg.h>
 #include <string.h>
 
@@ -21,7 +22,7 @@ void controller_post(uint32_t type, int count, ...)
     while (task_post(controller_name, type, count, words) == MESSAGE_FULL) {
         if (interrupt_active())
             break;
-        task_delay(CONTROLLER_RETRY_TICKS);
+        os_time_dly(CONTROLLER_RETRY_TICKS);
     }
 }
 
@@ -44,7 +45,7 @@ static int post_command(LmpConnection *connection, int count, va_list args)
     MessageResult result;
     while ((result = task_post(controller_name, CONTROLLER_LINK_COMMAND, count + 1, words)) ==
            MESSAGE_FULL)
-        task_delay(CONTROLLER_RETRY_TICKS);
+        os_time_dly(CONTROLLER_RETRY_TICKS);
     return result;
 }
 
@@ -103,7 +104,7 @@ MessageResult controller_post_link(RadioLink *link, int count, ...)
            MESSAGE_FULL) {
         if (interrupt_active() || !strcmp(task_current_name(), controller_name))
             break;
-        task_delay(CONTROLLER_RETRY_TICKS);
+        os_time_dly(CONTROLLER_RETRY_TICKS);
     }
     return result;
 }

@@ -481,7 +481,7 @@ def test_mail_retry(elf, app):
             require(attempts[cpu] == [(buffer, cpu.at("controller_name"), message[0], args)]*3,
                     f"{name} must retry the same stack message twice")
         require(pair.factory.read(queue+PENDING, "I") == (112 + len(message),), "Queued retry")
-        run(worker, "task_delay", 1)
+        run(worker, "os_time_dly", 1)
         for i in range(1, 8):
             receive(0x400002, i, *range(1, 15))
         receive(*message)

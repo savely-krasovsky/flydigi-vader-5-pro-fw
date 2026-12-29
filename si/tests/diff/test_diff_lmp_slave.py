@@ -48,7 +48,7 @@ def incoming(elf, app):
     link = open_link(pair, 0, 1)
     for cpu in pair.both:
         cpu.regs[RANDOM] = RANDOM_WORD
-        cpu.hook(cpu.symbols["task_delay"],
+        cpu.hook(cpu.symbols["os_time_dly"],
                  lambda ticks, *_, m=cpu: m.events.append(("delay", ticks)))
     notify(pair, link, 1, 1)
     require(process(pair, b"\x66") == (0, 63), "Wait for host")

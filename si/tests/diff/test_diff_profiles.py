@@ -189,7 +189,7 @@ def test_profiles(elf, app):
                 "Restored mode")
 
     for cpu in pair.both:
-        cpu.hook("task_delay",
+        cpu.hook("os_time_dly",
                  lambda ticks, *_, cpu=cpu: cpu.events.append(("delay", ticks)))
     # Where profiles_save finds each member in the random state.
     key, address, peer_option, delay = (field(f"Controller.{name}") for name in

@@ -3,7 +3,6 @@
 #include "btstack/commands.h"
 #include "btstack/hci.h"
 #include "apps/gamepad/profile/notification.h"
-#include "kernel/task.h"
 #include "storage/update.h"
 #include "apps/gamepad/power/battery.h"
 #include "system/connection.h"
@@ -11,6 +10,7 @@
 #include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/rumble_profile.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -184,7 +184,7 @@ static void fragment(void)
  * update must send its own reply before resuming USB. */
 static uint16_t verify_image(void)
 {
-    task_delay(VERIFY_DELAY);
+    os_time_dly(VERIFY_DELAY);
     const SerialFrame *frame = serial_link.request;
     serial_link.length = frame->length;
     SerialFrame *reply = &serial_link.reply;
@@ -202,7 +202,7 @@ static uint16_t verify_image(void)
     /* The update task can publish completion while the reply is being
      * assembled. Sample its status again after writing the header. */
     for (uint8_t i = 0; i < STATUS_ATTEMPTS && !update_status(); i++)
-        task_delay(STATUS_DELAY);
+        os_time_dly(STATUS_DELAY);
     frame = serial_link.request;
     for (unsigned i = 0; i < HEADER_SIZE + STATUS_SIZE; ++i)
         reply->bytes[i] = frame->bytes[i];

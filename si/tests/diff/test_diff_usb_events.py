@@ -50,7 +50,7 @@ def acknowledge(cpu, worker):
     wait = core.pc
     owner, = cpu.read(RUNNING, "I")
     cpu.write(RUNNING, "I", worker)
-    delay = cpu.symbols["task_delay"]
+    delay = cpu.symbols["os_time_dly"]
     core.set_reg("sp", 0x21000)
     core.set_reg("rets", RETURN)
     core.pc = cpu.symbols["mass_task"]

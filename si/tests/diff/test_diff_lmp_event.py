@@ -56,7 +56,7 @@ def test_lmp_event(elf, app):
                         "Initialize the pending queue before yielding")
                 machine.write(classic("stage", 1), "B", 10)
 
-        cpu.hook(cpu.symbols["task_delay"], wait)
+        cpu.hook(cpu.symbols["os_time_dly"], wait)
         cpu.write(at("page_request", "name_request"), "B", 1)
         cpu.write(at("hci_info", "default_policy"), "B", 5)
     notify(pair, first, 1, reads=[4, 8, 0])
@@ -190,7 +190,7 @@ def test_page(elf, app):
             machine.events.append(("master", master))
 
         cpu.write(at("page_request", "name_request"), "B", 1)
-        cpu.hook(cpu.symbols["task_delay"], delayed)
+        cpu.hook(cpu.symbols["os_time_dly"], delayed)
         cpu.hook(cpu.symbols["lmp_master"], start)
     notify(pair, second, 1, reads=[4, 8, 0])
     require(("master", SECOND) in pair.factory.events, "Read the page request after yielding")

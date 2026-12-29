@@ -25,7 +25,7 @@ class Hid(Endpoint):
         self.records = {122: bytes(192), 125: bytes(16)}
         self.hook("records_read", self.read_record)
         self.hook("records_write", self.write_record)
-        self.hook("task_delay",
+        self.hook("os_time_dly",
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook(HCI_SEND, self.hci)
         self.write(at("send_packet"), "I", HCI_SEND)

@@ -3,14 +3,14 @@
 #include "btstack/acl_reply.h"
 #include "btstack/host_state.h"
 #include "btstack/le_session.h"
-#include "kernel/task.h"
 #include "system/connection.h"
+#include "system/os/os_api.h"
 
 _Static_assert(ATT_VALUE + sizeof le_session.advertisement.text < ATT_READ_CAPACITY, "Full name");
 
 void att_update_parameters(void)
 {
-    task_delay(1);
+    os_time_dly(1);
     le_request_parameters();
 }
 

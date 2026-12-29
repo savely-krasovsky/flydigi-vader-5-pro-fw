@@ -6,7 +6,6 @@
 #include "btctrler/search.h"
 #include "btstack/commands.h"
 #include "btstack/host_init.h"
-#include "kernel/task.h"
 #include "apps/gamepad/include/bluetooth_events.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/connection_policy.h"
@@ -14,6 +13,7 @@
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 
 enum { INQUIRY_AND_PAGE_SCAN = 3 };
 enum { INQUIRY_WITH_EXTENDED_RESPONSE = 2, INTERLACED_SCAN = 1 };
@@ -51,22 +51,22 @@ unsigned bluetooth_connect(void)
 static void configure_scan(void)
 {
     hci_command(&hci_commands[WRITE_INQUIRY_MODE], INQUIRY_WITH_EXTENDED_RESPONSE);
-    task_delay(1);
+    os_time_dly(1);
     hci_command(&hci_commands[WRITE_DEFAULT_LINK_POLICY],
                 LINK_POLICY_ROLE_SWITCH | LINK_POLICY_SNIFF);
     hci_command(&hci_commands[WRITE_PAGE_TIMEOUT], PAGE_TIMEOUT_SLOTS);
-    task_delay(1);
+    os_time_dly(1);
     hci_command(&hci_commands[WRITE_ACCEPT_TIMEOUT], ACCEPT_TIMEOUT_SLOTS);
     hci_command(&hci_commands[WRITE_INQUIRY_SCAN_ACTIVITY], INQUIRY_SCAN_INTERVAL_SLOTS,
                 INQUIRY_SCAN_WINDOW_SLOTS);
     hci_command(&hci_commands[WRITE_INQUIRY_SCAN_TYPE], INTERLACED_SCAN);
-    task_delay(1);
+    os_time_dly(1);
     hci_command(&hci_commands[WRITE_PAGE_SCAN_ACTIVITY], PAGE_SCAN_INTERVAL_SLOTS,
                 PAGE_SCAN_WINDOW_SLOTS);
     hci_command(&hci_commands[WRITE_PAGE_SCAN_TYPE], INTERLACED_SCAN);
-    task_delay(1);
+    os_time_dly(1);
     hci_command(&hci_commands[WRITE_INQUIRY_TX_POWER], 0);
-    task_delay(1);
+    os_time_dly(1);
 }
 
 static void start_classic(void)
@@ -89,7 +89,7 @@ static void start_classic(void)
             bluetooth_connect();
     } else if (mode_state()->mode == MODE_SWITCH) {
         enum { SETTLE_TICKS = 10, PAGE_MS = 1400, RETRY_TICKS = 200 };
-        task_delay(SETTLE_TICKS);
+        os_time_dly(SETTLE_TICKS);
         link_flags_set(SWITCH_PAGE);
         link_flags_set(PEER_CONNECTING);
         uint8_t peer[BT_ADDRESS_BYTES];

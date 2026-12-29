@@ -6,13 +6,13 @@
 #include "btstack/channels.h"
 #include "btstack/commands.h"
 #include "btstack/hci.h"
-#include "kernel/task.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/state/flags.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 
 /* The command carries sixteen octets of PIN whatever its length is. The
@@ -59,15 +59,15 @@ static void connection_complete(const HciConnectionComplete *event)
         return;
     }
 
-    task_delay(1);
+    os_time_dly(1);
     if (skips_authentication(event)) {
         channels_open_hid();
         return;
     }
-    task_delay(6);
+    os_time_dly(6);
     if (mode_state()->mode == MODE_BLUETOOTH) {
         hci_command(&hci_commands[WRITE_LINK_POLICY], connection_state()->handle, EVERY_POLICY);
-        task_delay(2);
+        os_time_dly(2);
     }
     if (connection_policy()->link_pending)
         hci_command(&hci_commands[REQUEST_AUTHENTICATION], connection_state()->handle);
@@ -131,7 +131,7 @@ static void encryption_changed(const HciLinkStatus *event)
     if (event->handle[0] != connection_state()->handle ||
         mode_state()->request != OUTGOING_CONNECTION)
         return;
-    task_delay(SETTLE_TICKS);
+    os_time_dly(SETTLE_TICKS);
     channels_open_hid();
     if ((mode_state()->mode == MODE_SWITCH || mode_state()->mode == MODE_BLUETOOTH) &&
         mode_state()->flags & CONNECT_REQUEST) {

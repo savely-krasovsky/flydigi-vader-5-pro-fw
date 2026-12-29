@@ -6,7 +6,6 @@
 #include "driver/charger_detect.h"
 #include "driver/shutdown.h"
 #include "apps/gamepad/input/gamepad.h"
-#include "kernel/task.h"
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/state/cable.h"
 #include "system/connection.h"
@@ -17,6 +16,7 @@
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/settings.h"
 #include "apps/gamepad/usb/hid.h"
+#include "system/os/os_api.h"
 
 /* Home was held for this long before its release. */
 enum { PRESS_TICKS = 2 };
@@ -25,7 +25,7 @@ enum { SUSPEND_TICKS = 2, VENDOR_DETACH_TICKS = 10 };
 static void save_and_reset(PendingMode action)
 {
     records_save_mode(action);
-    task_delay(1);
+    os_time_dly(1);
     mode_reset();
 }
 
@@ -47,7 +47,7 @@ static void cable_removed(void)
         if (report_flags_test(SWITCH_DETACH) || report_flags_test(SWITCH_SUSPEND)) {
             report_flags_clear(SWITCH_DETACH);
             report_flags_clear(SWITCH_SUSPEND);
-            task_delay(SUSPEND_TICKS);
+            os_time_dly(SUSPEND_TICKS);
             link_queue_power_off();
             return;
         }
@@ -58,7 +58,7 @@ static void cable_removed(void)
             return;
         }
         if (cable_state()->phase < CABLE_CONFIRMED) {
-            task_delay(1);
+            os_time_dly(1);
             mode_reset();
             return;
         }
@@ -66,7 +66,7 @@ static void cable_removed(void)
         /* The Switch path samples the vendor session twice after detach. */
         if (link_flags_test(VENDOR_SESSION)) {
             if (link_flags_test(VENDOR_SESSION)) {
-                task_delay(VENDOR_DETACH_TICKS);
+                os_time_dly(VENDOR_DETACH_TICKS);
                 mode_reset();
             }
         }
@@ -114,7 +114,7 @@ void cable_tick(void)
         cable_removed();
         return;
     }
-    task_delay(1);
+    os_time_dly(1);
     if (!cable_state()->linked) {
         cable_button();
     } else if (link_flags_test(USB_HOST)) {

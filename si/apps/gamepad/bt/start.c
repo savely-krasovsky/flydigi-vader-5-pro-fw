@@ -4,12 +4,12 @@
 #include "apps/gamepad/task_state.h"
 #include "driver/charger_detect.h"
 #include "apps/gamepad/input/gamepad.h"
-#include "kernel/task.h"
 #include "apps/gamepad/state/connection_policy.h"
 #include "apps/gamepad/lighting/indicator.h"
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/settings.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 
 /* Restore the link without setting CONNECT_REQUEST. */
@@ -133,7 +133,7 @@ void bluetooth_start(void)
     } else {
         select_startup();
     }
-    task_delay(1);
+    os_time_dly(1);
     if (!mode_state()->pending)
         link_post(BT_START);
 }

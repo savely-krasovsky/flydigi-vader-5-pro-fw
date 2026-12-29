@@ -19,7 +19,7 @@ class Server(LeHost):
         super().__init__(**kwargs)
         self.write(at("send_packet"), "I", HCI_SEND)
         self.hook(HCI_SEND, self.transmit)
-        self.hook("task_delay",
+        self.hook("os_time_dly",
                   lambda ticks, *_: self.events.append(("delay", ticks)))
 
     def transmit(self, kind, address, size, _):

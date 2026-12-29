@@ -218,7 +218,7 @@ class RemoteStart(Machine):
             ("malloc", lambda size, *_: SEM if size == 80 else 0),
             ("semaphore_create", lambda *_: 0),
             ("task_post", self.post),
-            ("task_delay", self.delay),
+            ("os_time_dly", self.delay),
             ("semaphore_wait", self.wait),
             ("task_cancel", self.cancel),
             ("free", self.release),

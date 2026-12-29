@@ -5,6 +5,7 @@
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "system/app_state.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 AppRegistry app_state;
@@ -162,7 +163,7 @@ int start_app(struct intent *intent)
     MessageResult status;
     while ((status = task_post(core_name, APP_MESSAGE | app_state.sequence, REQUEST_WORDS, args)) ==
            MESSAGE_FULL)
-        task_delay(1);
+        os_time_dly(1);
     if (status == MESSAGE_OK) {
         while (semaphore_wait(done, APP_TIMEOUT_TICKS) != WAIT_OK) {
             if (task_cancel(core_name, APP_MESSAGE | app_state.sequence) == MESSAGE_OK ||

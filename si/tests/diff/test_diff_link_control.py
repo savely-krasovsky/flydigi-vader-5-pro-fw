@@ -62,7 +62,7 @@ def test_link_control(elf, app):
     # cannot enqueue a second detach for the same peer.
     for cpu in pair.both:
         cpu.write(DATA, "I6s", 0xcfe, PEER)
-        cpu.hook(cpu.symbols["task_delay"],
+        cpu.hook(cpu.symbols["os_time_dly"],
                  lambda ticks, *_, m=cpu: m.events.append(ticks))
     for expected in (b"\x0e\x13", None):
         pair.call("lmp_command", DATA)

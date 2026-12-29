@@ -1,8 +1,8 @@
 #include "apps/gamepad/state/peers.h"
-#include "kernel/task.h"
 #include "apps/gamepad/include/records.h"
 #include "system/connection.h"
 #include "apps/gamepad/state/mode_state.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -68,7 +68,7 @@ void profiles_save(void)
         default:
             break;
     }
-    task_delay(1);
+    os_time_dly(1);
 }
 
 void peers_select(const ClassicPeer *peer)

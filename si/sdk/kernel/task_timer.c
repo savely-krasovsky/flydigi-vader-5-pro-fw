@@ -7,6 +7,7 @@
 #include "kernel/timer_list.h"
 #include "kernel/timer_state.h"
 #include "kernel/trace.h"
+#include "system/os/os_api.h"
 
 static void post_timer(Timer *timer)
 {
@@ -161,7 +162,7 @@ static void cancel(uint16_t id)
     if (timer) {
         interrupt_unlock();
         while (timer->posting)
-            task_delay(1);
+            os_time_dly(1);
         interrupt_lock();
         timer->cancelled = 1;
     }

@@ -14,9 +14,9 @@
 #include "kernel/buffer.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
-#include "kernel/task.h"
 #include "kernel/task_timer.h"
 #include "kernel/trace.h"
+#include "system/os/os_api.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -29,7 +29,7 @@ void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, u
 {
     lmp_emit_event(HCI_EVENT_CONNECTION_COMPLETE, page_complete_fields, status, handle,
                    link->address, type, 0);
-    task_delay(1);
+    os_time_dly(1);
 }
 
 void lmp_role_open(LmpConnection *connection)
@@ -132,7 +132,7 @@ static void report_detach(LmpConnection *connection)
         connection->detaching = 1;
         lmp_emit_event(HCI_EVENT_DISCONNECTION_COMPLETE, "1H1", 0, connection->handle,
                        connection->error);
-        task_delay(2);
+        os_time_dly(2);
     } else if (connection->state & CONNECTING) {
         connection->detaching = 1;
         connection->state &= ~CONNECTING;
@@ -156,14 +156,14 @@ void lmp_release_connections(void)
             continue;
         release_services(connection);
         if (!release_pending(connection)) {
-            task_delay(2);
+            os_time_dly(2);
             continue;
         }
         report_detach(connection);
         RadioLink *link = connection->link;
         if (!link || !list_empty(&link->received))
             continue;
-        task_delay(RELEASE_TICKS);
+        os_time_dly(RELEASE_TICKS);
         link = connection->link;
         connection->link = NULL;
         radio_link_release(link);

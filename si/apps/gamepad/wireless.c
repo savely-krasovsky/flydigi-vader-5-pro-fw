@@ -11,6 +11,7 @@
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/peers.h"
 #include "apps/gamepad/settings/settings.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 
 static void pairing_reset(void)
@@ -24,7 +25,7 @@ void mode_pair(void)
 {
     if (connection_state()->disconnect_pending) {
         bluetooth_disconnect();
-        task_delay(1);
+        os_time_dly(1);
     }
     records_save_mode(PENDING_PAIR);
     pairing_reset();

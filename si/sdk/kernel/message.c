@@ -4,6 +4,7 @@
 #include "kernel/interrupt.h"
 #include "kernel/mailbox.h"
 #include "kernel/semaphore.h"
+#include "kernel/task.h"
 #include <stdarg.h>
 
 /* Take a message from the queue. Words that do not fit stay in it. */

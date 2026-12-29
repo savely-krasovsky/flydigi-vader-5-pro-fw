@@ -14,6 +14,7 @@
 #include "system/event_hooks.h"
 #include "system/event_queue.h"
 #include "system/event_registry.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -65,7 +66,7 @@ static void deliver(Listener *listener, Semaphore *completion)
         MessageResult result =
             task_post(listener->task, MESSAGE_CALLBACK | listener->id, CALL_WORDS, args);
         if (result == MESSAGE_FULL) {
-            task_delay(RETRY_TICKS);
+            os_time_dly(RETRY_TICKS);
             continue;
         }
         if (result == MESSAGE_OK) {

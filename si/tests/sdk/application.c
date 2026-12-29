@@ -1,7 +1,10 @@
 #include "compat/field.h"
 #include "system/app_core.h"
+#include "system/os/os_api.h"
 #include "system/task.h"
 #include <stdint.h>
+
+_Static_assert(_Generic(&os_time_dly, void (*)(int): 1, default: 0), "os_time_dly");
 
 /* AC63 2.1.0 added a core selector in the padding byte after prio. */
 _Static_assert(sizeof(struct task_info) == 12 && _Alignof(struct task_info) == 4, "task table");

@@ -5,6 +5,7 @@
 #include "storage/update.h"
 #include "storage/update_flash.h"
 #include "storage/updater.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -97,7 +98,7 @@ static int verify(void)
             update_read(buffer, address, length);
             crc = updater.session->compute(crc, buffer, length);
             if (++reads >= READS_PER_YIELD) {
-                task_delay(1);
+                os_time_dly(1);
                 reads = 0;
             }
             remaining -= length;

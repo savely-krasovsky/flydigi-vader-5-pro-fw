@@ -7,7 +7,7 @@
 #include "btctrler/lmp_handle.h"
 #include "btctrler/lmp_opcode.h"
 #include "kernel/fault.h"
-#include "kernel/task.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 LmpConnection connections[BR_EDR_LINKS];
@@ -25,7 +25,7 @@ void lmp_detach(LmpConnection *connection, uint8_t reason)
     connection->state |= DETACH_SENT;
     connection->error = reason;
     lmp_request(connection, "11", LMP_DETACH, reason);
-    task_delay(LMP_DETACH_TICKS);
+    os_time_dly(LMP_DETACH_TICKS);
 }
 
 void lmp_setup_complete(LmpConnection *connection)

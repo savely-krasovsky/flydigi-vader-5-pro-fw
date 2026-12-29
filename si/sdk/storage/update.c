@@ -2,12 +2,12 @@
 #include "driver/p33.h"
 #include "kernel/heap.h"
 #include "kernel/message.h"
-#include "kernel/task.h"
 #include "kernel/task_config.h"
 #include "kernel/task_timer.h"
 #include "storage/update_flash.h"
 #include "storage/update_task.h"
 #include "storage/updater.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 Updater updater;
@@ -48,7 +48,7 @@ int update_wait(void)
     enum { POLL_TICKS = 2, MAX_POLLS = 100 };
     uint8_t retries = 0;
     while (!updater.ready) {
-        task_delay(POLL_TICKS);
+        os_time_dly(POLL_TICKS);
         if (++retries > MAX_POLLS) {
             updater.ready = 0;
             return 1;

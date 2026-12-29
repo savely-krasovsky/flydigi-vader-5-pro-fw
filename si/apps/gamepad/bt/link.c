@@ -11,6 +11,7 @@
 #include "apps/gamepad/state/mode_state.h"
 #include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/state/peers.h"
+#include "system/os/os_api.h"
 
 enum {
     PAIRING_REQUESTED = 2, /* board_pairing() */
@@ -41,7 +42,7 @@ void link_queue_power_off(void)
 bool link_pairing_held(void)
 {
     if (++task_state.mode_delay == 1)
-        task_delay(PAIR_DEBOUNCE_TICKS);
+        os_time_dly(PAIR_DEBOUNCE_TICKS);
     return task_state.mode_delay >= PAIR_TICKS;
 }
 

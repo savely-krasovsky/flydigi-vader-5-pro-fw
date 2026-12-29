@@ -122,7 +122,7 @@ def compare(elf, app):
     # other call remains on its original stack through another two retries.
     messages.append(short_event)
     run(second, "Short event accepted", status=0)
-    run(receiver, "task_delay", 17)
+    run(receiver, "os_time_dly", 17)
     receive()
     run(receiver, "Before long retry")
     run(receiver, "Only three words free")
@@ -134,7 +134,7 @@ def compare(elf, app):
         require(log[first] == [(tick, long_event) for tick in (MAX-2, MAX, 1, 3, 5)] and
                 log[second] == [(tick, short_event) for tick in (MAX-2, MAX, 1)],
                 "Mailbox retry times and arguments")
-    run(receiver, "task_delay", 1)
+    run(receiver, "os_time_dly", 1)
 
     # The controller cannot wait on its own full mailbox. A rejected
     # write must leave the remaining tail available to the reader.
@@ -148,7 +148,7 @@ def compare(elf, app):
     # Cancel a message after the receiver has peeked at its header and
     # before it can drain the record with interrupts masked.
     send(first, short_event, accepted=True)
-    run(receiver, "task_delay", 1)
+    run(receiver, "os_time_dly", 1)
     for machine in pair.both:
         cpu = machine.cpu
         cpu.set_reg("rets", cpu.pc)
@@ -170,13 +170,13 @@ def compare(elf, app):
     messages.popleft()
     run(first, "task_cancel", NAME, LINK_EVENT, status=0)
     for machine in pair.both:
-        require(machine.invoke("task_delay", 1, allow_idle=True) is None,
+        require(machine.invoke("os_time_dly", 1, allow_idle=True) is None,
                 "Receiver must wait again after cancellation")
     pair.check("Recheck cancelled message")
     run(first, "Wake sender after cancellation")
     send(first, long_event, accepted=True)
     messages.popleft()
-    run(receiver, "task_delay", 1, status=DELIVERED)
+    run(receiver, "os_time_dly", 1, status=DELIVERED)
     require(original.read(STORAGE, "4I") == long_event, "Replacement message")
 
     # Deleting the receiver while it is blocked must remove it from

@@ -43,7 +43,7 @@ class Board(Stacks):
         self.hook(HCI_SEND, self.hci_send)
         self.write(at("send_packet"), "I", HCI_SEND)
         if mock_delays:
-            self.hook(self.symbols["task_delay"],
+            self.hook(self.symbols["os_time_dly"],
                       lambda ticks, *_: self.event("delay", ticks))
         self.queue_events = queue_events
         if not queue_events:

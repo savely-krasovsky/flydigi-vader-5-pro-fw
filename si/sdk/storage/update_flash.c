@@ -7,10 +7,10 @@
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include "kernel/log.h"
-#include "kernel/task.h"
 #include "storage/update.h"
 #include "storage/update_task.h"
 #include "storage/updater.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 #define UPDATE_INFO(...) BR23_INFO(log_tag_const_i_UPDATE, __VA_ARGS__)
@@ -42,7 +42,7 @@ static void erase_blocks(uint32_t address, unsigned blocks)
         flash_erase(FLASH_BLOCK, address);
         address += FLASH_BLOCK_BYTES;
         if (i + 1 < blocks)
-            task_delay(1);
+            os_time_dly(1);
     }
 }
 
@@ -55,7 +55,7 @@ static void erase_sectors(uint32_t address, unsigned sectors)
         flash_erase(FLASH_SECTOR, address);
         address += FLASH_SECTOR_BYTES;
         if (i + 1 < sectors)
-            task_delay(1);
+            os_time_dly(1);
     }
 }
 
@@ -102,7 +102,7 @@ void update_erase(uint32_t start, unsigned length)
             length -= FLASH_SECTOR_BYTES;
             if (length < FLASH_SECTOR_BYTES)
                 break;
-            task_delay(1);
+            os_time_dly(1);
         }
     }
 

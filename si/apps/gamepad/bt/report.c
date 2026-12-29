@@ -3,7 +3,6 @@
 #include "btstack/hid_input.h"
 #include "apps/gamepad/input/reports.h"
 #include "kernel/heap.h"
-#include "kernel/task.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
 #include "apps/gamepad/state/connection_policy.h"
@@ -13,6 +12,7 @@
 #include "system/pacing.h"
 #include "apps/gamepad/state/report_timing.h"
 #include "apps/gamepad/usb/hid.h"
+#include "system/os/os_api.h"
 #include <stddef.h>
 
 enum { INTERVAL_MIN = 2, INTERVAL_MAX = 4 };
@@ -24,7 +24,7 @@ enum { XBOX_PACKET_CAPACITY = 50 };
 
 static void wait_interval(int ticks)
 {
-    task_delay(ticks);
+    os_time_dly(ticks);
     int32_t left = report_timing()->timeout;
     /* Form the difference before selecting the saturated result. */
     int32_t rest = (int32_t)((uint32_t)left - (uint32_t)ticks);
@@ -37,15 +37,15 @@ void report_delay(void)
     if (interval >= INTERVAL_MIN) {
         wait_interval((interval < INTERVAL_MAX ? interval : INTERVAL_MAX) + 1);
     } else {
-        task_delay(1);
+        os_time_dly(1);
         int32_t timeout = report_timing()->timeout;
         report_set_timeout(timeout ? (int32_t)((uint32_t)timeout - 1) : 0);
         if (mode_state()->mode == MODE_SWITCH && !(++bluetooth_work.switch_divider & 1))
-            task_delay(1);
+            os_time_dly(1);
     }
     if (connection_policy()->wireless_ready && report_timing()->paused &&
         (mode_state()->mode == MODE_BLUETOOTH || mode_state()->mode == MODE_FIXED_CLOCK))
-        task_delay(2);
+        os_time_dly(2);
 }
 
 void hid_send_status(uint8_t status)
@@ -140,9 +140,9 @@ void report_send(void)
     /* The first packet and the next two use distinct pacing intervals. */
     if (!completed && sent) {
         if (sent <= 1)
-            task_delay(FIRST_REPORT_TICKS);
+            os_time_dly(FIRST_REPORT_TICKS);
         else if (sent <= EARLY_REPORTS)
-            task_delay(EARLY_REPORT_TICKS);
+            os_time_dly(EARLY_REPORT_TICKS);
     }
     if (mode_state()->mode == MODE_SWITCH)
         send_switch();

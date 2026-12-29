@@ -9,9 +9,9 @@
 #include "btstack/host_state.h"
 #include "btstack/le_bonding.h"
 #include "btstack/le_session.h"
-#include "kernel/task.h"
 #include "system/connection.h"
 #include "system/pacing.h"
+#include "system/os/os_api.h"
 
 static void disconnected(const HciDisconnection *event)
 {
@@ -48,7 +48,7 @@ static void le_connected(const HciLeConnection *event)
     le_peer_connected(event->address);
     le_bonding_select();
     connection_set_le_handle((LeHandle){bt_load16(event->link.handle) & HANDLE_MASK});
-    task_delay(1);
+    os_time_dly(1);
     le_peer_ready();
     host_state.driver->state = HOST_ACTIVE;
 }

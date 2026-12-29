@@ -1,7 +1,8 @@
 #ifndef SI_MESSAGE_H
 #define SI_MESSAGE_H
 
-#include "kernel/task.h"
+#include <stddef.h>
+#include <stdint.h>
 
 enum { MESSAGE_ARGUMENTS = 12, MESSAGE_USER_ARGUMENTS = 8 };
 enum { MESSAGE_USER = 0x100000, MESSAGE_CALLBACK = 0x300000 };
