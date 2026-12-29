@@ -10,7 +10,7 @@ from board import CONTROLLER, controller
 from machine import require
 from test_diff_endpoint import DATA, STATE, Endpoint
 from test_diff_usb import UsbCallbacks
-from usb import DEVICE, WORK
+from usb import ADDRESS, DEVICE, WORK
 
 REQUEST = WORK + field("UsbWorkspace.request")
 INDEX = DATA+160
@@ -96,9 +96,18 @@ def test_setup(elf, app):
 
 
 def test_standard(elf, app):
+    class LiveMode(Endpoint):
+        after_ep1 = None
+
+        def mmio(self, address, width, write, value):
+            if write and address == ADDRESS + 4 and self.after_ep1 is not None:
+                self.write(controller("mode"), "B", self.after_ep1)
+                self.after_ep1 = None
+            return super().mmio(address, width, write, value)
+
     replacement = None
     phase = DEVICE + field("UsbDevice.phase")
-    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STATE, 512)), Endpoint)
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STATE, 512)), LiveMode)
     for cpu in pair.both:
         cpu.write(DEVICE + field("UsbDevice.buffer"), "I", WORK)
         cpu.write(controller("endpoints"), "I", STATE)
@@ -175,6 +184,18 @@ def test_standard(elf, app):
                 cpu.write(controller("mode"), "B", mode)
                 cpu.write(controller("flags"), "I", 0)
             request(kind, cmd, length=length)
+
+    # SET_CONFIGURATION samples the mode after assigning EP1 IN its DMA buffer.
+    for before, after in ((10, 12), (12, 10), (18, 12), (12, 18)):
+        for cpu in pair.both:
+            cpu.write(controller("mode"), "B", before)
+            cpu.after_ep1 = after
+            cpu.regs[ADDRESS + 12] = 0
+        request(0, 9, value=1, length=0)
+        for cpu in pair.both:
+            require(cpu.after_ep1 is None, "EP1 IN opened")
+            expected = cpu.symbols["usb_aux_tx"] if after == 12 else 0
+            require(cpu.regs[ADDRESS + 12] == expected, "EP2 IN follows the new mode")
     return pair.results()
 
 
