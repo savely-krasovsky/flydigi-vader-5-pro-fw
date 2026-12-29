@@ -2,15 +2,6 @@
 #include "kernel/trace.h"
 #include <string.h>
 
-/* SI reserves 3 KiB for outgoing ACL packets and 12 KiB for incoming packets. */
-#define CONFIG_BT_TX_BUFF_SIZE (3 * 1024)
-#define CONFIG_BT_RX_BUFF_SIZE (12 * 1024)
-
-uint32_t acl_tx_pool[CONFIG_BT_TX_BUFF_SIZE / sizeof(uint32_t)]
-    __attribute__((section(".bredr_tx_bulk")));
-uint32_t acl_rx_pool[CONFIG_BT_RX_BUFF_SIZE / sizeof(uint32_t)]
-    __attribute__((section(".bredr_rx_bulk")));
-
 LinkQuota acl_rx_quotas[BR_EDR_LINKS];
 Semaphore acl_tx_ready;
 

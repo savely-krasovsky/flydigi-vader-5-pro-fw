@@ -30,6 +30,8 @@ class MonitorBoard(SdBoot, Contexts):
 def test_minimal(elf, binary):
     board = MonitorBoard(app=binary.read_bytes(), names=elf)
     cpu, symbols = board.cpu, board.symbols
+    require(symbols["acl_tx_pool"] == symbols["acl_tx_pool_end"] ==
+            symbols["acl_rx_pool"] == symbols["acl_rx_pool_end"], "Monitor reserves no ACL pools")
     monitor = symbols["monitor"]
     require(symbols["applications"] == monitor and
             symbols["applications_end"] == monitor + size("Application"), "Monitor registry")
