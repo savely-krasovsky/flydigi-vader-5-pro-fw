@@ -71,6 +71,7 @@ TELINK_MAKE = $(call PART_MAKE,telink) OUT="$(abspath $(OUT))" F5_SDK="$(abspath
               F5_BIN="$(abspath $(F5_BIN))"
 SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si" \
           $(if $(SDK_ROOT),SDK_ROOT="$(abspath $(SDK_ROOT))") \
+          $(if $(ROM_SCRIPT),ROM_SCRIPT="$(abspath $(ROM_SCRIPT))") \
           $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))")
 
 each = $(addprefix $(1)-,$(CHOSEN))
@@ -108,6 +109,7 @@ help:
 	@echo "  OUT=out                Where the build products go"
 	@echo "  SDK_ROOT=path          Use an external SI platform or an unpacked JieLi BR23 SDK"
 	@echo "  SDK_HEADERS_ONLY=1     Use JieLi headers with the installed BR23 libraries"
+	@echo "  ROM_SCRIPT=path        Select the SI board's mask ROM map independently of SDK_ROOT"
 	@echo "  BT_LIB_DIR=path        Use btstack.a and btctrler.a from a separate SI build"
 	@echo "  local.mk               Untracked settings of this machine, such as F5_TOOLS"
 

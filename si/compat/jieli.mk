@@ -33,9 +33,11 @@ BR23_LIB := $(patsubst %/,%,$(BR23_LIB))
 ifeq ($(wildcard $(BR23_LIB)/crypto_toolbox_Osize.a),)
 $(error Missing BR23 archives under $(JIELI). Set SDK_HEADERS_ONLY=1 to keep the installed pair)
 endif
-JIELI_ROM := $(JIELI)/cpu/br23/maskrom_stubs.ld
+# AC63 2.1 moved sfc_suspend into cpu.a. The SI flash driver still uses the
+# mask ROM entry, so a board can supply its own map with the new libraries.
+JIELI_ROM := $(abspath $(or $(ROM_SCRIPT),$(JIELI)/cpu/br23/maskrom_stubs.ld))
 ifeq ($(wildcard $(JIELI_ROM)),)
-$(error Missing $(JIELI_ROM). Set SDK_HEADERS_ONLY=1 to keep the installed libraries and ROM map)
+$(error Missing $(JIELI_ROM). Set ROM_SCRIPT to the board map or SDK_HEADERS_ONLY=1 for headers alone)
 endif
 KIT_INPUTS += $(BR23_LIB)/btctrler.a $(BR23_LIB)/crypto_toolbox_Osize.a $(JIELI_ROM)
 endif

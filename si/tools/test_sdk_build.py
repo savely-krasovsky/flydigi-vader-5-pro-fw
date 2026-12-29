@@ -167,6 +167,26 @@ def check_vendor_headers(root, env):
     assert result.returncode and "Set SDK_HEADERS_ONLY" in result.stderr, result.stderr
 
 
+def check_board_rom(root, env):
+    # AC63 2.x ships its archives in cpu/br23. Switching ROM maps must
+    # relink even when the selected map is older than the previous image.
+    kit, out = root / "stock", root / "out"
+    libs = kit / "cpu/br23/liba"
+    libs.mkdir(parents=True)
+    for name in ("btctrler.a", "crypto_toolbox_Osize.a"):
+        (libs / name).touch()
+    command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", f"OUT={out}",
+               str(out / ".sources")]
+    board = f"ROM_SCRIPT={PLATFORM}/linker/rom.ld"
+    subprocess.run([*command, board], cwd=ROOT / "si", env=env, check=True)
+    subprocess.run([*command, board, "-q"], cwd=ROOT / "si", env=env, check=True)
+    alternate = libs.parent / "maskrom_stubs.ld"
+    alternate.touch()
+    os.utime(alternate, (1, 1))
+    result = subprocess.run([*command, "-q"], cwd=ROOT / "si", env=env)
+    assert result.returncode == 1, "selecting another ROM map left the old link current"
+
+
 def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
@@ -216,6 +236,7 @@ def main():
         check_archives(si, env)
         check_prebuilt(si, env)
         check_vendor_headers(si.parent, env)
+        check_board_rom(si.parent, env)
     check_board(env)
 
 

@@ -6,6 +6,9 @@ __ram_code_end = ABSOLUTE(.);
 .classic_lmp_data : { *(.classic_lmp_data) }
 .classic_rf_data : { *(.classic_rf_data) }
 .data : { *(.clock_data .data .data.*) }
+/* AC63 2.x puts initialized controller data in a section named like BSS.
+ * It needs the reset copy from flash, outside the range cleared to zero. */
+.classic_lmp_bss : { *(.classic_lmp_bss) }
 
 /* BR23 places .hi_timer before .app. SI has no intervening CPU timer,
  * system configuration or FAT registrations. */

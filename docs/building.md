@@ -55,21 +55,21 @@ built libraries and two startup objects. `support.a` includes micro-ecc.
 default. SDK build tests and three native tests need the sources. To reuse
 just the SI Bluetooth pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`.
 
-An unpacked [JieLi AC63 0.4.0](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
+An unpacked [JieLi AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 supplies GPIO, SPI, charger, power, clock, initcall and HCI transport headers,
 the ROM map and two libraries. The [adapters](../si/compat/) still need
-`si/sdk/`. For Earphone 0.2.1 and AC63 `fdc018de`, keep the installed
-libraries and ROM map with `SDK_HEADERS_ONLY=1`.
+`si/sdk/`. To try only the headers, including Earphone 0.2.1, set
+`SDK_HEADERS_ONLY=1`. Keep a candidate build in a separate output directory.
 
 ```sh
-make TARGET=si SDK_ROOT=/path/to/fw-AC63_BT_SDK
-make TARGET=si SDK_ROOT=/path/to/earphone/sdk SDK_HEADERS_ONLY=1
+make -C si check-sdk-board SDK_ROOT=/path/to/ac63
+make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
 
-There are two `btctrler.a` files. The [link](../si/sdk.mk) uses SI's controller
-and selected routines from AC63. The Classic and LE link structures occupy
-144/304 bytes in SI, 136/300 in Earphone 0.2.1, 140/308 in Soundbox V006 and
-V007, and 216/388 in AC63 0.4.0.
+AC63 2.1 and later omit `sfc_suspend` from the ROM map. Add
+`ROM_SCRIPT=si/sdk/linker/rom.ld` to the second command to keep this board's
+ROM calls. The [SI controller](../si/sdk.mk) uses selected routines from
+AC63's `btctrler.a`. Its internal connection records differ between releases.
 
 For a standalone build keep `si/` and `tools/toolchain.env` together. Set
 `F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
@@ -77,9 +77,7 @@ and venv interpreter. To try a different application, see the
 [monitor](../si/tests/link/minimal/) and run
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 
-Before changing SDKs, run `make -C si check-sdk-board SDK_ROOT=/path/to/sdk`
-with the directory containing `include_lib/`. It compares SPI and charger
-settings and clock callback registrations built with both sets of headers.
+The board check compares SPI and charger settings and clock registrations.
 Check pin use separately. On this board SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/io.c).
 

@@ -148,7 +148,7 @@ endef
 
 # Replacing an external archive at the same path needs a new link only.
 BT_ID := $(if $(strip $(BT_LIB_DIR)),$(call input_id,$(wildcard $(BT_LIBS))))
-BUILD_LIST := $(strip $(APP_SOURCES) $(abspath $(BT_LIBS)) $(BT_ID))
+BUILD_LIST := $(strip $(APP_SOURCES) $(abspath $(BT_LIBS) $(ROM_SCRIPT)) $(BT_ID))
 ifneq ($(BUILD_LIST),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
 endif
