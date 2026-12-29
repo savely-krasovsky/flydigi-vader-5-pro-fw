@@ -128,19 +128,22 @@ register accesses, packets and application behaviour against the reference.
 
 ## Checking a clean build of the tag
 
-`REF_TOOLS` defaults to `F5_TOOLS`. Set it separately when testing new
-archives. A relative `REF_TOOLS` starts at the checkout root. The tag
-selects its own compiler version (20260730.1) from that directory and
-checks the SHA-256 of each library.
+`REF_TOOLS` defaults to `F5_TOOLS`. A relative `REF_TOOLS` starts at the
+checkout root. The tag selects its compiler (20260730.1) from that
+directory. For an offline reference build, point `REF_TOOLS` at the
+original installation as in the example above.
+
+The [tag's SDK rules](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/blob/si-reconstruction-v1/si/sdk/Makefile.inc)
+pin the two BR23 archives and three micro-ecc files independently of
+the current build. The script copies local files with matching SHA-256
+hashes into a temporary directory. The tag downloads any missing or
+different files there and checks all five hashes. Neither installation
+changes.
 
 Even with a fresh `OUT`, `make diff` can reuse the reference in `work/`.
 [CI](../../.github/workflows/ci.yml) caches it by tag. Before adopting a
 revision, test the reference build directly.
 
 ```sh
-REF_TOOLS=work/toolchain sh si/tools/reference.sh out/sdk-next/reference.bin
+REF_TOOLS=work/toolchain-next sh si/tools/reference.sh out/sdk-next/reference.bin
 ```
-
-If either archive changes, a fresh checkout needs the original archives
-as well. Before merging the upgrade, make sure setup and CI still supply
-them to the tag. Keep both the input and factory image checks.

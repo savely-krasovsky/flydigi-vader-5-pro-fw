@@ -6,8 +6,8 @@
 #
 # The ELF goes next to it, with the symbols of the same image. Needs Linux
 # x86-64 and what tools/setup.sh and make venv install. "make diff" runs it when
-# the image is missing. REF_TOOLS selects the original libraries and compiler
-# when testing an SDK update. Relative paths count from the checkout root.
+# the image is missing. REF_TOOLS selects the compiler and any locally
+# available inputs. Relative paths count from the checkout root.
 set -eu
 output=$1
 cd "$(dirname "$0")/../.."
@@ -20,9 +20,6 @@ if ! git rev-parse -q --verify "$tag^{commit}" >/dev/null; then
     exit 1
 fi
 tools=$(cd "${REF_TOOLS:-${F5_TOOLS:-work/toolchain}}" && pwd)
-for part in "$tools/br23/btctrler.a" "$tools/br23/crypto_toolbox_Osize.a" "$tools/micro-ecc/uECC.c"; do
-    [ -f "$part" ] || { echo "No $part. Set REF_TOOLS to the tools for $tag." >&2; exit 1; }
-done
 python=${PYTHON:-work/venv/bin/python}
 case $python in
     */*) python=$(cd "$(dirname "$python")" && pwd)/${python##*/} ;;
@@ -32,11 +29,20 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git archive -o "$tmp/si.tar" "$tag" si
 tar -xf "$tmp/si.tar" -C "$tmp"
-# The tag looks for the libraries in one directory of its own and checks their
-# hashes.
-mkdir -p "$tmp/work/si/lib"
-cp "$tools"/br23/*.a "$tmp/work/si/lib"
-cp -r "$tools/micro-ecc" "$tmp/work/si/lib"
+# The tag downloads missing files and checks all five hashes. Seed its
+# directory with matching local copies so an SDK upgrade cannot replace
+# the reference inputs and an unchanged installation works offline.
+lib=$tmp/work/si/lib
+mkdir -p "$lib/micro-ecc"
+for part in br23/btctrler.a br23/crypto_toolbox_Osize.a \
+            micro-ecc/uECC.c micro-ecc/uECC.h micro-ecc/LICENSE.txt; do
+    [ -f "$tools/$part" ] || continue
+    hash=$(awk -v key="${part##*/}_SHA" '$1 == key {print $3}' "$tmp/si/sdk/Makefile.inc")
+    actual=$(sha256sum "$tools/$part")
+    if [ "${actual%% *}" = "$hash" ]; then
+        cp "$tools/$part" "$lib/${part#br23/}"
+    fi
+done
 # Let the tag's Makefile choose its compiler version in the selected directory.
 unset MAKEFLAGS MFLAGS PI32_CLANG
 make -C "$tmp/si" -s -j"$(nproc)" SDK=1 OUT=out/sdk F5_TOOLS="$tools" PYTHON="$python" \
