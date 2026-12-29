@@ -25,7 +25,9 @@ CLEAN = {
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
     "usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
     "sdk/btstack/hci.c": '#include "include_lib/btstack/hci.h"\n#include "system/flags.h"\n',
-    "apps/gamepad/input/reports.c": '#include "apps/gamepad/input/reports.h"\n#include "usb/device.h"\n',
+    "apps/gamepad/usb/hid.c": '#include "usb/device.h"\n#include "apps/gamepad/feedback/rumble.h"\n',
+    "apps/gamepad/input/reports.c": '#include "apps/gamepad/input/reports.h"\n#include "apps/gamepad/usb/reports.h"\n',
+    "apps/gamepad/usb/reports.h": "#include <stdint.h>\n",
     "apps/gamepad/switch/report.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/input/reports.h"\n',
     "apps/gamepad/profile/report.c": '#include "apps/gamepad/profile/report.h"\n#include "include_lib/btstack/hci.h"\n',
     "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
@@ -67,6 +69,7 @@ def check_layer_rules():
                          ("sdk/btctrler/controller.c", "apps/gamepad/profile/report.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
                          ("sdk/btstack/hci.c", "apps/gamepad/bt/task.h"),
+                         ("apps/gamepad/usb/hid.c", "apps/gamepad/input/reports.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
         directory = check_layers.directory_of(name, check_layers.LAYERS)
         layer = check_layers.layer_of(directory, check_layers.LAYERS)

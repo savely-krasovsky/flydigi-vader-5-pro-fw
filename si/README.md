@@ -57,6 +57,7 @@ cannot depend on the tasks that run after startup.
 | transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
 | settings | `apps/gamepad/power` `apps/gamepad/settings` | battery readings and stored gamepad preferences |
 | outputs | `apps/gamepad/feedback` `apps/gamepad/lighting` | motors and LEDs |
+| USB profile | `apps/gamepad/usb` | gamepad USB interfaces, HID reports and setup requests |
 | link | `apps/gamepad/link` | the SPI exchange with Main |
 | input | `apps/gamepad/input` | buttons, sticks, motion and the reports made of them |
 | protocol | `apps/gamepad/switch` `apps/gamepad/profile` | the Switch commands, Flashplay mappings |
