@@ -21,9 +21,8 @@ static inline uint32_t classic_anchor_clock(uint32_t clock, uint8_t timing)
     return timing & TIMING_INITIALIZATION_2 ? clock ^ CLASSIC_CLOCK_TOP_BIT : clock;
 }
 
-/* Sample the live frame offset high word first. radio_clock_offset does this in
- * RAM, and must not gain a call into flash. */
-static inline __attribute__((always_inline)) uint32_t frame_clock_offset(const RadioFrame *frame)
+/* Sample the live frame offset high word first. */
+static inline uint32_t frame_clock_offset(const RadioFrame *frame)
 {
     uint32_t offset = (uint32_t)frame->clock_offset_high << 16;
     return offset | frame->clock_offset_low;
