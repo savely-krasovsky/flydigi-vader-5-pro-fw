@@ -1,5 +1,21 @@
-#include "sdk/btstack/services.h"
+#include "include_lib/btstack/sdp_database.h"
 #include "base/hid_items.h"
+#include "system/mode_state.h"
+#include <stddef.h>
+
+enum {
+    SWITCH_HID_SIZE = 382,
+    SWITCH_PNP_SIZE = 143,
+    XBOX_HID_SIZE = 570,
+    XBOX_PNP_SIZE = 133,
+};
+typedef struct {
+    uint8_t switch_records[SDP_SEQUENCE_HEADER + SWITCH_HID_SIZE + SWITCH_PNP_SIZE];
+    uint8_t xbox_records[SDP_SEQUENCE_HEADER + XBOX_HID_SIZE + XBOX_PNP_SIZE];
+} ClassicServices;
+
+_Static_assert(offsetof(ClassicServices, xbox_records) == 528 && sizeof(ClassicServices) == 1234,
+               "SDP records");
 
 /* Data elements in the SDP service database use big endian lengths and
  * integers. Lengths include encoded children but exclude the header. */
@@ -71,7 +87,7 @@
 #define BATTERY_INPUT REPORT(4), PAGE(6), USAGE(0x20), OCTET, INPUT(VARIABLE)
 #define XBOX_REPORT HID_GAMEPAD, GAMEPAD_INPUT, SYSTEM_INPUT, FORCE_FEEDBACK, BATTERY_INPUT, END_COLLECTION
 
-const ClassicServices sdp_services = {
+static const ClassicServices sdp_services = {
     .switch_records = {
         LONG_SEQUENCE(
             LONG_SEQUENCE(
@@ -118,12 +134,16 @@ const ClassicServices sdp_services = {
 // clang-format on
 
 _Static_assert(SIZE(SWITCH_REPORT) == 170 && SIZE(XBOX_REPORT) == 306, "wireless reports");
-_Static_assert(offsetof(ClassicServices, xbox_records) == 528 && sizeof(ClassicServices) == 1234,
-               "SDP records");
 
-/* The continuation offset belongs to the selected record. The fragment
- * index starts at zero again in every continuation packet. */
-uint8_t sdp_record_byte(const uint8_t *record, uint16_t offset, unsigned index)
+const SdpRecords *sdp_database(void)
 {
-    return record[offset + index];
+    static const SdpRecords xbox = {sdp_services.xbox_records, XBOX_HID_SIZE, XBOX_PNP_SIZE};
+    static const SdpRecords console = {sdp_services.switch_records, SWITCH_HID_SIZE,
+                                       SWITCH_PNP_SIZE};
+
+    if (mode_state()->mode == MODE_BLUETOOTH)
+        return &xbox;
+    if (mode_state()->mode == MODE_SWITCH)
+        return &console;
+    return NULL;
 }

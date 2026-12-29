@@ -92,9 +92,14 @@ length prefix wraps to zero.
 ## Classic
 
 [Signaling](../sdk/btstack/signaling.c) opens the SDP and HID channels. The local
-channel numbers start at 64. [SDP](../sdk/btstack/sdp.c) has a HID and a PnP
-[record](../sdk/btstack/services.c) for modes 18 and 19 and sends them in
-fragments of 64 bytes. [Tests](../tests/diff/test_diff_signaling.py)
+channel numbers start at 64. [Signaling tests](../tests/diff/test_diff_signaling.py)
+
+The [gamepad](../apps/gamepad/bt/sdp_database.c) supplies the HID and PnP
+records for modes 18 and 19. The [SDP server](../sdk/btstack/sdp.c) asks for the
+[records and sizes](../include_lib/btstack/sdp_database.h) at the start of
+each transfer and sends fragments of up to 64 bytes.
+The [SDP tests](../tests/diff/test_diff_sdp.py) reassemble the records and
+check the product IDs and HID report widths.
 
 * The legacy PIN is `0000`. The device has no input and no output for pairing.
 * An outgoing RFCOMM channel can be configured, but its number is a constant

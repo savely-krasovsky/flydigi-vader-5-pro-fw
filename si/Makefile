@@ -117,7 +117,7 @@ $(LINT_TARGETS): lint/%:
 	@$(CLANG_TIDY) --quiet --warnings-as-errors='*' $(TIDY_CHECKS) $* -- $(TIDY_FLAGS)
 # The service records nest macros that repeat their arguments. The checks that
 # walk the whole syntax tree do not get through them.
-lint/sdk/btstack/services.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
+lint/apps/gamepad/bt/sdp_database.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
 
 compile-commands:
 	@$(PYTHON) -B ../tools/compile-commands.py si $(LINTED) -- $(TIDY_FLAGS)

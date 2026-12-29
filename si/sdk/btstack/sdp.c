@@ -4,9 +4,9 @@
 #include "sdk/btstack/classic_session.h"
 #include "include_lib/btstack/hci.h"
 #include "include_lib/btstack/le_packet.h"
+#include "include_lib/btstack/sdp_database.h"
 #include "sdk/btstack/services.h"
 #include "system/connection.h"
-#include "system/mode_state.h"
 #include "system/pacing.h"
 #include <stdbool.h>
 
@@ -66,23 +66,11 @@ static void sdp_header(SdpReply *reply, unsigned length, uint8_t response)
     }
 }
 
-typedef struct {
-    const uint8_t *records;
-    uint16_t hid_size, pnp_size;
-} ModeRecords;
-
-static const ModeRecords xbox = {sdp_services.xbox_records, XBOX_HID_SIZE, XBOX_PNP_SIZE};
-static const ModeRecords console = {sdp_services.switch_records, SWITCH_HID_SIZE, SWITCH_PNP_SIZE};
-
 /* In another mode, or for another service, the last record stays selected. */
 static void select_record(unsigned service, uint8_t response)
 {
-    const ModeRecords *source;
-    if (mode_state()->mode == MODE_BLUETOOTH)
-        source = &xbox;
-    else if (mode_state()->mode == MODE_SWITCH)
-        source = &console;
-    else
+    const SdpRecords *source = sdp_database();
+    if (source == NULL)
         return;
 
     const uint8_t *record = source->records;
@@ -132,7 +120,7 @@ static void copy_fragment(SdpReply *reply, unsigned size)
     uint16_t offset = classic_session.sdp.offset;
     uint8_t *packet = (uint8_t *)reply;
     for (uint8_t i = 0; i < size; i++)
-        packet[DATA_OFFSET + i] = sdp_record_byte(record, offset, i);
+        packet[DATA_OFFSET + i] = record[offset + i];
 }
 
 void sdp_attributes(unsigned service, uint8_t response)
