@@ -3,12 +3,8 @@
 #include "include_lib/btctrler/bytes.h"
 #include "include_lib/btstack/commands.h"
 #include "include_lib/btctrler/hci_codes.h"
-#include "include_lib/btctrler/hci_command.h"
 #include "kernel/assert.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
-#include "system/peers.h"
 #include <stdarg.h>
 #include <string.h>
 
@@ -128,32 +124,6 @@ unsigned hci_command(const HciCommand *command, ...)
     BR23_ASSERT(length <= sizeof packet);
     send_packet(HCI_COMMAND, packet, length);
     return length;
-}
-
-unsigned bluetooth_connect(void)
-{
-    enum { ALLOW_ROLE_SWITCH = 1 };
-    /* The page scan repetition mode is R0 or R1. A clock offset counts only with
-     * its top bit set. */
-    enum { SCAN_R0 = 0, SCAN_R1 = 1, OFFSET_VALID = 0x8000, OFFSET = 0x6433 };
-    enum {
-        ALL_BASIC = HCI_DM1 | HCI_DH1 | HCI_DM3 | HCI_DH3 | HCI_DM5 | HCI_DH5,
-        SHORT_BASIC_OR_EDR = HCI_DM1 | HCI_DH1 | HCI_NO_LONG_EDR,
-        SHORT_BASIC_ONLY = HCI_NO_2_DH1 | HCI_NO_3_DH1 | HCI_NO_LONG_EDR
-    };
-    const uint8_t *peer = peers_state()->address;
-    link_flags_clear(PEER_CONNECTING);
-    switch (mode_state()->mode) {
-        case MODE_FIXED_CLOCK:
-            return hci_command(&create_connection, peer, ALL_BASIC, SCAN_R1, 0,
-                               OFFSET_VALID | OFFSET, ALLOW_ROLE_SWITCH);
-        case MODE_BLUETOOTH:
-            return hci_command(&create_connection, peer, SHORT_BASIC_OR_EDR, SCAN_R0, 0, 0,
-                               ALLOW_ROLE_SWITCH);
-        default:
-            return hci_command(&create_connection, peer, SHORT_BASIC_ONLY, SCAN_R0, 0, 0,
-                               ALLOW_ROLE_SWITCH);
-    }
 }
 
 unsigned bluetooth_disconnect(void)

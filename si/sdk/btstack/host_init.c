@@ -8,23 +8,9 @@
 #include "sdk/btstack/host_state.h"
 #include "sdk/btstack/le_session.h"
 #include "include_lib/btstack/product.h"
-#include "include_lib/btctrler/search.h"
 #include "kernel/message.h"
-#include "kernel/task.h"
 #include "kernel/task_config.h"
-#include "system/bluetooth_events.h"
 #include "system/connection.h"
-#include "system/flags.h"
-#include "system/mode_state.h"
-#include "system/pacing.h"
-#include "system/peers.h"
-
-enum { INQUIRY_AND_PAGE_SCAN = 3 };
-enum { INQUIRY_WITH_EXTENDED_RESPONSE = 2, INTERLACED_SCAN = 1 };
-/* 15 s and 29 s. */
-enum { PAGE_TIMEOUT_SLOTS = 24000, ACCEPT_TIMEOUT_SLOTS = 46400 };
-enum { INQUIRY_SCAN_INTERVAL_SLOTS = 4096, INQUIRY_SCAN_WINDOW_SLOTS = 18 };
-enum { PAGE_SCAN_INTERVAL_SLOTS = 512, PAGE_SCAN_WINDOW_SLOTS = 19 };
 
 /* The events the controller reports, one bit each: all that the
  * specification defines. */
@@ -32,66 +18,13 @@ enum { PAGE_SCAN_INTERVAL_SLOTS = 512, PAGE_SCAN_WINDOW_SLOTS = 19 };
 #define EVENT_MASK_HIGH 0x3fffffff
 #define LE_EVENT_MASK   0x1ff
 
-static void configure_scan(void)
+/* Incoming connections must see the active host before the application
+ * publishes the request. The transport can replace it before startup ends. */
+void host_activate(void)
 {
-    hci_command(&hci_commands[WRITE_INQUIRY_MODE], INQUIRY_WITH_EXTENDED_RESPONSE);
-    task_delay(1);
-    hci_command(&hci_commands[WRITE_DEFAULT_LINK_POLICY],
-                LINK_POLICY_ROLE_SWITCH | LINK_POLICY_SNIFF);
-    hci_command(&hci_commands[WRITE_PAGE_TIMEOUT], PAGE_TIMEOUT_SLOTS);
-    task_delay(1);
-    hci_command(&hci_commands[WRITE_ACCEPT_TIMEOUT], ACCEPT_TIMEOUT_SLOTS);
-    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_ACTIVITY], INQUIRY_SCAN_INTERVAL_SLOTS,
-                INQUIRY_SCAN_WINDOW_SLOTS);
-    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_TYPE], INTERLACED_SCAN);
-    task_delay(1);
-    hci_command(&hci_commands[WRITE_PAGE_SCAN_ACTIVITY], PAGE_SCAN_INTERVAL_SLOTS,
-                PAGE_SCAN_WINDOW_SLOTS);
-    hci_command(&hci_commands[WRITE_PAGE_SCAN_TYPE], INTERLACED_SCAN);
-    task_delay(1);
-    hci_command(&hci_commands[WRITE_INQUIRY_TX_POWER], 0);
-    task_delay(1);
-}
-
-static void start_classic(void)
-{
-    if (connection_state()->incoming == 1) {
-        connection_set_wireless_selected(1);
-        if (mode_state()->mode == MODE_BLUETOOTH)
-            configure_scan();
-        hci_command(&hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
-        /* The host is active before another task can see the request. */
-        volatile HciHost *host = host_state.driver;
-        host->command = HOST_FINISHED;
-        host->state = HOST_ACTIVE;
-        mode_state_set_request(INCOMING_CONNECTION);
-        return;
-    }
-
-    hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
-    mode_state_set_request(OUTGOING_CONNECTION);
-    if (!(mode_state()->flags & CONNECT_REQUEST)) {
-        link_flags_clear(SWITCH_PAGE);
-        if (connection_state()->connect_enabled)
-            bluetooth_connect();
-    } else if (mode_state()->mode == MODE_SWITCH) {
-        enum { SETTLE_TICKS = 10, PAGE_MS = 1400, RETRY_TICKS = 200 };
-        task_delay(SETTLE_TICKS);
-        link_flags_set(SWITCH_PAGE);
-        link_flags_set(PEER_CONNECTING);
-        uint8_t peer[BT_ADDRESS_BYTES];
-        read_page_address(peer);
-        radio_random_page(peer, PAGE_MS);
-        connection_set_retry_ticks(RETRY_TICKS);
-        connection_set_retry_phase(RETRY_PAGE);
-    } else {
-        mode_state_set_flags(mode_state()->flags & ~CONNECT_REQUEST);
-        if (connection_state()->connect_enabled) {
-            bluetooth_connect();
-            connection_set_retry_phase(RETRY_CONNECT);
-            connection_set_retry_ticks(0);
-        }
-    }
+    volatile HciHost *host = host_state.driver;
+    host->command = HOST_FINISHED;
+    host->state = HOST_ACTIVE;
 }
 
 /* An even step sends a command. The event that answers it advances the odd
@@ -128,8 +61,7 @@ static void startup_command(unsigned step)
             host_state.pending = 0;
             break;
         case STEP_ADDRESS:
-            peers_set_local_profile(classic_address_octet());
-            hci_set_address(peers_state()->local_address);
+            hci_set_address(classic_local_address());
             hci_command(&hci_commands[READ_BT_ADDRESS]);
             break;
         case STEP_BUFFER_SIZE:
@@ -185,11 +117,8 @@ void host_initialize(void)
 {
     unsigned step = host_state.driver->command;
     if (step == STEP_START) {
-        if (!peers_state()->flashplay.connect)
-            start_classic();
-        connection_set_wired_requested(0);
-        host_state.driver->command = HOST_FINISHED;
-        host_state.driver->state = HOST_ACTIVE;
+        host_configured();
+        host_activate();
         return;
     }
     if (step > STEP_START || step % 2)
@@ -248,22 +177,4 @@ void host_resume_advertising(const HciDisconnection *event)
 void host_start(void)
 {
     task_post(stack_name, HOST_START, 0, NULL);
-}
-
-void host_restart(void)
-{
-    connection_set_incoming(0);
-    pacing_set_interval(1);
-    connection_set_wireless_ready(0);
-    connection_set_hid_ready(0);
-    connection_set_disconnect_pending(0);
-    connection_set_reconnect(1);
-    link_flags_clear(PEER_LINKED);
-    connection_set_connect_enabled(0);
-    connection_set_connect_delay(0);
-    connection_set_wireless_selected(0);
-    connection_set_link_pending(0);
-    connection_set_reconnect_time(0);
-    mode_state_set_pending(RECONNECT_MODE);
-    host_start();
 }

@@ -1,4 +1,5 @@
 #include "apps/gamepad/bt/task.h"
+#include "apps/gamepad/bt/connect.h"
 #include "apps/gamepad/bt/cable.h"
 #include "apps/gamepad/bt/link.h"
 #include "apps/gamepad/bt/report.h"

@@ -1,5 +1,5 @@
 #include "apps/gamepad/reconnect.h"
-#include "include_lib/btstack/hci.h"
+#include "apps/gamepad/bt/connect.h"
 #include "system/flags.h"
 #include "system/mode_state.h"
 

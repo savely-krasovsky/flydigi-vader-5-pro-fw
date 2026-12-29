@@ -32,7 +32,6 @@ void hci_send_acl(const uint8_t *data, uint16_t size);
  * X        a block of that many words
  * Pointers are const uint8_t *, for N const char *. */
 unsigned hci_command(const HciCommand *command, ...);
-unsigned bluetooth_connect(void);
 unsigned bluetooth_disconnect(void);
 
 #endif

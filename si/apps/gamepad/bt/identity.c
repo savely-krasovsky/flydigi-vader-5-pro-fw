@@ -58,13 +58,19 @@ static const NameResponse gamepad_response = {1 + sizeof GENERIC_NAME, COMPLETE_
 static const NameResponse blank_response = {1 + sizeof BLANK_NAME, COMPLETE_NAME, BLANK_NAME};
 static const NameResponse switch_response = {1 + sizeof SWITCH_NAME, COMPLETE_NAME, SWITCH_NAME};
 
-uint8_t classic_address_octet(void)
+static uint8_t classic_address_octet(void)
 {
     if (mode_state()->mode == MODE_FIXED_CLOCK)
         return peers_state()->alternate ? PROFILE_ALTERNATE : PROFILE_PRIMARY;
     if (mode_state()->mode == MODE_BLUETOOTH)
         return PROFILE_BLUETOOTH;
     return PROFILE_SWITCH;
+}
+
+const uint8_t *classic_local_address(void)
+{
+    peers_set_local_profile(classic_address_octet());
+    return peers_state()->local_address;
 }
 
 const char *classic_local_name(void)

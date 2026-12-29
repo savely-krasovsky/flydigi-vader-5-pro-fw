@@ -1,4 +1,5 @@
 #include "apps/gamepad/user.h"
+#include "apps/gamepad/bt/connect.h"
 #include "apps/gamepad/board/power.h"
 #include "apps/gamepad/gamepad.h"
 #include "apps/gamepad/reconnect.h"

@@ -9,6 +9,7 @@ HID and SDP for Classic, GATT and pairing for Low Energy. It talks to the
 | Path | Files |
 | --- | --- |
 | Modes, pairing, reconnection, power off | [Bluetooth task](../apps/gamepad/bt/task.c) |
+| Scan parameters, outgoing pages and retries | [Gamepad link policy](../apps/gamepad/bt/connect.c) |
 | Startup commands, advertising after a disconnect | [host_init.c](../sdk/btstack/host_init.c) |
 | H4 packets and the host task | [host.c](../sdk/btstack/host.c) |
 | Commands | [hci.c](../sdk/btstack/hci.c), [commands.c](../sdk/btstack/commands.c) |
@@ -30,12 +31,18 @@ peer, `e7` for Xbox and `e9` for Switch. The LE address is the Classic one
 with 34 added to each of the last two octets.
 
 The mode can change during startup. The host asks the
-[application](../include_lib/btstack/product.h) for the address octet, local
+[application](../include_lib/btstack/product.h) for the local address,
 name, device class and extended inquiry response as it sends each command.
 The [LE profile](../apps/gamepad/bt/profile.c) supplies the
 advertising data and the fallback name for scan responses.
 [Startup tests](../tests/diff/test_diff_host_init.py) compare each HCI packet
 with the factory image.
+
+Once HCI setup finishes, the [gamepad](../apps/gamepad/bt/connect.c)
+chooses whether to wait for LE, enable Classic scans or page a peer. For
+an incoming connection it activates the host before publishing the request.
+The host activates the current transport again on return, since the
+application may have installed a new one.
 
 Create Connection uses the following parameters for each mode.
 

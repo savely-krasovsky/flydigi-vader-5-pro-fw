@@ -32,7 +32,7 @@ extern const uint8_t host_advertisement[22];
 
 /* The host asks for each part of the Classic identity when it sends the
  * corresponding command. The mode can change between commands. */
-uint8_t classic_address_octet(void);
+const uint8_t *classic_local_address(void);
 const char *classic_local_name(void);
 unsigned classic_device_class(void);
 /* The controller takes the first 240 bytes of the extended inquiry response. */

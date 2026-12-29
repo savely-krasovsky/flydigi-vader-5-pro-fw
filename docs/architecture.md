@@ -52,7 +52,8 @@ The SI [Bluetooth host](../si/sdk/btstack/) and
 [controller](../si/sdk/btctrler/) build as separate archives. Both tasks
 run on BR23 and pass HCI packets through [public headers](../si/include_lib/).
 The [gamepad](../si/apps/gamepad/bt/) supplies the product profile and
-handles serial commands. See [SDK revisions](../si/docs/sdk.md) for the
+handles serial commands. It [selects scans, pages and retries](../si/apps/gamepad/bt/connect.c)
+once the host has configured the controller. See [SDK revisions](../si/docs/sdk.md) for the
 external libraries and the procedure for updating them.
 
 ## Main
