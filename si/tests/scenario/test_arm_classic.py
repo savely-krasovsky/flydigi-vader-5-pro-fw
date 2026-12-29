@@ -16,6 +16,11 @@ from test_diff_discovery import ALARM, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER, SEAR
 from test_diff_exchange import EXCHANGE
 
 ACL, LMP = 2, 3
+# The directions in the mask of Main, and the report of each of the eight
+# that a pad can hold, clockwise from up.
+UP, RIGHT, DOWN, LEFT = (1 << bit for bit in range(4))
+HATS = {UP: 1, UP | RIGHT: 2, RIGHT: 3, RIGHT | DOWN: 4, DOWN: 5, DOWN | LEFT: 6, LEFT: 7,
+        LEFT | UP: 8}
 RX_IRQ = 27
 
 
@@ -34,6 +39,11 @@ def signal(code, identifier, *params):
 
 class Classic:
     """The peer exchanges packets with the two banks selected by the BR23."""
+
+    # The directions and the triggers that the last exchange held.
+    keys, triggers = 0, (0, 0)
+    # While a stick is off its centre the two images vouch for each other.
+    moved = False
 
     def __init__(self, main, source, mode, retained):
         self.mode = mode
@@ -59,7 +69,7 @@ class Classic:
         link = self.link
         ms = link.elapse()
         self.pressed = (ms // 10) & 1  # Main A
-        link.controls.sample((self.pressed << 4) | keys, (0, 0), None)
+        link.controls.sample((self.pressed << 4) | keys, self.triggers, None)
         result = link.poll()
         self.events.append(link.si.next_frame())
         return result
@@ -133,7 +143,7 @@ class Classic:
         self.fire(TIMEOUT, now)
         si.reads.clear()
 
-    def exchange(self, data=b"", *, llid=LMP, keys=0, status=None):
+    def exchange(self, data=b"", *, llid=LMP, keys=0, triggers=(0, 0), status=None):
         si, frame, bank = self.si, self.frame, self.bank
         # Complete any previous transmissions and alternate RX banks.
         si.write(frame+field("RadioFrame.tx_control"), "BB", 1, 1)
@@ -156,13 +166,22 @@ class Classic:
             self.check_input(packet)
         self.transfers.append(packets)
         self.bank ^= 1
+        # The reports above came from the sample of the tick before. Only now
+        # do the controls of this exchange replace it.
+        self.keys, self.triggers = keys, triggers
         return self.tick(keys)
 
     def check_input(self, packet):
+        if self.moved:
+            return
         # At the radio IRQ, the latest Main sample is the one from tick().
         axes = (0x8080, 0x7f7f) * 2
         if self.mode == BLUETOOTH:
-            report = pack("<B6HBH", 1, *axes, 0, 0, 0, self.pressed)
+            # The report counts the directions from one and widens a trigger
+            # to ten bits.
+            hat = HATS.get(self.keys & 15, 0)
+            left, right = (level << 2 for level in self.triggers)
+            report = pack("<B6HBH", 1, *axes, left, right, hat, self.pressed)
         else:
             report = pack("<BHB4H", 0x3f, self.pressed << 1, 8, *axes)
         require(packet == channel(0x51, b"\xa1" + report), "Mapped Main input over Classic")
@@ -283,6 +302,23 @@ class Classic:
         send()
         send()
 
+    def pad(self):
+        """Each direction of the pad, then the triggers part of the way."""
+        send = self.exchange
+        for keys in HATS:
+            send(keys=keys)
+        send(keys=UP | DOWN)
+        for triggers in ((1, 0), (0, 2), (127, 63), (0, 0)):
+            send(triggers=triggers)
+        send()
+        # A different place for each axis tells the left stick from the right.
+        self.moved = True
+        for sticks in ((-20000, 9000, 14000, -30000), (0, 0, 0, 0)):
+            self.link.controls.put("controls.sticks", pack("<4h", *sticks))
+            for _ in range(3):
+                send()
+        self.moved = False
+
     def close(self, reconnect):
         si = self.si
         # A reconnect ends during setup. On the first connection the peer
@@ -313,6 +349,7 @@ def run(main, source, mode, retained):
         radio.hid()
         if mode == BLUETOOTH:
             radio.home()
+            radio.pad()
     radio.close(reconnect)
     if reconnect:
         require(retained == before == si.contents(), "Reconnect changed NOR")
