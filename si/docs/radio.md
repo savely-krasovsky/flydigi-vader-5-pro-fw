@@ -21,13 +21,19 @@ fields of register `0x1e1920` together and then writes `cap_l` to bits
 11–14 and `cap_r` to bits 15–18. The four transmit power limits occupy
 the first two bytes of [RadioConfig](../bluetooth/radio_config.h).
 
+The [April Soundbox builds](building.md#comparing-br23-controllers) show
+what the next two bytes mean. In V006, two fixed power levels follow the
+limits and `bt_set_osc_cap` writes at offsets 4 and 5. V007 omits those
+levels and writes the capacitor codes at offsets 2 and 3, as SI does.
+Both layouts feed the same bits of the analog register.
+
 | | SI | AC63 0.4.0 |
 | --- | --- | --- |
 | [Configuration](../bluetooth/radio_config.h) | Delay scale at offset 11, bank limits at 24 | 10 and 22 |
 | [Gain controller](../bluetooth/agc.c) | Sets the top divider bits to `10`, writes `f0088` | Clears them, writes `f0000` |
 
 The [startup test](../tests/diff/test_diff_radio_pll.py) checks the 64 gain
-rows and the register writes separately. The April 2021 Soundbox 0.0.7
+rows and the register writes separately. The April 2021 Soundbox V007
 patch for calls with two devices has the same 512 bytes of gain data as
 SI. It sets the threshold, attack and release registers to `20715d14`,
 `20715d55` and `20715d00`. SI writes `1872e014`, `1872e055` and `1872e000`.

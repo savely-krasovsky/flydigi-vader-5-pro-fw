@@ -124,3 +124,36 @@ does. On bare metal micro-ecc has no source of entropy, so a
 [patch](../sdk/br23-random.patch) reads the generator of the chip.
 
 The soft floating point code comes from the toolchain's `libcompiler-rt.a`.
+
+### Comparing BR23 controllers
+
+The build links only selected routines from `btctrler.a`. To check whether
+another controller could supply the rest, compare its packet headers and
+link state with the sizes asserted in [bulk.h](../bluetooth/bulk.h),
+[lmp.h](../bluetooth/lmp.h) and [le_link.h](../bluetooth/le_link.h).
+All sizes below are in bytes. The ID is the first 12 characters printed
+by `git hash-object` for the individual `.a` file.
+
+| Controller | Archive ID | TX / RX | LmpConnection | LeLink |
+| --- | --- | ---: | ---: | ---: |
+| SI 3.6.0.5 | — | 24 / 32 | 144 | 304 |
+| AC63 0.4.0 | `b25653b2b6d7` | 28 / 28 | 216 | 388 |
+| Soundbox V006, July 2020 | `ea3196ac8689` | 28 / 28 | 140 | 308 |
+| Soundbox V006, September 2020 | `93445cdcc8a9` | 28 / 28 | 140 | 308 |
+| Soundbox V007, September 2020 | `693afe80e946` | 28 / 28 | 140 | 308 |
+| Soundbox V006, April 2021 | `d4b9fa49d8c9` | 28 / 28 | 140 | 308 |
+| Soundbox V007, April 2021 | `d30348ece0fa` | 28 / 28 | 140 | 308 |
+| Likely Earphone, April 2021 | `32ce4fe3a6bb` | 24 / 32 | 136 | 300 |
+
+[JieLi's AC695X notes](https://doc.zh-jieli.com/KDocs/master/音频技术应用文档入口汇总/AC695N_AC696N_AC608N音箱问题整理/AC695X软件问题整理/)
+list the July patch in §57, the AC460 patches in §80 and the April patches
+in §145. The April archives have no version strings. The two Soundbox
+versions are inferred from the code and relocations of `bt_le_next_event_time`
+and `bt_le_prio_settings`, which match their named September counterparts.
+Both V007 builds always return `0xffffffff` for the next event. The
+[SI scheduler](../bluetooth/le_scheduler.c) checks the active slots.
+
+The July build handles [remote names](classic.md#link-manager) like SI.
+Both April Soundbox builds also request a channel map and a name at link
+setup. The last archive matches the packet header sizes but has smaller
+link structures. None of these controllers is a drop-in replacement for SI.
