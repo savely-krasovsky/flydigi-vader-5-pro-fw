@@ -87,6 +87,9 @@ APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang ./si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
+ifdef JIELI
+DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/
+endif
 CFLAGS := $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Wmissing-prototypes -Werror -I. $(JIELI_FLAGS) -I$(PLATFORM) -isystem $(BIN)../include

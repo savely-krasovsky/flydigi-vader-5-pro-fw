@@ -80,15 +80,18 @@ $(OUT)/sdk/params.o: $(VENDOR_CONTROLLER) $(COMPILE_RULES)
 	$(BIN)ld -r --gc-sections -u local_private_key -o $@ $@.lto.o
 
 # The routine for squaring is as large as the one for multiplication.
-UECC_FLAGS := -I$(UECC_DIR) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
+UECC_FLAGS := -I$(realpath $(UECC_DIR)) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
 $(OUT)/sdk/lib/curve.o: CFLAGS += $(UECC_FLAGS)
 $(OUT)/sdk/lib/curve.o: $(UECC_DIR)/uECC.h
 # Supply BR23 entropy in the bare-metal port. The downloaded source stays as it is.
 $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c $(PLATFORM)/lib/br23-random.patch $(TOOLS_FILE)
 	@mkdir -p $(@D)
-	patch --batch --fuzz=0 --silent -o $@ $< $(PLATFORM)/lib/br23-random.patch
+	patch --batch --fuzz=0 --silent -o $(abspath $@) $< $(PLATFORM)/lib/br23-random.patch
+# Clang records the input name verbatim in STT_FILE, even with a debug prefix map.
 $(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/driver/br23.h $(COMPILE_RULES)
-	$(PI32_CLANG) $(CFLAGS) $(UECC_FLAGS) -MMD -MP -c $< -o $@
+	$(PI32_CLANG) $(CFLAGS) $(UECC_FLAGS) -I$(abspath $(PLATFORM)) \
+	    -working-directory $(abspath $(OUT)) -fdebug-prefix-map=$(abspath $(OUT))/=./ \
+	    -MMD -MP -MT $@ -c sdk/uECC.c -o $(abspath $@)
 endif
 
 # Publish a fresh tree on every export. No removed header or archive member
