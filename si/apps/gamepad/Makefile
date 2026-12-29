@@ -1,0 +1,2 @@
+# Select the BR23 board and the modules of the gamepad application.
+APP_DIRS := board/br23 bt feedback input lighting link power profile settings state switch usb

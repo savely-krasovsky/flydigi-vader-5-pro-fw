@@ -87,7 +87,7 @@ and venv interpreter. To try a different application, see the
 
 The board check compares SPI and charger settings and clock registrations.
 Check pin use separately. On this board SPI2 must drive only PB10 because
-[M6 and Y use PB8 and PB9](../si/apps/gamepad/board/io.c).
+[M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
 To pin new archives, update `F5_BR23_URL` and both hashes in
 [toolchain.env](../tools/toolchain.env). AC63 2.0 moved the archives from

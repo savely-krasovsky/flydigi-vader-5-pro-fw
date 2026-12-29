@@ -1,5 +1,6 @@
-#include "apps/gamepad/board/power.h"
-#include "apps/gamepad/board/io.h"
+#include "apps/gamepad/board/br23/power.h"
+#include "apps/gamepad/board/br23/io.h"
+#include "board_config.h"
 #include "driver/br23.h"
 #include "apps/gamepad/include/buttons.h"
 #include "driver/clock.h"
@@ -13,21 +14,20 @@
 #include "apps/gamepad/settings/settings.h"
 #include "usb/bus.h"
 
-enum { CRYSTAL_HZ = 24000000, BOOT_MHZ = 192 };
-
 const ClockConfig board_clocks = {
-    .crystal_hz = CRYSTAL_HZ,
-    .system_hz = BOOT_MHZ * 1000000,
+    .crystal_hz = TCFG_CLOCK_OSC_HZ,
+    .system_hz = TCFG_CLOCK_SYS_HZ,
 };
 
 const PowerConfig board_power = {
-    .oscillator_hz = CRYSTAL_HZ,
+    .oscillator_hz = TCFG_CLOCK_OSC_HZ,
     .startup_us = 0,
-    .flags = 0, /* Start both wake timers without registering the scheduler for sleep. */
-    .source = SYSTEM_XTAL,
-    .delay_scale = BOOT_MHZ, /* Loops per microsecond at the initial system clock. */
-    .vddiom = VDDIOM_3400_MV,
-    .vddiow = VDDIOW_2800_MV,
+    /* Start both wake timers without registering the scheduler for sleep. */
+    .flags = TCFG_LOWPOWER_LOWPOWER_SEL,
+    .source = TCFG_LOWPOWER_OSC_TYPE,
+    .delay_scale = TCFG_CLOCK_SYS_HZ / 1000000,
+    .vddiom = TCFG_LOWPOWER_VDDIOM_LEVEL,
+    .vddiow = TCFG_LOWPOWER_VDDIOW_LEVEL,
     .weak_level = 4, /* Until the ADC measures the weak supply. */
 };
 

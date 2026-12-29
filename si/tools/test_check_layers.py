@@ -34,7 +34,7 @@ CLEAN = {
     "apps/gamepad/usb/reports.h": "#include <stdint.h>\n",
     "apps/gamepad/switch/report.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/input/reports.h"\n',
     "apps/gamepad/profile/report.c": '#include "apps/gamepad/profile/report.h"\n#include "btstack/hci.h"\n',
-    "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
+    "apps/gamepad/board/br23/board_vader5_pro.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
     "apps/gamepad/user.c": '#include "apps/gamepad/switch/report.h"\n#include "apps/gamepad/profile/report.h"\n',
 }
 
@@ -77,7 +77,7 @@ def check_layer_rules():
                          ("apps/gamepad/profile/report.c", "apps/gamepad/user.h"),
                          ("usb/device.c", "apps/gamepad/link/bus.h"),
                          ("btctrler/controller.c", "apps/gamepad/profile/report.h"),
-                         ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
+                         ("cpu/br23/clock.c", "apps/gamepad/board/br23/power.h"),
                          ("btstack/hci.c", "apps/gamepad/bt/task.h"),
                          ("apps/gamepad/usb/hid.c", "apps/gamepad/input/reports.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
@@ -86,8 +86,8 @@ def check_layer_rules():
         layer = check_layers.layer_of(directory, check_layers.LAYERS)
         expect({name: f'#include <stdint.h>\n#include "{target}"\n'},
                (f"{relative}:2: includes {target}:", f"{layer} includes itself and the layers below"))
-    board = "apps/gamepad/board/board.c"
-    expect({board: '#include "apps/gamepad/user_cfg.h"\n#include "apps/gamepad/board/power.h"\n'})
+    board = "apps/gamepad/board/br23/board_vader5_pro.c"
+    expect({board: '#include "apps/gamepad/user_cfg.h"\n#include "apps/gamepad/board/br23/power.h"\n'})
     for header in ("user.h", "task_state.h", "bt/task.h"):
         expect({board: f'#include "apps/gamepad/{header}"\n'},
                (f"{board}:1:", check_layers.BOARD_RULE))
@@ -106,8 +106,8 @@ def check_layer_rules():
 
 def check_state():
     expect({"include_lib/cpu/br23/clock_plan.h": "extern unsigned rate;\n",
-            "apps/gamepad/board/board.c": '#include "cpu/br23/clock_plan.h"\n'},
-           ("apps/gamepad/board/board.c:1:", "clock_plan.h shows variables of cpu"))
+            "apps/gamepad/board/br23/board_vader5_pro.c": '#include "cpu/br23/clock_plan.h"\n'},
+           ("apps/gamepad/board/br23/board_vader5_pro.c:1:", "clock_plan.h shows variables of cpu"))
     reach = {"apps/gamepad/input/reports.c": '#include "usb/usb_state.h"\n'}
     rule = "usb/usb_state.h shows variables of usb"
     expect(reach, ("apps/gamepad/input/reports.c:1: includes usb/usb_state.h:", rule))
@@ -177,7 +177,7 @@ def check_exports():
 
 
 def check_jieli_headers():
-    board = "apps/gamepad/board/board.c"
+    board = "apps/gamepad/board/br23/board_vader5_pro.c"
     for name in (board, "cpu/br23/clock.c", "include_lib/driver/clock.h"):
         relative = name.removeprefix("include_lib/")
         for path in ("asm/spi.h", "asm/cpu.h", "generic/typedef.h", "jieli_types.h", "init.h"):

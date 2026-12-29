@@ -89,8 +89,14 @@ COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),compat/jieli.mk) $(TOOLS_FILE)
 SOURCE_LIST := $(OUT)/.sources
 include sdk.mk
 
-APP ?= apps/gamepad
-APP_SOURCES := $(wildcard $(APP)/*.c $(APP)/*/*.c)
+# JieLi selects a project in apps/ with APP_CASE. A standalone example
+# can name its own directory with APP and omit the project Makefile.
+APP_CASE ?= gamepad
+APP ?= apps/$(APP_CASE)
+APP_RULES := $(wildcard $(APP)/Makefile)
+APP_DIRS := *
+include $(APP_RULES)
+APP_SOURCES := $(wildcard $(APP)/*.c $(foreach dir,$(APP_DIRS),$(APP)/$(dir)/*.c))
 APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
@@ -125,6 +131,7 @@ $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.
 $(APP_OBJECTS): CFLAGS += -iquote .
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
+$(APP_OBJECTS): $(APP_RULES)
 
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
@@ -163,8 +170,8 @@ $(SOURCE_LIST):
 	@mkdir -p $(@D)
 	@printf '%s\n' $(BUILD_LIST) > $@
 
-.PHONY: all image
-all: image
+.PHONY: all app image
+all app: image
 image: $(OUT)/si.bin
 
 $(OUT)/si.elf: $(APP_OBJECTS) $(LINK_INPUTS)

@@ -1,4 +1,5 @@
-#include "apps/gamepad/board/io.h"
+#include "apps/gamepad/board/br23/io.h"
+#include "board_config.h"
 #include "driver/br23.h"
 #include "apps/gamepad/include/buttons.h"
 #include "driver/gpio.h"
@@ -9,7 +10,7 @@
 #include "apps/gamepad/settings/settings.h"
 
 /* SPI2 A drives the LEDs on PB10. PB8 and PB9 read M6 and Y. */
-const uint8_t spi_output_only_group[SPI_COUNT] = {[SPI_BUS2] = 'A'};
+const uint8_t spi_output_only_group[SPI_COUNT] = {[SPI_BUS2] = TCFG_HW_SPI2_PORT};
 
 enum { PULSE_PIN = 1u << 14 };
 

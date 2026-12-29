@@ -1,4 +1,5 @@
-#include "apps/gamepad/board/power.h"
+#include "board_config.h"
+#include "apps/gamepad/board/br23/power.h"
 #include "apps/gamepad/user_cfg.h"
 #include "driver/adc.h"
 #include "driver/boot.h"
@@ -27,5 +28,5 @@ void board_init(void)
 
     /* Both supply paths select LDO15, but the board still reads the charger. */
     (void)charger_online();
-    regulator_select(POWER_LDO15);
+    regulator_select(TCFG_LOWPOWER_POWER_SEL);
 }

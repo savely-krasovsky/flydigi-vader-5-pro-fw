@@ -62,8 +62,8 @@ check-sdk-headers: compat/board.c check-board-abi
 	done
 	$(BOARD_CC) $(SDK_INCLUDES) -fsyntax-only $<
 check-sdk-board: $(BOARD_CHECKS)
-check-sdk-spi: apps/gamepad/board/spi.c
-check-sdk-charge: apps/gamepad/board/charge.c
+check-sdk-spi: apps/gamepad/board/br23/spi.c
+check-sdk-charge: apps/gamepad/board/br23/charge.c
 check-sdk-clock: tests/sdk/clock.c
 $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check

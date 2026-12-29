@@ -1,6 +1,6 @@
 #include "apps/gamepad/user.h"
 #include "apps/gamepad/bt/connect.h"
-#include "apps/gamepad/board/power.h"
+#include "apps/gamepad/board/br23/power.h"
 #include "apps/gamepad/gamepad.h"
 #include "apps/gamepad/reconnect.h"
 #include "apps/gamepad/task_state.h"
