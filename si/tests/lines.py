@@ -4,7 +4,8 @@
 
 The second file has the addresses that line_trace.py recorded. This prints
 the totals for each top-level directory. For each named directory, such as
-cpu/br23, it also lists the missed lines in that directory and its subdirectories.
+sdk/cpu/br23, it also lists the missed lines in that directory and its
+subdirectories. SI_PLATFORM locates the SDK that was compiled as sdk/.
 
 A line counts when the image has an instruction for it, and is reached when
 one of its instructions ran. So a line of a function that the linker removed
@@ -12,6 +13,7 @@ is not counted, and neither is a branch within a line.
 """
 
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -20,6 +22,7 @@ from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
 SOURCES = Path(__file__).parent.parent
+PLATFORM = Path(os.environ.get("SI_PLATFORM", SOURCES / "sdk"))
 
 
 def line_table(elf):
@@ -57,7 +60,10 @@ def source_lines(elf):
     for start, end, file, line in line_table(elf):
         # Compiler headers use paths from the checkout root. With a separate
         # output directory, generated sources can have absolute paths.
-        if not file.is_absolute() and (SOURCES / file).is_file():
+        if file.is_absolute():
+            continue
+        source = PLATFORM / file.relative_to("sdk") if file.parts[0] == "sdk" else SOURCES / file
+        if source.is_file():
             lines[file.as_posix()][line].append(range(start, end))
     return lines
 

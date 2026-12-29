@@ -38,6 +38,11 @@ way.
 
 ## SI and the BR23 SDK
 
+`make TARGET=si SDK_ROOT=/path/to/kit` uses a separate copy of
+[`si/sdk/`](../si/sdk/) for all platform code, headers and linker scripts.
+The checkout can omit that directory. Keep the gamepad under `si/apps/`.
+Relative paths start where Make runs, inside `si/` for `make -C si`.
+
 Two archives share the name `btctrler.a`. SI builds its controller and
 `btstack.a` from [the reconstructed sources](../si/sdk/). The [link](../si/sdk.mk)
 also takes selected routines from the AC63 controller and `crypto_toolbox_Osize.a`

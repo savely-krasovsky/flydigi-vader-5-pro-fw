@@ -28,7 +28,9 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-SOURCES = Path(__file__).parent.parent
+SOURCES = Path(__file__).resolve().parent.parent
+SDK = SOURCES / "sdk"
+PLATFORM = Path(os.environ.get("SI_PLATFORM", SDK)).resolve()
 
 
 class Change(NamedTuple):
@@ -45,7 +47,11 @@ class Change(NamedTuple):
         before, arrow, after = replacement.partition(" => ")
         if not colon or not arrow:
             raise ValueError(f'Not "file: text => text": {text}')
-        source = SOURCES / name
+        source = (SOURCES / name).resolve()
+        if not source.is_relative_to(SOURCES):
+            raise ValueError(f"{name} is outside si/")
+        if PLATFORM != SDK and (source.is_relative_to(SDK) or source.is_relative_to(PLATFORM)):
+            raise ValueError(f"{name} requires a build with the bundled SDK")
         found = source.read_text().count(before)
         if found != 1 or before == after:
             raise ValueError(f"{name} has the text {found} times, or the change is none: {text}")

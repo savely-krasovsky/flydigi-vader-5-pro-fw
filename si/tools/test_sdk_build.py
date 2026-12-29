@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+PLATFORM = Path(os.environ.get("SI_PLATFORM", ROOT / "si/sdk"))
 
 
 def check_archives(si, env):
@@ -25,6 +26,21 @@ def check_tool_changes(si, env):
         for obj in ("out/sdk/btstack/host.o", "out/sdk/btctrler/radio.o"):
             result = subprocess.run(["make", "-q", obj, change], cwd=si, env=env)
             assert result.returncode == 1, (change, obj, result.returncode)
+
+
+def check_sdk_move(si, env):
+    # A partial build updates the tool paths before it needs this object again.
+    obj = "out/sdk/base/list.o"
+    subprocess.run(["make", "-s", obj], cwd=si, env=env, check=True)
+    moved = (si / "sdk").rename(si.parent / "kit")
+    (moved / "linker").mkdir()
+    (moved / "linker/image.ld").touch()
+    command = ["make", "-s", f"SDK_ROOT={moved}"]
+    subprocess.run([*command, "libs"], cwd=si, env=env, check=True)
+    result = subprocess.run([*command, "-q", obj], cwd=si, env=env)
+    assert result.returncode == 1, (obj, result.returncode)
+    subprocess.run([*command, obj], cwd=si, env=env, check=True)
+    moved.rename(si / "sdk")
 
 
 def check_prebuilt(si, env):
@@ -51,10 +67,11 @@ def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
         headers = Path("include_lib/driver/cpu/br23/asm")
-        shutil.copytree(ROOT / "si/sdk" / headers, sdk / headers)
+        shutil.copytree(PLATFORM / headers, sdk / headers)
         clock = sdk / headers / "clock.h"
         original = clock.read_text()
-        command = ["make", "-s", "check-sdk-board", f"SDK_ROOT={sdk}", f"OUT={root}/out"]
+        command = ["make", "-s", "check-sdk-board", f"PLATFORM={PLATFORM}",
+                   f"SDK_ROOT={sdk}", f"OUT={root}/out"]
 
         def compare(error=None):
             result = subprocess.run(command, cwd=ROOT / "si", env=env, text=True,
@@ -89,6 +106,7 @@ def main():
             path.write_text(f"int {path.stem};\n")
         check_archives(si, env)
         check_tool_changes(si, env)
+        check_sdk_move(si, env)
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
         check_archives(si, env)
         check_prebuilt(si, env)

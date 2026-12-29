@@ -53,7 +53,7 @@ SDK_INCLUDES = -I"$(SDK_ROOT)" -I"$(SDK_ROOT)/include_lib" -I"$(SDK_ROOT)/includ
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
 check-board-abi: tests/sdk/board.c tests/sdk/clock.c
-	$(BOARD_CC) -Isdk -fsyntax-only $^
+	$(BOARD_CC) -I$(PLATFORM) -fsyntax-only $^
 check-sdk-headers: tests/sdk/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@for header in spi charge clock; do \
@@ -67,7 +67,7 @@ check-sdk-charge: apps/gamepad/board/charge.c
 check-sdk-clock: tests/sdk/clock.c
 $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check
-	$(BOARD_CC) -Isdk -c $< -o $(OUT)/board-check/$*.o
+	$(BOARD_CC) -I$(PLATFORM) -c $< -o $(OUT)/board-check/$*.o
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
 
@@ -90,7 +90,7 @@ check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(
            No file test_$(T).py in tests, tests/main or tests/image))),$(if \
            $(K),check-named,check-unit check-main check-development check-sdk check-minimal native))
 check-sdk:
-	$(PYTHON) -B tools/test_sdk_build.py
+	SI_PLATFORM="$(abspath $(PLATFORM))" $(PYTHON) -B tools/test_sdk_build.py
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
 check-named: $(IMAGE) | main-elf $(EMU)
@@ -101,9 +101,10 @@ check-main: $(IMAGE) | main-elf $(EMU)
 # A development image takes the place of cfg_tool.bin, so that it has room for
 # more code. This one has a module that uses every registry.
 DEV_OBJECTS := $(addprefix $(OUT)/tests/,link/development.o bluetooth/notification.o)
--include $(DEV_OBJECTS:.o=.d)
 # Only the test calls the functions of that module, so no header declares them.
 $(DEV_OBJECTS): CFLAGS += -Wno-missing-prototypes
+$(DEV_OBJECTS): $(OUT)/%.o: %.c $(COMPILE_RULES)
+	$(compile)
 DEV_ENTRIES := sample_select sample_report sample_mean sample_notification
 $(OUT)/tests/development.elf: private LINK += --defsym=__relocate_cfg=1 $(addprefix -u ,$(DEV_ENTRIES))
 $(OUT)/tests/development.elf: $(OBJECTS) $(DEV_OBJECTS) $(LINK_INPUTS) tests/Makefile.inc
@@ -119,8 +120,9 @@ check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools" "$$root/si"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
-	    cp -R --parents Makefile sdk.mk sdk tools tests/link/minimal "$$root/si/"; \
-	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image \
+	    cp -R --parents Makefile sdk.mk tools tests/link/minimal "$$root/si/"; \
+	    cp -R "$(PLATFORM)" "$$root/kit"; \
+	    $(MAKE) -C "$$root/si" APP=tests/link/minimal SDK_ROOT="$$root/kit" OUT=out image \
 	        $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))") \
 	        F5_TOOLS="$(abspath $(F5_TOOLS))" PI32_CLANG="$(abspath $(PI32_CLANG))" \
 	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
@@ -137,14 +139,14 @@ NATIVE := $(OUT)/native
 NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
 $(NATIVE)/test_axis: apps/gamepad/profile/axis.c
 $(NATIVE)/test_battery: apps/gamepad/power/battery.c
-$(NATIVE)/test_event_queue: sdk/system/event_queue.c
+$(NATIVE)/test_event_queue: $(PLATFORM)/system/event_queue.c
 $(NATIVE)/test_frame: apps/gamepad/link/frame.c
-$(NATIVE)/test_list: sdk/base/list.c
+$(NATIVE)/test_list: $(PLATFORM)/base/list.c
 $(NATIVE)/test_reports: apps/gamepad/usb/reports.c
-$(NATIVE)/test_smp: sdk/btstack/aes128.c sdk/btstack/smp_block.c
+$(NATIVE)/test_smp: $(PLATFORM)/btstack/aes128.c $(PLATFORM)/btstack/smp_block.c
 $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	@mkdir -p $(@D)
-	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -Isdk $(filter %.c,$^) -o $@
+	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. -I$(PLATFORM) $(filter %.c,$^) -o $@
 native: $(NATIVE_TESTS)
 	@set -e; for test in $(NATIVE_TESTS); do $$test; done
 
@@ -171,7 +173,7 @@ LINES := $(OUT)/lines.json
 lines: $(IMAGE) $(REF_LAYOUT) | $(EMU) main-elf
 	$(if $(T),$(if $(ONE_FILE),,$(error No comparison or scenario $(T) in tests)))
 	$(COMPARE) $(or $(ONE_FILE),tests/scenario) --lines $(LINES) $(PARALLEL)
-	$(PYTHON) tests/lines.py $(OUT)/si.elf $(LINES) $(D)
+	SI_PLATFORM="$(abspath $(PLATFORM))" $(PYTHON) tests/lines.py $(OUT)/si.elf $(LINES) $(D)
 
 # Whether the comparisons notice a change to the sources, see
 # tools/mutations.py. M is the file of changes, and T the files of tests that
@@ -180,4 +182,4 @@ M ?=
 .PHONY: mutations
 mutations:
 	$(if $(M),,$(error M names the file of changes, as in M=changes.txt T=flashplay_profiles))
-	+MAKE="$(MAKE)" $(PYTHON) tools/mutations.py "$(abspath $(M))" $(T)
+	+SI_PLATFORM="$(abspath $(PLATFORM))" MAKE="$(MAKE)" $(PYTHON) tools/mutations.py "$(abspath $(M))" $(T)

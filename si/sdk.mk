@@ -9,8 +9,8 @@ BT_LIBS := $(addprefix $(abspath $(BT_LIB_DIR))/,$(BT_ARCHIVES))
 $(filter-out $(wildcard $(BT_LIBS)),$(BT_LIBS)):
 	$(error Missing SI archive $@. Build both with "make -C si libs" first)
 else
-BT_SOURCES := $(wildcard sdk/btstack/*.c sdk/btctrler/*.c)
-BT_OBJECTS := $(BT_SOURCES:%.c=$(OUT)/%.o)
+BT_SOURCES := $(wildcard $(PLATFORM)/btstack/*.c $(PLATFORM)/btctrler/*.c)
+BT_OBJECTS := $(call sdk_objects,$(BT_SOURCES))
 BT_OUTPUTS := $(addprefix $(OUT)/liba/br23/,$(BT_ARCHIVES))
 BT_LIBS := $(BT_OUTPUTS)
 
@@ -55,10 +55,8 @@ UECC_FLAGS := -I$(UECC_DIR) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
 $(OUT)/sdk/lib/curve.o: CFLAGS += $(UECC_FLAGS)
 $(OUT)/sdk/lib/curve.o: $(UECC_DIR)/uECC.h
 # Supply BR23 entropy in the bare-metal port. The downloaded source stays as it is.
-$(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/lib/br23-random.patch $(TOOLS_FILE)
+$(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c $(PLATFORM)/lib/br23-random.patch $(TOOLS_FILE)
 	@mkdir -p $(@D)
-	patch --batch --fuzz=0 --silent -o $@ $< sdk/lib/br23-random.patch
-$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h sdk/driver/br23.h $(COMPILE_RULES)
+	patch --batch --fuzz=0 --silent -o $@ $< $(PLATFORM)/lib/br23-random.patch
+$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/driver/br23.h $(COMPILE_RULES)
 	$(PI32_CLANG) $(CFLAGS) $(UECC_FLAGS) -MMD -MP -c $< -o $@
-
--include $(SDK_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d
