@@ -1,9 +1,8 @@
-#include "driver/charger_detect.h"
 #include "driver/charger.h"
 #include "cpu/br23/charger_state.h"
 #include "driver/p33.h"
 #include "driver/wakeup.h"
-#include "cpu/br23/wakeup_state.h"
+#include "cpu/br23/wake_source.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"
 #include <stdbool.h>
@@ -15,14 +14,6 @@ enum { PRESENT = 1, ABSENT = 2, KEEP = 4 };
 
 /* Periods of the high-priority timer before a state counts as stable. */
 enum { INPUT_SAMPLES = 50, FULL_SAMPLES = 25, OFF_SAMPLES = 10 };
-
-void wake_disable_charger(void)
-{
-    const uint8_t others = (uint8_t)~(1u << WAKE_CHARGER);
-    wake_clear(WAKE_CHARGER);
-    p33_and(P3_WKUP_EN, others);
-    wake_mask &= others;
-}
 
 /* Stop polling only after a stable transition. The wake handlers share
  * the word-sized timer handles, but the timer service uses 16-bit IDs. */
@@ -37,12 +28,12 @@ static void input_present(void)
         return;
     charger_state.input_state = PRESENT;
     charger_notify(CHARGE_INPUT);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
     charger_notify(CHARGE_START);
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 1);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 1);
-    wake_disable_charger();
+    power_wakeup_index_disable(WAKE_CHARGER);
 }
 
 static void input_absent(void)
@@ -54,18 +45,17 @@ static void input_absent(void)
     if (charger_state.input_state & ABSENT)
         return;
     charger_state.input_state = ABSENT;
-    charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_ENABLE), 0);
-    charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 0);
-    charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
-    charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
-    charge_input_closed();
+    chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_ENABLE), 0);
+    chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 0);
+    chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
+    chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
     charger_notify(CHARGE_CLOSE);
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 0);
     charger_notify(CHARGE_OFF);
-    wake_disable_charger();
+    power_wakeup_index_disable(WAKE_CHARGER);
 }
 
 static void input_keep(void)
@@ -80,12 +70,12 @@ static void input_keep(void)
     charger_state.input_state = KEEP;
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 1);
-    wake_enable(WAKE_CHARGER);
+    power_wakeup_index_enable(WAKE_CHARGER);
     if (charger_state.config->ldo5v_off_filter)
         charger_notify(CHARGE_KEEP);
 }
 
-void charger_sample_input(void *argument)
+static void ldo5v_detect(void *argument)
 {
     (void)argument;
     if (p33_read(P3_LVCMP_CON) & SUPPLY_DETECTED) {
@@ -113,15 +103,15 @@ void charger_sample_input(void *argument)
     }
 }
 
-void charger_sample_full(void *argument)
+static void charge_full_detect_pre(void *argument)
 {
     (void)argument;
     interrupt_lock();
-    charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 1);
+    chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 1);
     uint8_t source = p33_read(P3_WKUP_SRC);
-    charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
+    chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
     if (source & WAKE_BY_FULL)
-        charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
+        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
     interrupt_unlock();
 
     if ((source & WAKE_BY_FULL) && (p33_read(P3_LVCMP_CON) & SUPPLY_DETECTED)) {
@@ -140,15 +130,27 @@ void charger_sample_full(void *argument)
             charger_state.full_retry = 0;
             timer_high_cancel(charger_state.full_timer);
             charger_state.full_timer = 0;
-            charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 1);
-            charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 1);
+            chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 1);
+            chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 1);
         } else {
             charger_state.full_retry = 1;
         }
     }
 }
 
-bool charger_online(void)
+void sub_wakeup_isr(void)
+{
+    if (!charger_state.input_timer)
+        charger_state.input_timer = timer_high_poll(ldo5v_detect);
+}
+
+void charge_wakeup_isr(void)
+{
+    if (!charger_state.full_timer)
+        charger_state.full_timer = timer_high_poll(charge_full_detect_pre);
+}
+
+uint8_t get_charge_online_flag(void)
 {
     return charger_state.online;
 }

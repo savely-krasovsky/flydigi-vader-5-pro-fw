@@ -16,4 +16,6 @@ struct charge_platform_data {
 
 _Static_assert(sizeof(struct charge_platform_data) == 8, "BR23 charger platform data");
 
+uint8_t get_charge_online_flag(void);
+
 #endif

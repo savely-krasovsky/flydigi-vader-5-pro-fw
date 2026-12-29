@@ -59,3 +59,8 @@ def test_minimal(elf, binary):
     require(board.read(at("active_apps"), "I") == (at("monitor", "entry"),), "Monitor active")
     require(board.read(at("readings", "system_hz"), "I") == (96000000,), "Monitor system clock")
     require(board.read(at("readings", "start_status"), "i") == (0,), "Monitor start result")
+
+    # The monitor supplies its own power handling without the gamepad policy.
+    for present in (1, 0):
+        board.call("charge_input_power", present)
+        require(board.read(at("readings", "input_power"), "B") == (present,), "Monitor supply")

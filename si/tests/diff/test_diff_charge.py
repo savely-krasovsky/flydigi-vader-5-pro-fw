@@ -44,7 +44,7 @@ class ChargePair(MemoryPair):
 def test_charge(elf, app):
     pair = ChargePair(elf, app)
     for addr, shift in itertools.product(range(23, 30), range(8)):
-        pair.call("charger_update", addr, shift, 8 - shift, 0xED)
+        pair.call("chg_reg_set", addr, shift, 8 - shift, 0xED)
     # Seed the shadow and the hardware with complementary values.
     # Untouched bits must come from the shadow even on a narrow update.
     for addr, shadow in ((24, controller("charger_wakeup")), (26, at("charger_control")),
@@ -55,7 +55,7 @@ def test_charge(elf, app):
                 for cpu in pair.both:
                     cpu.write(shadow, "B", 0xA5)
                     cpu.p33.regs[addr] = 0x5A
-                pair.call("charger_update", addr, shift, width, 0xD3)
+                pair.call("chg_reg_set", addr, shift, width, 0xD3)
                 mask = ((1 << width) - 1) << shift
                 expected = (0xA5 & ~mask) | ((0xD3 << shift) & mask)
                 require(pair.factory.read(shadow, "B") == (expected,), "Charger register shadow")
@@ -66,8 +66,8 @@ def test_charge(elf, app):
         for comparator, supply in ((1, 1), (1, 0), (0, 1), (0, 0), (1, 1), (0, 0)):
             for device in pair.both:
                 device.p33.regs.update({LDO5V: supply * DETECT, LVCMP: comparator * DETECT})
-            pair.call("charger_input_wake")
-            pair.call("charger_input_wake")
+            pair.call("sub_wakeup_isr")
+            pair.call("sub_wakeup_isr")
             polls = 51 if comparator or supply else 11 + off_filter
             for _ in range(polls):
                 pair.poll("input filter")
@@ -82,8 +82,8 @@ def test_charge(elf, app):
     for source, voltage in ((0, 1), (1, 0), (1, 1)):
         for device in pair.both:
             device.p33.regs.update({SOURCE: source * 64, LVCMP: voltage * DETECT})
-        pair.call("charger_full_wake")
-        pair.call("charger_full_wake")
+        pair.call("charge_wakeup_isr")
+        pair.call("charge_wakeup_isr")
         for _ in range(27):
             pair.poll("full filter")
     compare_cancellation(pair)
@@ -102,7 +102,7 @@ def test_comparator_dropout(elf, app):
             pair.poll("charge debounce")
             require(not pair.factory.events, "Premature charger event")
 
-    pair.call("charger_input_wake")
+    pair.call("sub_wakeup_isr")
     quiet(50)
     pair.poll("input present")
     require(pair.factory.events == [("charge", 4), ("charge", 0)], "Input and start")
@@ -112,8 +112,8 @@ def test_comparator_dropout(elf, app):
     # one miss restarts the full count without clearing the input report.
     for device in pair.both:
         device.p33.regs[SOURCE] = 64
-    pair.call("charger_input_wake")
-    pair.call("charger_full_wake")
+    pair.call("sub_wakeup_isr")
+    pair.call("charge_wakeup_isr")
     quiet(25)
     for device in pair.both:
         device.p33.regs[LVCMP] &= ~DETECT
@@ -138,12 +138,44 @@ def test_comparator_dropout(elf, app):
     # The board's off filter adds 100 polls before disconnect.
     for device in pair.both:
         device.p33.regs[LDO5V] &= ~DETECT
-    pair.call("charger_input_wake")
+    pair.call("sub_wakeup_isr")
     quiet(110)
     require(pair.factory.read(ONLINE, "B") == (1,), "Online through sample 110")
     pair.poll("input removed")
     require(pair.factory.events == [("charge", 1), ("charge", 5)], "Close before off")
     require(pair.factory.read(ONLINE, "B") == (0,), "Offline on sample 111")
+    return pair.results()
+
+
+def test_full_timer_survives_input_events(elf, app):
+    # Soundbox cancels the FULL timer on both START and CLOSE. In SI an
+    # in-flight confirmation can still finish after either notification.
+    pair = ChargePair(elf, app)
+    for device in pair.both:
+        device.p33.regs[SOURCE] = 64
+    for present, delay, events in ((True, 50, (4, 0)), (False, 10, (1, 5))):
+        for device in pair.both:
+            device.p33.regs[LVCMP] = DETECT if present else 0
+        pair.call("sub_wakeup_isr")
+        for _ in range(delay):
+            pair.poll("input debounce")
+            require(not pair.factory.events, "Early input event")
+        pair.call("charge_wakeup_isr")
+        handle = pair.factory.read(FULL_TIMER, "I")
+        pair.poll("input transition during full confirmation")
+        require(pair.factory.events == [("charge", code) for code in events], "Input event order")
+        require(handle[0] and pair.factory.read(FULL_TIMER, "I") == handle, "Preserve full timer")
+
+        # The first full sample counted only if LVCMP was high at the transition.
+        for device in pair.both:
+            device.p33.regs[LVCMP] = DETECT
+        for _ in range(24 if present else 25):
+            pair.poll("continue full confirmation")
+            require(not pair.factory.events, "Early full event")
+        pair.poll("full after input transition")
+        require(pair.factory.events == [("charge", 2)], "Full confirmed")
+        require(pair.factory.read(FULL_TIMER, "I") == (0,), "Release full timer")
+        pair.poll("collect full timer")
     return pair.results()
 
 
@@ -170,7 +202,7 @@ def compare_cancellation(pair):
                 device.write(controller("off_samples"), "4H", 13, 50, 50, 9)
                 device.write(INPUT_TIMER, "2I", handle, 0)
                 device.p33.regs.update({LVCMP: voltage * DETECT, LDO5V: supply * DETECT})
-            pair.call("charger_sample_input", 0)
+            pair.call("ldo5v_detect", 0)
             require(pair.factory.events == [(handle & 0xFFFF, (handle, 0), (0, 0, 0, 9))],
                     "Input debounce state at cancellation")
             require(pair.factory.read(INPUT_TIMER, "I") == (0,), "Input handle released")
@@ -182,7 +214,7 @@ def compare_cancellation(pair):
             device.write(controller("full_retry"), "B", retry)
             device.write(FULL_TIMER, "I", 0xABCD0042)
             device.p33.regs.update({SOURCE: source * 64, LVCMP: DETECT})
-        pair.call("charger_sample_full", 0, budget=20000)
+        pair.call("charge_full_detect_pre", 0, budget=20000)
         require(pair.factory.events[0] == (0x42, (0, 0xABCD0042), (0, 0, 0, 0)),
                 "Full debounce state at cancellation")
         require(pair.factory.read(FULL_TIMER, "I") == (0,), "Full handle released")

@@ -31,7 +31,7 @@ def test_enable_order(elf):
             si.write(mask, "B", prior)
             si.p33.regs[0x90] = prior
             accesses.clear()
-            si.call("wake_enable", channel)
+            si.call("power_wakeup_index_enable", channel)
             # Clear pending first, then arm the hardware before updating RAM.
             assert accesses == [(SET, 0x92, bit, prior), (SET, 0x90, bit, prior)]
             assert si.p33.regs[0x90] == prior | bit

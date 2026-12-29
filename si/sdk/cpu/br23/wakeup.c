@@ -226,7 +226,15 @@ void wake_enable_pin(unsigned index)
     p33_or(P3_WKUP_EN, 1u << index);
 }
 
-void wake_enable(unsigned index)
+void power_wakeup_index_disable(uint8_t index)
+{
+    const uint8_t others = (uint8_t)~(1u << index);
+    wake_clear(index);
+    p33_and(P3_WKUP_EN, others);
+    wake_mask &= others;
+}
+
+void power_wakeup_index_enable(uint8_t index)
 {
     wake_clear(index);
     wake_enable_pin(index);

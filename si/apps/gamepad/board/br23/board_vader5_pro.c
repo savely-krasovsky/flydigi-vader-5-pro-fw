@@ -3,7 +3,7 @@
 #include "user_cfg.h"
 #include "driver/adc.h"
 #include "driver/boot.h"
-#include "driver/charger_detect.h"
+#include "driver/cpu/br23/asm/charge.h"
 #include "driver/device.h"
 #include "driver/gpio.h"
 #include "driver/power.h"
@@ -27,6 +27,6 @@ void board_init(void)
     devices_start();
 
     /* Both supply paths select LDO15, but the board still reads the charger. */
-    (void)charger_online();
+    (void)get_charge_online_flag();
     regulator_select(TCFG_LOWPOWER_POWER_SEL);
 }

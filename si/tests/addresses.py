@@ -41,6 +41,29 @@ UNUSED = 0x4000000
 UNUSED_SIZE = 0x4000
 
 
+# si-reconstruction-v1 predates the identification of these JieLi entry points.
+FACTORY_NAMES = {
+    "charge_full_detect_pre": "charger_sample_full",
+    "charge_wakeup_isr": "charger_full_wake",
+    "chg_reg_set": "charger_update",
+    "ldo5v_detect": "charger_sample_input",
+    "os_taskq_post_type": "task_post",
+    "os_time_dly": "task_delay",
+    "port_wkup_irq_fun": "bus_port_irq",
+    "power_wakeup_index_enable": "wake_enable",
+    "spi_clear_pending": "spi_ack",
+    "spi_dma_set_addr_for_isr": "spi_dma",
+    "spi_get_info_id": "spi_index",
+    "spi_get_info_port": "spi_group",
+    "spi_get_info_role": "spi_role",
+    "spi_get_pending": "spi_pending",
+    "spi_io_port_init": "spi_pin",
+    "spi_set_baud": "spi_set_rate",
+    "spi_set_ie": "spi_interrupt",
+    "sub_wakeup_isr": "charger_input_wake",
+}
+
+
 class Types:
     """The named types and the variables of an ELF, without its debug format."""
 
@@ -148,6 +171,9 @@ class Image:
                 if start < 0x30000 and symbol["st_info"]["type"] == "STT_OBJECT":
                     objects[symbol.name] = ((start, symbol["st_size"])
                                             if symbol.name not in objects else None)
+        if self.is_reference:
+            for current, original in FACTORY_NAMES.items():
+                symbols[current] = symbols[original]
         return symbols, {k: v for k, v in objects.items() if v}
 
     @property

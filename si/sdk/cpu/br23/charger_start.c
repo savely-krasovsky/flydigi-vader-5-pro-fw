@@ -2,14 +2,12 @@
 #include "driver/boot.h"
 #include "driver/br23.h"
 #include "driver/charger.h"
-#include "driver/charger_detect.h"
 #include "cpu/br23/charger_state.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/p33.h"
 #include "cpu/br23/wake_source.h"
 #include "driver/wakeup.h"
 #include "kernel/fault.h"
-#include "kernel/timer.h"
 
 /* The eFuse holds the code at which this chip gives 4.2 V. The reserved value
  * MAX_CODE selects the nominal code instead of a calibrated one. */
@@ -94,14 +92,13 @@ static int charger_start(const DeviceNode *node, const void *config)
     write_shadows();
     charger_state.ready = 0;
     charger_state.online = 0;
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
     start_comparators();
 
-    charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_FULL_VOLTAGE), voltage_code());
-    charger_update(P3_CHG_CON2, P33_FIELD(CHARGE_FULL_CURRENT),
-                   charger_state.config->charge_full_mA);
-    charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_CURRENT), charger_state.config->charge_mA);
+    chg_reg_set(P3_CHG_CON1, P33_FIELD(CHARGE_FULL_VOLTAGE), voltage_code());
+    chg_reg_set(P3_CHG_CON2, P33_FIELD(CHARGE_FULL_CURRENT), charger_state.config->charge_full_mA);
+    chg_reg_set(P3_CHG_CON1, P33_FIELD(CHARGE_CURRENT), charger_state.config->charge_mA);
 
     WakePin input;
     input.pull = 0;
@@ -109,21 +106,19 @@ static int charger_start(const DeviceNode *node, const void *config)
     input.attributes = 0;
     input.pin = WAKE_LDO_INPUT;
     wake_pin_configure(WAKE_CHARGER, &input);
-    wake_disable_charger();
+    power_wakeup_index_disable(WAKE_CHARGER);
     charger_state.online = 0;
     if (detect_input())
         charger_state.online = 1;
     if (charger_state.online) {
-        if (!charger_state.input_timer)
-            charger_state.input_timer = timer_high_poll(charger_sample_input);
+        sub_wakeup_isr();
     } else {
-        charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
+        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
     }
 
-    wake_handlers.full = charger_full_wake;
-    wake_handlers.input = charger_input_wake;
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
+    charge_set_callback(charge_wakeup_isr, sub_wakeup_isr);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
     charger_state.ready = 1;
     return 0;
 }

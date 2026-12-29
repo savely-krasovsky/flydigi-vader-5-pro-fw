@@ -90,8 +90,8 @@ uint8_t shutdown_prepare(void)
     p33_and(P3_WDT_CON, (uint8_t)~WATCHDOG_ENABLE);
     p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_FLASH);
     p33_and(P3_ANA_CON2, (uint8_t)~VCM_DETECT);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
-    charger_update(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_ENABLE), 0);
+    chg_reg_set(P3_CHG_CON0, P33_FIELD(CHARGE_BANDGAP), 0);
     p33_and(P3_VLVD_CON, (uint8_t)~LOW_VOLTAGE_DETECT);
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_REFERENCE), 1);
     p33_write(P3_ANA_KEEP, 0);

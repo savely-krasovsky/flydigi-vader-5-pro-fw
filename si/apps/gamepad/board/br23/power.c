@@ -109,7 +109,7 @@ static void board_sleep_enter(unsigned stage)
         pa6_low();
         return;
     }
-    wake_enable(USB_WAKE);
+    power_wakeup_index_enable(USB_WAKE);
     usb_suspend();
     BOARD_ISOLATE_PINS(GPIO_A, UINT16_MAX);
     /* Preserve PB1. PB0 retains its direction but loses the pulls. */

@@ -16,7 +16,7 @@ ACTIVE_WAKE = at("active_wake")
 BOARD_PINS = at("board_pins")
 IRQ = 10
 CHARGER_WAKE = controller("on_input_wake")
-CHARGER_CALLBACKS = ("charger_input_wake", "charger_full_wake")
+CHARGER_CALLBACKS = ("sub_wakeup_isr", "charge_wakeup_isr")
 
 
 def bind_wake_profiles(pair):
@@ -34,8 +34,8 @@ def bind_charger_wake(pair, *, swapped=False):
     # Each of the two static timers can poll either comparator. Only
     # Timer.callback holds a relocated code pointer.
     for slot in (POOL, at("timer_pool", "[1]")):
-        pair.bind_pointer(slot + field("Timer.callback"), "charger_sample_input")
-        pair.bind_pointer(slot + field("Timer.callback"), "charger_sample_full")
+        pair.bind_pointer(slot + field("Timer.callback"), "ldo5v_detect")
+        pair.bind_pointer(slot + field("Timer.callback"), "charge_full_detect_pre")
 
 
 def check_board_wake(cpu, alternate):

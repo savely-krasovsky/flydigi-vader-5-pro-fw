@@ -1,24 +1,19 @@
 #include "cpu/br23/wake_source.h"
 #include "driver/charger.h"
-#include "driver/charger_detect.h"
-#include "cpu/br23/charger_state.h"
 #include "driver/p33.h"
 #include "cpu/br23/wakeup_state.h"
-#include "kernel/timer.h"
 #include "kernel/trace.h"
 
-WakeHandlers wake_handlers;
+/* The charger registers both handlers after setting up the comparators. */
+static struct {
+    void (*volatile input)(void);
+    void (*volatile full)(void);
+} wake_handlers;
 
-void charger_input_wake(void)
+void charge_set_callback(void (*full)(void), void (*input)(void))
 {
-    if (!charger_state.input_timer)
-        charger_state.input_timer = timer_high_poll(charger_sample_input);
-}
-
-void charger_full_wake(void)
-{
-    if (!charger_state.full_timer)
-        charger_state.full_timer = timer_high_poll(charger_sample_full);
+    wake_handlers.full = full;
+    wake_handlers.input = input;
 }
 
 static uint8_t acknowledge_pins(void)
@@ -52,15 +47,15 @@ unsigned collect_sources(void)
         /* The registered addresses only tell that the charger is ready.
          * Each event has a fixed callback. */
         if (wake_handlers.input)
-            charger_input_wake();
+            sub_wakeup_isr();
         attributes |= input_attributes;
     }
     if (source & WAKE_BY_FULL) {
-        charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
-        charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 0);
-        charger_update(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
+        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
+        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 0);
+        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
         if (wake_handlers.full)
-            charger_full_wake();
+            charge_wakeup_isr();
         attributes |= charge_attributes;
     }
     if (source & WAKE_BY_FAULT) {

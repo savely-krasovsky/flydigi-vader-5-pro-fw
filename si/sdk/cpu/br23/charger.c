@@ -15,7 +15,7 @@ uint8_t charger_control = CHARGE_ENABLE | CHARGE_BANDGAP;
         p33_write((reg), *setting);                                                                \
     } while (0)
 
-void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value)
+void chg_reg_set(uint8_t address, uint8_t shift, uint8_t width, uint8_t value)
 {
     switch (address) {
         case P3_CHG_WKUP:

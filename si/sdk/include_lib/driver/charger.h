@@ -14,11 +14,10 @@ typedef enum {
     CHARGE_OFF
 } ChargeEvent;
 
-void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
+void chg_reg_set(uint8_t address, uint8_t shift, uint8_t width, uint8_t value);
 /* Board policy and event delivery, supplied by the application. */
 void charge_input_init(void);
 void charge_input_power(uint8_t present);
-void charge_input_closed(void);
 void charger_notify(ChargeEvent code);
 
 #endif

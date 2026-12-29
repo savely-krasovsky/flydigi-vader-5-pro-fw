@@ -26,7 +26,18 @@ static volatile struct {
     int system_hz;
     int start_status;
     ChargeEvent charge;
+    uint8_t input_power;
 } readings = {.start_status = -1};
+
+void charge_input_init(void)
+{
+    readings.input_power = 0;
+}
+
+void charge_input_power(uint8_t present)
+{
+    readings.input_power = present;
+}
 
 void charger_notify(ChargeEvent code)
 {

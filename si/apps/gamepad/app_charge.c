@@ -20,12 +20,6 @@ void charge_input_power(uint8_t present)
     charge_active = present;
 }
 
-void charge_input_closed(void)
-{
-    p33_and(P3_ANA_KEEP, (uint8_t)~KEEP_PDIO);
-    regulator_select(POWER_KEEP);
-}
-
 bool charger_input_present(void)
 {
     return input_power;
@@ -51,6 +45,11 @@ static void post_otg(unsigned code)
 
 void charger_notify(ChargeEvent code)
 {
+    if (code == CHARGE_CLOSE) {
+        p33_and(P3_ANA_KEEP, (uint8_t)~KEEP_PDIO);
+        regulator_select(POWER_KEEP);
+    }
+
     SystemEvent event;
     event.type = EVENT_DEVICE;
     event.source = SOURCE_CHARGER;

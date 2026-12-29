@@ -68,23 +68,6 @@ def load_elf(data):
     return end, contents, symbols
 
 
-# si-reconstruction-v1 predates the identification of these JieLi entry points.
-FACTORY_NAMES = {
-    "os_taskq_post_type": "task_post",
-    "os_time_dly": "task_delay",
-    "port_wkup_irq_fun": "bus_port_irq",
-    "spi_clear_pending": "spi_ack",
-    "spi_dma_set_addr_for_isr": "spi_dma",
-    "spi_get_info_id": "spi_index",
-    "spi_get_info_port": "spi_group",
-    "spi_get_info_role": "spi_role",
-    "spi_get_pending": "spi_pending",
-    "spi_io_port_init": "spi_pin",
-    "spi_set_baud": "spi_set_rate",
-    "spi_set_ie": "spi_interrupt",
-}
-
-
 class Machine:
     """Model mask ROM and stop before every unimplemented service."""
 
@@ -104,9 +87,6 @@ class Machine:
         names = elf or names
         self.image = reference_image() if self.factory else image(names) if names else None
         self.symbols = dict(self.image.symbols) if self.image else {}
-        if self.factory:
-            for current, original in FACTORY_NAMES.items():
-                self.symbols[current] = self.symbols[original]
         self.ram_size = DATA_SIZE if self.factory or not names else self.symbols["__ram_size"]
         if self.watched:
             from watched_ram import WatchedCore

@@ -421,7 +421,7 @@ def check(main, component):
     si.write(CONFIG, "6BH", 1, 0, 8, 2, 3, 0, 0)
     si.write(controller("charger"), "I", CONFIG)
     si.p33.regs[LVCMP] = DETECT
-    si.call("charger_input_wake")
+    si.call("sub_wakeup_isr")
     for _ in range(50):
         si.poll()
     check_link(0)
@@ -441,7 +441,7 @@ def check(main, component):
     si.write(controller("link_state"), "B", 0)
     si.write(controller("flags"), "I", 0)
     si.p33.regs[LVCMP] = 0
-    si.call("charger_input_wake")
+    si.call("sub_wakeup_isr")
     si.poll()
     check_link(0)
 
