@@ -1,5 +1,5 @@
 #include "profile/touch.h"
-#include "bluetooth/notification.h"
+#include "include_lib/btstack/notification.h"
 #include "profile/report.h"
 #include "profile/mapping.h"
 #include "system/pacing.h"

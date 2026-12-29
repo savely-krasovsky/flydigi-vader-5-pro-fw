@@ -48,6 +48,13 @@ The board supplies the [SPI routes](../si/apps/gamepad/board/spi.c),
 ready, [app_main](../si/apps/gamepad/app_main.c) selects the dongle application.
 See [startup](../si/docs/startup.md) for the full order.
 
+The SI [Bluetooth host](../si/sdk/btstack/) and
+[controller](../si/sdk/btctrler/) build as separate archives. Both tasks
+run on BR23 and pass HCI packets through [public headers](../si/include_lib/).
+The [gamepad](../si/apps/gamepad/bt/) supplies the product profile and
+handles serial commands. See [SDK revisions](../si/docs/sdk.md) for the
+external libraries and the procedure for updating them.
+
 ## Main
 
 ### One pass

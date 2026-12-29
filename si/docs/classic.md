@@ -8,15 +8,15 @@ they say nothing about timing on air or about work with a real device.
 
 | Path | Files |
 | --- | --- |
-| HCI commands | [classic_device.c](../bluetooth/classic_device.c), [link_control.c](../bluetooth/link_control.c), [link_policy.c](../bluetooth/link_policy.c) |
-| Choice of the next activity | [activity.c](../bluetooth/activity.c), [exchange.c](../bluetooth/exchange.c) |
-| Interrupts | [classic_radio.c](../bluetooth/classic_radio.c) (27, receive), [classic_clock.c](../bluetooth/classic_clock.c) (28, slots) |
-| Link manager | [lmp_receive.c](../bluetooth/lmp_receive.c), [lmp_master.c](../bluetooth/lmp_master.c), [lmp_slave.c](../bluetooth/lmp_slave.c) |
-| Data | [bulk.c](../bluetooth/bulk.c), [radio_rx.c](../bluetooth/radio_rx.c), [acl_receive.c](../bluetooth/acl_receive.c) |
+| HCI commands | [classic_device.c](../sdk/btctrler/classic_device.c), [link_control.c](../sdk/btctrler/link_control.c), [link_policy.c](../sdk/btctrler/link_policy.c) |
+| Choice of the next activity | [activity.c](../sdk/btctrler/activity.c), [exchange.c](../sdk/btctrler/exchange.c) |
+| Interrupts | [classic_radio.c](../sdk/btctrler/classic_radio.c) (27, receive), [classic_clock.c](../sdk/btctrler/classic_clock.c) (28, slots) |
+| Link manager | [lmp_receive.c](../sdk/btctrler/lmp_receive.c), [lmp_master.c](../sdk/btctrler/lmp_master.c), [lmp_slave.c](../sdk/btctrler/lmp_slave.c) |
+| Data | [bulk.c](../sdk/btctrler/bulk.c), [radio_rx.c](../sdk/btctrler/radio_rx.c), [acl_receive.c](../sdk/btctrler/acl_receive.c) |
 
 ## Radio memory
 
-The radio and the CPU share [exchange memory](../bluetooth/exchange.h): 16
+The radio and the CPU share [exchange memory](../sdk/btctrler/exchange.h): 16
 schedule words, three frames and two receive banks of 1 KiB for each link.
 Each schedule word selects a frame for one slot. Discovery and links share the
 three frames. The words and DMA descriptors are offsets from the exchange base.
@@ -24,7 +24,7 @@ three frames. The words and DMA descriptors are offsets from the exchange base.
 
 ## Discovery and links
 
-[Inquiry](../bluetooth/inquiry.c) counts in units of 1.28 s. An event without
+[Inquiry](../sdk/btctrler/inquiry.c) counts in units of 1.28 s. An event without
 extended data carries the low byte of the clock offset as its RSSI. The filter
 for duplicates holds 30 peers. [Tests](../tests/diff/test_diff_inquiry.py)
 
@@ -42,20 +42,20 @@ for duplicates holds 30 peers. [Tests](../tests/diff/test_diff_inquiry.py)
 ## Link manager
 
 A state is a stage and a step in it. An LMP packet, a command of the host or a
-timer advances the [link](../bluetooth/lmp_machine.c), often by several steps.
+timer advances the [link](../sdk/btctrler/lmp_machine.c), often by several steps.
 A role switch can hand the same input to the other role.
 
-The [master](../bluetooth/lmp_master.c) requests timing accuracy once. In
+The [master](../sdk/btctrler/lmp_master.c) requests timing accuracy once. In
 `WAIT_TIMING` it starts negotiating slots as soon as the reply arrives.
 Without a reply it waits two passes and proceeds on the third without
 retransmitting. [Tests](../tests/diff/test_diff_lmp_master.py)
 
-The [link manager](../bluetooth/lmp_information.c) copies 14 bytes from each
+The [link manager](../sdk/btctrler/lmp_information.c) copies 14 bytes from each
 fragment of the remote name, including the last, and reports 64 bytes to the
 host. [Tests](../tests/diff/test_diff_lmp_receive.py)
 
 When the host accepts an incoming link, the controller queues the acceptance
-and [Setup Complete](../bluetooth/lmp.c). No channel map or name request
+and [Setup Complete](../sdk/btctrler/lmp.c). No channel map or name request
 follows. [Tests](../tests/diff/test_diff_lmp_slave.py)
 
 The transaction bit follows the role of the SI in a request, and the incoming
@@ -81,35 +81,35 @@ pool. [Tests](../tests/diff/test_diff_acl_receive.py)
 
 ## Voice
 
-SCO and eSCO are complete in the [controller](../bluetooth/voice.c), but
+SCO and eSCO are complete in the [controller](../sdk/btctrler/voice.c), but
 nothing shows that the product uses them.
 [Tests](../tests/diff/test_diff_voice.py)
 
-* The [responder](../bluetooth/lmp_slave_voice.c) allows a retransmission
+* The [responder](../sdk/btctrler/lmp_slave_voice.c) allows a retransmission
   window of two slots for EV3. Other packets get six slots, or four if there
   are several links.
 * The µ-law and A-law modes end in an assertion after the setup.
 
 ## Timing
 
-* [Clock](../bluetooth/classic_clock.c): after 1,000 slots without a packet the
+* [Clock](../sdk/btctrler/classic_clock.c): after 1,000 slots without a packet the
   radio raises its power. Sniff mode adds 6,400 slots to the supervision
   timeout.
-* [Sniff](../bluetooth/sniff_window.c): only the slave widens its receive
+* [Sniff](../sdk/btctrler/sniff_window.c): only the slave widens its receive
   window, up to 4,075 µs.
-* [Frequency hopping](../bluetooth/afh.c): there is a hardware map for each of
+* [Frequency hopping](../sdk/btctrler/afh.c): there is a hardware map for each of
   the three frames. The remapping table lists enabled even channels first, then
   the odd ones.
-* [Sleep](../bluetooth/classic_sleep.c): at 311 and 624 µs in a slot the clock
+* [Sleep](../sdk/btctrler/classic_sleep.c): at 311 and 624 µs in a slot the clock
   is set back by one microsecond after waking.
 
 Vendor paging and the search timeout have faults of their own, see the comments
-in [random_page.c](../bluetooth/random_page.c) and the
+in [random_page.c](../sdk/btctrler/random_page.c) and the
 [known differences](verification.md#known-differences).
 
 ## Radio test
 
-The [test modes](../bluetooth/radio_test.c) send patterns or return what they
+The [test modes](../sdk/btctrler/radio_test.c) send patterns or return what they
 receive. The factory command has six parameter bytes and nine packet types.
 [Tests](../tests/diff/test_diff_radio_test.py)
 
@@ -126,15 +126,15 @@ The table is in the order of the linker, which puts 12 before 10.
 
 | ID | Channel | Notes |
 | ---: | --- | --- |
-| 1 | [Link state](../bluetooth/tws_link.c) | 44 bytes when they change and every 30 polls, eSCO every fifth |
-| 2 | [Link manager](../bluetooth/tws_lmp.c) | 48 bytes of a connection, or 4 bytes with a delay |
+| 1 | [Link state](../sdk/btctrler/tws_link.c) | 44 bytes when they change and every 30 polls, eSCO every fifth |
+| 2 | [Link manager](../sdk/btctrler/tws_lmp.c) | 48 bytes of a connection, or 4 bytes with a delay |
 | 3 | AFH | Empty |
-| 6 | [Data](../bluetooth/tws_data.c) | Queued packets and the clocks of missing ones |
-| 7 | [SBC](../bluetooth/tws_sbc.c) | Kept until acknowledged |
-| 8 | [Keys](../bluetooth/tws_keys.c) | Two banks of 16 bytes |
-| 9 | [Calls](../bluetooth/tws_call.c) | At a common slot. No function is registered |
-| 10 | [Power](../bluetooth/tws_power.c) | Changes after five high readings |
-| 12 | [Media](../bluetooth/tws_media.c) | At most three frames in flight |
+| 6 | [Data](../sdk/btctrler/tws_data.c) | Queued packets and the clocks of missing ones |
+| 7 | [SBC](../sdk/btctrler/tws_sbc.c) | Kept until acknowledged |
+| 8 | [Keys](../sdk/btctrler/tws_keys.c) | Two banks of 16 bytes |
+| 9 | [Calls](../sdk/btctrler/tws_call.c) | At a common slot. No function is registered |
+| 10 | [Power](../sdk/btctrler/tws_power.c) | Changes after five high readings |
+| 12 | [Media](../sdk/btctrler/tws_media.c) | At most three frames in flight |
 | 13 | Slot | |
 
 A request on the data channel names up to 11 missing clocks. With 12 it gives

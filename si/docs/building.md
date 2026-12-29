@@ -2,10 +2,13 @@
 
 [SI 3.6.0.5](../README.md)
 
-The [Makefile](../Makefile) links every C file in the directories of `DIRS`, and
-the [image builder](../tools/image.py) flattens the ELF into `si.bin`, the raw
-program that the loader starts. The build needs neither the factory image nor
-`si/tests/`.
+The [Makefile](../Makefile) compiles the board, application and system
+sources in `DIRS`. The [SDK rules](../sdk/Makefile.inc) build the Bluetooth
+host and controller archives and select the [vendor inputs](sdk.md).
+The linker reads all members of the two local archives so the TWS channel
+registrations reach the linker script. The [image builder](../tools/image.py)
+flattens the ELF into `si.bin`, the raw program that the loader starts.
+The build needs neither the factory image nor `si/tests/`.
 
 The [early initcalls](../linker/init.ld) follow the order of the source
 directories in the Makefile. The [crystal settings](../cpu/br23/setup.c)
@@ -58,7 +61,7 @@ saves the loader parameters, clears BSS and copies RAM code and initialized
 data from flash in one pass. The interrupt stack, both guards, the loader
 parameters and the USB DMA buffers lie outside both ranges.
 
-The linker keeps the [Classic exchange](../bluetooth/exchange.h) and its ACL
+The linker keeps the [Classic exchange](../sdk/btctrler/exchange.h) and its ACL
 pools within reach of the radio's short offsets. Between them it reserves
 2,048 bytes for the space that the
 [SDK script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btctrler/btctler_lib_bss.ld#L6-L18)
@@ -133,10 +136,10 @@ The soft floating point code comes from the toolchain's `libcompiler-rt.a`.
 
 ### Comparing BR23 controllers
 
-The build links only selected routines from `btctrler.a`. To check whether
+The build selects a few routines from the vendor `btctrler.a`. To check whether
 another controller could supply the rest, compare its packet headers and
-link state with the sizes asserted in [bulk.h](../bluetooth/bulk.h),
-[lmp.h](../bluetooth/lmp.h) and [le_link.h](../bluetooth/le_link.h).
+link state with the sizes asserted in [bulk.h](../sdk/btctrler/bulk.h),
+[lmp.h](../sdk/btctrler/lmp.h) and [le_link.h](../sdk/btctrler/le_link.h).
 All sizes below are in bytes. The ID is the first 12 characters printed
 by `git hash-object` for the individual `.a` file.
 
@@ -145,6 +148,7 @@ by `git hash-object` for the individual `.a` file.
 | SI 3.6.0.5 | — | 24 / 32 | 144 | 304 |
 | AC63 0.4.0 | `b25653b2b6d7` | 28 / 28 | 216 | 388 |
 | Soundbox V006, July 2020 | `ea3196ac8689` | 28 / 28 | 140 | 308 |
+| Earphone 0.2.1, September 2020 | `dc2feb4d75c6` | 24 / 32 | 136 | 300 |
 | Soundbox V006, September 2020 | `93445cdcc8a9` | 28 / 28 | 140 | 308 |
 | Soundbox V007, September 2020 | `693afe80e946` | 28 / 28 | 140 | 308 |
 | Soundbox V006, April 2021 | `d4b9fa49d8c9` | 28 / 28 | 140 | 308 |
@@ -157,9 +161,9 @@ in §145. The April archives have no version strings. The two Soundbox
 versions are inferred from the code and relocations of `bt_le_next_event_time`
 and `bt_le_prio_settings`, which match their named September counterparts.
 Both V007 builds always return `0xffffffff` for the next event. The
-[SI scheduler](../bluetooth/le_scheduler.c) checks the active slots.
+[SI scheduler](../sdk/btctrler/le_scheduler.c) checks the active slots.
 
 The July build handles [remote names](classic.md#link-manager) like SI.
 Both April Soundbox builds also request a channel map and a name at link
-setup. The last archive matches the packet header sizes but has smaller
+setup. Both Earphone archives match the packet header sizes but have smaller
 link structures. None of these controllers is a drop-in replacement for SI.

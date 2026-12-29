@@ -1,7 +1,7 @@
 #ifndef SI_SWITCH_SUBCOMMAND_H
 #define SI_SWITCH_SUBCOMMAND_H
 
-#include "bluetooth/hid_input.h"
+#include "include_lib/btstack/hid_input.h"
 #include "switch/report.h"
 #include "switch/rumble.h"
 

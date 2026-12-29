@@ -96,7 +96,7 @@ $(NATIVE)/test_event_queue: system/event_queue.c
 $(NATIVE)/test_frame: link/frame.c
 $(NATIVE)/test_list: base/list.c
 $(NATIVE)/test_reports: apps/gamepad/usb/reports.c
-$(NATIVE)/test_smp: bluetooth/aes128.c bluetooth/smp_block.c
+$(NATIVE)/test_smp: sdk/btstack/aes128.c sdk/btstack/smp_block.c
 $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	@mkdir -p $(@D)
 	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. $(filter %.c,$^) -o $@

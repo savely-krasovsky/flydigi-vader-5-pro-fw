@@ -1,5 +1,5 @@
 #include "switch/pairing.h"
-#include "bluetooth/hid_packet.h"
+#include "include_lib/btstack/hid_packet.h"
 #include "switch/reply.h"
 #include "switch/session.h"
 #include "system/flags.h"

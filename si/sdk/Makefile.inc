@@ -1,22 +1,39 @@
+# The two libraries built from SI sources. Some objects register TWS channels
+# but export no functions, so the link reads every member of these archives
+# before --gc-sections discards unused code.
+BT_SOURCES := $(wildcard sdk/btstack/*.c sdk/btctrler/*.c)
+BT_OBJECTS := $(BT_SOURCES:%.c=$(OUT)/%.o)
+BT_LIBS := $(addprefix $(OUT)/liba/br23/,btstack.a btctrler.a)
+
+.PHONY: libs
+libs: $(BT_LIBS)
+
+$(OUT)/liba/br23/btstack.a: $(filter $(OUT)/sdk/btstack/%,$(BT_OBJECTS))
+$(OUT)/liba/br23/btctrler.a: $(filter $(OUT)/sdk/btctrler/%,$(BT_OBJECTS))
+# Start with an empty archive so a renamed or removed member cannot survive.
+$(BT_LIBS): $(SOURCE_LIST)
+	@mkdir -p $(@D)
+	$(RM) $@
+	$(BIN)ar rcsD $@ $(filter %.o,$^)
+
 # What tools/setup.sh installs beside the compiler. The archives of the BR23
 # SDK contain PI32v2 LLVM IR. The host uses the single-curve micro-ecc
 # interface from before v1.0.
 TOOLBOX := $(F5_TOOLS)/br23/crypto_toolbox_Osize.a
-CONTROLLER := $(F5_TOOLS)/br23/btctrler.a
+VENDOR_CONTROLLER := $(F5_TOOLS)/br23/btctrler.a
 UECC_DIR := $(F5_TOOLS)/micro-ecc
-ifneq ($(words $(wildcard $(TOOLBOX) $(CONTROLLER) $(UECC_DIR)/uECC.c)),3)
-$(error No BR23 libraries or micro-ecc in "$(F5_TOOLS)". Run tools/setup.sh; "make doctor" lists what is missing)
-endif
+$(VENDOR_CONTROLLER) $(TOOLBOX) $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h:
+	$(error Missing $@. Run tools/setup.sh or use "make doctor" to check the installation)
 
 SDK_OBJECTS := $(addprefix $(OUT)/sdk/,config.o classic.o curve.o)
 # The libraries test the settings in config.c. As LLVM IR they are constants,
 # and the link drops the assertions that they switch off.
 $(SDK_OBJECTS): CFLAGS += -flto
-SDK_INPUTS := $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(CONTROLLER) $(TOOLBOX)
+SDK_INPUTS := $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(VENDOR_CONTROLLER) $(TOOLBOX)
 
 # Link only the controller's pairing parameter. Its object would bring in all of
 # the SDK's link manager.
-$(OUT)/sdk/params.o: $(CONTROLLER) sdk/Makefile.inc
+$(OUT)/sdk/params.o: $(VENDOR_CONTROLLER) sdk/Makefile.inc
 	@mkdir -p $(@D)
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
 	    --plugin-opt=obj-path=$@.lto.o -u local_private_key -e local_private_key -o $@.elf $<

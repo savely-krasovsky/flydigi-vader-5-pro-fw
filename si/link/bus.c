@@ -1,5 +1,5 @@
 #include "link/bus.h"
-#include "bluetooth/product.h"
+#include "include_lib/btstack/product.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "driver/spi.h"

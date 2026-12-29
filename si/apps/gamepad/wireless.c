@@ -1,5 +1,5 @@
 #include "apps/gamepad/task_state.h"
-#include "bluetooth/hci.h"
+#include "include_lib/btstack/hci.h"
 #include "driver/charger_detect.h"
 #include "driver/p33.h"
 #include "kernel/message.h"

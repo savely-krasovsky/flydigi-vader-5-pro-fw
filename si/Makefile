@@ -18,13 +18,16 @@ ifeq ($(wildcard $(PI32_CLANG)),)
 $(error No JieLi compiler $(F5_JIELI_VERSION) in "$(F5_TOOLS)". Run tools/setup.sh; "make doctor" lists what is missing)
 endif
 OUT ?= out
+COMPILE_RULES := Makefile sdk/Makefile.inc
+SOURCE_LIST := $(OUT)/.sources
 include sdk/Makefile.inc
 
 # Registries follow link order. The crystal settings, event service and
 # SD file system run in that order. wildcard sorts each directory separately.
-DIRS := base bluetooth cpu/br23 driver feedback input kernel lighting link profile \
+DIRS := base cpu/br23 driver feedback input kernel lighting link profile \
         system storage switch usb apps/gamepad apps/gamepad/board apps/gamepad/bt apps/gamepad/usb
 SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
+ALL_SOURCES := $(SOURCES) $(BT_SOURCES)
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
@@ -38,12 +41,11 @@ endif
 
 # Low RAM starts at address zero, so a null packet or link is still a place to
 # write to. The controller of the SDK does so, before it asserts.
-$(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o radio_test_rx.o radio_test_tx.o): \
+$(addprefix $(OUT)/sdk/btctrler/,le_tx.o le_submit.o le_connection.o radio_test_rx.o radio_test_tx.o): \
     CFLAGS += -fallow-pointer-null
 # context_irq has saved every register, so stack_switch must save none.
 $(OUT)/kernel/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
 
-COMPILE_RULES := Makefile sdk/Makefile.inc
 $(OUT)/%.o: %.c $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -52,7 +54,7 @@ $(OUT)/%.o: %.S $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(TARGET_FLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJECTS:.o=.d)
+-include $(OBJECTS:.o=.d) $(BT_OBJECTS:.o=.d)
 
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
@@ -67,23 +69,23 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard linker/*.ld)
+LINK_INPUTS := $(BT_LIBS) $(SDK_INPUTS) $(RUNTIME) tools/relocations.py $(wildcard linker/*.ld)
 
 # $(1) is the objects. A changed list of sources links again, because the
 # list of an earlier build no longer matches.
 define link
 $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T linker/image.ld \
-    -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
+    -Map $(@:.elf=.map) -o $@ $(1) \
+    --whole-archive $(BT_LIBS) --no-whole-archive $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@
 endef
 
-SOURCE_LIST := $(OUT)/.sources
-ifneq ($(SOURCES),$(strip $(file <$(SOURCE_LIST))))
+ifneq ($(ALL_SOURCES),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
 endif
 $(SOURCE_LIST):
 	@mkdir -p $(@D)
-	@printf '%s\n' $(SOURCES) > $@
+	@printf '%s\n' $(ALL_SOURCES) > $@
 
 .PHONY: all image
 all: image
@@ -100,7 +102,7 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # plain pointer as here. tools/lint.h stands in for the compiler's builtins.
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
-LINTED := $(SOURCES) $(filter-out sdk/curve.c,$(wildcard sdk/*.c))
+LINTED := $(ALL_SOURCES) $(filter-out sdk/curve.c,$(wildcard sdk/*.c))
 TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
               -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. -include tools/lint.h \
               -isystem $(abspath $(BIN)../include)
@@ -114,7 +116,7 @@ $(LINT_TARGETS): lint/%:
 	@$(CLANG_TIDY) --quiet --warnings-as-errors='*' $(TIDY_CHECKS) $* -- $(TIDY_FLAGS)
 # The service records nest macros that repeat their arguments. The checks that
 # walk the whole syntax tree do not get through them.
-lint/bluetooth/services.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
+lint/sdk/btstack/services.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
 
 compile-commands:
 	@$(PYTHON) -B ../tools/compile-commands.py si $(LINTED) -- $(TIDY_FLAGS)

@@ -1,5 +1,5 @@
 #include "profile/command.h"
-#include "bluetooth/flashplay.h"
+#include "include_lib/btstack/flashplay.h"
 #include "input/sample.h"
 #include "lighting/patterns.h"
 #include "link/board.h"

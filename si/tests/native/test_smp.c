@@ -1,9 +1,9 @@
 /* The block cipher and the pairing functions against the examples of their
  * specifications. */
-#include "bluetooth/aes128.h"
-#include "bluetooth/le_session.h"
-#include "bluetooth/smp.h"
-#include "bluetooth/smp_block.h"
+#include "sdk/btstack/aes128.h"
+#include "sdk/btstack/le_session.h"
+#include "sdk/btstack/smp.h"
+#include "sdk/btstack/smp_block.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

@@ -24,10 +24,10 @@ CLEAN = {
     "usb/device.h": '#include "system/flags.h"\n',
     "usb/device.c": '#include "usb/device.h"\n#include "usb/usb_state.h"\n',
     "usb/usb_state.h": '#include "usb/device.h"\nextern struct Usb usb_state;\n',
-    "bluetooth/hci.c": '#include "bluetooth/hci.h"\n#include "system/flags.h"\n',
+    "sdk/btstack/hci.c": '#include "include_lib/btstack/hci.h"\n#include "system/flags.h"\n',
     "input/reports.c": '#include "input/reports.h"\n#include "usb/device.h"\n',
     "switch/report.c": '#include "switch/report.h"\n#include "input/reports.h"\n',
-    "profile/report.c": '#include "profile/report.h"\n#include "bluetooth/hci.h"\n',
+    "profile/report.c": '#include "profile/report.h"\n#include "include_lib/btstack/hci.h"\n',
     "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
     "apps/gamepad/user.c": '#include "switch/report.h"\n#include "profile/report.h"\n',
 }
@@ -58,11 +58,11 @@ def check_layer_rules():
     for name, target in (("base/list.h", "driver/clock.h"), ("kernel/tick.h", "storage/records.h"),
                          ("storage/records.c", "system/flags.h"), ("system/flags.h", "link/bus.h"),
                          ("system/flags.h", "feedback/rumble.h"),
-                         ("bluetooth/hci.c", "link/bus.h"), ("bluetooth/hci.c", "input/reports.h"),
+                         ("sdk/btstack/hci.c", "link/bus.h"), ("sdk/btstack/hci.c", "input/reports.h"),
                          ("input/reports.c", "switch/report.h"),
                          ("profile/report.c", "apps/gamepad/user.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
-                         ("bluetooth/hci.c", "apps/gamepad/bt/task.h"),
+                         ("sdk/btstack/hci.c", "apps/gamepad/bt/task.h"),
                          ("usb/device.c", "apps/gamepad/usb/setup.h")):
         directory = check_layers.directory_of(name, check_layers.LAYERS)
         layer = check_layers.layer_of(directory, check_layers.LAYERS)
@@ -75,10 +75,14 @@ def check_layer_rules():
                (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
     for name, target in (("feedback/rumble.c", "lighting/patterns.h"),
-                         ("usb/device.h", "bluetooth/hci.h"), ("bluetooth/hci.c", "usb/device.h"),
+                         ("usb/device.h", "sdk/btstack/att.h"), ("sdk/btstack/hci.c", "usb/device.h"),
+                         ("sdk/btctrler/transport.c", "sdk/btstack/host_state.h"),
                          ("switch/report.c", "profile/report.h")):
         expect({name: f'#include "{target}"\n'},
                (f"{name}:1: includes {target}:", "are of one layer and do not include each other"))
+    expect({"apps/gamepad/bt/task.c": '#include "sdk/btstack/host_state.h"\n'},
+           ("apps/gamepad/bt/task.c:1:", check_layers.API_RULE))
+    expect({"sdk/btctrler/transport.c": '#include "include_lib/btstack/hci.h"\n'})
     print("Upward and sideways includes passed")
 
 

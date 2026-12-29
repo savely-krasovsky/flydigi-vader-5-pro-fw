@@ -9,17 +9,17 @@ Nothing here has been measured on hardware.
 
 ## Synthesizer
 
-The [PLL](../bluetooth/radio_pll.c) has a 48 MHz reference and sees twice the
+The [PLL](../sdk/btctrler/radio_pll.c) has a 48 MHz reference and sees twice the
 channel frequency. The radio uses 81 channels from 2400 to 2480 MHz. The
-[bank scan](../bluetooth/radio_scan.c) looks for the tuning range in which the
+[bank scan](../sdk/btctrler/radio_scan.c) looks for the tuning range in which the
 loop locks and falls back to bank 15.
 [Tests](../tests/diff/test_diff_radio_pll.py)
 
-The [radio defaults](../bluetooth/radio_config.c) set both oscillator
+The [radio defaults](../sdk/btctrler/radio_config.c) set both oscillator
 capacitor codes to 4. Each code ranges from 0 to 15. Startup clears both
 fields of register `0x1e1920` together and then writes `cap_l` to bits
 11–14 and `cap_r` to bits 15–18. The four transmit power limits occupy
-the first two bytes of [RadioConfig](../bluetooth/radio_config.h).
+the first two bytes of [RadioConfig](../sdk/btctrler/radio_config.h).
 
 The [April Soundbox builds](building.md#comparing-br23-controllers) show
 what the next two bytes mean. In V006, two fixed power levels follow the
@@ -29,8 +29,8 @@ Both layouts feed the same bits of the analog register.
 
 | | SI | AC63 0.4.0 |
 | --- | --- | --- |
-| [Configuration](../bluetooth/radio_config.h) | Delay scale at offset 11, bank limits at 24 | 10 and 22 |
-| [Gain controller](../bluetooth/agc.c) | Sets the top divider bits to `10`, writes `f0088` | Clears them, writes `f0000` |
+| [Configuration](../sdk/btctrler/radio_config.h) | Delay scale at offset 11, bank limits at 24 | 10 and 22 |
+| [Gain controller](../sdk/btctrler/agc.c) | Sets the top divider bits to `10`, writes `f0088` | Clears them, writes `f0000` |
 
 The [startup test](../tests/diff/test_diff_radio_pll.py) checks the 64 gain
 rows and the register writes separately. The April 2021 Soundbox V007
@@ -40,7 +40,7 @@ SI. It sets the threshold, attack and release registers to `20715d14`,
 
 ## Calibration
 
-[Startup](../bluetooth/radio_start.c) reads two records from flash:
+[Startup](../sdk/btctrler/radio_start.c) reads two records from flash:
 
 | Record | Contents |
 | ---: | --- |
@@ -51,24 +51,24 @@ If record 93 is short or damaged, the radio measures the trim and stores it:
 
 | Step | Sweep |
 | --- | --- |
-| [Transmit DC](../bluetooth/radio_tx_dc.c) | 200 offsets for Q, then for I, twice |
-| [Transmit I/Q](../bluetooth/radio_tx_iq.c) | 60 amplitudes, 60 phases |
-| [Receive DC](../bluetooth/radio_dc.c) | Until both channels converge, at most 2,002 attempts |
-| [Receive I/Q](../bluetooth/radio_rx_iq.c) | 116 amplitudes, 60 phases, ten conversions each |
+| [Transmit DC](../sdk/btctrler/radio_tx_dc.c) | 200 offsets for Q, then for I, twice |
+| [Transmit I/Q](../sdk/btctrler/radio_tx_iq.c) | 60 amplitudes, 60 phases |
+| [Receive DC](../sdk/btctrler/radio_dc.c) | Until both channels converge, at most 2,002 attempts |
+| [Receive I/Q](../sdk/btctrler/radio_rx_iq.c) | 116 amplitudes, 60 phases, ten conversions each |
 
 The time between two conversions depends on the generated code, see the
 [known differences](verification.md#known-differences).
 [Tests](../tests/diff/test_diff_radio_measure.py)
 
 The vendor commands of Classic and LE [change the oscillator
-offset](../bluetooth/radio_config.c). With the save flag, record 110 gets the
+offset](../sdk/btctrler/radio_config.c). With the save flag, record 110 gets the
 offset from before the change.
 
 ## Packet memory
 
 There are two allocators:
 
-| | [kernel/buffer.c](../kernel/buffer.c) | [packet_pool.c](../bluetooth/packet_pool.c) |
+| | [kernel/buffer.c](../kernel/buffer.c) | [packet_pool.c](../sdk/btctrler/packet_pool.c) |
 | --- | --- | --- |
 | Used for | Classic packets, events of the host | HCI commands and events, LE packets |
 | Origin | SI | `lbuf.o` and `hw_dma.o` of the library, with guard words added |
@@ -80,14 +80,14 @@ Queueing it again makes it available at its old place.
 
 ## Controller
 
-One [task](../bluetooth/controller_task.c) starts the radio and both link
-layers, then serves a [mailbox](../bluetooth/controller_mail.c) with events of
+One [task](../sdk/btctrler/controller_task.c) starts the radio and both link
+layers, then serves a [mailbox](../sdk/btctrler/controller_mail.c) with events of
 the links, HCI commands and update requests. A message has at most 16 words.
 A task that finds the mailbox full tries again every two ticks. An interrupt
 and the controller itself give up, and the event is lost.
 [Tests](../tests/diff/test_diff_controller_task.py)
 
-Command and event fields are packed by [format strings](../bluetooth/format.c),
+Command and event fields are packed by [format strings](../sdk/btctrler/format.c),
 the `__vsprintf` of the library:
 
 | Letters | Field |
@@ -102,6 +102,6 @@ the `__vsprintf` of the library:
 
 The [host](host.md#command-formats) has a different language.
 
-The [sleep code](../bluetooth/radio_sleep.c) registers one client each for
+The [sleep code](../sdk/btctrler/radio_sleep.c) registers one client each for
 Classic and LE. After sleep it corrects the radio clock with the calibration
 of the RC oscillator. [Tests](../tests/diff/test_diff_sleep.py)

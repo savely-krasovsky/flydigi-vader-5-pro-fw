@@ -1,5 +1,5 @@
 #include "switch/subcommand.h"
-#include "bluetooth/hci.h"
+#include "include_lib/btstack/hci.h"
 #include "switch/acknowledge.h"
 #include "switch/pairing.h"
 #include "switch/reply.h"

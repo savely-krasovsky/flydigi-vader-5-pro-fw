@@ -1,0 +1,10 @@
+#ifndef SI_LE_TX_H
+#define SI_LE_TX_H
+
+#include "sdk/btctrler/le_radio.h"
+
+void le_tx_refresh(LeSlot *slot, uint8_t index, uint8_t available);
+void le_tx_service(LeSlot *slot);
+void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length);
+
+#endif

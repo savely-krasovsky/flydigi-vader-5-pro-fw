@@ -40,7 +40,7 @@ Space Station 4.2.2.3.
 
 ## Layers
 
-Each top-level directory includes its own headers and those of lower layers.
+Each module includes its own headers and those of lower layers.
 The kernel, BR23 code and driver interfaces can also include one another.
 Within the gamepad application, board code can load the user settings but
 cannot depend on the tasks that run after startup.
@@ -51,7 +51,8 @@ cannot depend on the tasks that run after startup.
 | board | `kernel` `cpu/br23` `driver` | the RTOS and its memory, registers, clocks, flash, power |
 | storage | `storage` | records in flash |
 | system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
-| transport | `usb` `bluetooth` | the ways to a host |
+| interfaces | `include_lib` | public Bluetooth headers and hooks |
+| transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
 | outputs | `feedback` `lighting` | motors and LEDs |
 | link | `link` | the SPI exchange with Main |
 | input | `input` | buttons, sticks, motion and the reports made of them |
@@ -75,8 +76,13 @@ device settings and board hooks. For example, the
 
 The [Bluetooth task and profile](apps/gamepad/bt/) and the
 [USB descriptors and reports](apps/gamepad/usb/) belong to the gamepad.
-The [Bluetooth stack](bluetooth/) and [USB device stack](usb/) provide the
-transport interfaces and keep their buffers private.
+The [Bluetooth host](sdk/btstack/) and [controller](sdk/btctrler/) each build
+as a static library. They publish their interfaces in [include_lib](include_lib/).
+The [USB device stack](usb/) handles enumeration and class requests.
+
+[SDK revisions](docs/sdk.md) explains how to rebuild the Bluetooth libraries,
+which parts come from JieLi and how to try another release against the same
+factory application.
 
 Elsewhere a `.c` file usually has a header of the same name. A header on its
 own holds types or local state. A source file can also implement a hook

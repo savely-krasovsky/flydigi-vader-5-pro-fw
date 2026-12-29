@@ -1,7 +1,7 @@
 #include "apps/gamepad/user_cfg.h"
 #include "base/state.h"
-#include "bluetooth/bytes.h"
-#include "bluetooth/radio_setup.h"
+#include "include_lib/btctrler/bytes.h"
+#include "include_lib/btctrler/radio_setup.h"
 #include "driver/random.h"
 #include "storage/router.h"
 #include <stddef.h>

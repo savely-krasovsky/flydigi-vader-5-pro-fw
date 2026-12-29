@@ -1,6 +1,6 @@
 #include "switch/reply.h"
-#include "bluetooth/hci.h"
-#include "bluetooth/hid_packet.h"
+#include "include_lib/btstack/hci.h"
+#include "include_lib/btstack/hid_packet.h"
 #include "input/reports.h"
 #include "switch/acknowledge.h"
 #include "switch/session.h"

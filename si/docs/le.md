@@ -9,18 +9,18 @@ library, but HCI answers those commands with Command Disallowed.
 
 | Path | Files |
 | --- | --- |
-| Hardware slots, interrupts | [le_radio.c](../bluetooth/le_radio.c), [le_event_irq.c](../bluetooth/le_event_irq.c), [le_rx.c](../bluetooth/le_rx.c), [le_tx.c](../bluetooth/le_tx.c) |
-| Order of slots | [le_scheduler.c](../bluetooth/le_scheduler.c) |
-| HCI commands | [le_command.c](../bluetooth/le_command.c), [le_link_command.c](../bluetooth/le_link_command.c) |
-| Advertising, connection | [le_adv.c](../bluetooth/le_adv.c), [le_connection.c](../bluetooth/le_connection.c) |
-| Work outside interrupts | [le_worker.c](../bluetooth/le_worker.c) |
-| Control PDUs | [le_receive.c](../bluetooth/le_receive.c), [le_procedure.c](../bluetooth/le_procedure.c) |
+| Hardware slots, interrupts | [le_radio.c](../sdk/btctrler/le_radio.c), [le_event_irq.c](../sdk/btctrler/le_event_irq.c), [le_rx.c](../sdk/btctrler/le_rx.c), [le_tx.c](../sdk/btctrler/le_tx.c) |
+| Order of slots | [le_scheduler.c](../sdk/btctrler/le_scheduler.c) |
+| HCI commands | [le_command.c](../sdk/btctrler/le_command.c), [le_link_command.c](../sdk/btctrler/le_link_command.c) |
+| Advertising, connection | [le_adv.c](../sdk/btctrler/le_adv.c), [le_connection.c](../sdk/btctrler/le_connection.c) |
+| Work outside interrupts | [le_worker.c](../sdk/btctrler/le_worker.c) |
+| Control PDUs | [le_receive.c](../sdk/btctrler/le_receive.c), [le_procedure.c](../sdk/btctrler/le_procedure.c) |
 
 ## Hardware
 
 The radio knows eight instances, and this firmware gives memory to two. An
 instance has 17 anchor words behind a command port, and two DMA banks in each
-direction. The [event interrupt](../bluetooth/le_event_irq.c) has a bit for
+direction. The [event interrupt](../sdk/btctrler/le_event_irq.c) has a bit for
 every slot, and the receive interrupt has the same bits eight higher.
 
 | Unit | Time |
@@ -55,7 +55,7 @@ connection event is missed, the receive window grows by 100 µs on each side, up
 to 2 ms. Both slots share that window.
 [Tests](../tests/diff/test_diff_le_schedule.py)
 
-[Before sleep](../bluetooth/le_sleep.c) LE keeps a margin of four slots, and
+[Before sleep](../sdk/btctrler/le_sleep.c) LE keeps a margin of four slots, and
 refuses to sleep if an event is waiting or a link update is near. Skipped events
 still advance the channel, the latency and the event counter.
 [Tests](../tests/diff/test_diff_le_sleep.py)
@@ -90,7 +90,7 @@ status `0x3c`. A new connection has six events to be established.
 
 ## Control procedures
 
-A procedure is a [table](../bluetooth/le_link_command.c) of packets to send and
+A procedure is a [table](../sdk/btctrler/le_link_command.c) of packets to send and
 answers to wait for. Five can wait on a link. Encryption, the version exchange
 and disconnection fail after 40 s without an answer.
 [Tests](../tests/diff/test_diff_le_procedure.py)
@@ -129,7 +129,7 @@ before the change.
 
 The nonce is a 39-bit packet counter, a direction bit that is set for packets
 from the phone, and the eight bytes of the IV. The MIC has four bytes.
-[The receiver](../bluetooth/le_rx.c) removes the MIC of a packet but does not
+[The receiver](../sdk/btctrler/le_rx.c) removes the MIC of a packet but does not
 check it.
 
 The [scheduled host test](../tests/diff/test_diff_hci_host.py) runs a phone

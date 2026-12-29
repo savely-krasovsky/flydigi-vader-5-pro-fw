@@ -1,7 +1,7 @@
 #include "apps/gamepad/bt/cable.h"
 #include "apps/gamepad/bt/link.h"
 #include "apps/gamepad/task_state.h"
-#include "bluetooth/hci.h"
+#include "include_lib/btstack/hci.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
 #include "driver/charger_detect.h"

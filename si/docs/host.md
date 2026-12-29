@@ -9,10 +9,10 @@ for Classic, GATT and pairing for Low Energy. It talks to the
 | Path | Files |
 | --- | --- |
 | Modes, pairing, reconnection, power off | [Bluetooth task](../apps/gamepad/bt/task.c) |
-| Startup commands, advertising after a disconnect | [host_init.c](../bluetooth/host_init.c) |
-| Events and connection state | [host.c](../bluetooth/host.c) |
-| Commands | [hci.c](../bluetooth/hci.c), [commands.c](../bluetooth/commands.c) |
-| Incoming ACL packets | [host_acl.c](../bluetooth/host_acl.c), then [Classic](../bluetooth/classic_acl.c) or [LE](../bluetooth/le_acl.c) |
+| Startup commands, advertising after a disconnect | [host_init.c](../sdk/btstack/host_init.c) |
+| Events and connection state | [host.c](../sdk/btstack/host.c) |
+| Commands | [hci.c](../sdk/btstack/hci.c), [commands.c](../sdk/btstack/commands.c) |
+| Incoming ACL packets | [host_acl.c](../sdk/btstack/host_acl.c), then [Classic](../sdk/btstack/classic_acl.c) or [LE](../sdk/btstack/le_acl.c) |
 
 ## Modes
 
@@ -57,17 +57,18 @@ these letters mean something else.
 
 ## Queues
 
-The [transport](../bluetooth/transport.c) copies an event into the event pool
-of the host. An ACL packet is not copied: the host gets its pointer and a
-16-bit length, and gives it back. The connection handle tells whether it
+The [controller transport](../sdk/btctrler/transport.c) calls
+[`h4_write`](../sdk/btstack/host.c) in the host. The host copies each event
+into its own pool. It takes ownership of each ACL packet by pointer and
+16-bit length, then gives the packet back. The connection handle tells whether it
 returns to the Classic or the LE pool, so the host reads the handle before it
 handles the packet.
 
 ## Classic
 
-[Signaling](../bluetooth/signaling.c) opens the SDP and HID channels. The local
-channel numbers start at 64. [SDP](../bluetooth/sdp.c) has a HID and a PnP
-[record](../bluetooth/services.c) for modes 18 and 19 and sends them in
+[Signaling](../sdk/btstack/signaling.c) opens the SDP and HID channels. The local
+channel numbers start at 64. [SDP](../sdk/btstack/sdp.c) has a HID and a PnP
+[record](../sdk/btstack/services.c) for modes 18 and 19 and sends them in
 fragments of 64 bytes. [Tests](../tests/diff/test_diff_signaling.py)
 
 * The legacy PIN is `0000`. The device has no input and no output for pairing.
@@ -78,7 +79,7 @@ fragments of 64 bytes. [Tests](../tests/diff/test_diff_signaling.py)
 
 ## Low Energy
 
-The kind of peer selects the [GATT](../bluetooth/gatt.c) profile: HID with an
+The kind of peer selects the [GATT](../sdk/btstack/gatt.c) profile: HID with an
 MTU of 23, or serial with an MTU of 133. The answers are
 [prebuilt](../apps/gamepad/bt/profile.c), for the exact ranges of handles that
 a phone asks for. Any other range gives "not found".
@@ -108,14 +109,14 @@ Quirks of the factory that a peer can see:
 After the subscription the host asks for an interval of 11.25 ms, a latency of
 99 and a timeout of 6 s. It accepts every update that a peer asks for.
 
-Pairing is the [legacy method](../bluetooth/smp.c), with
-[AES in software](../bluetooth/aes128.c). The [AES](../cpu/br23/crypto.c) and
+Pairing is the [legacy method](../sdk/btstack/smp.c), with
+[AES in software](../sdk/btstack/aes128.c). The [AES](../cpu/br23/crypto.c) and
 [CCM](../cpu/br23/ccm.c) hardware serves the controller.
 [Tests](../tests/diff/test_diff_le_acl.py)
 
 ## Serial profile
 
-A [frame](../bluetooth/serial.h) is a prefix, a sequence number, an opcode, a
+A [frame](../include_lib/btstack/serial.h) is a prefix, a sequence number, an opcode, a
 length and the data. The [reply](../apps/gamepad/bt/serial.c) has the opcode plus
 one.
 

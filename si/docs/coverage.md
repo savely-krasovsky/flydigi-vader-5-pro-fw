@@ -77,7 +77,7 @@ never run. The factory repeats the query in every caller. Here it is one
 * The three [initializer tables](../linker/init.ld) that `app_core` walks
   after `board_init` are empty. So are the tables of
   [static timers](../kernel/timer_list.c) and
-  [synchronous TWS calls](../bluetooth/tws_call.c). These loops account for
+  [synchronous TWS calls](../sdk/btctrler/tws_call.c). These loops account for
   12, 28 and 52 bytes.
 
 ### Memory
@@ -91,10 +91,10 @@ never run. The factory repeats the query in every caller. Here it is one
   flag never run.
 * `mmu_map` would use a physical base before the
   [MMU](../kernel/mmu.c) starts, but there are no free pages at that time.
-* [Packet pools](../bluetooth/packet_pool.c) are always aligned and present.
+* [Packet pools](../sdk/btctrler/packet_pool.c) are always aligned and present.
   Four assertions check the opposite.
-* [LE allocation](../bluetooth/le_service.c) halts on failure and
-  [transmit allocation](../bluetooth/bulk.c) waits. Six LE callers and two
+* [LE allocation](../sdk/btctrler/le_service.c) halts on failure and
+  [transmit allocation](../sdk/btctrler/bulk.c) waits. Six LE callers and two
   transmit callers still check for a null result.
 
 ### Wake pads, Home and shutdown
@@ -122,10 +122,10 @@ never run. The factory repeats the query in every caller. Here it is one
 
 ### Selectors
 
-* A peer's [channel configuration request](../bluetooth/signaling.c) selects
+* A peer's [channel configuration request](../sdk/btstack/signaling.c) selects
   HID control, HID interrupt or nothing. The factory also has a case for
   RFCOMM, which only the outgoing path uses.
-* The [inquiry receiver](../bluetooth/inquiry_rx.c) checks for an action that no
+* The [inquiry receiver](../sdk/btctrler/inquiry_rx.c) checks for an action that no
   path to that check can carry.
 * The [current task](../kernel/task_config.c) always has a name, and no
   [device name](../driver/device.c) has `UINT32_MAX` characters.
@@ -135,16 +135,16 @@ never run. The factory repeats the query in every caller. Here it is one
 
 ### Packets
 
-* A command that fits the buffer of the [HCI encoder](../bluetooth/hci.c) cannot
+* A command that fits the buffer of the [HCI encoder](../sdk/btstack/hci.c) cannot
   fail the check of its length.
-* The only caller of [`send_response`](../bluetooth/le_receive.c) sends 12
+* The only caller of [`send_response`](../sdk/btctrler/le_receive.c) sends 12
   bytes, and the packet holds 48.
-* [AFH](../bluetooth/afh.c) has three banks for three frames, so a frame always
+* [AFH](../sdk/btctrler/afh.c) has three banks for three frames, so a frame always
   finds one.
-* The [packet builder](../bluetooth/tws_transfer.h) always sets `SYNC_DATA`,
-  which [`tws_send_pending`](../bluetooth/tws_transmit.c) checks.
+* The [packet builder](../sdk/btctrler/tws_transfer.h) always sets `SYNC_DATA`,
+  which [`tws_send_pending`](../sdk/btctrler/tws_transmit.c) checks.
 * The `audio` field of a packet is 0 or 1. A jump in
-  [disconnect](../bluetooth/lmp_release.c) needs a third value.
+  [disconnect](../sdk/btctrler/lmp_release.c) needs a third value.
 
 ## States that the tests inject
 

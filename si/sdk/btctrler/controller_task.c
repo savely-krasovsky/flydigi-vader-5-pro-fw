@@ -1,0 +1,88 @@
+#include "include_lib/btctrler/controller_task.h"
+#include "sdk/btctrler/controller.h"
+#include "sdk/btctrler/controller_mail.h"
+#include "include_lib/btctrler/controller_update.h"
+#include "sdk/btctrler/le_command.h"
+#include "sdk/btctrler/lmp_command.h"
+#include "sdk/btctrler/lmp_event.h"
+#include "sdk/btctrler/radio_start.h"
+#include "sdk/btctrler/transport.h"
+#include "kernel/assert.h"
+#include "kernel/heap.h"
+#include "kernel/semaphore.h"
+#include "kernel/task_config.h"
+
+void controller_launch(void)
+{
+    hci_transport = &h4_controller;
+    task_launch(controller_task, controller_name);
+}
+
+bool controller_wait_ready(void)
+{
+    Semaphore *ready = malloc(sizeof *ready);
+    BR23_ASSERT(ready);
+    /* task_post copies the first word of what it gets. In a new semaphore that is
+     * its own address, so the controller receives a pointer to it. */
+    semaphore_create(ready, 0);
+    if (task_post(controller_name, CONTROLLER_READY, 1, ready) == MESSAGE_OK) {
+        semaphore_wait(ready, 0);
+        free(ready);
+        return true;
+    }
+    free(ready);
+    return false;
+}
+
+typedef struct {
+    uint32_t type, arguments[CONTROLLER_MESSAGE_WORDS - 1];
+} ControllerMessage;
+
+_Static_assert(sizeof(ControllerMessage) == 64 && offsetof(ControllerMessage, arguments) == 4,
+               "Controller mailbox frame");
+_Static_assert(offsetof(Semaphore, head) == 0 && sizeof(void *) == sizeof(uint32_t),
+               "Controller ready message");
+
+static void process(const ControllerMessage *message)
+{
+    const uint32_t *arguments = message->arguments;
+    switch (message->type) {
+        case CONTROLLER_LINK_EVENT:
+            lmp_event(arguments);
+            break;
+        case CONTROLLER_CLASSIC_COMMAND:
+            lmp_command(arguments);
+            break;
+        case CONTROLLER_LINK_COMMAND:
+            lmp_connection_command(arguments);
+            break;
+        case CONTROLLER_LE_COMMAND:
+            le_message(arguments);
+            break;
+        case CONTROLLER_READY:
+            semaphore_post((Semaphore *)arguments[0]);
+            break;
+        case CONTROLLER_UPDATE_START:
+            mode_update(UPDATE_BLUETOOTH);
+            break;
+        case CONTROLLER_LE_TEST_UPDATE:
+            mode_update(UPDATE_LE_TEST);
+            break;
+        default:
+            break;
+    }
+}
+
+void controller_task(void)
+{
+    radio_start();
+    controller_start_layers();
+    for (;;) {
+        ControllerMessage message;
+        if (task_wait(&message) != MESSAGE_RECEIVED)
+            continue;
+        process(&message);
+        while (controller_pending)
+            workers_dispatch(&controller_workers);
+    }
+}

@@ -1,7 +1,7 @@
 #ifndef SI_PROFILE_COMMAND_H
 #define SI_PROFILE_COMMAND_H
 
-#include "bluetooth/flashplay.h"
+#include "include_lib/btstack/flashplay.h"
 #include "profile/report.h"
 #include "profile/mapping.h"
 #include <stdint.h>

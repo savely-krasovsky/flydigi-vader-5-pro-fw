@@ -1,8 +1,8 @@
-#include "bluetooth/gatt_database.h"
+#include "include_lib/btstack/gatt_database.h"
 #include "base/hid_items.h"
-#include "bluetooth/gatt.h"
-#include "bluetooth/le_packet.h"
-#include "bluetooth/product.h"
+#include "include_lib/btstack/gatt.h"
+#include "include_lib/btstack/le_packet.h"
+#include "include_lib/btstack/product.h"
 
 /* The advertising data and the GAP attribute carry the same bytes, without
  * a terminator. Each length includes the field preceding the name. */

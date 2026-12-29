@@ -1,6 +1,6 @@
 #include "switch/motion.h"
 #include "input/motion.h"
-#include "bluetooth/hid_input.h"
+#include "include_lib/btstack/hid_input.h"
 #include "switch/report.h"
 
 static void put_axis(uint8_t *out, uint16_t value)

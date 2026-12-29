@@ -18,7 +18,8 @@ LAYERS = {
     "board": ["kernel", "cpu", "driver"],
     "storage": ["storage"],
     "system": ["system"],
-    "transport": ["usb", "bluetooth"],
+    "interfaces": ["include_lib"],
+    "transport": ["usb", "sdk/btstack", "sdk/btctrler"],
     "outputs": ["feedback", "lighting"],
     "link": ["link"],
     "input": ["input"],
@@ -34,6 +35,8 @@ LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
 BOARD = "apps/gamepad/board/"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
+BT_PRIVATE = {"sdk/btstack", "sdk/btctrler"}
+API_RULE = "use the public Bluetooth headers in include_lib"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
@@ -122,6 +125,8 @@ def check(root, layers=None, mutual=None):
             elif target_layer == layer and layer not in mutual:
                 findings.append(f"{where} "
                                 f"{SIBLING_RULE.format(directory=directory, target=target)}")
+            elif target in BT_PRIVATE:
+                findings.append(f"{where} {API_RULE}")
             elif included in state:
                 findings.append(f"{where} {STATE_RULE.format(included=included, target=target)}")
     return findings

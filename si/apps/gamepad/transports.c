@@ -1,5 +1,5 @@
-#include "bluetooth/hci.h"
-#include "bluetooth/host.h"
+#include "include_lib/btstack/hci.h"
+#include "include_lib/btstack/host.h"
 #include "driver/usb.h"
 #include "usb/device.h"
 

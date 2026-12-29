@@ -208,7 +208,7 @@ Bluetooth, 4 for Flashplay and 5 for wired output. Its shutdown sequence
 uses group 3. The actions are 0 for off, 1 for connect and 2 for pairing.
 
 When pairing requires closing a current Bluetooth link, SI issues
-[HCI Disconnect](../si/bluetooth/hci.c) before saving record 121. The
+[HCI Disconnect](../si/sdk/btstack/hci.c) before saving record 121. The
 command bytes are `06 04 03 hh 00 13`, with `hh` from the one-byte
 connection handle. SI requests a one-tick delay after issuing the command.
 
@@ -429,8 +429,8 @@ Most bits of the radio and USB registers have no public description. The sources
 `si/` mark each one that is written without knowing why. Beyond them:
 
 - LMP commands `101`, `103` and `104` of the vendor, and the fields of the request with
-  opcode 0 (`si/bluetooth/lmp_vendor.c`). They look like a test of the radio.
+  opcode 0 (`si/sdk/btctrler/lmp_vendor.c`). They look like a test of the radio.
 - Variable `59` and the stored keys `25C` and `28C` of the CSR Harmony interface, and the
-  chip number 7 in its reply (`si/bluetooth/vendor.c`).
+  chip number 7 in its reply (`si/sdk/btctrler/vendor.c`).
 - Events 36 and 37, which clear the state of the SBC channel of a stereo pair
-  (`si/bluetooth/tws.h`).
+  (`si/sdk/btctrler/tws.h`).
