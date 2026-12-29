@@ -93,18 +93,27 @@ check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(
 check-sdk:
 	$(if $(PREBUILT),$(error check-sdk needs the SI platform sources))
 	SI_PLATFORM="$(abspath $(PLATFORM))" $(PYTHON) -B tools/test_sdk_build.py
-# Rebuild the application with the package and compiler alone. Leave the
-# SDK sources, micro-ecc and the installed BR23 archives out of reach.
+
+EXPORT_TOOLS := PI32_CLANG="$(abspath $(PI32_CLANG))" \
+                PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"
+
+# Build application $(1) from package $(2) in a fresh directory. Only the
+# compiler comes from the installation. Even the ROM map comes from the kit.
+define package_image
+mkdir "$$root/consumer"; \
+cp -R --parents Makefile sdk.mk tools "$(1)" "$$root/consumer/"; \
+tar xzf "$(2)" -C "$$root"; \
+$(MAKE) -C "$$root/consumer" APP="$(1)" OUT=out image SDK_ROOT="$$root/br23-sdk" \
+    ROM_SCRIPT="$$root/br23-sdk/linker/rom.ld" SDK_HEADERS_ONLY=0 BT_LIB_DIR= \
+    F5_TOOLS="$$root/tools" $(EXPORT_TOOLS)
+endef
+
 check-package: $(OUT)/si.bin sdk
-	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
-	    mkdir "$$root/tools" "$$root/si"; \
+	+@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
+	    mkdir "$$root/tools"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
-	    cp -R --parents Makefile sdk.mk tools "$(APP)" "$$root/si/"; \
-	    tar xzf "$(SDK_PACKAGE)" -C "$$root"; \
-	    $(MAKE) -C "$$root/si" OUT=out image SDK_ROOT="$$root/br23-sdk" \
-	        SDK_HEADERS_ONLY=0 BT_LIB_DIR= F5_TOOLS="$$root/tools" PI32_CLANG="$(abspath $(PI32_CLANG))" \
-	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
-	    cmp "$<" "$$root/si/out/si.bin"
+	    $(call package_image,$(APP),$(SDK_PACKAGE)); \
+	    cmp "$<" "$$root/consumer/out/si.bin"
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
 check-named: $(IMAGE) | main-elf $(EMU)
@@ -127,8 +136,8 @@ check-development: $(OUT)/tests/development.elf $(OUT)/tests/development.bin \
 		$(OUT)/tests/development.layout.json | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_development.py
 
-# Build from a clean export so an include of a gamepad header also fails.
-# Keep this second build independent of the current image in OUT.
+# Build the platform without the gamepad and package those same objects.
+# Boot the monitor linked against the kit after comparing both flat images.
 .PHONY: check-minimal
 check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
@@ -136,13 +145,19 @@ check-minimal: | $(EMU)
 	    cp ../tools/toolchain.env "$$root/tools/"; \
 	    cp -R --parents Makefile sdk.mk tools compat tests/link/minimal "$$root/si/"; \
 	    cp -R "$(PLATFORM)" "$$root/$(if $(JIELI),si/sdk,kit)"; \
-	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image \
+	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image $(if $(PREBUILT),,sdk) \
 	        SDK_ROOT="$(or $(JIELI),$$root/kit)" \
+	        $(if $(filter command line,$(origin ROM_SCRIPT)),ROM_SCRIPT="$(abspath $(ROM_SCRIPT))") \
 	        $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))") \
-	        F5_TOOLS="$(abspath $(F5_TOOLS))" PI32_CLANG="$(abspath $(PI32_CLANG))" \
-	        PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"; \
-	    $(PYTHON) tests/addresses.py "$$root/si/out/si.elf" "$$root/si/out/si.layout.json"; \
-	    SI_REFERENCE_ELF= SI_ELF="$$root/si/out/si.elf" $(PYTEST) tests/image/test_minimal.py
+	        F5_TOOLS="$(abspath $(F5_TOOLS))" $(EXPORT_TOOLS); \
+	    monitor="$$root/si/out/si"; \
+	    if [ -z "$(PREBUILT)" ]; then \
+	        $(call package_image,tests/link/minimal,$$root/si/out/br23-sdk.tar.gz); \
+	        monitor="$$root/consumer/out/si"; \
+	        cmp "$$root/si/out/si.bin" "$$monitor.bin"; \
+	    fi; \
+	    $(PYTHON) tests/addresses.py "$$monitor.elf" "$$monitor.layout.json"; \
+	    SI_REFERENCE_ELF= SI_ELF="$$monitor.elf" $(PYTEST) tests/image/test_minimal.py
 
 # Tests of code that touches no hardware, built for the machine that runs
 # make and run there with the sanitizers on, as those of main/ are. Each names
