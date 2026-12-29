@@ -83,7 +83,7 @@ void mode_change(unsigned mode, unsigned handle, unsigned interval)
 void transport_send(unsigned type, const uint8_t *data, unsigned size)
 {
     if (hci_transport && hci_transport->send_packet)
-        hci_transport->send_packet(type, data, size);
+        hci_transport->send_packet((int)type, data, (int)size);
 }
 
 void hci_event(unsigned event, const char *format, ...)

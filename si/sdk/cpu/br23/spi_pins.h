@@ -2,7 +2,6 @@
 #define SI_SPI_PINS_H
 
 #include "driver/spi.h"
-#include "include_lib/driver/cpu/br23/asm/spi.h"
 #include <stddef.h>
 #include <stdint.h>
 

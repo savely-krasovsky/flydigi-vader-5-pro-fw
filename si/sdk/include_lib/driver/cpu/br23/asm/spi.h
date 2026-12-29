@@ -6,6 +6,7 @@
 /* The board and BR23 driver share these settings with the JieLi SDK. */
 enum spi_role { SPI_ROLE_MASTER, SPI_ROLE_SLAVE };
 enum spi_mode { SPI_MODE_BIDIR_1BIT };
+typedef const int spi_dev;
 
 struct spi_platform_data {
     uint8_t port, mode, role;
@@ -15,5 +16,6 @@ struct spi_platform_data {
 _Static_assert(sizeof(struct spi_platform_data) == 8, "BR23 SPI platform data");
 
 extern const struct spi_platform_data spi0_p_data, spi1_p_data, spi2_p_data;
+int spi_open(spi_dev spi);
 
 #endif

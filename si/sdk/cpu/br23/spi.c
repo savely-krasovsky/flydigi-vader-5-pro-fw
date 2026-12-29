@@ -36,31 +36,31 @@ static void configure_pins(unsigned index, uint8_t group, uint8_t role, uint8_t 
         spi_pin(pins->input, PIN_INPUT);
 }
 
-int spi_open(int device)
+int spi_open(spi_dev spi)
 {
-    uint8_t index = spi_index(device);
+    uint8_t index = spi_index(spi);
     /* Validate the board route before changing any pin assignment. */
-    uint8_t group = spi_group(device);
-    uint8_t role = spi_role(device);
+    uint8_t group = spi_group(spi);
+    uint8_t role = spi_role(spi);
     const struct spi_platform_data *config = spi_config[index];
     spi_mux[index](group);
     configure_pins(index, group, role, config->mode);
 
     /* The board handles chip select separately. */
-    Spi *spi = spi_ports[index];
-    spi->control &= ~SPI_AUTO_SELECT;
+    Spi *regs = spi_ports[index];
+    regs->control &= ~SPI_AUTO_SELECT;
     if (role == SPI_ROLE_MASTER)
-        spi->control &= ~SPI_SLAVE;
+        regs->control &= ~SPI_SLAVE;
     else if (role == SPI_ROLE_SLAVE)
-        spi->control |= SPI_SLAVE;
-    spi->control &= ~SPI_SAMPLE_FALLING;
-    spi->control |= SPI_UPDATE_FALLING;
-    spi->control |= SPI_SELECT_IDLE_HIGH;
-    spi->control &= ~SPI_CLOCK_IDLE_HIGH;
-    spi->control |= SPI_CLEAR;
-    int error = spi_set_rate(device, config->clk);
+        regs->control |= SPI_SLAVE;
+    regs->control &= ~SPI_SAMPLE_FALLING;
+    regs->control |= SPI_UPDATE_FALLING;
+    regs->control |= SPI_SELECT_IDLE_HIGH;
+    regs->control &= ~SPI_CLOCK_IDLE_HIGH;
+    regs->control |= SPI_CLEAR;
+    int error = spi_set_rate(spi, config->clk);
     if (!error)
-        spi->control |= SPI_ENABLE;
+        regs->control |= SPI_ENABLE;
     return error;
 }
 

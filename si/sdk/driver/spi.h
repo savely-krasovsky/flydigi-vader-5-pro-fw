@@ -1,6 +1,7 @@
 #ifndef SI_SPI_H
 #define SI_SPI_H
 
+#include "include_lib/driver/cpu/br23/asm/spi.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -13,7 +14,6 @@ enum { SPI_NO_ROLE = UINT8_MAX };
  * Zero leaves all signals connected. */
 extern const uint8_t spi_output_only_group[SPI_COUNT];
 
-int spi_open(int device);
 int spi_set_rate(int device, unsigned hz);
 void spi_interrupt(int device, uint8_t enabled);
 void spi_disable(int device);
