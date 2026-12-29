@@ -1,8 +1,11 @@
 #ifndef SI_SWITCH_USB_OUTPUT_H
 #define SI_SWITCH_USB_OUTPUT_H
 
+#include "switch/session.h"
 #include <stdint.h>
 
-void switch_usb_output(const uint8_t *report);
+/* Take a report of the host on the cable. */
+void switch_usb_report(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                       const uint8_t *report);
 
 #endif

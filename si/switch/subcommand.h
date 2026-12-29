@@ -64,6 +64,8 @@ _Static_assert(sizeof(SwitchReplyPacket) <= SWITCH_PACKET_CAPACITY &&
                    _Alignof(SwitchReplyPacket) == 1,
                "Switch HID reply buffer");
 
-void switch_subcommand(const uint8_t *frame);
+/* Answer the command that is pending in the session. */
+void switch_subcommand(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                       const uint8_t *frame);
 
 #endif

@@ -1,6 +1,7 @@
 #ifndef SI_SWITCH_REPLY_H
 #define SI_SWITCH_REPLY_H
 
+#include "switch/session.h"
 #include "switch/subcommand.h"
 
 enum {
@@ -51,20 +52,21 @@ enum {
 void switch_copy_payload(void *dest, const void *source, unsigned count);
 
 /* Start a reply: its length, the HID header and one of the templates below. */
-void switch_reply_prepare(SwitchReplyPacket *packet, const SwitchReply *pattern);
+void switch_reply_prepare(SwitchSession *session, SwitchReplyPacket *packet,
+                          const SwitchReply *pattern);
 /* Start a reply that has nothing but the acknowledgement of a command. */
-void switch_reply_command(SwitchReplyPacket *packet, uint8_t command);
-void switch_reply_mode(SwitchReplyPacket *packet);
-void switch_reply_device(SwitchReplyPacket *packet);
+void switch_reply_command(SwitchSession *session, SwitchReplyPacket *packet, uint8_t command);
+void switch_reply_mode(SwitchSession *session, SwitchReplyPacket *packet);
+void switch_reply_device(SwitchSession *session, SwitchReplyPacket *packet);
 
 /* Add the battery, the buttons and the sticks. */
 void switch_reply_sample(SwitchReplyPacket *packet);
 
 /* Hand the reply to the endpoint, or to the ACL queue. */
-void switch_reply_usb(const SwitchReply *reply);
+void switch_reply_usb(SwitchSession *session, const SwitchReply *reply);
 void switch_reply_acl(const SwitchReplyPacket *packet);
 /* Sample the input and send the reply over the transport in use then. */
-void switch_reply_send(SwitchReplyPacket *packet);
+void switch_reply_send(SwitchSession *session, SwitchReplyPacket *packet);
 
 extern const SwitchReply pairing_reply;
 extern const SwitchReply command_reply;

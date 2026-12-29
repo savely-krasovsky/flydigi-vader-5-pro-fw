@@ -1,5 +1,5 @@
 #include "switch/mcu.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "system/flags.h"
 
 /* McuResponse.type. */
@@ -60,10 +60,10 @@ static void set_tag_status(volatile McuResponse *frame, uint8_t block, uint8_t s
         frame->payload[1 + i] = tag[i];
 }
 
-static void first_fragment(void)
+static void first_fragment(SwitchSession *session)
 {
-    volatile McuResponse *reply = &switch_session.mcu;
-    NfcReadPayload *part = &switch_session.mcu.read;
+    volatile McuResponse *reply = &session->mcu;
+    NfcReadPayload *part = &session->mcu.read;
     static const uint8_t prefix[sizeof part->prefix] = {TAG_FOUND, 0, 0, 0, 1, 2, 0, 0};
     set_header(reply, NFC_DATA, REPORT_DATA, 1, 0, FIRST_PART_SIZE);
     for (unsigned i = 0; i < sizeof prefix; ++i)
@@ -72,18 +72,18 @@ static void first_fragment(void)
     for (unsigned i = 0; i < sizeof part->signature; i++)
         part->signature[i] = 0;
 
-    uint8_t block = switch_session.nfc.block;
+    uint8_t block = session->nfc.block;
     if (block) {
         /* A one-based request selects one page and skips the continuation. */
-        switch_session.mcu.size_high = SINGLE_PAGE_SIZE >> 8;
-        switch_session.mcu.size_low = SINGLE_PAGE_SIZE & 0xff;
+        session->mcu.size_high = SINGLE_PAGE_SIZE >> 8;
+        session->mcu.size_low = SINGLE_PAGE_SIZE & 0xff;
         part->range_count = 1;
         part->primary.first = 3;
         part->primary.last = 3;
         __builtin_memset(part->extra, 0, sizeof part->extra);
         for (unsigned i = 0; i < NFC_PAGE_SIZE; i++)
-            part->data[i] = switch_session.tag[(block - 1) * NFC_PAGE_SIZE + i];
-        switch_session.nfc.phase = READ_COMPLETE;
+            part->data[i] = session->tag[(block - 1) * NFC_PAGE_SIZE + i];
+        session->nfc.phase = READ_COMPLETE;
     } else {
         part->range_count = 3;
         part->primary.first = 0;
@@ -95,14 +95,14 @@ static void first_fragment(void)
         part->extra[2].first = 0;
         part->extra[2].last = 0;
         for (unsigned i = 0; i < sizeof part->data; i++)
-            part->data[i] = switch_session.tag[i];
+            part->data[i] = session->tag[i];
     }
 }
 
-static void read_tag(void)
+static void read_tag(SwitchSession *session)
 {
-    NfcTransfer *transfer = &switch_session.nfc;
-    volatile McuResponse *reply = &switch_session.mcu;
+    NfcTransfer *transfer = &session->nfc;
+    volatile McuResponse *reply = &session->mcu;
     switch (transfer->phase) {
         case POLL_FIRST:
             transfer->phase = POLL_AGAIN;
@@ -114,7 +114,7 @@ static void read_tag(void)
             break;
         case SEND_FIRST:
             transfer->phase = SEND_REST;
-            first_fragment();
+            first_fragment(session);
             break;
         case READ_COMPLETE:
             set_tag_status(reply, 0, TAG_DONE);
@@ -125,20 +125,20 @@ static void read_tag(void)
             transfer->phase = READ_COMPLETE;
             set_header(reply, NFC_DATA, REPORT_DATA, 2, 0, LAST_PART_SIZE);
             for (unsigned i = 0; i < NFC_TAG_SIZE - NFC_FIRST_PART; ++i)
-                switch_session.mcu.payload[i] = switch_session.tag[NFC_FIRST_PART + i];
+                session->mcu.payload[i] = session->tag[NFC_FIRST_PART + i];
             break;
         default:
             break;
     }
 }
 
-void switch_mcu_response(void)
+void switch_mcu_response(SwitchSession *session)
 {
     enum { CLEARED_BYTES = 30 };
-    NfcTransfer *transfer = &switch_session.nfc;
-    volatile McuResponse *reply = &switch_session.mcu;
-    uint8_t *buffer = (uint8_t *)&switch_session.mcu;
-    for (unsigned i = 0; i < sizeof switch_session.mcu; ++i)
+    NfcTransfer *transfer = &session->nfc;
+    volatile McuResponse *reply = &session->mcu;
+    uint8_t *buffer = (uint8_t *)&session->mcu;
+    for (unsigned i = 0; i < sizeof session->mcu; ++i)
         buffer[i] = 0;
 
     if (transfer->command == NFC_INITIALIZE) {
@@ -167,7 +167,7 @@ void switch_mcu_response(void)
                 transfer->write_delay = WRITE_DELAY;
         }
     } else if (transfer->command == NFC_READ) {
-        read_tag();
+        read_tag(session);
     }
 }
 

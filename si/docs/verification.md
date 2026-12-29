@@ -32,7 +32,8 @@ struct, `controller_memory`. [factory_state.py](../tests/factory_state.py) maps
 its fields to the variables of this image, so a new or moved variable belongs
 there.
 
-The functions of [the profile](flashplay.md) take their state as arguments,
+The functions of [the profile](flashplay.md) and of the
+[Switch code](switch.md) take their state as arguments,
 which the factory functions do not. [state_arguments/](../tests/state_arguments)
 names this state for each of them, in one file for each module of the
 firmware. A test passes the arguments that both images take, and the emulator
@@ -41,6 +42,12 @@ This code no longer has the instructions of the factory image.
 [One scenario](../tests/scenario/test_flashplay_profiles.py) plays profiles of
 every kind of binding against both images and compares the reports and the
 state of the mapper after each frame.
+The Switch code keeps the order of its accesses to memory, because the
+comparisons of its functions change a request while it is being answered. Two
+scenarios hold the dialogue of a console, over
+[Bluetooth](../tests/scenario/test_switch_console.py) and over
+[the cable](../tests/scenario/test_switch_cable.py), and compare the reports
+and the session after each tick.
 
 What only follows from the compiler is not compared:
 

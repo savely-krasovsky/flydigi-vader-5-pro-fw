@@ -3,7 +3,7 @@
 #include "kernel/task.h"
 #include "switch/color_record.h"
 #include "switch/report.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "switch/subcommand.h"
 #include "system/cable.h"
 #include "system/connection.h"
@@ -32,19 +32,19 @@ static void send_baud_reply(void)
     usb_send_report(reply, USB_PACKET_SIZE);
 }
 
-static void handshake(const uint8_t *report)
+static void handshake(SwitchSession *session, const uint8_t *report)
 {
     uint8_t *reply = gamepad_work_report()->bytes;
     link_flags_clear(RESUME_CLASSIC);
     switch (report[1]) {
         case HANDSHAKE_ADDRESS:
-            hid_send_address();
+            switch_send_address(session);
             break;
         case HANDSHAKE_CONFIRM:
             for (unsigned i = 0; i < sizeof confirm_reply; ++i)
                 reply[i] = confirm_reply[i];
             cable_set_phase(CABLE_CONFIRMED);
-            switch_session.usb = 1;
+            session->usb = 1;
             usb_send_report(reply, USB_PACKET_SIZE);
             break;
         case HANDSHAKE_BAUD:
@@ -79,10 +79,10 @@ static void copy_colors(SwitchColors *dest, const SwitchColors *source)
         out[i] = in[i];
 }
 
-static void send_colors(void)
+static void send_colors(SwitchSession *session)
 {
     ColorRequest *reply = (ColorRequest *)gamepad_work_report()->bytes;
-    switch_load_colors();
+    switch_load_colors(session);
     /* The shared report ID is written separately before the vendor payload. */
     volatile uint8_t *report_id = &reply->report;
     *report_id = VENDOR_REPORT;
@@ -90,13 +90,13 @@ static void send_colors(void)
     reply->command = SET_COLORS;
     reply->page = COLOR_PAGE;
     reply->offset = COLOR_OFFSET;
-    copy_colors(&reply->colors, &switch_session.colors);
+    copy_colors(&reply->colors, &session->colors);
     usb_send_report((const uint8_t *)reply, USB_PACKET_SIZE);
 }
 
 /* True when the request has been answered. SI goes on to treat a request
  * that sets the colors as a Switch report, which has no such ID. */
-static bool color_request(const uint8_t *report)
+static bool color_request(SwitchSession *session, const uint8_t *report)
 {
     const ColorRequest *request = (const ColorRequest *)report;
     if (!link_flags_test(VENDOR_SESSION) || request->report != VENDOR_REPORT ||
@@ -107,47 +107,48 @@ static bool color_request(const uint8_t *report)
     if (request->page != COLOR_PAGE || request->offset != COLOR_OFFSET)
         return false;
     if (request->command == GET_COLORS) {
-        send_colors();
+        send_colors(session);
         return true;
     }
-    copy_colors(&switch_session.colors, &request->colors);
-    switch_save_colors(&switch_session.colors);
-    switch_load_calibration();
+    copy_colors(&session->colors, &request->colors);
+    switch_save_colors(&session->colors);
+    switch_read_calibration(session);
     return false;
 }
 
-void switch_usb_output(const uint8_t *report)
+void switch_usb_report(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                       const uint8_t *report)
 {
-    if (color_request(report))
+    if (color_request(session, report))
         return;
     switch (report[0]) {
         case SWITCH_COMMAND:
-            switch_session.usb = 1;
+            session->usb = 1;
             connection_set_link_pending(0);
             link_flags_clear(RESUME_CLASSIC);
-            switch_session.subcommand = report[offsetof(SwitchOutput, command)];
-            switch_subcommand(report);
-            if (switch_session.reply_pending) {
-                switch_session.reply_pending = 0;
+            session->subcommand = report[offsetof(SwitchOutput, command)];
+            switch_subcommand(session, wireless_level, usb_level, report);
+            if (session->reply_pending) {
+                session->reply_pending = 0;
                 usb_send_report(gamepad_work_report()->bytes, USB_PACKET_SIZE);
             }
             break;
         case SWITCH_HANDSHAKE:
-            handshake(report);
+            handshake(session, report);
             break;
         case SWITCH_VIBRATION:
-            for (unsigned i = 0; i < sizeof switch_session.rumble; ++i)
-                ((uint8_t *)&switch_session.rumble)[i] = report[i];
-            switch_rumble_apply();
+            for (unsigned i = 0; i < sizeof session->rumble; ++i)
+                ((uint8_t *)&session->rumble)[i] = report[i];
+            switch_rumble_apply(session, wireless_level, usb_level);
             return;
         default:
             break;
     }
     /* A sleep request gets the baud acknowledgement after a tick, even
      * if the command itself already sent an IN report. */
-    if (switch_session.suspend_reply) {
+    if (session->suspend_reply) {
         task_delay(1);
-        switch_session.suspend_reply = 0;
+        session->suspend_reply = 0;
         send_baud_reply();
         link_flags_set(RESUME_CLASSIC);
         report_flags_set(SWITCH_SUSPEND);

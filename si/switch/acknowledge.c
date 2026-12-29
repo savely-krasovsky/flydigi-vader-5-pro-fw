@@ -4,7 +4,7 @@
 #include "input/reports.h"
 #include "switch/reply.h"
 #include "switch/report_input.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "system/battery.h"
 
 /* Subcommand replies use the charger state. Periodic reports consult the
@@ -22,16 +22,16 @@ void switch_reply_input(SwitchReplyPacket *packet)
     }
 }
 
-void switch_acknowledge(void)
+void switch_acknowledge(SwitchSession *session)
 {
     enum { UNUSED_COMMAND = 3 };
     uint8_t buffer[SWITCH_PACKET_CAPACITY];
     SwitchReplyPacket *packet = (SwitchReplyPacket *)buffer;
-    switch_reply_prepare(packet, &command_reply);
+    switch_reply_prepare(session, packet, &command_reply);
     /* A new output can replace the command while the reply is prepared.
      * This reply names the command that is pending now. */
-    packet->reply.command = switch_session.subcommand;
+    packet->reply.command = session->subcommand;
     /* A Pro Controller sends this with the commands it does not use. */
     packet->reply.data[0] = UNUSED_COMMAND;
-    switch_reply_send(packet);
+    switch_reply_send(session, packet);
 }

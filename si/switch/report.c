@@ -6,7 +6,7 @@
 #include "switch/motion.h"
 #include "input/reports.h"
 #include "switch/report_input.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "system/cable.h"
 #include "system/pacing.h"
 #include "system/peers.h"
@@ -29,16 +29,16 @@ const SwitchReport standard_report = {
     .input = {.left_stick = {0x50, 0xf7, 0x7e}, .right_stick = {0x4b, 0x18, 0x7a}},
     .vibration = 9};
 
-void switch_send_standard(void)
+void switch_send_input(SwitchSession *session)
 {
     StandardPacket *packet = malloc(SWITCH_PACKET_CAPACITY);
-    switch_session.hid_length = sizeof packet->report;
+    session->hid_length = sizeof packet->report;
     hid_input_header(sizeof packet->report, &packet->header);
     const uint8_t *src = (const uint8_t *)&standard_report;
     uint8_t *out = (uint8_t *)packet;
     /* Latch IMU mode before the copy. Without motion the report keeps
      * all three samples from the template. */
-    if (switch_session.imu_enabled) {
+    if (session->imu_enabled) {
         for (unsigned i = 0; i < sizeof packet->report; ++i)
             out[sizeof packet->header + i] = src[i];
         motion_pack(out);
@@ -47,7 +47,7 @@ void switch_send_standard(void)
             out[sizeof packet->header + i] = src[i];
     }
     switch_fill_input(&packet->report);
-    if (switch_session.usb) {
+    if (session->usb) {
         for (unsigned i = 0; i < sizeof packet->padding; ++i)
             packet->padding[i] = 0;
         packet->report.id = SWITCH_STANDARD;
@@ -92,7 +92,7 @@ static const uint8_t crc8_table[256] = {
     0xde, 0xd9, 0xd0, 0xd7, 0xc2, 0xc5, 0xcc, 0xcb, 0xe6, 0xe1, 0xe8, 0xef, 0xfa, 0xfd, 0xf4, 0xf3,
 };
 
-void switch_send_extended(void)
+void switch_send_extended(const SwitchSession *session)
 {
     ExtendedPacket *packet = malloc(EXTENDED_CAPACITY);
     hid_input_header(sizeof *packet - sizeof packet->header, &packet->header);
@@ -103,7 +103,7 @@ void switch_send_extended(void)
     packet->report.id = SWITCH_EXTENDED;
     switch_fill_input(&packet->report);
     motion_pack(out);
-    const uint8_t *mcu = (const uint8_t *)&switch_session.mcu;
+    const uint8_t *mcu = (const uint8_t *)&session->mcu;
     for (unsigned i = 0; i < sizeof packet->mcu; ++i)
         packet->mcu[i] = mcu[i];
     uint8_t crc = 0;
@@ -120,7 +120,7 @@ void switch_send_extended(void)
 static const uint8_t address_reply[USB_PACKET_SIZE] = {
     HANDSHAKE_REPLY, HANDSHAKE_ADDRESS, 0, 3, 0x92, 0x5b, 0, 0xff, 0xff, 0xff};
 
-void hid_send_address(void)
+void switch_send_address(SwitchSession *session)
 {
     enum { ADDRESS_OFFSET = 4 };
     rumble_set_motor(MOTOR_LEFT, 0);
@@ -131,6 +131,6 @@ void hid_send_address(void)
         reply[i] = address_reply[i];
     for (unsigned i = 0; i < sizeof peers_state()->local_address; i++)
         reply[ADDRESS_OFFSET + i] = peers_state()->local_address[i];
-    switch_session.report_id = SWITCH_STANDARD;
+    session->report_id = SWITCH_STANDARD;
     usb_send_report(reply, USB_PACKET_SIZE);
 }

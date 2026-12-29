@@ -20,8 +20,13 @@ _Static_assert(sizeof(RumbleBand) == 4 && sizeof(RumblePacket) == 10 &&
                    offsetof(RumblePacket, motor) == 2,
                "Switch rumble");
 
-uint8_t switch_rumble_wireless(RumbleBand *band);
-void switch_rumble_apply(void);
-void switch_rumble_receive(const uint8_t *data);
+typedef struct SwitchSession SwitchSession;
+
+/* Whether a band runs its motor. The history is the last low amplitude of the
+ * transport, which a later report on it can double. */
+uint8_t switch_rumble_wireless(uint8_t *history, RumbleBand *band);
+void switch_rumble_apply(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level);
+void switch_rumble_receive(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                           const uint8_t *data);
 
 #endif

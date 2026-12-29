@@ -3,7 +3,7 @@
 #include "bluetooth/hid_packet.h"
 #include "input/reports.h"
 #include "switch/acknowledge.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "system/battery.h"
 #include "system/pacing.h"
 #include "system/peers.h"
@@ -61,24 +61,25 @@ void switch_copy_payload(void *dest, const void *source, unsigned count)
 
 /* A concurrent report can replace the shared length, so the header takes
  * the size of the reply and not the length. */
-void switch_reply_prepare(SwitchReplyPacket *packet, const SwitchReply *pattern)
+void switch_reply_prepare(SwitchSession *session, SwitchReplyPacket *packet,
+                          const SwitchReply *pattern)
 {
-    switch_session.hid_length = sizeof packet->reply;
+    session->hid_length = sizeof packet->reply;
     hid_write_header(sizeof packet->reply, &packet->header);
     switch_copy_payload(&packet->reply, pattern, sizeof packet->reply);
 }
 
-void switch_reply_command(SwitchReplyPacket *packet, uint8_t command)
+void switch_reply_command(SwitchSession *session, SwitchReplyPacket *packet, uint8_t command)
 {
-    switch_reply_prepare(packet, &command_reply);
+    switch_reply_prepare(session, packet, &command_reply);
     packet->reply.command = command;
 }
 
 /* The fixed reply fits in the low length byte. L2CAP counts the
  * preceding HID transaction byte as part of its payload. */
-void switch_reply_mode(SwitchReplyPacket *packet)
+void switch_reply_mode(SwitchSession *session, SwitchReplyPacket *packet)
 {
-    switch_session.hid_length = sizeof packet->reply;
+    session->hid_length = sizeof packet->reply;
     hid_write_header(sizeof packet->reply, &packet->header);
     switch_copy_payload(&packet->reply, &command_reply, packet->header.length[0] - 1u);
     packet->reply.command = REPORT_MODE;
@@ -86,10 +87,10 @@ void switch_reply_mode(SwitchReplyPacket *packet)
 
 /* Pairing sends the local address in storage order. This reply has it
  * reversed. */
-void switch_reply_device(SwitchReplyPacket *packet)
+void switch_reply_device(SwitchSession *session, SwitchReplyPacket *packet)
 {
     enum { ADDRESS_OFFSET = 4 };
-    switch_reply_prepare(packet, &device_reply);
+    switch_reply_prepare(session, packet, &device_reply);
     for (unsigned i = 0; i < sizeof peers_state()->local_address; i++)
         packet->reply.data[ADDRESS_OFFSET + i] =
             peers_state()->local_address[sizeof peers_state()->local_address - 1 - i];
@@ -102,11 +103,11 @@ void switch_reply_sample(SwitchReplyPacket *packet)
     switch_reply_input(packet);
 }
 
-void switch_reply_usb(const SwitchReply *reply)
+void switch_reply_usb(SwitchSession *session, const SwitchReply *reply)
 {
     switch_copy_payload(gamepad_work_report()->bytes, reply, sizeof *reply);
     /* The endpoint may take the reply as soon as this byte is set. */
-    volatile uint8_t *pending = &switch_session.reply_pending;
+    volatile uint8_t *pending = &session->reply_pending;
     *pending = 1;
 }
 
@@ -116,11 +117,11 @@ void switch_reply_acl(const SwitchReplyPacket *packet)
     pacing_set_sent(pacing_state()->sent + 1);
 }
 
-void switch_reply_send(SwitchReplyPacket *packet)
+void switch_reply_send(SwitchSession *session, SwitchReplyPacket *packet)
 {
     switch_reply_sample(packet);
-    if (switch_session.usb)
-        switch_reply_usb(&packet->reply);
+    if (session->usb)
+        switch_reply_usb(session, &packet->reply);
     else
         switch_reply_acl(packet);
 }

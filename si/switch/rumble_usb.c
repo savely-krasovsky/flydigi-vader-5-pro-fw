@@ -1,9 +1,6 @@
 #include "switch/rumble_usb.h"
 #include "switch/rumble_band.h"
 
-/* Both motors share the most recent low-band level on this transport. */
-static uint8_t usb_level;
-
 static inline bool usb_high(const RumbleBand *band, uint16_t frequency, uint8_t amplitude)
 {
     if (amplitude > HIGH_AMPLITUDE_MAX || !frequency || frequency > 287)
@@ -49,27 +46,30 @@ static inline bool usb_high(const RumbleBand *band, uint16_t frequency, uint8_t 
     return !(band->high_frequency == 128 && band->high_amplitude == 140);
 }
 
-static inline bool usb_low(const RumbleBand *band)
+static inline bool usb_low(uint8_t *history, const RumbleBand *band)
 {
-    uint16_t low = band->low_frequency;
+    /* The history may be a byte of the band for all the compiler knows, so
+     * the frequency is read before the store, once, as the factory code does. */
+    uint8_t frequency = band->low_frequency;
+    uint16_t low = frequency;
     uint8_t level = band->low_amplitude;
-    usb_level = level;
+    *history = level;
     if (low & LOW_FREQUENCY_TOP)
         low -= LOW_FREQUENCY_TOP;
     if (!low || low > LOW_FREQUENCY_MAX || level < LEVEL_FIRST || level > LEVEL_LAST)
         return false;
-    if (low_preset(band->low_frequency, level, &usb_level, true))
+    if (low_preset(frequency, level, history, true))
         return true;
     if (level >= 79 && level <= 109) {
         bool active = false;
         if ((level == 91 && (low == 27 || low == 23)) ||
             (level == 87 && (low == 75 || low == 71))) {
             level = expand_level(level);
-            usb_level = level;
+            *history = level;
             active = true;
         }
         if (low == 23 && level == 90) {
-            usb_level = expand_level(usb_level);
+            *history = expand_level(*history);
             return true;
         }
         return active;
@@ -107,11 +107,11 @@ static inline bool usb_low(const RumbleBand *band)
         default:
             break;
     }
-    usb_level = expand_level(level);
+    *history = expand_level(level);
     return true;
 }
 
-bool switch_rumble_usb(RumbleBand *band)
+bool switch_rumble_usb(uint8_t *history, RumbleBand *band)
 {
     uint8_t raw_frequency = band->high_frequency;
     uint8_t raw_amplitude = band->high_amplitude;
@@ -125,7 +125,7 @@ bool switch_rumble_usb(RumbleBand *band)
     if (!(frequency & 3) && amplitude >= 2) {
         if (usb_high(band, frequency, amplitude))
             return true;
-    } else if (special_band(band, &usb_level, raw_frequency, raw_amplitude, true))
+    } else if (special_band(band, history, raw_frequency, raw_amplitude, true))
         return true;
-    return usb_low(band);
+    return usb_low(history, band);
 }

@@ -58,7 +58,9 @@ _Static_assert(offsetof(McuResponse, read.metadata) == 22 &&
 /* SwitchSession.mcu_mode, and the state that the MCU reports. */
 enum { MCU_MODE_STANDBY = 1, MCU_MODE_NFC = 4 };
 
-void switch_mcu_response(void);
+typedef struct SwitchSession SwitchSession;
+
+void switch_mcu_response(SwitchSession *session);
 void switch_end_write(void);
 
 #endif

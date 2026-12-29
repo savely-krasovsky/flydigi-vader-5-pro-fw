@@ -1,6 +1,8 @@
 #ifndef SI_SWITCH_REQUEST_H
 #define SI_SWITCH_REQUEST_H
 
+#include "switch/session.h"
+
 /* Bits of report_flags(). */
 enum {
     MCU_RESUME = 1u << 0,
@@ -10,6 +12,8 @@ enum {
     MCU_PENDING = 1u << 7
 };
 
-void switch_requests(void);
+/* Take what the console has asked since the last tick: a change of the
+ * reports, and a request to the MCU. */
+void switch_serve_requests(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level);
 
 #endif

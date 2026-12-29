@@ -1,7 +1,7 @@
 #include "switch/pairing.h"
 #include "bluetooth/hid_packet.h"
 #include "switch/reply.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "system/flags.h"
 #include "system/peers.h"
 #include "usb/hid.h"
@@ -54,14 +54,15 @@ static bool pair_matches(const SwitchPairingRequest *request)
 
 /* Wired pairing exchanges addresses before the key and confirmation.
  * The wireless path only returns the final status. */
-void switch_pair(SwitchReplyPacket *packet, const SwitchPairingRequest *request)
+void switch_pair(SwitchSession *session, SwitchReplyPacket *packet,
+                 const SwitchPairingRequest *request)
 {
     SwitchReply *reply = &packet->reply;
     /* A concurrent report can replace the shared length while pairing
      * selects a transport. The ACL header publishes it again. */
-    volatile uint8_t *length = &switch_session.hid_length;
+    volatile uint8_t *length = &session->hid_length;
     *length = sizeof *reply;
-    if (!switch_session.usb) {
+    if (!session->usb) {
         *length = sizeof *reply;
         hid_write_header(sizeof *reply, &packet->header);
         pairing_step(reply, PAIR_CONFIRM);
@@ -92,5 +93,5 @@ void switch_pair(SwitchReplyPacket *packet, const SwitchPairingRequest *request)
             break;
     }
     switch_reply_sample(packet);
-    switch_reply_usb(reply);
+    switch_reply_usb(session, reply);
 }

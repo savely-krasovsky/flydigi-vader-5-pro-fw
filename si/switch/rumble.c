@@ -1,13 +1,9 @@
 #include "switch/rumble.h"
-#include "base/state.h"
 #include "switch/rumble_band.h"
 #include "switch/rumble_usb.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 
 enum { LEVEL_BIAS = 64, LEVEL_SILENT = 96, MOTOR_FULL = 255 };
-
-/* Both motors on this transport share the low-band history. */
-static uint8_t wireless_level;
 
 /* These silent presets compare the original wire bytes, including the
  * frequency extension in the low bit of the amplitude. */
@@ -31,7 +27,7 @@ static inline uint8_t wireless_high(uint8_t frequency, uint8_t amplitude)
     return active;
 }
 
-uint8_t switch_rumble_wireless(RumbleBand *band)
+uint8_t switch_rumble_wireless(uint8_t *history, RumbleBand *band)
 {
     /* The receiver samples both high bytes before deciding whether
      * to use the low band, even for unsupported frequencies. */
@@ -49,7 +45,7 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
         if (amplitude <= HIGH_AMPLITUDE_MAX)
             active = wireless_high(raw_frequency, raw_amplitude);
     } else {
-        if (special_band(band, &wireless_level, raw_frequency, raw_amplitude, false))
+        if (special_band(band, history, raw_frequency, raw_amplitude, false))
             return 1;
     }
 
@@ -58,7 +54,7 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
     uint8_t low_frequency = incoming->low_frequency;
     uint16_t low = low_frequency;
     uint8_t level = incoming->low_amplitude;
-    wireless_level = level;
+    *history = level;
     /* Bit 7 is not part of the frequency. Zero is valid here. USB requires a
      * nonzero decoded frequency. */
     if ((int8_t)low < 0)
@@ -67,46 +63,42 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
     if (low <= LOW_FREQUENCY_MAX) {
         if (level >= LEVEL_FIRST && level <= LEVEL_LAST) {
             /* A preset still updates history when the high band is active. */
-            if (low_preset(low_frequency, level, &wireless_level, false) || active)
+            if (low_preset(low_frequency, level, history, false) || active)
                 return 1;
             /* Wireless publishes the unbiased amplitude before doubling it. */
             if (level != LEVEL_SILENT) {
                 level -= LEVEL_BIAS;
-                wireless_level = level;
+                *history = level;
                 active = 1;
                 final_level = level << 1;
             }
         }
     }
-    wireless_level = final_level;
+    *history = final_level;
     return active;
 }
 
-/* Nothing reads this. The comparison with the factory image watches it to see
- * the order of the two motors. */
-MODULE_STATE uint8_t switch_level;
-
-void switch_rumble_apply(void)
+void switch_rumble_apply(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level)
 {
     if (rumble_overridden())
         return;
-    RumblePacket *packet = &switch_session.rumble;
-    switch_level = 0;
+    RumblePacket *packet = &session->rumble;
+    session->motor_level = 0;
     /* Decode both motors on the same transport. Store the left result
      * before decoding the right band. */
     uint8_t left, right;
-    if (switch_session.usb) {
-        left = switch_rumble_usb(&packet->motor[MOTOR_LEFT]);
-        switch_level = left;
-        right = switch_rumble_usb(&packet->motor[MOTOR_RIGHT]);
+    if (session->usb) {
+        left = switch_rumble_usb(usb_level, &packet->motor[MOTOR_LEFT]);
+        session->motor_level = left;
+        right = switch_rumble_usb(usb_level, &packet->motor[MOTOR_RIGHT]);
     } else {
-        left = switch_rumble_wireless(&packet->motor[MOTOR_LEFT]);
-        switch_level = left;
-        right = switch_rumble_wireless(&packet->motor[MOTOR_RIGHT]);
+        left = switch_rumble_wireless(wireless_level, &packet->motor[MOTOR_LEFT]);
+        session->motor_level = left;
+        right = switch_rumble_wireless(wireless_level, &packet->motor[MOTOR_RIGHT]);
     }
     if (left) {
         rumble_extend(MOTOR_LEFT);
-        switch_level = left = MOTOR_FULL;
+        session->motor_level = left = MOTOR_FULL;
     }
     if (right) {
         rumble_extend(MOTOR_RIGHT);
@@ -115,15 +107,16 @@ void switch_rumble_apply(void)
     rumble_update(left, right);
 }
 
-void switch_rumble_receive(const uint8_t *data)
+void switch_rumble_receive(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                           const uint8_t *data)
 {
-    uint8_t *out = (uint8_t *)&switch_session.rumble;
-    if (switch_session.usb) {
+    uint8_t *out = (uint8_t *)&session->rumble;
+    if (session->usb) {
         for (unsigned i = 0; i < sizeof(RumblePacket); ++i)
             out[i] = data[i];
     } else {
         for (unsigned i = 0; i < sizeof(RumblePacket); ++i)
             out[i] = data[i + SWITCH_ACL_PREFIX];
     }
-    switch_rumble_apply();
+    switch_rumble_apply(session, wireless_level, usb_level);
 }

@@ -1,6 +1,6 @@
 #include "switch/calibration.h"
 #include "switch/color_record.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include <string.h>
 
 #define PAIR(x, y)  {(x) & 255, ((x) >> 8) | (((y) & 15) << 4), (y) >> 4}
@@ -44,27 +44,27 @@ static const UserCalibration user_defaults = {.left_tag = USER_TAG,
                                               .sensor_tag = USER_TAG,
                                               .sensors = SENSORS};
 
-void switch_load_colors(void)
+void switch_load_colors(SwitchSession *session)
 {
     /* A short read leaves bytes from the previous stack user in the palette. */
     uint8_t record[sizeof(ColorRecord)];
     records_read(RECORD_SWITCH_COLORS, record, sizeof record);
-    uint8_t *colors = (uint8_t *)&switch_session.colors;
+    uint8_t *colors = (uint8_t *)&session->colors;
     if (record[offsetof(ColorRecord, signature)] == COLOR_SIGNATURE) {
         const uint8_t *saved = record + offsetof(ColorRecord, colors);
-        for (unsigned i = 0; i < sizeof switch_session.colors; ++i)
+        for (unsigned i = 0; i < sizeof session->colors; ++i)
             colors[i] = saved[i];
     } else {
         const uint8_t *defaults = (const uint8_t *)&factory_defaults.colors;
-        for (unsigned i = 0; i < sizeof switch_session.colors; ++i)
+        for (unsigned i = 0; i < sizeof session->colors; ++i)
             colors[i] = defaults[i];
     }
 }
 
-void switch_load_calibration(void)
+void switch_read_calibration(SwitchSession *session)
 {
-    switch_load_colors();
-    SwitchFactory *factory = &switch_session.factory;
+    switch_load_colors(session);
+    SwitchFactory *factory = &session->factory;
     records_read(RECORD_SWITCH_FACTORY, factory, sizeof *factory);
     /* SI accepts either matching byte of the horizontal X offset. */
     const uint8_t *horizontal = (const uint8_t *)factory->horizontal;
@@ -73,13 +73,13 @@ void switch_load_calibration(void)
 
     uint8_t *colors = (uint8_t *)&factory->colors;
     for (unsigned i = 0; i < sizeof factory->colors; ++i)
-        colors[i] = ((const uint8_t *)&switch_session.colors)[i];
+        colors[i] = ((const uint8_t *)&session->colors)[i];
 
-    uint8_t *user = (uint8_t *)&switch_session.user;
-    for (unsigned i = 0; i < sizeof switch_session.user; ++i)
+    uint8_t *user = (uint8_t *)&session->user;
+    for (unsigned i = 0; i < sizeof session->user; ++i)
         user[i] = ERASED_BYTE;
 
-    uint8_t *calibration = (uint8_t *)&switch_session.user.calibration;
+    uint8_t *calibration = (uint8_t *)&session->user.calibration;
     const uint8_t *defaults = (const uint8_t *)&user_defaults;
     const size_t sticks = offsetof(UserCalibration, sensors);
     for (unsigned i = 0; i < sticks; ++i)

@@ -7,6 +7,11 @@ formats. A command over Bluetooth has nine bytes in front of the report. The
 names of the commands follow the
 [notes of dekuNukem](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md).
 
+[session.c](../switch/session.c) has all that the pad remembers of a console,
+and the calls that the rest of the firmware makes. The other files get a
+pointer to the session, and the vibration also to the last low amplitude of
+each transport.
+
 ## Reports
 
 | ID | Direction | Contents |

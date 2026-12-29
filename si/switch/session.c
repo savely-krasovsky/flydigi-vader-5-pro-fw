@@ -1,7 +1,17 @@
 #include "switch/session.h"
-#include "switch/session_state.h"
+#include "switch/report.h"
+#include "switch/request.h"
+#include "switch/usb_output.h"
+#include "switch/wireless_output.h"
 
-SwitchSession switch_session;
+/* The state of the Switch modes. Only the calls from outside, in this file,
+ * name it; everything else gets it from them. */
+static SwitchSession switch_session;
+
+/* The last low amplitude of a vibration on each transport, which a later
+ * report on it can double. Both motors share it. */
+static uint8_t wireless_level;
+static uint8_t usb_level;
 
 const SwitchSession *switch_state(void)
 {
@@ -36,4 +46,34 @@ void switch_set_report_mode(uint8_t value)
 bool switch_count_startup(void)
 {
     return switch_session.startup && !--switch_session.startup;
+}
+
+void switch_requests(void)
+{
+    switch_serve_requests(&switch_session, &wireless_level, &usb_level);
+}
+
+void switch_send_standard(void)
+{
+    switch_send_input(&switch_session);
+}
+
+void hid_send_address(void)
+{
+    switch_send_address(&switch_session);
+}
+
+void switch_usb_output(const uint8_t *report)
+{
+    switch_usb_report(&switch_session, &wireless_level, &usb_level, report);
+}
+
+void hid_output(const uint8_t *packet, ClassicRequest request)
+{
+    hid_wireless_output(&switch_session, &wireless_level, &usb_level, packet, request);
+}
+
+void switch_load_calibration(void)
+{
+    switch_read_calibration(&switch_session);
 }

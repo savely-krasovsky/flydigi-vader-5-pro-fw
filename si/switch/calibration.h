@@ -71,7 +71,11 @@ _Static_assert(sizeof(SwitchUser) == 64 && offsetof(SwitchUser, calibration.left
                    offsetof(SwitchUser, calibration.sensors) == 0x28,
                "Switch SPI 8000");
 
-void switch_load_colors(void);
-void switch_load_calibration(void);
+typedef struct SwitchSession SwitchSession;
+
+/* Take the colors from their record, or those of the factory. */
+void switch_load_colors(SwitchSession *session);
+/* Fill both pages that the console reads as SPI flash. */
+void switch_read_calibration(SwitchSession *session);
 
 #endif

@@ -1,8 +1,8 @@
-#include "bluetooth/host.h"
+#include "switch/wireless_output.h"
 #include "link/board.h"
 #include "switch/request.h"
 #include "switch/rumble.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "switch/subcommand.h"
 #include "system/connection.h"
 #include "system/flags.h"
@@ -50,7 +50,8 @@ static void xbox_output(const uint8_t *packet, ClassicRequest request)
         rumble_set_timeout(MOTOR_RIGHT, XBOX_RUMBLE_TICKS);
 }
 
-void hid_output(const uint8_t *packet, ClassicRequest request)
+void hid_wireless_output(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                         const uint8_t *packet, ClassicRequest request)
 {
     connection_set_wireless_ready(1);
     if (((const HidOutputHeader *)packet)->transaction != HID_DATA_OUT)
@@ -61,24 +62,24 @@ void hid_output(const uint8_t *packet, ClassicRequest request)
     }
     switch (request.identifier) {
         case SWITCH_COMMAND:
-            switch_session.subcommand = packet[SWITCH_ACL_PREFIX + offsetof(SwitchOutput, command)];
-            switch_session.usb = 0;
+            session->subcommand = packet[SWITCH_ACL_PREFIX + offsetof(SwitchOutput, command)];
+            session->usb = 0;
             if (connection_state()->hid_ready)
-                switch_subcommand(packet);
+                switch_subcommand(session, wireless_level, usb_level, packet);
             break;
         case SWITCH_VIBRATION: {
-            uint8_t *report = (uint8_t *)&switch_session.rumble;
+            uint8_t *report = (uint8_t *)&session->rumble;
             for (unsigned i = 0; i < sizeof(RumblePacket); ++i)
                 report[i] = packet[SWITCH_ACL_PREFIX + i];
-            switch_rumble_apply();
+            switch_rumble_apply(session, wireless_level, usb_level);
             break;
         }
         case SWITCH_MCU_REQUEST: {
             /* The low byte of the ACL size is enough for these requests. */
             uint8_t size = (uint8_t)(packet[2] + SWITCH_ACL_HEADER);
-            switch_session.mcu_length = size;
+            session->mcu_length = size;
             for (unsigned i = 0; i < size; ++i)
-                switch_session.mcu_mailbox[i] = packet[i];
+                session->mcu_mailbox[i] = packet[i];
             report_flags_set(MCU_PENDING);
             break;
         }

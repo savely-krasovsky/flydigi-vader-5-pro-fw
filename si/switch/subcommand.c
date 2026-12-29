@@ -4,7 +4,7 @@
 #include "switch/pairing.h"
 #include "switch/reply.h"
 #include "switch/request.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "switch/spi_page.h"
 #include "system/connection.h"
 #include "system/flags.h"
@@ -34,110 +34,111 @@ static uint8_t read_argument(const volatile SwitchOutput *output)
 
 /* On USB the mailbox becomes ready before the mode changes.
  * On ACL the report flags are set before sending. */
-static void select_mode(SwitchReplyPacket *packet, const uint8_t *frame)
+static void select_mode(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
-    switch_reply_mode(packet);
+    switch_reply_mode(session, packet);
     switch_reply_sample(packet);
-    if (switch_session.usb) {
-        switch_reply_usb(&packet->reply);
+    if (session->usb) {
+        switch_reply_usb(session, &packet->reply);
         uint8_t mode = read_argument(wired(frame));
         if (mode == SWITCH_STANDARD || mode == SWITCH_EXTENDED)
-            switch_session.report_id = mode;
+            session->report_id = mode;
         return;
     }
     uint8_t mode = read_argument(wireless(frame));
     if (mode == SWITCH_EXTENDED) {
-        switch_session.report_id = SWITCH_EXTENDED;
+        session->report_id = SWITCH_EXTENDED;
         report_flags_set(EXTENDED_REQUEST);
     } else if (mode == SWITCH_STANDARD) {
-        switch_session.report_id = SWITCH_STANDARD;
+        session->report_id = SWITCH_STANDARD;
         report_flags_set(STANDARD_REQUEST);
     }
     switch_reply_acl(packet);
 }
 
-static void configure_mcu(SwitchReplyPacket *packet, const uint8_t *frame)
+static void configure_mcu(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
     enum { STATUS_BYTES = 8 };
     SwitchReply *reply = &packet->reply;
-    switch_reply_prepare(packet, &mcu_reply);
+    switch_reply_prepare(session, packet, &mcu_reply);
     switch_reply_sample(packet);
-    if (switch_session.usb) {
-        switch_reply_usb(reply);
+    if (session->usb) {
+        switch_reply_usb(session, reply);
         return;
     }
     const SwitchOutput *output = wireless(frame);
     if (output->data[0] == MCU_SET_MODE) {
-        switch_session.mcu_mode = output->data[2];
-        if (switch_session.mcu_mode == MCU_MODE_NFC)
-            switch_copy_payload(reply->data, &switch_session.mcu, STATUS_BYTES);
+        session->mcu_mode = output->data[2];
+        if (session->mcu_mode == MCU_MODE_NFC)
+            switch_copy_payload(reply->data, &session->mcu, STATUS_BYTES);
     }
     switch_reply_acl(packet);
 }
 
-static void set_mcu_state(SwitchReplyPacket *packet, const uint8_t *frame)
+static void set_mcu_state(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
-    switch_reply_command(packet, MCU_STATE);
+    switch_reply_command(session, packet, MCU_STATE);
     switch_reply_sample(packet);
-    if (switch_session.usb) {
-        switch_reply_usb(&packet->reply);
+    if (session->usb) {
+        switch_reply_usb(session, &packet->reply);
         return;
     }
     uint8_t state = wireless(frame)->data[0];
     if (state == MCU_SUSPEND) {
-        switch_session.report_mode = 0;
-    } else if (state == MCU_WAKE && switch_session.report_id == SWITCH_EXTENDED) {
+        session->report_mode = 0;
+    } else if (state == MCU_WAKE && session->report_id == SWITCH_EXTENDED) {
         report_flags_set(MCU_RESUME);
-        switch_session.report_mode = 1;
+        session->report_mode = 1;
     }
     switch_reply_acl(packet);
 }
 
-static void set_player_lights(SwitchReplyPacket *packet, const uint8_t *frame)
+static void set_player_lights(SwitchSession *session, SwitchReplyPacket *packet,
+                              const uint8_t *frame)
 {
-    switch_reply_command(packet, PLAYER_LIGHTS);
+    switch_reply_command(session, packet, PLAYER_LIGHTS);
     switch_reply_sample(packet);
-    if (switch_session.usb) {
+    if (session->usb) {
         indicator_set_profile_mask(read_argument(wired(frame)));
-        switch_reply_usb(&packet->reply);
+        switch_reply_usb(session, &packet->reply);
     } else {
         indicator_set_profile_mask(read_argument(wireless(frame)));
         switch_reply_acl(packet);
     }
     link_flags_set(PEER_LINKED);
     indicator_set_mode(INDICATOR_RUNNING);
-    switch_session.startup = 0;
+    session->startup = 0;
 }
 
 /* The argument shows for a moment only: the motion data is always on. */
-static void enable_motion(SwitchReplyPacket *packet, const uint8_t *frame)
+static void enable_motion(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
-    switch_reply_command(packet, IMU_ENABLE);
+    switch_reply_command(session, packet, IMU_ENABLE);
     switch_reply_sample(packet);
-    if (switch_session.usb) {
-        switch_session.imu_enabled = read_argument(wired(frame)) != 0;
-        switch_reply_usb(&packet->reply);
+    if (session->usb) {
+        session->imu_enabled = read_argument(wired(frame)) != 0;
+        switch_reply_usb(session, &packet->reply);
         if (connection_state()->disconnect_pending) {
             connection_set_hid_ready(0);
             connection_set_disconnect_pending(0);
             bluetooth_disconnect();
         }
     } else {
-        switch_session.imu_enabled = read_argument(wireless(frame)) != 0;
+        session->imu_enabled = read_argument(wireless(frame)) != 0;
         switch_reply_acl(packet);
     }
-    switch_session.imu_enabled = 1;
+    session->imu_enabled = 1;
 }
 
 /* A zero argument puts the controller to sleep. */
-static void set_power_state(SwitchReplyPacket *packet, const uint8_t *frame)
+static void set_power_state(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
-    switch_reply_command(packet, HCI_STATE);
+    switch_reply_command(session, packet, HCI_STATE);
     switch_reply_sample(packet);
-    if (switch_session.usb) {
-        switch_reply_usb(&packet->reply);
+    if (session->usb) {
+        switch_reply_usb(session, &packet->reply);
         if (!read_argument(wired(frame)))
-            switch_session.suspend_reply = 1;
+            session->suspend_reply = 1;
         return;
     }
     switch_reply_acl(packet);
@@ -149,38 +150,39 @@ static void set_power_state(SwitchReplyPacket *packet, const uint8_t *frame)
     }
 }
 
-void switch_subcommand(const uint8_t *frame)
+void switch_subcommand(SwitchSession *session, uint8_t *wireless_level, uint8_t *usb_level,
+                       const uint8_t *frame)
 {
     uint8_t buffer[SWITCH_PACKET_CAPACITY];
     SwitchReplyPacket *packet = (SwitchReplyPacket *)buffer;
     /* Dispatch once. A new output can replace the pending command while
      * the reply is being prepared. Each handler uses its own command ID. */
-    switch (switch_session.subcommand) {
+    switch (session->subcommand) {
         case MANUAL_PAIRING:
-            switch_pair(packet, &wired(frame)->pairing);
+            switch_pair(session, packet, &wired(frame)->pairing);
             return;
         case DEVICE_INFO:
-            switch_reply_device(packet);
-            switch_reply_send(packet);
+            switch_reply_device(session, packet);
+            switch_reply_send(session, packet);
             return;
         case TRIGGER_TIME:
-            switch_reply_command(packet, TRIGGER_TIME);
+            switch_reply_command(session, packet, TRIGGER_TIME);
             packet->reply.ack = ACK_TRIGGER;
-            switch_reply_send(packet);
+            switch_reply_send(session, packet);
             return;
         case SHIPMENT_STATE:
-            switch_reply_command(packet, SHIPMENT_STATE);
-            switch_reply_send(packet);
+            switch_reply_command(session, packet, SHIPMENT_STATE);
+            switch_reply_send(session, packet);
             return;
         case HOME_LIGHT:
-            switch_reply_command(packet, HOME_LIGHT);
-            switch_reply_send(packet);
+            switch_reply_command(session, packet, HOME_LIGHT);
+            switch_reply_send(session, packet);
             return;
         case WRITE_SPI:
-            switch_write_page(packet, frame);
+            switch_write_page(session, packet, frame);
             return;
         case HCI_STATE:
-            set_power_state(packet, frame);
+            set_power_state(session, packet, frame);
             return;
         case READ_IMU:
             /* The console gets no reply at all. */
@@ -188,26 +190,26 @@ void switch_subcommand(const uint8_t *frame)
 
         /* These reports carry rumble data next to the command. */
         case REPORT_MODE:
-            select_mode(packet, frame);
+            select_mode(session, packet, frame);
             break;
         case READ_SPI:
-            switch_read_page(packet, frame);
+            switch_read_page(session, packet, frame);
             break;
         case MCU_CONFIG:
-            configure_mcu(packet, frame);
+            configure_mcu(session, packet, frame);
             break;
         case MCU_STATE:
-            set_mcu_state(packet, frame);
+            set_mcu_state(session, packet, frame);
             break;
         case PLAYER_LIGHTS:
-            set_player_lights(packet, frame);
+            set_player_lights(session, packet, frame);
             break;
         case IMU_ENABLE:
-            enable_motion(packet, frame);
+            enable_motion(session, packet, frame);
             break;
         case RUMBLE_ENABLE:
-            switch_reply_command(packet, RUMBLE_ENABLE);
-            switch_reply_send(packet);
+            switch_reply_command(session, packet, RUMBLE_ENABLE);
+            switch_reply_send(session, packet);
             break;
 
         /* The commands that this pad only acknowledges, and unknown IDs. */
@@ -229,8 +231,8 @@ void switch_subcommand(const uint8_t *frame)
         case WRITE_GPIO_PORT1:
         case READ_GPIO_PORT1:
         default:
-            switch_acknowledge();
+            switch_acknowledge(session);
             return;
     }
-    switch_rumble_receive(frame);
+    switch_rumble_receive(session, wireless_level, usb_level, frame);
 }

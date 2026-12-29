@@ -1,17 +1,9 @@
 #include "switch/spi_page.h"
-#include "base/state.h"
 #include "switch/acknowledge.h"
 #include "switch/reply.h"
-#include "switch/session_state.h"
+#include "switch/session.h"
 #include "system/flags.h"
 #include <stdbool.h>
-
-/* Nothing reads this. The comparison with the factory image watches it to see
- * when the request is sampled. */
-MODULE_STATE struct {
-    uint16_t address;
-    uint8_t length;
-} spi_read;
 
 /* The controller has no such flash. Two of its pages are kept in RAM. */
 enum {
@@ -39,9 +31,9 @@ enum {
     PAGE_VALUES = offsetof(SwitchOutput, page.values)
 };
 
-static PageRequest page_request(const uint8_t *frame)
+static PageRequest page_request(SwitchSession *session, const uint8_t *frame)
 {
-    bool usb = switch_session.usb;
+    bool usb = session->usb;
     unsigned prefix = usb ? 0 : SWITCH_ACL_PREFIX;
 
     /* The mailbox can be replaced between the low and high byte reads,
@@ -50,9 +42,9 @@ static PageRequest page_request(const uint8_t *frame)
     uint8_t low = bytes[PAGE_LOW];
     uint8_t high = bytes[PAGE_HIGH];
     uint16_t address = (uint16_t)(low | (high << 8));
-    spi_read.address = address;
+    session->page.address = address;
     uint8_t length = bytes[PAGE_COUNT];
-    spi_read.length = length;
+    session->page.length = length;
     return (PageRequest){usb, address, length, frame};
 }
 
@@ -71,9 +63,10 @@ static bool is_factory_page(uint16_t address, uint16_t last)
     return address >= FACTORY_PAGE && address <= last;
 }
 
-static void page_header(SwitchReplyPacket *packet, const PageRequest *page, uint8_t operation)
+static void page_header(SwitchSession *session, SwitchReplyPacket *packet, const PageRequest *page,
+                        uint8_t operation)
 {
-    switch_reply_prepare(packet, &command_reply);
+    switch_reply_prepare(session, packet, &command_reply);
     SwitchReply *reply = &packet->reply;
     reply->ack = ACK_SPI;
     reply->command = operation;
@@ -82,21 +75,22 @@ static void page_header(SwitchReplyPacket *packet, const PageRequest *page, uint
     reply->page.header.length = page->length;
 }
 
-static void page_reply(SwitchReplyPacket *packet, const PageRequest *page)
+static void page_reply(SwitchSession *session, SwitchReplyPacket *packet, const PageRequest *page)
 {
     if (page->usb)
-        switch_reply_usb(&packet->reply);
+        switch_reply_usb(session, &packet->reply);
     else
         switch_reply_acl(packet);
 }
 
-static void read_page(SwitchReplyPacket *packet, const PageRequest *page, const void *base)
+static void read_page(SwitchSession *session, SwitchReplyPacket *packet, const PageRequest *page,
+                      const void *base)
 {
-    page_header(packet, page, READ_SPI);
+    page_header(session, packet, page, READ_SPI);
     const uint8_t *src = (const uint8_t *)base + (uint8_t)page->address;
     switch_copy_payload(packet->reply.page.values, src, page->length);
     switch_reply_sample(packet);
-    page_reply(packet, page);
+    page_reply(session, packet, page);
 }
 
 /* SI clears each reply byte immediately after writing its user value. */
@@ -108,9 +102,9 @@ static void save_user(uint8_t *dest, const uint8_t *bytes, uint8_t *reply, unsig
     }
 }
 
-static void write_user(SwitchReplyPacket *packet, const PageRequest *page)
+static void write_user(SwitchSession *session, SwitchReplyPacket *packet, const PageRequest *page)
 {
-    switch_reply_prepare(packet, &command_reply);
+    switch_reply_prepare(session, packet, &command_reply);
     SwitchReply *reply = &packet->reply;
     reply->ack = ACK_PLAIN;
     reply->command = WRITE_SPI;
@@ -118,39 +112,40 @@ static void write_user(SwitchReplyPacket *packet, const PageRequest *page)
     reply->page.header.high = 0;
     reply->page.header.length = 0;
     switch_reply_sample(packet);
-    save_user((uint8_t *)&switch_session.user + (uint8_t)page->address, page_values(page),
+    save_user((uint8_t *)&session->user + (uint8_t)page->address, page_values(page),
               reply->page.values, page->length);
-    page_reply(packet, page);
+    page_reply(session, packet, page);
 }
 
-static void write_factory(SwitchReplyPacket *packet, const PageRequest *page)
+static void write_factory(SwitchSession *session, SwitchReplyPacket *packet,
+                          const PageRequest *page)
 {
-    page_header(packet, page, WRITE_SPI);
+    page_header(session, packet, page, WRITE_SPI);
     switch_reply_sample(packet);
-    switch_copy_payload((uint8_t *)&switch_session.factory + (uint8_t)page->address,
-                        page_values(page), page->length);
-    page_reply(packet, page);
+    switch_copy_payload((uint8_t *)&session->factory + (uint8_t)page->address, page_values(page),
+                        page->length);
+    page_reply(session, packet, page);
     link_flags_set(FACTORY_DIRTY);
 }
 
-void switch_read_page(SwitchReplyPacket *packet, const uint8_t *frame)
+void switch_read_page(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
-    PageRequest page = page_request(frame);
+    PageRequest page = page_request(session, frame);
     if (is_user_page(page.address))
-        read_page(packet, &page, &switch_session.user);
+        read_page(session, packet, &page, &session->user);
     else if (is_factory_page(page.address, FACTORY_READ_LAST))
-        read_page(packet, &page, &switch_session.factory);
+        read_page(session, packet, &page, &session->factory);
     else
-        switch_acknowledge();
+        switch_acknowledge(session);
 }
 
-void switch_write_page(SwitchReplyPacket *packet, const uint8_t *frame)
+void switch_write_page(SwitchSession *session, SwitchReplyPacket *packet, const uint8_t *frame)
 {
-    PageRequest page = page_request(frame);
+    PageRequest page = page_request(session, frame);
     if (is_user_page(page.address))
-        write_user(packet, &page);
+        write_user(session, packet, &page);
     else if (is_factory_page(page.address, FACTORY_WRITE_LAST))
-        write_factory(packet, &page);
+        write_factory(session, packet, &page);
     else
-        switch_acknowledge();
+        switch_acknowledge(session);
 }
