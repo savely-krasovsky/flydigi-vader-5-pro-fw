@@ -33,26 +33,15 @@ enum {
     NOR_QUAD_RESERVED
 };
 
-/* Code in RAM uses both with the flash off, so they must not become calls
- * into flash. */
+/* Read the mode without calling into flash while it is off. */
 static inline __attribute__((always_inline)) unsigned sfc_read_mode(void)
 {
     return (SFC->control >> SFC_READ_MODE_SHIFT) & SFC_READ_MODE_MASK;
 }
 
-/* The caller must run from RAM until it restores SFC_ENABLE. */
-static inline __attribute__((always_inline)) void sfc_stop(void)
-{
-    enum { CACHE_READY = 1u << 5 };
-    while (!(CACHE_CONTROL & CACHE_READY)) {
-    }
-    while (SFC->control & SFC_BUSY) {
-    }
-    SFC->control &= ~SFC_ENABLE;
-}
-
 /* Zero when the flash is on port D. */
 unsigned flash_route(void);
+void sfc_set_rate(uint8_t divider);
 void sfc_suspend(void);
 
 #endif

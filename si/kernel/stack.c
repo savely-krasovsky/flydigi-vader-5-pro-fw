@@ -11,12 +11,12 @@ enum { GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 
 /* The first page stays unmapped. The running task owns the whole pages from
  * the guard up to its saved context. */
-static inline __attribute__((always_inline)) uintptr_t spare_begin(const uint32_t *base)
+static KERNEL_RAM(core) uintptr_t spare_begin(const uint32_t *base)
 {
     return (uintptr_t)base + PAGE_SIZE;
 }
 
-static inline __attribute__((always_inline)) unsigned spare_size(Task *task, uintptr_t begin)
+static KERNEL_RAM(core) unsigned spare_size(Task *task, uintptr_t begin)
 {
     uintptr_t pointer = (uintptr_t)task->stack_pointer;
     return (pointer & ~(PAGE_SIZE - 1u)) - begin;

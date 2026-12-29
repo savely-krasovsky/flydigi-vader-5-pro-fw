@@ -4,6 +4,7 @@
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
+#include "driver/sfc.h"
 #include "kernel/interrupt.h"
 #include <string.h>
 

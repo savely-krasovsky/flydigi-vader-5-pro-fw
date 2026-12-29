@@ -1,7 +1,8 @@
 #include "driver/sfc.h"
 #include "driver/standby_state.h"
+#include "kernel/interrupt.h"
 
-/* The flash pins are unavailable during suspend. */
+/* Both suspend and a divider change stop instruction fetches from flash. */
 #pragma code_seg(".ram_code.sfc")
 
 /* PD0 to PD3 are the lines of the flash, with the select on PD3. PD4 feeds
@@ -11,6 +12,25 @@ enum { FLASH_LINES = 15u, FLASH_SELECT = 1u << 3, FLASH_SUPPLY = 1u << 4 };
 unsigned flash_route(void)
 {
     return (IO_MAP0 >> 16) & 3;
+}
+
+static void sfc_stop(void)
+{
+    enum { CACHE_READY = 1u << 5 };
+    while (!(CACHE_CONTROL & CACHE_READY)) {
+    }
+    while (SFC->control & SFC_BUSY) {
+    }
+    SFC->control &= ~SFC_ENABLE;
+}
+
+void sfc_set_rate(uint8_t divider)
+{
+    critical_enter();
+    sfc_stop();
+    SFC->divider = divider;
+    SFC->control |= SFC_ENABLE;
+    interrupt_unlock();
 }
 
 void sfc_suspend(void)

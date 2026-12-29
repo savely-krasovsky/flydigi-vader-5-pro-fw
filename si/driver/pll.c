@@ -2,8 +2,6 @@
 #include "driver/br23.h"
 #include "driver/clock_plan.h"
 #include "driver/p33.h"
-#include "driver/sfc.h"
-#include "kernel/interrupt.h"
 
 enum {
     PLL_OUTPUT_107 = 1u << 28,
@@ -44,15 +42,4 @@ void pll_outputs_enable(void)
     PLL_CONTROL1 |= PLL_OUTPUT_192;
     PLL_CONTROL1 |= PLL_OUTPUT_320;
     PLL_CONTROL1 |= PLL_OUTPUT_480;
-}
-
-/* This runs from internal RAM. Inlining it into pll_apply_dividers would
- * execute the flash-off interval from flash. */
-__attribute__((noinline, section(".ram_code.sfc"))) void sfc_set_rate(uint8_t divider)
-{
-    critical_enter();
-    sfc_stop();
-    SFC->divider = divider;
-    SFC->control |= SFC_ENABLE;
-    interrupt_unlock();
 }

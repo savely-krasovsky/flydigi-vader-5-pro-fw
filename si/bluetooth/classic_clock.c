@@ -72,12 +72,12 @@ uint32_t radio_link_clock(RadioLink *link)
     return clock;
 }
 
-__attribute__((section(".ram_code.radio"))) uint32_t radio_clock_offset(const RadioLink *link)
+uint32_t radio_clock_offset(const RadioLink *link)
 {
     return frame_clock_offset(link->frame);
 }
 
-__attribute__((section(".ram_code.radio"))) int32_t radio_bit_offset(const RadioLink *link)
+int32_t radio_bit_offset(const RadioLink *link)
 {
     unsigned flags = link->link_flags;
     int offset = link->frame->bit_offset;
