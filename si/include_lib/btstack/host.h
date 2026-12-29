@@ -16,7 +16,7 @@ void classic_control_closed(void);
 void hid_control_request(uint8_t transaction, uint8_t report);
 void hid_output(const uint8_t *packet, ClassicRequest request);
 
-/* Derive the public LE address from the Classic one and set the name. */
+/* Copy the advertised name before asking the profile for its LE address. */
 void le_identify(const uint8_t classic[6]);
 void le_set_local_key(const uint8_t key[16]);
 void host_reset(void);

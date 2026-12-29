@@ -272,5 +272,5 @@ void serial_receive(const SerialFrame *frame)
 
 void serial_identify(void)
 {
-    serial_link.product = product_info;
+    memcpy(&serial_link.product, &product_info, sizeof serial_link.product);
 }

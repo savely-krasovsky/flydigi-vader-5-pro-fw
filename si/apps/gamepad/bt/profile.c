@@ -9,11 +9,9 @@
 #define GAMEPAD_NAME                                                                               \
     'F', 'l', 'y', 'd', 'i', 'g', 'i', ' ', 'V', 'a', 'd', 'e', 'r', ' ', '5', ' ', 'P', 'r', 'o'
 enum { NAME_BYTES = sizeof((char[]){GAMEPAD_NAME}), COMPLETE_LOCAL_NAME = 0x09 };
-const AdvertisedName advertised_name = {
-    .length = 1 + NAME_BYTES, .type = COMPLETE_LOCAL_NAME, .text = {GAMEPAD_NAME}};
-_Static_assert(NAME_BYTES == sizeof advertised_name.text, "GAP name length");
+static const uint8_t advertised_name[] = {1 + NAME_BYTES, COMPLETE_LOCAL_NAME, GAMEPAD_NAME};
 
-const uint8_t host_advertisement[] = {
+static const uint8_t host_advertisement[] = {
     2, 1,    5,                      /* Limited discovery, no BR/EDR */
     3, 0x19, 0xc2, 3,                /* HID mouse appearance */
     5, 0x12, 9,    0,    9,    0,    /* Preferred connection interval */
@@ -21,8 +19,22 @@ const uint8_t host_advertisement[] = {
     2, 0x0a, 0                       /* TX power */
 };
 
-const uint8_t fallback_name[] = {
-    12, COMPLETE_LOCAL_NAME, 'g', 'h', ' ', 'g', 'a', 'm', 'e', 'p', 'a', 'd', ' '};
+#define FALLBACK_NAME 'g', 'h', ' ', 'g', 'a', 'm', 'e', 'p', 'a', 'd', ' '
+static const uint8_t fallback_name[] = {1 + sizeof((char[]){FALLBACK_NAME}), COMPLETE_LOCAL_NAME,
+                                        FALLBACK_NAME};
+
+_Static_assert(sizeof advertised_name == NAME_BYTES + 2 &&
+                   sizeof advertised_name <= sizeof(AdvertisedName) &&
+                   sizeof fallback_name <= sizeof(AdvertisedName),
+               "GAP name length");
+_Static_assert(sizeof host_advertisement <= 31, "LE advertising data");
+
+const LeAdvertising le_advertising = {.data = host_advertisement,
+                                      .data_size = sizeof host_advertisement,
+                                      .name = advertised_name,
+                                      .name_size = sizeof advertised_name,
+                                      .fallback = fallback_name,
+                                      .fallback_size = sizeof fallback_name};
 
 #define GROUP(first, last, uuid) WORD(first), WORD(last), WORD(uuid)
 #define CHARACTERISTIC(handle, properties, uuid)                                                   \

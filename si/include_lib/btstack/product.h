@@ -4,17 +4,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The application supplies the complete advertising data element. The host
- * copies it at startup independently of the name stored in the VM. */
+/* The host's RAM slot for a complete GAP name. A shorter name uses
+ * the same slot with its own length. */
 typedef struct {
     uint8_t length, type;
     char text[19];
 } AdvertisedName;
 
 _Static_assert(sizeof(AdvertisedName) == 21, "GAP complete local name");
-extern const AdvertisedName advertised_name;
-extern const uint8_t fallback_name[13];
-extern const uint8_t host_advertisement[22];
+
+/* The application supplies the advertising payload and the two complete
+ * data elements used for the scan response. Sizes include the length byte. */
+typedef struct {
+    const uint8_t *data, *name, *fallback;
+    uint8_t data_size, name_size, fallback_size;
+} LeAdvertising;
+
+extern const LeAdvertising le_advertising;
+
+void le_derive_address(uint8_t address[6], const uint8_t classic[6]);
 
 /* The host asks for each part of the Classic identity when it sends the
  * corresponding command. The mode can change between commands. */

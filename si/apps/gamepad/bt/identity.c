@@ -1,6 +1,8 @@
 #include "include_lib/btstack/product.h"
+#include "include_lib/btctrler/bytes.h"
 #include "system/mode_state.h"
 #include "system/peers.h"
+#include <string.h>
 
 /* Octet 3 of the Classic address. The console and a PC each see the pad
  * as a device of its own. */
@@ -57,6 +59,15 @@ static const DeviceResponse xbox_response = {.service_length = 1 + 2 * sizeof(ui
 static const NameResponse gamepad_response = {1 + sizeof GENERIC_NAME, COMPLETE_NAME, GENERIC_NAME};
 static const NameResponse blank_response = {1 + sizeof BLANK_NAME, COMPLETE_NAME, BLANK_NAME};
 static const NameResponse switch_response = {1 + sizeof SWITCH_NAME, COMPLETE_NAME, SWITCH_NAME};
+
+void le_derive_address(uint8_t address[BT_ADDRESS_BYTES], const uint8_t classic[BT_ADDRESS_BYTES])
+{
+    /* Copy first, then sample the last two octets again. Each wraps independently. */
+    enum { LE_ADDRESS_OFFSET = 34 };
+    memcpy(address, classic, BT_ADDRESS_BYTES);
+    address[4] = classic[4] + LE_ADDRESS_OFFSET;
+    address[5] = classic[5] + LE_ADDRESS_OFFSET;
+}
 
 static uint8_t classic_address_octet(void)
 {

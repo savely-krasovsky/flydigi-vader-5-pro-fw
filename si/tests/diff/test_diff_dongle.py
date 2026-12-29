@@ -50,6 +50,16 @@ class Dongle(Bus):
         return length
 
     def copy(self, dst, src, length, unused):
+        # The source of the LE address differs. Compare the bytes copied
+        # before the two trailing octets change, then the public address.
+        for name in ("local_address", "product", "advertisement", "le_address", "public"):
+            target = LE_ADDRESS if name == "public" else controller(name)
+            if dst == self.at(target):
+                if name == "advertisement":
+                    require(self.read(controller("name_size"), "B") == (length,),
+                            "Publish name length before copying the scan response")
+                self.events.append(("identify", name, self.load(src, length)))
+                break
         first, current = self.at(PEERS), self.at(PEER_ADDRESS)
         last = first + size("Controller.peers")
         if first <= dst < last:
@@ -111,6 +121,9 @@ def test_dongle(elf, app):
         pair.check("Dongle startup")
         a, b = pair.both
         require(a.events == b.events and a.io == b.io, "Read sequence, wake event and USB pads")
+        copies = [event[1] for event in a.events if event[0] == "identify"]
+        require(copies == ["local_address", "product", "advertisement", "le_address", "public"],
+                "Classic, Serial and LE identity copy order")
         slots = [event for event in a.events if event[0] == "slots"]
         require(slots == [("slots", 88)], "Four Classic peer slots")
         if suffix == 222:

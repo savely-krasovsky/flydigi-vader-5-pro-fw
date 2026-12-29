@@ -7,6 +7,7 @@
 #include "include_lib/btstack/host_init.h"
 #include "sdk/btstack/host_state.h"
 #include "sdk/btstack/le_session.h"
+#include "include_lib/btstack/product.h"
 #include "kernel/assert.h"
 #include "kernel/heap.h"
 #include "kernel/message.h"
@@ -150,15 +151,9 @@ void host_reset(void)
 
 void le_identify(const uint8_t classic[6])
 {
-    /* The two addresses differ in the last two octets. */
-    enum { LE_ADDRESS_OFFSET = 34 };
-    le_session.name_size = sizeof advertised_name;
-    memcpy(&le_session.advertisement, &advertised_name, sizeof advertised_name);
-
-    /* Each octet wraps independently. */
-    memcpy(le_session.address, classic, sizeof le_session.address);
-    le_session.address[4] = classic[4] + LE_ADDRESS_OFFSET;
-    le_session.address[5] = classic[5] + LE_ADDRESS_OFFSET;
+    le_session.name_size = le_advertising.name_size;
+    memcpy(&le_session.advertisement, le_advertising.name, le_session.name_size);
+    le_derive_address(le_session.address, classic);
     le_set_public_address(le_session.address);
 }
 

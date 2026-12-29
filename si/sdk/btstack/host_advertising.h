@@ -20,16 +20,16 @@ static inline void advertising_parameters(uint8_t peer[BT_ADDRESS_BYTES])
 
 static inline void advertising_data(void)
 {
-    hci_command(&hci_commands[LE_SET_ADV_DATA], sizeof host_advertisement,
-                sizeof host_advertisement, host_advertisement);
+    hci_command(&hci_commands[LE_SET_ADV_DATA], le_advertising.data_size, le_advertising.data_size,
+                le_advertising.data);
 }
 
 static inline void scan_response(void)
 {
     /* A name that is there already is copied onto itself. */
     if (!le_session.name_size) {
-        le_session.name_size = sizeof fallback_name;
-        rom_copy(&le_session.advertisement, fallback_name, le_session.name_size);
+        le_session.name_size = le_advertising.fallback_size;
+        rom_copy(&le_session.advertisement, le_advertising.fallback, le_session.name_size);
     } else {
         rom_copy(&le_session.advertisement, &le_session.advertisement, le_session.name_size);
     }
