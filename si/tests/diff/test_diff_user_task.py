@@ -325,6 +325,23 @@ def test_user_task(elf, app):
                 (charging and elapsed == 50,),
                 "Retained charge state")
 
+    # PA8 shares the first power contact. PA9 must not affect the charge
+    # filter. A low sample counts down to zero before the level changes.
+    for pa9 in (0, 1 << 9):
+        for active, pa8, samples, level, expected in (
+            (0, 1, 9, 2, (9, 0)),
+            (1, 1, 8, 1, (9, 1)),
+            (1, 1, 9, 1, (10, 2)),
+            (1, 1, 10, 2, (10, 2)),
+            (1, 0, 1, 2, (0, 2)),
+            (1, 0, 0, 2, (0, 1)),
+        ):
+            data = bytearray(STATE_SIZE)
+            put(data, charge_active=active, charge_samples=samples, charge_level=level)
+            tick(data, pin=pa9 | (pa8 << 8))
+            require(pair.factory.read(controller("charge_samples"), "2B") == expected,
+                    "Charge level follows PA8 only")
+
     # The radio can arm a new delay when the disconnect bit is sampled.
     # The sample occurs on every countdown tick, including the last one.
     for remaining in (1, 2, 3, 255, 65535):

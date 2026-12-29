@@ -6,7 +6,7 @@
 #include "control/gamepad.h"
 #include "control/reconnect.h"
 #include "control/task_state.h"
-#include "driver/br23.h"
+#include "driver/buttons.h"
 #include "driver/charger_detect.h"
 #include "input/motion.h"
 #include "kernel/message.h"
@@ -39,7 +39,7 @@ void shutdown_signal(void)
     board_trigger_low();
 }
 
-enum { CHARGE_PIN = 1u << 8, CHARGE_SAMPLES = 10 };
+enum { CHARGE_SAMPLES = 10 };
 /* A bit of link_flags(). */
 enum { INDICATOR_DISABLED = 1u << 25 };
 enum { CHARGE_BLINK_TICKS = 51, BLINK_TICKS = 26, BATTERY_LOW = 1 };
@@ -203,7 +203,7 @@ static void charge_tick(void)
 {
     if (!charger_active()) {
         battery_set_charge_level(CHARGE_LEVEL_NONE);
-    } else if (!(GPIO_A->input & CHARGE_PIN)) {
+    } else if (buttons_power_active(POWER_FIRST)) {
         if (user_work.charge_samples)
             --user_work.charge_samples;
         else
