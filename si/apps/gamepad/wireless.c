@@ -10,7 +10,7 @@
 #include "system/connection.h"
 #include "system/mode_state.h"
 #include "system/peers.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/settings.h"
 #include <stdbool.h>
 
 static void pairing_reset(void)

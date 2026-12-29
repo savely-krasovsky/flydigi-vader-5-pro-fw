@@ -1,7 +1,7 @@
 /* The battery level: the average it comes from, and the gap between the
  * voltages at which it rises and falls. */
 #include "driver/adc.h"
-#include "system/battery.h"
+#include "apps/gamepad/power/battery.h"
 #include <assert.h>
 #include <stdio.h>
 

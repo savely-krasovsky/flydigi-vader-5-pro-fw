@@ -26,7 +26,7 @@ include sdk/Makefile.inc
 # SD file system run in that order. wildcard sorts each directory separately.
 APP := apps/gamepad
 DIRS := base cpu/br23 driver kernel system storage usb $(APP) \
-        $(addprefix $(APP)/,board bt feedback input lighting link profile switch usb)
+        $(addprefix $(APP)/,board bt feedback input lighting link power profile settings switch usb)
 SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
 ALL_SOURCES := $(SOURCES) $(BT_SOURCES)
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o

@@ -2,7 +2,7 @@
 #include "base/state.h"
 #include "include_lib/btstack/product.h"
 #include "apps/gamepad/link/frame.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/settings.h"
 #include <string.h>
 
 MODULE_STATE uint8_t main_serial_number[SERIAL_SIZE];

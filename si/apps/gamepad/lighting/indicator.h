@@ -1,5 +1,5 @@
-#ifndef SI_INDICATOR_H
-#define SI_INDICATOR_H
+#ifndef SI_GAMEPAD_INDICATOR_H
+#define SI_GAMEPAD_INDICATOR_H
 
 #include <stdbool.h>
 #include <stdint.h>

@@ -1,5 +1,5 @@
-#ifndef SI_BATTERY_H
-#define SI_BATTERY_H
+#ifndef SI_GAMEPAD_BATTERY_H
+#define SI_GAMEPAD_BATTERY_H
 
 #include <stdint.h>
 

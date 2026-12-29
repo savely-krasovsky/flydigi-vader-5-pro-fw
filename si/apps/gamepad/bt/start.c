@@ -6,10 +6,10 @@
 #include "apps/gamepad/input/gamepad.h"
 #include "kernel/task.h"
 #include "system/connection.h"
-#include "system/indicator.h"
+#include "apps/gamepad/lighting/indicator.h"
 #include "system/mode_state.h"
 #include "system/peers.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/settings.h"
 #include <stdbool.h>
 
 /* Restore the link without setting CONNECT_REQUEST. */

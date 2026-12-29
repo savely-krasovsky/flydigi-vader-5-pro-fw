@@ -2,7 +2,7 @@
 #define SI_MODE_H
 
 #include "apps/gamepad/link/wire.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/settings.h"
 
 /* Provided by apps/gamepad/, which owns the tasks that change the mode. */
 void mode_reset(void);

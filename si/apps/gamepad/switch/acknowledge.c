@@ -4,7 +4,7 @@
 #include "apps/gamepad/switch/reply.h"
 #include "apps/gamepad/switch/report_input.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/battery.h"
+#include "apps/gamepad/power/battery.h"
 
 /* Subcommand replies use the charger state. Periodic reports consult the
  * filtered charge level instead. */

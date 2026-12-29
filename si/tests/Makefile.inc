@@ -111,7 +111,7 @@ HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-
 NATIVE := $(OUT)/native
 NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
 $(NATIVE)/test_axis: apps/gamepad/profile/axis.c
-$(NATIVE)/test_battery: system/battery.c
+$(NATIVE)/test_battery: apps/gamepad/power/battery.c
 $(NATIVE)/test_event_queue: system/event_queue.c
 $(NATIVE)/test_frame: apps/gamepad/link/frame.c
 $(NATIVE)/test_list: base/list.c

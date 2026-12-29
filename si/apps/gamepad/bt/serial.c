@@ -7,12 +7,12 @@
 #include "include_lib/btstack/product.h"
 #include "kernel/task.h"
 #include "storage/update.h"
-#include "system/battery.h"
+#include "apps/gamepad/power/battery.h"
 #include "system/connection.h"
 #include "system/mode_state.h"
 #include "system/pacing.h"
 #include "system/peers.h"
-#include "system/rumble_profile.h"
+#include "apps/gamepad/settings/rumble_profile.h"
 #include <stdbool.h>
 #include <string.h>
 

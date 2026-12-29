@@ -9,7 +9,7 @@
 #include "driver/shutdown.h"
 #include "driver/usb.h"
 #include "driver/wakeup.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/settings.h"
 #include "usb/bus.h"
 
 const PowerConfig board_power = {

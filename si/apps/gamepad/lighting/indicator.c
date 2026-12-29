@@ -1,4 +1,4 @@
-#include "system/indicator.h"
+#include "apps/gamepad/lighting/indicator.h"
 #include "system/flags.h"
 #include <stdint.h>
 

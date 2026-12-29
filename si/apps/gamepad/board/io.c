@@ -5,7 +5,7 @@
 #include "kernel/timer_clock.h"
 #include "apps/gamepad/lighting/led.h"
 #include "apps/gamepad/link/board.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/settings.h"
 
 enum { PULSE_PIN = 1u << 14 };
 

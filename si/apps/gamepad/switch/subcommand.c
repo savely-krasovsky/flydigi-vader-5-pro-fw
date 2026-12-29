@@ -8,7 +8,7 @@
 #include "apps/gamepad/switch/spi_page.h"
 #include "system/connection.h"
 #include "system/flags.h"
-#include "system/indicator.h"
+#include "apps/gamepad/lighting/indicator.h"
 
 /* The first argument of MCU_CONFIG that sets the mode of the MCU. */
 enum { MCU_SET_MODE = 0x21 };

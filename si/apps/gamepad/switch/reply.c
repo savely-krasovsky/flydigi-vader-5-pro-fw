@@ -4,7 +4,7 @@
 #include "apps/gamepad/input/reports.h"
 #include "apps/gamepad/switch/acknowledge.h"
 #include "apps/gamepad/switch/session.h"
-#include "system/battery.h"
+#include "apps/gamepad/power/battery.h"
 #include "system/pacing.h"
 #include "system/peers.h"
 

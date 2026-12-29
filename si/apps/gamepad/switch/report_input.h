@@ -4,7 +4,7 @@
 #include "driver/charger_detect.h"
 #include "apps/gamepad/input/reports.h"
 #include "apps/gamepad/switch/report.h"
-#include "system/battery.h"
+#include "apps/gamepad/power/battery.h"
 
 /* SwitchState.shared while the pad charges, as in a charging grip. */
 enum { CHARGING_GRIP = 0x80 };

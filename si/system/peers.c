@@ -1,8 +1,8 @@
 #include "system/peers.h"
 #include "kernel/task.h"
+#include "storage/router.h"
 #include "system/connection.h"
 #include "system/mode_state.h"
-#include "system/settings.h"
 #include <stdbool.h>
 #include <string.h>
 

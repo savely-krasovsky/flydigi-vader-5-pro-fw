@@ -50,9 +50,10 @@ cannot depend on the tasks that run after startup.
 | base | `base` `sdk` | lists, byte access, headers of the vendor libraries |
 | board | `kernel` `cpu/br23` `driver` `include_lib/driver` | the RTOS and its memory, registers, clocks, flash, power |
 | storage | `storage` | records in flash |
-| system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
+| system | `system` | applications and events, and shared mode, connection and pairing state |
 | interfaces | `include_lib/btstack` `include_lib/btctrler` | public Bluetooth headers and hooks |
 | transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
+| settings | `apps/gamepad/power` `apps/gamepad/settings` | battery readings and stored gamepad preferences |
 | outputs | `apps/gamepad/feedback` `apps/gamepad/lighting` | motors and LEDs |
 | link | `apps/gamepad/link` | the SPI exchange with Main |
 | input | `apps/gamepad/input` | buttons, sticks, motion and the reports made of them |

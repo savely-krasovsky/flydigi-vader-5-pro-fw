@@ -15,17 +15,18 @@
 #include "driver/shutdown.h"
 #include "apps/gamepad/feedback/rumble.h"
 #include "kernel/message.h"
+#include "storage/router.h"
 #include "apps/gamepad/link/mode.h"
 #include "apps/gamepad/switch/report.h"
 #include "apps/gamepad/switch/session.h"
 #include "system/connection.h"
 #include "system/flags.h"
-#include "system/indicator.h"
+#include "apps/gamepad/lighting/indicator.h"
 #include "system/mode_state.h"
 #include "system/pacing.h"
 #include "system/peers.h"
-#include "system/rumble_profile.h"
-#include "system/settings.h"
+#include "apps/gamepad/settings/rumble_profile.h"
+#include "apps/gamepad/settings/settings.h"
 #include <stdbool.h>
 
 BluetoothWork bluetooth_work;

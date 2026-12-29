@@ -15,10 +15,12 @@
    to 4, the event service starts, then the file system and record stores.
 4. [The gamepad board](../apps/gamepad/board/board.c) starts GPIO and power.
    It installs the [sleep callbacks](../apps/gamepad/board/power.c) before
-   reading record 123 to choose the wake pins. It then starts the ADC, reads
-   [user settings](../apps/gamepad/user_cfg.c) and starts the
-   [charger](../apps/gamepad/board/devices.c). It selects LDO15 on both
-   battery and external power.
+   reading [record 123](../apps/gamepad/settings/settings.c) to choose the
+   wake pins. It then starts the ADC, reads the
+   [radio settings](../apps/gamepad/user_cfg.c) and starts the
+   [charger](../apps/gamepad/board/devices.c) with the
+   [board settings](../apps/gamepad/board/charge.c). It selects LDO15 on
+   both battery and external power.
 5. After the remaining initcalls the [application registry](../system/application.c)
    calls [app_main](../apps/gamepad/app_main.c) to start `dongle`. The other
    application, [idle](../apps/gamepad/idle.c), flushes the task queue on `ACTION_IDLE`.
@@ -56,7 +58,7 @@ is 1168 mV, corrected in steps of 3.2 mV from the eFuse. The battery is behind
 a divider by four. Without a reference the result is zero. The accuracy on
 hardware is not measured.
 
-[battery.c](../system/battery.c) averages 64 readings and moves the level from 0
+[battery.c](../apps/gamepad/power/battery.c) averages 64 readings and moves the level from 0
 to 4 one step at a time, with separate thresholds for up and down.
 
 ## Saved state

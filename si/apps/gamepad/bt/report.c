@@ -9,7 +9,7 @@
 #include "apps/gamepad/switch/session.h"
 #include "system/connection.h"
 #include "system/flags.h"
-#include "system/indicator.h"
+#include "apps/gamepad/lighting/indicator.h"
 #include "system/mode_state.h"
 #include "system/pacing.h"
 #include "usb/endpoint.h"

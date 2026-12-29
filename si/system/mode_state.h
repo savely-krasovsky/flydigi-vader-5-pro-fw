@@ -13,6 +13,9 @@ typedef enum {
     MODE_FLASHPLAY
 } ControllerMode;
 
+/* The stored mode, profile and stick calibration share a signature. */
+enum { MODE_SIGNATURE = 0x53 };
+
 /* ModeState.request */
 enum { INCOMING_CONNECTION = 1, OUTGOING_CONNECTION = 17 };
 /* ModeState.flags */

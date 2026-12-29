@@ -58,6 +58,8 @@ def check_layer_rules():
     for name, target in (("base/list.h", "driver/clock.h"), ("kernel/tick.h", "storage/records.h"),
                          ("storage/records.c", "system/flags.h"), ("system/flags.h", "apps/gamepad/link/bus.h"),
                          ("system/flags.h", "apps/gamepad/feedback/rumble.h"),
+                         ("system/flags.h", "apps/gamepad/settings/settings.h"),
+                         ("sdk/btstack/hci.c", "apps/gamepad/power/battery.h"),
                          ("sdk/btstack/hci.c", "apps/gamepad/link/bus.h"), ("sdk/btstack/hci.c", "apps/gamepad/input/reports.h"),
                          ("apps/gamepad/input/reports.c", "apps/gamepad/switch/report.h"),
                          ("apps/gamepad/profile/report.c", "apps/gamepad/user.h"),

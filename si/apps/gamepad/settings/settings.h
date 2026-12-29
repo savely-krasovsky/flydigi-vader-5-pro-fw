@@ -1,10 +1,10 @@
-#ifndef SI_SETTINGS_H
-#define SI_SETTINGS_H
+#ifndef SI_GAMEPAD_SETTINGS_H
+#define SI_GAMEPAD_SETTINGS_H
 
-#include "storage/router.h"
 #include <stddef.h>
+#include <stdint.h>
 
-enum { MODE_SIGNATURE = 0x53, MODEL_DEFAULT = 128, MODEL_LAST = 145 };
+enum { MODEL_DEFAULT = 128, MODEL_LAST = 145 };
 
 enum { SETTINGS_SIGNATURE = 0x55 };
 
