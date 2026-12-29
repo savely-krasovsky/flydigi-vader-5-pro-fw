@@ -86,9 +86,10 @@ and venv interpreter. To try a different application, see the
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 
 `check-sdk-app` compiles [app_main.c](../si/apps/gamepad/app_main.c) with
-both sets of headers and compares the objects. SI keeps its own
-[event layout](../si/sdk/include_lib/system/event.h). Its `consumed` flag is
-at byte 1, while AC63 uses byte 2.
+both sets of headers and compares the objects. Event handlers receive a
+pointer, so this check cannot validate the [event layout](../si/sdk/include_lib/system/event.h).
+SI and Earphone 0.2.1 use 20 bytes with `consumed` at offset 1.
+AC63 0.4.0 through 2.4.0 use 24 bytes with `consumed` at offset 2.
 
 `check-sdk-board` compares SPI and charger settings and clock callback
 registrations. Check pins separately. SPI2 must drive only PB10 because

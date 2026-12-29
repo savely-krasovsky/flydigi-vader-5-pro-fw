@@ -273,7 +273,7 @@ def check_app(env):
                    f"SDK_ROOT={sdk}", f"OUT={root}/out"]
         subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
 
-        # AC63 2.4 uses the padding after prio for a zero-initialized core.
+        # AC63 2.1 added a zero-initialized core in the padding after prio.
         task = sdk / "include_lib/system/task.h"
         original = task.read_text()
         task.write_text(original.replace("uint8_t prio;", "uint8_t prio;\n    uint8_t core;"))

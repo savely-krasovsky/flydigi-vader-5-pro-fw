@@ -3,7 +3,7 @@
 #include "system/task.h"
 #include <stdint.h>
 
-/* AC63 2.4.0 uses the padding byte after prio for a core selector. */
+/* AC63 2.1.0 added a core selector in the padding byte after prio. */
 _Static_assert(sizeof(struct task_info) == 12 && _Alignof(struct task_info) == 4, "task table");
 FIELD(task_info, name, const char *, 0);
 FIELD(task_info, prio, uint8_t, 4);
