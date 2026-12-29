@@ -15,7 +15,7 @@ ifeq ($(wildcard $(PLATFORM)/kernel/reset.S),)
 $(error A JieLi distribution needs the reconstructed SI platform in $(PLATFORM))
 endif
 
-JIELI_FLAGS := -Icompat -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
+JIELI_FLAGS := -I$(CURDIR)/compat -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
                -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
 # -idirafter marks the original SDK headers as system headers. Include
 # them in dependency files so a change to a board declaration rebuilds SI.

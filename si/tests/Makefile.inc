@@ -116,7 +116,7 @@ check-main: $(IMAGE) | main-elf $(EMU)
 # more code. This one has a module that uses every registry.
 DEV_OBJECTS := $(addprefix $(OUT)/tests/,link/development.o bluetooth/notification.o)
 # Only the test calls the functions of that module, so no header declares them.
-$(DEV_OBJECTS): CFLAGS += -Wno-missing-prototypes
+$(DEV_OBJECTS): CFLAGS += -I. -Wno-missing-prototypes
 $(DEV_OBJECTS): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 DEV_ENTRIES := sample_select sample_report sample_mean sample_notification

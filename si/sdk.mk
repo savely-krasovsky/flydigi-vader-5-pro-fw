@@ -87,11 +87,8 @@ $(OUT)/sdk/lib/curve.o: $(UECC_DIR)/uECC.h
 $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c $(PLATFORM)/lib/br23-random.patch $(TOOLS_FILE)
 	@mkdir -p $(@D)
 	patch --batch --fuzz=0 --silent -o $(abspath $@) $< $(PLATFORM)/lib/br23-random.patch
-# Clang records the input name verbatim in STT_FILE, even with a debug prefix map.
 $(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h $(PLATFORM)/driver/br23.h $(COMPILE_RULES)
-	$(PI32_CLANG) $(CFLAGS) $(UECC_FLAGS) -I$(abspath $(PLATFORM)) \
-	    -working-directory $(abspath $(OUT)) -fdebug-prefix-map=$(abspath $(OUT))/=./ \
-	    -MMD -MP -MT $@ -c sdk/uECC.c -o $(abspath $@)
+	$(call compile,sdk/uECC.c,$(UECC_FLAGS) -working-directory $(abspath $(OUT)) -fdebug-prefix-map=$(abspath $(OUT))/=./)
 endif
 
 # Publish a fresh tree on every export. No removed header or archive member

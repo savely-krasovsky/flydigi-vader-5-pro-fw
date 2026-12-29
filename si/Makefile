@@ -77,6 +77,7 @@ endif
 $(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
 	@mkdir -p $(@D)
 	@$(RM) $(OUT)/sdk/*/*.d $(OUT)/sdk/*/*/*.d
+	@$(RM) $(OUT)/liba/br23/switch.d $(OUT)/liba/br23/reset.d
 	@printf '%s\n' $(TOOL_PATHS) > $@
 
 COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),compat/jieli.mk) $(TOOLS_FILE)
@@ -89,28 +90,31 @@ ALL_SOURCES := $(strip $(PLATFORM_SOURCES) $(APP_SOURCES) $(BT_SOURCES))
 APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
-DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang ./si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
+DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 ifdef JIELI
 DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/
 endif
 CFLAGS := $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
-          -Wall -Wextra -Wmissing-prototypes -Werror -I. $(JIELI_FLAGS) -I$(PLATFORM) -isystem $(BIN)../include
+          -Wall -Wextra -Wmissing-prototypes -Werror $(JIELI_FLAGS) -I$(abspath $(PLATFORM)) \
+          -isystem $(realpath $(BIN)../include)
 # Clang resolves its builtin headers through the toolchain's physical path.
 ifneq ($(realpath $(F5_TOOLS)),)
 CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/
 endif
 
-# Static patterns keep a missing source in another SDK from resolving
-# to a file of the same name in the bundled one.
+# Clang records the input name verbatim in STT_FILE. Compile from each
+# source tree with relative names, but keep targets relative to Make.
 define compile
 @mkdir -p $(@D)
-$(PI32_CLANG) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+$(PI32_CLANG) $(CFLAGS) $(DEPFLAGS) $(2) -MT $@ -c $(or $(1),$<) -o $(abspath $@)
 endef
 
 $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(COMPILE_RULES)
-	$(compile)
+	$(call compile,./$*.c,-working-directory $(abspath $(PLATFORM)) -fdebug-prefix-map=./=sdk/)
 
+# Only the application and its tests need the application include path.
+$(APP_OBJECTS): CFLAGS += -I.
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 

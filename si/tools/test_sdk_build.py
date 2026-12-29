@@ -31,7 +31,11 @@ def check_tool_changes(si, env):
 def check_sdk_move(si, env):
     # A partial build updates the tool paths before it needs this object again.
     obj = "out/sdk/base/list.o"
-    subprocess.run(["make", "-s", obj], cwd=si, env=env, check=True)
+    startup = "out/liba/br23/reset.o"
+    (si / "sdk/kernel").mkdir()
+    (si / "sdk/kernel/reset.S").write_text(".text\n")
+    subprocess.run(["make", "-s", obj, startup], cwd=si, env=env, check=True)
+    original = (si / obj).read_bytes()
     moved = (si / "sdk").rename(si.parent / "kit")
     (moved / "linker").mkdir()
     (moved / "linker/image.ld").touch()
@@ -39,9 +43,8 @@ def check_sdk_move(si, env):
     subprocess.run([*command, "libs"], cwd=si, env=env, check=True)
     result = subprocess.run([*command, "-q", obj], cwd=si, env=env)
     assert result.returncode == 1, (obj, result.returncode)
-    subprocess.run([*command, obj], cwd=si, env=env, check=True)
-    (moved / "kernel").mkdir()
-    (moved / "kernel/reset.S").touch()
+    subprocess.run([*command, obj, startup], cwd=si, env=env, check=True)
+    assert (si / obj).read_bytes() == original, "SDK path leaked into a library member"
     libs = moved / "liba/br23"
     libs.mkdir(parents=True)
     result = subprocess.run([*command, "libs"], cwd=si, env=env, capture_output=True)
@@ -107,7 +110,7 @@ def check_vendor_headers(root, env):
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
     for obj, header in targets.items():
         deps = obj.with_suffix(".d").read_text().split()
-        required = {str(header), str(types), f"compat/{header.relative_to(kit)}"}
+        required = {str(header), str(types), str(ROOT / "si/compat" / header.relative_to(kit))}
         assert required.issubset(deps), (obj, required.difference(deps))
     hci.write_text("typedef struct { int register_packet_handler, send_packet; } hci_transport_t;\n")
     os.utime(hci, (1, 1))  # Extracting the next version may preserve an older timestamp.
