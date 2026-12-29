@@ -1,9 +1,13 @@
-#include "driver/spi.h"
+#include "include_lib/driver/cpu/br23/asm/spi.h"
+#include <stdint.h>
 
-const SpiConfig spi_config[SPI_COUNT] = {
-    /* The flash controller owns SPI0. There is no board route for spi_open. */
-    [SPI_FLASH] = {.group = UINT8_MAX, .mode = SPI_NO_MODE, .role = SPI_NO_ROLE, .hz = UINT8_MAX},
-    [SPI_MAIN] = {.group = 'B', .mode = SPI_FULL_DUPLEX, .role = SPI_SLAVE_ROLE, .hz = 6000000},
-    /* The LED strip uses only the data output, even in full duplex mode. */
-    [SPI_LEDS] = {.group = 'A', .mode = SPI_FULL_DUPLEX, .role = SPI_MASTER_ROLE, .hz = 8000000},
-};
+/* The flash controller owns SPI0. It has no route for spi_open. */
+const struct spi_platform_data spi0_p_data = {
+    .port = UINT8_MAX, .mode = UINT8_MAX, .role = UINT8_MAX, .clk = UINT8_MAX};
+
+const struct spi_platform_data spi1_p_data = {
+    .port = 'B', .mode = SPI_MODE_BIDIR_1BIT, .role = SPI_ROLE_SLAVE, .clk = 6000000};
+
+/* Only the data output is wired to the LED strip. */
+const struct spi_platform_data spi2_p_data = {
+    .port = 'A', .mode = SPI_MODE_BIDIR_1BIT, .role = SPI_ROLE_MASTER, .clk = 8000000};

@@ -48,10 +48,10 @@ cannot depend on the tasks that run after startup.
 | Layer | Directories | What it holds |
 | --- | --- | --- |
 | base | `base` `sdk` | lists, byte access, headers of the vendor libraries |
-| board | `kernel` `cpu/br23` `driver` | the RTOS and its memory, registers, clocks, flash, power |
+| board | `kernel` `cpu/br23` `driver` `include_lib/driver` | the RTOS and its memory, registers, clocks, flash, power |
 | storage | `storage` | records in flash |
 | system | `system` | applications and events, and the state that everyone reads: mode, connection, battery, settings, pairings |
-| interfaces | `include_lib` | public Bluetooth headers and hooks |
+| interfaces | `include_lib/btstack` `include_lib/btctrler` | public Bluetooth headers and hooks |
 | transport | `usb` `sdk/btstack` `sdk/btctrler` | USB, Bluetooth host and controller |
 | outputs | `apps/gamepad/feedback` `apps/gamepad/lighting` | motors and LEDs |
 | link | `apps/gamepad/link` | the SPI exchange with Main |
@@ -73,6 +73,8 @@ The [gamepad board](apps/gamepad/board/) provides the pin assignments,
 device settings and board hooks. For example, the
 [charger driver](cpu/br23/charger_start.c) reads the settings that the
 [board](apps/gamepad/board/devices.c) passes through the device node.
+The [board compatibility test](docs/sdk.md#checking-board-settings-against-an-sdk)
+also compiles the SPI and charger settings with headers from another SDK.
 
 The [Bluetooth task and profile](apps/gamepad/bt/) and the
 [USB descriptors and reports](apps/gamepad/usb/) belong to the gamepad.

@@ -3,6 +3,9 @@
 #include "driver/gpio.h"
 #include "kernel/fault.h"
 
+const struct spi_platform_data *const spi_config[SPI_COUNT] = {
+    [SPI_FLASH] = &spi0_p_data, [SPI_MAIN] = &spi1_p_data, [SPI_LEDS] = &spi2_p_data};
+
 /* IO_MAP0 and IO_MAP1 */
 enum { SPI0_GROUP = 3u << 16, SPI1_PORT_B = 1u << 4, SPI2_PORT_B = 1u << 16 };
 
@@ -79,7 +82,7 @@ uint8_t spi_index(int device)
 uint8_t spi_group(int device)
 {
     uint8_t index = spi_index(device);
-    uint8_t group = spi_config[index].group;
+    uint8_t group = spi_config[index]->port;
     if ((unsigned)(group - 'A') >= spi_routes[index].count) {
         cpu_assert_debug();
         for (;;) {
@@ -93,5 +96,5 @@ uint8_t spi_role(int device)
     /* A role query with no selected device returns the same code as SPI0. */
     if (device < 0)
         return SPI_NO_ROLE;
-    return spi_config[spi_index(device)].role;
+    return spi_config[spi_index(device)]->role;
 }

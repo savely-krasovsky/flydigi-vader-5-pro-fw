@@ -17,8 +17,11 @@ both sides, and what the tests cover.
 | PA15 | Power key, active low |
 | PR0, PR1 | Trigger switches, on the RTC port |
 
-SPI0 belongs to the flash, so `spi_open` refuses it. The second route of SPI2
-uses the USB pins.
+The [board](../apps/gamepad/board/spi.c) supplies the three
+[platform records](../include_lib/driver/cpu/br23/asm/spi.h) by name.
+SPI0 belongs to the flash, so `spi_open` refuses it. SPI1 uses route B at
+6 MHz and SPI2 uses route A at 8 MHz before the LED driver changes its
+divider. The other route of SPI2 uses the USB pins.
 
 The [chip select interrupt](../apps/gamepad/link/bus.c) starts a transfer, and SI builds the
 [reply](../apps/gamepad/link/exchange.c) while Main waits a fixed time. The

@@ -6,7 +6,7 @@ from adc_cycle import BatteryScan, TOTAL
 from addresses import at, field
 from board import PORTS, controller, packet
 from boot_contract import interrupt
-from charger_start import ONLINE
+from charger_start import BOARD_CHARGER, ONLINE
 from charging import DETECT, FULL_TIMER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
 from context import RATE
 from kernel import RUNNING
@@ -100,9 +100,10 @@ def compare_charge(original, rebuilt, pointers):
     saved = original.contents()
     pointers = power_pointers(rebuilt, pointers)
     events = [watch_charge(cpu) for cpu in pair]
-    config, = original.read(controller("charger"), "I")
-    require(original.read(config+field("ChargerConfig.off_filter"), "H") == (100,),
-            "Board input off filter")
+    for cpu in pair:
+        config, = cpu.read(controller("charger"), "I")
+        require(config == cpu.at(BOARD_CHARGER), "Charger uses the board settings")
+        require(cpu.read(config, "6BH") == (1, 0, 8, 4, 0, 0, 100), "Charger platform data")
     sample = packet(0x24, bytes((78, 127, 127, 127, 127)) + bytes(19))
 
     adc = BatteryScan()

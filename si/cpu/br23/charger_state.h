@@ -4,7 +4,7 @@
 #include "driver/charger_start.h"
 
 typedef struct {
-    const ChargerConfig *config;
+    const struct charge_platform_data *config;
     volatile uint8_t online;
     volatile uint8_t ready;
     uint8_t input_state;

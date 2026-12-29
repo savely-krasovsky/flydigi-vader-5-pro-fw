@@ -85,7 +85,7 @@ static void input_keep(void)
     p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 1);
     wake_enable(WAKE_CHARGER);
-    if (charger_state.config->off_filter)
+    if (charger_state.config->ldo5v_off_filter)
         charger_notify(CHARGE_KEEP);
 }
 
@@ -103,7 +103,7 @@ void charger_sample_input(void *argument)
         charger_state.input_power = 0;
         charger_state.active = 0;
         charger_state.keep_samples = charger_state.input_samples = 0;
-        if (charger_state.off_samples < charger_state.config->off_filter + OFF_SAMPLES)
+        if (charger_state.off_samples < charger_state.config->ldo5v_off_filter + OFF_SAMPLES)
             charger_state.off_samples++;
         else
             input_absent();

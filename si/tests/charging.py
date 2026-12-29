@@ -6,7 +6,7 @@ from kernel import seed_scheduler
 from machine import require
 from timers import HIGH_TICKS
 
-CONFIG = 0x7200  # Scratch RAM for a ChargerConfig of the test
+CONFIG = 0x7200  # Scratch RAM for the test charger settings
 INPUT_POWER = controller("input_power")
 INPUT_TIMER = controller("input_timer")
 FULL_TIMER = controller("full_timer")

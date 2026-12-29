@@ -45,6 +45,29 @@ The public AC63 repository carries an [Apache 2.0 license](https://github.com/Ji
 Check the terms and notices of each component before redistributing it.
 The private Earphone package served only for comparison.
 
+## Checking board settings against an SDK
+
+Give `SDK_ROOT` the absolute path to an unpacked SDK that contains
+`include_lib/`. In Earphone 0.2.1 this is the `sdk/` subdirectory. In the
+public AC63 tree it is the root of the checkout.
+
+```sh
+make -C si check-sdk-board SDK_ROOT=/path/to/sdk
+```
+
+The test compiles the same [SPI](../apps/gamepad/board/spi.c) and
+[charger](../apps/gamepad/board/charge.c) settings twice. One pass uses
+the [local declarations](../include_lib/driver/cpu/br23/asm/) and one uses
+the selected SDK headers. It compares the two PI32v2 object files for
+each device, without debug paths. These files contain board data only.
+The test needs neither the SDK tools nor a vendor firmware image.
+
+Both board files produce identical objects with Earphone 0.2.1 and AC63
+0.4.0. Matching object bytes confirm the settings used here. Check the
+driver separately. For instance, SI uses only PB10 on SPI2 route A, while
+the Earphone driver also configures PB8 and PB9. The [bus comparison](../tests/diff/test_diff_bus.py)
+checks pin selection and register accesses against the factory application.
+
 ## Trying a new revision
 
 On Linux x86-64, start from the repository root with the

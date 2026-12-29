@@ -15,11 +15,11 @@
  * MAX_CODE selects the nominal code instead of a calibrated one. */
 static uint8_t voltage_code(void)
 {
-    enum { NOMINAL = CHARGE_4202_MV, MAX_CODE = 15 };
+    enum { NOMINAL = CHARGE_FULL_V_4202, MAX_CODE = 15 };
     unsigned trim = battery_trim();
     if (trim == MAX_CODE)
         trim = NOMINAL;
-    uint8_t target = charger_state.config->full_voltage;
+    uint8_t target = charger_state.config->charge_full_V;
     uint16_t code;
     uint8_t delta;
     if (target >= NOMINAL) {
@@ -69,7 +69,7 @@ static void write_shadows(void)
 
 static void start_comparators(void)
 {
-    p33_update(P3_L5V_CON0, P33_FIELD(SUPPLY_LOAD_ENABLE), charger_state.config->pulldown);
+    p33_update(P3_L5V_CON0, P33_FIELD(SUPPLY_LOAD_ENABLE), charger_state.config->ldo5v_pulldown_en);
     /* Enable the two rising-edge sources and clear pending edges before
      * arming wakeup. LVCMP uses the VDD50 reference. */
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_ENABLE), 1);
@@ -99,8 +99,9 @@ static int charger_start(const DeviceNode *node, const void *config)
     start_comparators();
 
     charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_FULL_VOLTAGE), voltage_code());
-    charger_update(P3_CHG_CON2, P33_FIELD(CHARGE_FULL_CURRENT), charger_state.config->full_current);
-    charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_CURRENT), charger_state.config->current);
+    charger_update(P3_CHG_CON2, P33_FIELD(CHARGE_FULL_CURRENT),
+                   charger_state.config->charge_full_mA);
+    charger_update(P3_CHG_CON1, P33_FIELD(CHARGE_CURRENT), charger_state.config->charge_mA);
 
     WakePin input;
     input.pull = 0;

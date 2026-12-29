@@ -2,6 +2,7 @@
 #define SI_SPI_PINS_H
 
 #include "driver/spi.h"
+#include "include_lib/driver/cpu/br23/asm/spi.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,6 +22,7 @@ typedef struct {
 _Static_assert(sizeof(SpiPins) == 6 && offsetof(SpiPins, clock) == 3, "SPI signals");
 _Static_assert(sizeof(SpiRoutes) == 16 && offsetof(SpiRoutes, group) == 4, "SPI routes");
 
+extern const struct spi_platform_data *const spi_config[SPI_COUNT];
 extern const SpiRoutes spi_routes[SPI_COUNT];
 
 void spi_pin(uint8_t pin, PinDirection direction);
