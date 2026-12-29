@@ -64,6 +64,14 @@ def check_prebuilt(si, env):
         saved.rename(archive)
         assert snapshot() == before, "incomplete input pair changed"
 
+    # Unpacking another pair can restore timestamps older than the ELF.
+    link_inputs = [*command, "out/.sources"]
+    subprocess.run(link_inputs, cwd=si, env=env, check=True)
+    subprocess.run([*link_inputs, "-q"], cwd=si, env=env, check=True)
+    os.utime(libs / "btstack.a", (1, 1))
+    result = subprocess.run([*link_inputs, "-q"], cwd=si, env=env)
+    assert result.returncode == 1, "same-path archive replacement left the old link current"
+
 
 def check_vendor_headers(root, env):
     # Build real objects against a header-only kit made from the SI declarations.

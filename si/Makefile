@@ -55,14 +55,14 @@ endif
 PREBUILT := $(wildcard $(PLATFORM)/liba/br23)
 ifneq ($(PREBUILT),)
 BR23_LIB := $(PLATFORM)/include_lib/liba/br23
+KIT_INPUTS := $(PLATFORM)
 endif
 ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 
 # An archive unpacked over the same path may restore old modification times.
 # The inode change time still records the replacement.
-ifdef KIT_INPUTS
-KIT_ID := $(firstword $(shell find -L $(KIT_INPUTS) -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum))
-endif
+input_id = $(if $(1),$(firstword $(shell find -L $(1) -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum)))
+KIT_ID := $(call input_id,$(KIT_INPUTS))
 TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI) $(BR23_LIB)) $(KIT_ID))
 TOOLS_FILE := $(OUT)/.toolchain
 ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
@@ -133,8 +133,9 @@ $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T $(
 $(PYTHON) tools/relocations.py $@
 endef
 
-# A different pair of input archives can be older than either ELF.
-BUILD_LIST := $(strip $(ALL_SOURCES) $(abspath $(BT_LIBS)))
+# Replacing an external archive at the same path needs a new link only.
+BT_ID := $(if $(strip $(BT_LIB_DIR)),$(call input_id,$(wildcard $(BT_LIBS))))
+BUILD_LIST := $(strip $(ALL_SOURCES) $(abspath $(BT_LIBS)) $(BT_ID))
 ifneq ($(BUILD_LIST),$(strip $(file <$(SOURCE_LIST))))
 .PHONY: $(SOURCE_LIST)
 endif

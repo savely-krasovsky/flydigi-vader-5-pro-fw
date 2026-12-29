@@ -11,7 +11,7 @@ MISSING := $(filter-out $(wildcard $(REQUIRED)),$(REQUIRED))
 ifneq ($(MISSING),)
 $(error Expected the SI source tree or a BR23 SDK at SDK_ROOT=$(JIELI). Missing $(firstword $(MISSING)))
 endif
-ifeq ($(wildcard $(PLATFORM)/linker/image.ld),)
+ifeq ($(wildcard $(PLATFORM)/kernel/reset.S),)
 $(error A JieLi distribution needs the reconstructed SI platform in $(PLATFORM))
 endif
 
