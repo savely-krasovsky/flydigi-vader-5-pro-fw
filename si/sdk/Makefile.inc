@@ -22,7 +22,8 @@ $(BT_LIBS): $(SOURCE_LIST)
 TOOLBOX := $(F5_TOOLS)/br23/crypto_toolbox_Osize.a
 VENDOR_CONTROLLER := $(F5_TOOLS)/br23/btctrler.a
 UECC_DIR := $(F5_TOOLS)/micro-ecc
-$(VENDOR_CONTROLLER) $(TOOLBOX) $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h:
+VENDOR_INPUTS := $(VENDOR_CONTROLLER) $(TOOLBOX) $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h
+$(filter-out $(wildcard $(VENDOR_INPUTS)),$(VENDOR_INPUTS)):
 	$(error Missing $@. Run tools/setup.sh or use "make doctor" to check the installation)
 
 SDK_OBJECTS := $(addprefix $(OUT)/sdk/,config.o classic.o curve.o)

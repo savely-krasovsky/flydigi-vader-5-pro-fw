@@ -62,7 +62,7 @@ RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 
-# The plugin options compile the libraries of the SDK, which are LLVM IR.
+# The plugin compiles the LLVM IR in the two vendor archives.
 # Flash-to-RAM calls wrap at the 25-bit PC boundary, which the linker takes for
 # an overflow. tools/relocations.py checks where each of them really goes, from
 # the relocation records that the ELF retains. The raw image starts at the reset

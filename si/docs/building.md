@@ -30,8 +30,9 @@ A few objects need more:
   that do so are compiled with `-fallow-pointer-null`.
 * `context_irq` has saved every register when it calls `stack_switch`, which
   must therefore save none. The Makefile forces the attribute `naked` on it.
-* The libraries of the SDK are LLVM IR. The linker compiles them, together with
-  the adapters in [sdk/](../sdk/), when it links.
+* The two AC63 archives contain LLVM IR. The linker compiles them together
+  with the adapters in [sdk/](../sdk/). The local host and controller archives
+  contain PI32v2 object code.
 
 ## Link checks
 
