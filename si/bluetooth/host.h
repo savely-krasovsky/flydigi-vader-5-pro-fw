@@ -10,7 +10,7 @@ void host_task(void);
  * channel. The request holds its ID and the first two bytes after it. */
 void hid_output(const uint8_t *packet, ClassicRequest request);
 
-/* Provided by control/: the console has taken the pad over the radio while
+/* Provided by apps/gamepad/: the console has taken the pad over the radio while
  * its USB port is still in use. */
 void bluetooth_release_usb(void);
 

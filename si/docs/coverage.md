@@ -59,7 +59,7 @@ never run. The factory repeats the query in every caller. Here it is one
 
 | Caller | Name | Bytes |
 | --- | --- | ---: |
-| [`dongle_transition`](../control/dongle.c) | sys | 112 |
+| [`dongle_transition`](../apps/gamepad/dongle.c) | sys | 112 |
 | [`app_core`](../system/init.c), [ADC startup](../cpu/br23/adc.c) | lsb | 102 |
 | [`tick_start`](../kernel/tick.c) | sys | 110 |
 | `tick_restart` | sys | 110 |
@@ -105,7 +105,7 @@ never run. The factory repeats the query in every caller. Here it is one
   selects from.
 * Home comes from Main over SPI. The [local key](../apps/gamepad/board/buttons.c) always
   reads as released, so the branches for a held key in
-  [gamepad.c](../input/gamepad.c) and [bluetooth.c](../control/bluetooth.c)
+  [gamepad.c](../input/gamepad.c) and [Bluetooth task](../apps/gamepad/bt/task.c)
   never run.
 * [`shutdown_power_off`](../cpu/br23/shutdown.c) repeats its request until the
   power is gone, so the loop after the call never runs.

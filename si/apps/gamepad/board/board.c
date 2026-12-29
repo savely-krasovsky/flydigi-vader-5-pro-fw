@@ -1,5 +1,5 @@
 #include "apps/gamepad/board/power.h"
-#include "bluetooth/user_config.h"
+#include "apps/gamepad/user_cfg.h"
 #include "driver/adc.h"
 #include "driver/boot.h"
 #include "driver/charger_detect.h"

@@ -55,7 +55,6 @@ _Static_assert(sizeof(OscillatorRecord) == 6 && offsetof(OscillatorRecord, offse
                "Radio oscillator record");
 
 extern RadioConfig radio_config;
-void radio_set_max_power(void);
 
 /* Q20 frequency correction relative to the 24 MHz crystal. Shift
  * in unsigned arithmetic before the signed division. */

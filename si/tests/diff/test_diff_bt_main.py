@@ -9,8 +9,8 @@ from machine import RETURN, require
 from test_diff_host_init import Host, put
 from test_diff_kernel import KernelPair
 
-START, CABLE, MODE_CHANGE, PAIR, CONNECT, CLASSIC, OFF, LE = (
-    0x400000 + i for i in (1, 2, 3, 4, 7, 8, 10, 14))
+START, CABLE, MODE_CHANGE, PAIR, CONNECT, CLASSIC, OFF, LE, LE_CONNECTED = (
+    0x400000 + i for i in (1, 2, 3, 4, 7, 8, 10, 14, 15))
 STACK = 0x21000
 # The mailbox, the page address and the wake record of bluetooth_task are the
 # last locals in its frame. What lies below them is up to the compiler.
@@ -211,7 +211,12 @@ def test_bt_main(elf, app):
 
     data = initial(18, wake_variant=0xC6, hid_ready=1, wireless_ready=1)
     deliver(CLASSIC, data)
-    for code in (MODE_CHANGE, 0x400005, 0x40000F, 0, START):
+    # The host posts LE_CONNECTED with both flags already set. The message
+    # wakes the application without starting another Flashplay tick.
+    connected = initial(20, peer_state=1, wireless_ready=1, pending_mode=4)
+    require(not deliver(LE_CONNECTED, connected), "Unexpected work on LE connection")
+    require(pair.factory.cpu.peek(CONTROLLER, len(connected)) == connected, "LE connection state")
+    for code in (MODE_CHANGE, 0x400005, 0, START):
         deliver(code, initial(18), result=0 if code == START else 13)
     for mode, action, alternate in product(modes, (0, 1, 2, 3, 4, 255), (0, 1)):
         data = initial(0, alternate_peer=alternate, wireless_selected=2, mode_delay=7,

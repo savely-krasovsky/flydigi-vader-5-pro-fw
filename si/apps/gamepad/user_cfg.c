@@ -1,11 +1,35 @@
-#include "bluetooth/user_config.h"
+#include "apps/gamepad/user_cfg.h"
 #include "base/state.h"
 #include "bluetooth/bytes.h"
-#include "bluetooth/radio_config.h"
-#include "bluetooth/sniff_window.h"
+#include "bluetooth/radio_setup.h"
 #include "driver/random.h"
 #include "storage/router.h"
+#include <stddef.h>
 #include <string.h>
+
+typedef struct {
+    char name[32];
+    uint8_t address[6];
+    uint8_t rf_power, dac_gain, mic_gain;
+    uint8_t pair_code[2], local_address[6];
+} BluetoothSettings;
+
+_Static_assert(sizeof(BluetoothSettings) == 49 && offsetof(BluetoothSettings, address) == 32 &&
+                   offsetof(BluetoothSettings, pair_code) == 41,
+               "BR23 Bluetooth configuration");
+
+typedef struct {
+    int8_t music_volume, call_volume, tone_volume;
+    uint8_t volume_sync, dac_gain, mic_gain, rf_power;
+    uint8_t before_timeouts[17];
+    uint16_t auto_off_seconds, warning_voltage, cutoff_voltage;
+    uint8_t usb_mic_gain;
+} UserSettings;
+
+_Static_assert(sizeof(UserSettings) == 32 && offsetof(UserSettings, rf_power) == 6 &&
+                   offsetof(UserSettings, auto_off_seconds) == 24 &&
+                   offsetof(UserSettings, usb_mic_gain) == 30,
+               "BR23 application settings");
 
 /* Only the gain of the DAC is read again. The rest is for sound, which this board
  * does not have. The comparison with the factory image covers all of it. */

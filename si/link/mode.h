@@ -6,7 +6,7 @@
 
 typedef enum { UPDATE_BLUETOOTH = 0x5a05, UPDATE_LE_TEST = 0x5a09 } UpdateMode;
 
-/* Provided by control/, which owns the tasks that change the mode. */
+/* Provided by apps/gamepad/, which owns the tasks that change the mode. */
 void mode_reset(void);
 void mode_select(Group group, Action action);
 void mode_pair(void);

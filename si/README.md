@@ -42,6 +42,8 @@ Space Station 4.2.2.3.
 
 Each top-level directory includes its own headers and those of lower layers.
 The kernel, BR23 code and driver interfaces can also include one another.
+Within the gamepad application, board code can load the user settings but
+cannot depend on the tasks that run after startup.
 
 | Layer | Directories | What it holds |
 | --- | --- | --- |
@@ -53,8 +55,7 @@ The kernel, BR23 code and driver interfaces can also include one another.
 | transport | `usb` `bluetooth` | the ways to a host |
 | input | `input` | buttons, sticks, motion and the reports made of them |
 | protocol | `switch` `profile` | the Switch commands, Flashplay mappings |
-| gamepad | `apps/gamepad` | board wiring, peripheral settings and the initial application |
-| control | `control` | the applications and the tasks that join them all, power |
+| gamepad | `apps/gamepad` | board wiring, peripheral settings, applications and tasks |
 
 **To call upwards**, the lower directory declares the function in its header
 and names the layer that provides it, and a file of that layer defines it.
@@ -102,7 +103,7 @@ tests find its fields.
 | RTOS | [Tasks, interrupts and memory](docs/kernel.md), [clocks and power](docs/power.md) |
 | Storage | [Serial flash, VM and records](docs/storage.md) |
 | Main link | [SPI interrupts](link/bus.c), [exchange](link/exchange.c), [output changes and pins](docs/main-link.md), [protocol](../docs/protocol.md#main-and-si) |
-| Input | [Gamepad service](control/gamepad.c), [lighting and feedback](docs/gamepad.md), [Switch reports](docs/switch.md) |
+| Input | [Gamepad service](apps/gamepad/gamepad.c), [lighting and feedback](docs/gamepad.md), [Switch reports](docs/switch.md) |
 | Host transports | [USB](docs/usb.md), [Bluetooth host](docs/host.md), [Flashplay mappings](docs/flashplay.md) |
 | Bluetooth controller | [Radio and packet memory](docs/radio.md), [Classic](docs/classic.md), [Low Energy](docs/le.md) |
 | Build and tests | [Build and memory layout](docs/building.md), [verification](docs/verification.md), [coverage](docs/coverage.md) |

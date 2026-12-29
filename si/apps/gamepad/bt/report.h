@@ -1,5 +1,5 @@
-#ifndef SI_CONTROL_BLUETOOTH_REPORT_H
-#define SI_CONTROL_BLUETOOTH_REPORT_H
+#ifndef SI_GAMEPAD_BT_REPORT_H
+#define SI_GAMEPAD_BT_REPORT_H
 
 /* Wait between two input reports, as the host has asked. */
 void report_delay(void);

@@ -29,7 +29,7 @@ typedef enum {
 _Static_assert(sizeof(ChargeStatus) == sizeof(uint32_t), "Charger status word");
 
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
-/* Provided by control/, which posts the event to the application. */
+/* Provided by apps/gamepad/, which posts the event to the application. */
 void charger_notify(ChargeEvent code);
 
 #endif

@@ -19,7 +19,7 @@ enum { RETRY_CONNECT = 1, RETRY_PAGE = 2, RETRY_WAIT = 3 };
  * ready as the channels open and close. Every other part reads these to decide
  * where a report goes. wired_requested, link_pending, reconnect, wake_delay and
  * the retry fields are requests and timers between the host and the
- * applications in control/, which start, retry and end connections. */
+ * applications in apps/gamepad/, which start, retry and end connections. */
 typedef struct {
     uint8_t handle;
     LeHandle le_handle;

@@ -23,7 +23,6 @@ LAYERS = {
     "input": ["input"],
     "protocol": ["switch", "profile"],
     "gamepad": ["apps"],
-    "control": ["control"],
 }
 
 # The layers whose directories include each other. The kernel and the drivers
@@ -32,6 +31,8 @@ MUTUAL = ["board"]
 
 LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it"
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
+BOARD = "apps/gamepad/board/"
+BOARD_RULE = "the board may include gamepad settings but not application tasks"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
@@ -97,6 +98,9 @@ def check(root, layers=None, mutual=None):
         for line, included in includes(text):
             target = included.split("/")[0]
             where = f"{name}:{line}: includes {included}:"
+            if (name.startswith(BOARD) and target == "apps"
+                    and not included.startswith(BOARD) and included != "apps/gamepad/user_cfg.h"):
+                findings.append(f"{where} {BOARD_RULE}")
             if "/" not in included or target == directory:
                 # An include without a directory names no layer.
                 continue

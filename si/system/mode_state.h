@@ -18,7 +18,7 @@ enum { INCOMING_CONNECTION = 1, OUTGOING_CONNECTION = 17 };
 /* ModeState.flags */
 enum { CONNECT_REQUEST = 1u << 16 };
 
-/* The mode the controller is in. The applications in control/ change it, and so
+/* The mode the controller is in. The applications in apps/gamepad/ change it, and so
  * does the USB port, which knows a Switch by the length of the descriptor it
  * asks for: hold is set from the short request until the next one. The
  * Bluetooth host and the input service leave requests: request and flags say

@@ -22,8 +22,8 @@ include sdk/Makefile.inc
 
 # Registries follow link order. The crystal settings, event service and
 # SD file system run in that order. wildcard sorts each directory separately.
-DIRS := base bluetooth control cpu/br23 driver feedback input kernel lighting link profile \
-        system storage switch usb apps/gamepad apps/gamepad/board
+DIRS := base bluetooth cpu/br23 driver feedback input kernel lighting link profile \
+        system storage switch usb apps/gamepad apps/gamepad/board apps/gamepad/bt
 SOURCES := $(wildcard $(addsuffix /*.c,$(DIRS)))
 OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.o
 

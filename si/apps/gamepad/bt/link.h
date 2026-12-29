@@ -1,11 +1,8 @@
-#ifndef SI_CONTROL_BLUETOOTH_LINK_H
-#define SI_CONTROL_BLUETOOTH_LINK_H
+#ifndef SI_GAMEPAD_BT_LINK_H
+#define SI_GAMEPAD_BT_LINK_H
 
 #include "system/bluetooth_events.h"
 #include <stdbool.h>
-
-/* TaskState.indicator_period */
-enum { PAIR_INTERVAL = 8, CONNECT_INTERVAL = 25 };
 
 /* Post an event to the Bluetooth application. */
 void link_post(BluetoothEvent event);

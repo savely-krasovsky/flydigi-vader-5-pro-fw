@@ -1,5 +1,5 @@
-#ifndef SI_CONTROL_BLUETOOTH_CABLE_H
-#define SI_CONTROL_BLUETOOTH_CABLE_H
+#ifndef SI_GAMEPAD_BT_CABLE_H
+#define SI_GAMEPAD_BT_CABLE_H
 
 /* One tick while the cable has the pad. */
 void cable_tick(void);

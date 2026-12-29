@@ -1,6 +1,7 @@
-#include "control/bluetooth_link.h"
+#include "apps/gamepad/bt/link.h"
+#include "apps/gamepad/bt/task.h"
+#include "apps/gamepad/task_state.h"
 #include "bluetooth/host_init.h"
-#include "control/task_state.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "link/board.h"
@@ -12,6 +13,7 @@
 
 enum {
     PAIRING_REQUESTED = 2, /* board_pairing() */
+    PAIR_INTERVAL = 8,
     PAIR_TICKS = 250,
     PAIR_DEBOUNCE_TICKS = 3,
     RECONNECT_DELAY = 200

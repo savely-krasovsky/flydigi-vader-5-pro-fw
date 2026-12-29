@@ -1,4 +1,4 @@
-#include "control/reconnect.h"
+#include "apps/gamepad/reconnect.h"
 #include "bluetooth/hci.h"
 #include "system/flags.h"
 #include "system/mode_state.h"

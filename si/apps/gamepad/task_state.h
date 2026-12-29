@@ -1,5 +1,5 @@
-#ifndef SI_CONTROL_TASK_STATE_H
-#define SI_CONTROL_TASK_STATE_H
+#ifndef SI_GAMEPAD_TASK_STATE_H
+#define SI_GAMEPAD_TASK_STATE_H
 
 #include <stdint.h>
 

@@ -8,6 +8,8 @@
 #include "driver/br23.h"
 #include "driver/power.h"
 
+static SniffWindow sniff_window = {.normal = {480, 160}, .low_power = {100, 140}};
+
 /* power_sleep_clock() */
 enum { LOW_POWER_CLOCK = 2 };
 
@@ -153,8 +155,6 @@ unsigned radio_sniff_window(RadioLink *link, SniffAction action)
     }
     return 0;
 }
-
-SniffWindow sniff_window = {.normal = {480, 160}, .low_power = {100, 140}};
 
 void radio_sniff_configure(const SniffWindow *window)
 {

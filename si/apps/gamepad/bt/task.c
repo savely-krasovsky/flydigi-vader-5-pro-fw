@@ -1,15 +1,15 @@
-#include "control/bluetooth.h"
+#include "apps/gamepad/bt/task.h"
+#include "apps/gamepad/bt/cable.h"
+#include "apps/gamepad/bt/link.h"
+#include "apps/gamepad/bt/report.h"
+#include "apps/gamepad/bt/start.h"
+#include "apps/gamepad/bt/state.h"
+#include "apps/gamepad/task_state.h"
+#include "apps/gamepad/user.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hci_codes.h"
 #include "bluetooth/search.h"
-#include "control/bluetooth_cable.h"
-#include "control/bluetooth_link.h"
-#include "control/bluetooth_report.h"
-#include "control/bluetooth_start.h"
-#include "control/bluetooth_state.h"
-#include "control/user.h"
-#include "control/task_state.h"
 #include "driver/buttons.h"
 #include "driver/charger_detect.h"
 #include "driver/shutdown.h"
@@ -270,6 +270,8 @@ void bluetooth_task(void)
                 flashplay_tick();
                 break;
             default:
+                /* BT_LE_CONNECTED only wakes the task. The host has already
+                 * set wireless_ready and peer before posting it. */
                 break;
         }
     }

@@ -1,4 +1,5 @@
 #include "bluetooth/bytes.h"
+#include "base/state.h"
 #include "driver/br23.h"
 
 void endian_change(uint8_t *data, uint16_t length)
@@ -51,7 +52,7 @@ char bt_hex_digit(int nibble)
     return '?';
 }
 
-char bt_address_text[18];
+MODULE_STATE char bt_address_text[18];
 
 /* The text has a separator after the last octet too, and no terminator. */
 void bt_format_address(const uint8_t *address)

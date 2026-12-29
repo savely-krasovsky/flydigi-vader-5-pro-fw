@@ -8,7 +8,7 @@ for Classic, GATT and pairing for Low Energy. It talks to the
 
 | Path | Files |
 | --- | --- |
-| Modes, pairing, reconnection, power off | [bluetooth.c](../control/bluetooth.c) |
+| Modes, pairing, reconnection, power off | [Bluetooth task](../apps/gamepad/bt/task.c) |
 | Startup commands, advertising after a disconnect | [host_init.c](../bluetooth/host_init.c) |
 | Events and connection state | [host.c](../bluetooth/host.c) |
 | Commands | [hci.c](../bluetooth/hci.c), [commands.c](../bluetooth/commands.c) |

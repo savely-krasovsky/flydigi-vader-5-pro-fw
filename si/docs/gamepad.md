@@ -4,7 +4,7 @@
 
 ## Input
 
-The [gamepad service](../control/gamepad.c) runs once per tick. It takes the
+The [gamepad service](../apps/gamepad/gamepad.c) runs once per tick. It takes the
 latest sample from Main, updates the Home timing, the motors and the idle
 counters, and sends one report for the current mode.
 

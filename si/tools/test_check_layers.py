@@ -29,7 +29,7 @@ CLEAN = {
     "switch/report.c": '#include "switch/report.h"\n#include "input/reports.h"\n',
     "profile/report.c": '#include "profile/report.h"\n#include "bluetooth/hci.h"\n',
     "apps/gamepad/board/board.c": '#include "driver/clock.h"\n#include "usb/device.h"\n',
-    "control/user.c": '#include "switch/report.h"\n#include "profile/report.h"\n',
+    "apps/gamepad/user.c": '#include "switch/report.h"\n#include "profile/report.h"\n',
 }
 
 
@@ -59,12 +59,18 @@ def check_layer_rules():
                          ("storage/records.c", "system/flags.h"), ("system/flags.h", "link/bus.h"),
                          ("link/bus.c", "usb/device.h"), ("bluetooth/hci.c", "input/reports.h"),
                          ("input/reports.c", "switch/report.h"),
-                         ("profile/report.c", "control/user.h"),
+                         ("profile/report.c", "apps/gamepad/user.h"),
                          ("cpu/br23/clock.c", "apps/gamepad/board/power.h"),
-                         ("apps/gamepad/board/board.c", "control/user.h")):
+                         ("bluetooth/hci.c", "apps/gamepad/bt/task.h"),
+                         ("usb/device.c", "apps/gamepad/usb/setup.h")):
         layer = check_layers.layer_of(name.split("/")[0], check_layers.LAYERS)
         expect({name: f'#include <stdint.h>\n#include "{target}"\n'},
                (f"{name}:2: includes {target}:", f"{layer} includes itself and the layers below"))
+    board = "apps/gamepad/board/board.c"
+    expect({board: '#include "apps/gamepad/user_cfg.h"\n#include "apps/gamepad/board/power.h"\n'})
+    for header in ("user.h", "task_state.h", "bt/task.h"):
+        expect({board: f'#include "apps/gamepad/{header}"\n'},
+               (f"{board}:1:", check_layers.BOARD_RULE))
     # Of the directories of one layer only the kernel and the drivers mix.
     for name, target in (("storage/records.c", "lighting/patterns.h"),
                          ("usb/device.h", "bluetooth/hci.h"), ("bluetooth/hci.c", "usb/device.h"),

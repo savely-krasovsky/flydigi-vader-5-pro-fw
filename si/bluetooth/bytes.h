@@ -39,7 +39,6 @@ static inline void bt_reverse_copy(const uint8_t *source, uint8_t *target, int l
 void bt_reverse(const uint8_t *source, uint8_t *target, int length);
 void random_bytes(uint8_t *data, unsigned length);
 char bt_hex_digit(int nibble);
-extern char bt_address_text[18];
 void bt_format_address(const uint8_t *address);
 
 #endif

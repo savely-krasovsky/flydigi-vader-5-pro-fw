@@ -16,13 +16,13 @@
 4. [The gamepad board](../apps/gamepad/board/board.c) starts GPIO and power.
    It installs the [sleep callbacks](../apps/gamepad/board/power.c) before
    reading record 123 to choose the wake pins. It then starts the ADC, reads
-   [user settings](../bluetooth/user_config.c) and starts the
+   [user settings](../apps/gamepad/user_cfg.c) and starts the
    [charger](../apps/gamepad/board/devices.c). It selects LDO15 on both
    battery and external power.
 5. After the remaining initcalls the [application registry](../system/application.c)
    calls [app_main](../apps/gamepad/app_main.c) to start `dongle`. The other
-   application, [idle](../control/apps.c), flushes the task queue on `ACTION_IDLE`.
-6. The [dongle](../control/dongle.c) lowers the clock from 192 to 96 MHz, loads
+   application, [idle](../apps/gamepad/apps.c), flushes the task queue on `ACTION_IDLE`.
+6. The [dongle](../apps/gamepad/dongle.c) lowers the clock from 192 to 96 MHz, loads
    the peers and the mode, and starts the Bluetooth controller, the
    [link to Main](main-link.md), the mapping, `user_main`, `btstack` and
    `btmainstack`. A USB connection raises the clock to 192 MHz again.
@@ -32,14 +32,14 @@ The initcall, module and late tables are empty on this board but still run. The
 
 ## User task
 
-[user_main](../control/user.c) does the regular work. One pass takes one 10 ms
+[user_main](../apps/gamepad/user.c) does the regular work. One pass takes one 10 ms
 tick: battery, motion history, player indicator, Switch reconnection, charge
 state, [gamepad](gamepad.md) and lights.
 
 * While the charger is active, PA8 high for ten passes means a full battery.
 * PA15 low for 18 passes in a row turns the controller off.
 * Every ten passes the task checks the
-  [reconnection timer](../control/reconnect.c). It tries again about every 10
+  [reconnection timer](../apps/gamepad/reconnect.c). It tries again about every 10
   seconds, for about a minute.
 
 A firmware update over the [serial profile](../bluetooth/serial.c) pauses the
