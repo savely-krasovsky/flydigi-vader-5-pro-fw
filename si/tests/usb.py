@@ -2,6 +2,7 @@
 
 from addresses import field
 from board import controller
+from machine import require
 from wakeup import Wakeup
 
 CONTROL, COMMAND = 0x1E1800, 0x1E1804
@@ -11,6 +12,18 @@ WORK = 0x1A000
 DEVICE = WORK + field("UsbWorkspace.device")
 READ, ACK = 1 << 14, 1 << 15
 INDEX = 14
+
+
+def check_usb_inputs(cpu, old_io, old_control, *, dp_pullup):
+    # The USB pair is disconnected from the PHY and both pins are digital
+    # inputs. Only the shutdown sequence leaves the D+ pull-up enabled.
+    inputs = 3 << 2
+    pulls = 15 << 4
+    digital = 3 << 9
+    gpio = (1 << 8) | (1 << 11)
+    expected = (old_io & ~pulls) | inputs | digital | gpio | (dp_pullup << 6)
+    require(cpu.regs[IO] == expected and cpu.regs[CONTROL] == old_control & ~1,
+            "USB pin directions, pulls and PHY power")
 
 
 class UsbRegisters:

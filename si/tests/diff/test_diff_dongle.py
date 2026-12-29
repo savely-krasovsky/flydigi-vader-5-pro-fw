@@ -27,6 +27,7 @@ from test_diff_memory import MemoryPair
 from test_diff_radio_measure import RX, TX, MeasurementHardware
 from test_diff_radio_pll import TRIM, RadioHardware
 from test_diff_reset import load_image
+from usb import CONTROL, IO, check_usb_inputs
 
 LE_ADDRESS = at("le_info", "public_address")
 PEERS = controller("peers")
@@ -93,6 +94,7 @@ def test_dongle(elf, app):
             records[119] = records[119][:8]
             records[120] = records[120][:2]
         pins = rng.getrandbits(32)
+        control = pins ^ 0xFFFFFFFF
         for cpu in pair.both:
             cpu.change_mode = suffix == 221
             cpu.records = records.copy()
@@ -102,9 +104,10 @@ def test_dongle(elf, app):
             cpu.store(at("bluetooth_settings", "address"), address)
             cpu.write(WAKE_SAMPLES, "B", 17)
             cpu.pins[0] = 0 if wake else 0x8000
-            cpu.regs[0x1E5100] = cpu.regs[0x1E1800] = pins
+            cpu.regs[IO], cpu.regs[CONTROL] = pins, control
             cpu.io.clear()
             cpu.startup()
+            check_usb_inputs(cpu, pins, control, dp_pullup=False)
         pair.check("Dongle startup")
         a, b = pair.both
         require(a.events == b.events and a.io == b.io, "Read sequence, wake event and USB pads")

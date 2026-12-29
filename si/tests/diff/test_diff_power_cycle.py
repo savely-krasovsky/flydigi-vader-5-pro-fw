@@ -16,7 +16,7 @@ from power_cycle import BOARD_CALLBACKS, PowerCycle, ShutdownHardware, SupplyOff
 from sleep import IRQ_SYSTEM, PMU_CONTROL, POWER, USB_IDLE
 from test_diff_usb import UsbPair
 from timers import TIMER_RAM
-from usb import COMMAND, CONTROL, IO
+from usb import COMMAND, CONTROL, IO, check_usb_inputs
 from wakeup import PIN_TABLE, WAKE_WINDOWS, bind_charger_wake, bind_wake_profiles, check_board_wake
 
 PAUSED = at("tick_paused")
@@ -379,6 +379,8 @@ def test_off(elf, app):
             device.regs.update(registers)
             device.p33.regs.update(port)
         pair.call("board_power_off")
+        for device in pair.both:
+            check_usb_inputs(device, registers[IO], registers[CONTROL], dp_pullup=True)
     return pair.results()
 
 
