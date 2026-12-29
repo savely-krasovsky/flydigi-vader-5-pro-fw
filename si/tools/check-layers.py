@@ -45,6 +45,7 @@ BOARD = "apps/gamepad/board/"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
 BLUETOOTH = {"btstack", "btctrler"}
 PATH_RULE = "use a quoted path from the application or public SDK include path"
+JIELI_RULE = "only the adapters in compat may include JieLi headers directly"
 API_RULE = "only headers in include_lib are public"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
@@ -142,6 +143,10 @@ def check(root, layers=None, mutual=None, *, sdk=None):
             target = directory_of(included, layers, public)
             target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {included}:"
+            # With a JieLi SDK these paths can skip the public SI declarations.
+            if included.startswith(("asm/", "generic/")) or included in ("jieli_types.h", "init.h"):
+                findings.append(f"{where} {JIELI_RULE}")
+                continue
             if (included.startswith(("sdk/", "compat/", "include_lib/", "/"))
                     or ".." in included.split("/") or (angle and target_layer)):
                 findings.append(f"{where} {PATH_RULE}")

@@ -176,6 +176,21 @@ def check_exports():
     print("Only public SDK headers cross the application boundary")
 
 
+def check_jieli_headers():
+    board = "apps/gamepad/board/board.c"
+    for name in (board, "cpu/br23/clock.c", "include_lib/driver/clock.h"):
+        relative = name.removeprefix("include_lib/")
+        for path in ("asm/spi.h", "asm/cpu.h", "generic/typedef.h", "jieli_types.h", "init.h"):
+            expect({name: f'#include "{path}"\n#include <{path}>\n'},
+                   (f"{relative}:1:", check_layers.JIELI_RULE),
+                   (f"{relative}:2:", check_layers.JIELI_RULE))
+    expect({"include_lib/driver/cpu/br23/asm/spi.h": "#include <stdint.h>\n",
+            "include_lib/system/init.h": "#include <stddef.h>\n",
+            board: '#include "driver/cpu/br23/asm/spi.h"\n#include "system/init.h"\n',
+            "lib/curve.c": '#include <sys/types.h>\n#include "uECC.h"\n'})
+    print("Only the adapters import JieLi headers directly")
+
+
 def check_command_line():
     def finding(*arguments):
         output = io.StringIO()
@@ -210,4 +225,5 @@ if __name__ == "__main__":
     check_nested_directories()
     check_parsing()
     check_exports()
+    check_jieli_headers()
     check_command_line()
