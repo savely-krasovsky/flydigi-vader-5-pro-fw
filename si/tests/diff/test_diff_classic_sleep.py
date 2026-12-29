@@ -58,7 +58,8 @@ def sleep_operations(pair):
 def test_classic_sleep(elf, app):
     pair = radio_pair(elf, app, SleepPort)
     ops = sleep_operations(pair)
-    pair.windows += (*WINDOWS, (EXCHANGE, 5128), (FLAGS, 4), (ops, size("PowerOps")))
+    pair.windows += (*WINDOWS, (EXCHANGE, 5128), (FLAGS, size("schedule_flags")),
+                     (ops, size("PowerOps")))
     client = pair.call("radio_power_register", CLIENT, ops, result=True)
     require(pair.factory.read(client + field("PowerClient.context"), "II") == (CLIENT, OPS),
             "EDR sleep operations")

@@ -35,7 +35,8 @@ class RadioTestPort(RadioPort):
 
 
 def setup(elf, app):
-    windows = ((CONFIG, size("RadioConfig")), (STATE, size("Baseband")), (FLAGS, 4),
+    windows = ((CONFIG, size("RadioConfig")), (STATE, size("Baseband")),
+               (FLAGS, size("schedule_flags")),
                (TRIM, size("radio_trim")), (LINK, 512), (TX, 1056),
                (EXCHANGE, size("ClassicExchange")))
     pair = RadioPair(elf, app, windows, RadioTestPort)

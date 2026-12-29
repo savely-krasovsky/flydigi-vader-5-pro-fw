@@ -44,8 +44,8 @@ class ExchangePort(ClassicPort):
 
 
 def setup(elf, app):
-    return LePair(elf, app, (*WINDOWS, (EXCHANGE, 5128), (FLAGS, 4), (ACTIVE_SLOTS, 4),
-                             (TIMER, 4)), ExchangePort)
+    return LePair(elf, app, (*WINDOWS, (EXCHANGE, 5128), (FLAGS, size("schedule_flags")),
+                             (ACTIVE_SLOTS, 4), (TIMER, size("coexistence_timer"))), ExchangePort)
 
 
 def test_exchange(elf, app):
