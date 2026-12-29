@@ -68,8 +68,10 @@ endif
 ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 
 # An archive unpacked over the same path may restore old modification times.
-# The inode change time still records the replacement.
-input_id = $(if $(1),$(firstword $(shell find -L $(1) -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum)))
+# The inode change time still records the replacement. A nested output
+# directory must not make the build depend on its own stamp.
+input_id = $(if $(1),$(firstword $(shell find -L $(1) -path "$(abspath $(OUT))" -prune -o \
+           -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum)))
 KIT_ID := $(call input_id,$(KIT_INPUTS))
 # A shared struct can change while the names of all its accessors stay the
 # same. Rebuild both sides of the interface, even after restoring old dates.

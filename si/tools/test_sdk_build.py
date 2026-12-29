@@ -88,6 +88,14 @@ def check_sdk_move(si, env):
     result = subprocess.run([*command, "libs"], cwd=si, env=env, capture_output=True)
     assert result.returncode and b"Mixed SI sources" in result.stderr, result.stderr
     libs.rmdir()
+    # With an output directory inside the SDK, writing the toolchain stamp
+    # must not itself invalidate the next build.
+    nested = [*command, f"OUT={moved}/out", "libs"]
+    subprocess.run(nested, cwd=si, env=env, check=True)
+    subprocess.run([*nested, "-q"], cwd=si, env=env, check=True)
+    os.utime(moved / "btstack/host.c", (1, 1))
+    result = subprocess.run([*nested, "-q"], cwd=si, env=env)
+    assert result.returncode == 1, "missed change to external SDK source"
     moved.rename(si / "sdk")
 
 
