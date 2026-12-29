@@ -7,6 +7,7 @@ import pytest
 
 from addresses import at, field
 from kernel import seed_scheduler
+from memory import Stacks
 
 DATA = 0x18000
 
@@ -43,16 +44,21 @@ def test_sdk(si):
         assert si.load(output - 1, 34) == b"[" + hashlib.sha256(message).digest() + b"]"
 
 
-def test_classic_uses_receive_pool(si):
+def test_classic_uses_receive_pool(elf):
+    # Start both allocators so an SDK that uses the heap can finish the call.
+    si = Stacks(elf=elf)
+    si.start_stacks()
     seed_scheduler(si)
     si.call("bulk_start")
     contents = bytes(range(128))
     si.store(DATA, contents)
+    si.count_calls("malloc", "free")
     si.call("function_E1", DATA, DATA + 16, DATA + 32, DATA + 64, budget=150000)
     output = si.load(DATA + 64, 16)
     assert output != contents[64:80]
     assert si.load(DATA, 64) == contents[:64]
     assert si.load(DATA + 80, 48) == contents[80:]
+    assert si.take_calls() == (0, 0), "Classic used the system heap"
     assert si.read(at("acl_rx_pool") + field("BufferPool.last"), "I") != (0,)
     assert si.call("buffer_largest", at("acl_rx_pool")) == 12216
 
