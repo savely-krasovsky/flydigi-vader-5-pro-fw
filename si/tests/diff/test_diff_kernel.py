@@ -464,24 +464,24 @@ def test_mutex(elf, app):
         for machine in pair.both:
             idle, owner, other = seed_scheduler(machine, (0, 1, 5))
             machine.write(RUNNING, "I", owner)
-        pair.call("mutex_create", QUEUE)
+        pair.call("os_mutex_create", QUEUE)
         for _ in range(depth):
-            pair.call("mutex_lock", QUEUE, 0, result=True)
+            pair.call("os_mutex_pend", QUEUE, 0, result=True)
         for machine in pair.both:
             machine.cpu.set_reg("icfg", flags)
         pair.call("interrupt_masked", result=True)
-        pair.call("mutex_lock", QUEUE, 1, result=True)
-        pair.call("mutex_unlock", QUEUE)
+        pair.call("os_mutex_pend", QUEUE, 1, result=True)
+        pair.call("os_mutex_post", QUEUE)
         for machine in pair.both:
             machine.cpu.set_reg("icfg", 0x300)
             machine.write(RUNNING, "I", other)
             machine.write(other + ABORTED, "B", 1)
-        pair.call("mutex_unlock", QUEUE)
-        pair.call("mutex_lock", QUEUE, 7, result=True)
+        pair.call("os_mutex_post", QUEUE)
+        pair.call("os_mutex_pend", QUEUE, 7, result=True)
         for machine in pair.both:
             machine.write(RUNNING, "I", owner)
         for _ in range(depth):
-            pair.call("mutex_unlock", QUEUE)
+            pair.call("os_mutex_post", QUEUE)
         require(pair.factory.read(owner + field("Task.mutexes"), "I") == (0,), "Held mutexes")
         require(pair.factory.read(QUEUE + COUNT, "I") == (1,), "Mutex was not released")
     return pair.results()

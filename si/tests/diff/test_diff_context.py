@@ -176,24 +176,24 @@ def test_blocking(elf, app):
         run("timed out", None, high, 11)
     run("semaphore_wait", (QUEUE, 0), low)
     run("semaphore_post", (QUEUE,), high, 0)
-    run("mutex_create", (QUEUE,), high)
+    run("os_mutex_create", (QUEUE,), high)
     run("os_time_dly", (1,), low)
-    run("mutex_lock", (QUEUE, 0), low, 0)
+    run("os_mutex_pend", (QUEUE, 0), low, 0)
     run("delay expired", None, high)
-    run("mutex_lock", (QUEUE, 0), low)
+    run("os_mutex_pend", (QUEUE, 0), low)
     require(factory.read(priority, "I") == (7,), "Priority was not inherited")
-    run("mutex_unlock", (QUEUE,), high, 0)
+    run("os_mutex_post", (QUEUE,), high, 0)
     require(factory.read(priority, "I") == (1,), "Priority was not restored")
 
     # Sleep while holding the mutex. The blocked owner inherits the
     # priority without moving to a ready list. The waiter's timeout does
     # not restore that priority. Unlocking the last mutex does.
-    run("mutex_unlock", (QUEUE,), high)
+    run("os_mutex_post", (QUEUE,), high)
     run("os_time_dly", (1,), low)
-    run("mutex_lock", (QUEUE, 0), low, 0)
+    run("os_mutex_pend", (QUEUE, 0), low, 0)
     run("os_time_dly", (3,), idle)
     run("waiter wakes", None, high)
-    run("mutex_lock", (QUEUE, 1), idle)
+    run("os_mutex_pend", (QUEUE, 1), idle)
     require(factory.read(priority, "I") == (7,), "Delayed owner priority")
     run("waiter timeout", None, high, 11)
     # Wake both tasks on the same tick. The owner was queued first at
@@ -203,7 +203,7 @@ def test_blocking(elf, app):
     require(factory.read(priority, "I") == (7,) and
             factory.read(QUEUE + field("Queue.holder"), "I") == (low,),
             "Owner lost its priority or mutex after waiter timeout")
-    run("mutex_unlock", (QUEUE,), high)
+    run("os_mutex_post", (QUEUE,), high)
     require(factory.read(priority, "I") == (1,) and
             factory.read(QUEUE + field("Queue.count"), "I") == (1,),
             "Release without a pending waiter")

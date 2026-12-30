@@ -566,7 +566,7 @@ def test_faults(elf, app):
     pair = start((LOCK, size("Queue")))
     for cpu in pair.both:
         seed_scheduler(cpu)
-    pair.call("mutex_create", LOCK)
+    pair.call("os_mutex_create", LOCK)
     check(pair, "flash_control", (0x40045601, 0), "flash_reset")
 
     # A missing configuration must bypass the scheduler. A configured

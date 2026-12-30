@@ -91,7 +91,7 @@ def test_media(elf, app):
                                     (STORAGE, size("MassStorage")), (HANDLE, 128),
                                     (STATE, 256), (at("usb_bulk"), size("usb_bulk")),
                                     *SCHEDULER_WINDOWS), Media)
-    pair.call("mutex_create", MASS_LOCK)
+    pair.call("os_mutex_create", MASS_LOCK)
     for context, present in product((0, STORAGE), (False, True)):
         for cpu in pair.both:
             cpu.write(MASS, "I", context)

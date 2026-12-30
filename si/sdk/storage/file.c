@@ -67,20 +67,20 @@ StorageFile *file_open(const char *path, const char *mode)
     Mount *mount = find_mount(path);
     if (!mount)
         return NULL;
-    WaitResult result = mutex_lock(&mount->mutex, 0);
+    int result = os_mutex_pend(&mount->mutex, 0);
     StorageFile *opened = NULL;
     if (mount->active) {
         if (result != WAIT_OK)
             return NULL;
         opened = open_locked(mount, path, mode);
     }
-    mutex_unlock(&mount->mutex);
+    os_mutex_post(&mount->mutex);
     return opened;
 }
 
 void file_attributes(StorageFile *file, FileAttributes *attributes)
 {
-    WaitResult result = mutex_lock(&file->mount->mutex, 0);
+    int result = os_mutex_pend(&file->mount->mutex, 0);
     if (file->mount->active) {
         if (result != WAIT_OK)
             return;
@@ -88,48 +88,48 @@ void file_attributes(StorageFile *file, FileAttributes *attributes)
         if (file->mount->fs->attributes)
             file->mount->fs->attributes(file, attributes);
     }
-    mutex_unlock(&file->mount->mutex);
+    os_mutex_post(&file->mount->mutex);
 }
 
 int file_seek(StorageFile *file, int offset, int origin)
 {
-    WaitResult wait = mutex_lock(&file->mount->mutex, 0);
+    int wait = os_mutex_pend(&file->mount->mutex, 0);
     if (!file->mount->active) {
-        mutex_unlock(&file->mount->mutex);
+        os_mutex_post(&file->mount->mutex);
         return NO_DEVICE;
     }
     if (wait != WAIT_OK)
         return NO_DEVICE;
     int result = file->mount->fs->seek ? file->mount->fs->seek(file, offset, origin) : 0;
-    mutex_unlock(&file->mount->mutex);
+    os_mutex_post(&file->mount->mutex);
     return result;
 }
 
 int file_write(StorageFile *file, const void *data, unsigned length)
 {
     int result = 0;
-    WaitResult wait = mutex_lock(&file->mount->mutex, 0);
+    int wait = os_mutex_pend(&file->mount->mutex, 0);
     if (file->mount->active) {
         if (wait != WAIT_OK)
             return 0;
         if (file->mount->fs->write)
             result = file->mount->fs->write(file, data, length);
     }
-    mutex_unlock(&file->mount->mutex);
+    os_mutex_post(&file->mount->mutex);
     return result;
 }
 
 int file_close(StorageFile *file)
 {
-    int result = (int)mutex_lock(&file->mount->mutex, 0);
+    int result = os_mutex_pend(&file->mount->mutex, 0);
     if (!file->mount->active) {
-        mutex_unlock(&file->mount->mutex);
+        os_mutex_post(&file->mount->mutex);
         result = INVALID_FILE;
     }
     if (file->mount->fs->close)
         file->mount->fs->close(file);
     if (!result)
-        mutex_unlock(&file->mount->mutex);
+        os_mutex_post(&file->mount->mutex);
     Mount *mount = file->mount;
     critical_enter();
     unsigned remaining = --mount->references;

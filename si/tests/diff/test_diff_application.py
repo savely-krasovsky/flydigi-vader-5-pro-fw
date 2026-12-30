@@ -212,7 +212,7 @@ class RemoteStart(Machine):
     def __init__(self, **options):
         super().__init__(**options)
         services = (
-            ("mutex_create", lambda *_: 0),
+            ("os_mutex_create", lambda *_: 0),
             ("event_register", lambda *_: 1),
             ("task_current_name", lambda *_: self.symbols["idle_app_name"]),
             ("malloc", lambda size, *_: SEM if size == 80 else 0),

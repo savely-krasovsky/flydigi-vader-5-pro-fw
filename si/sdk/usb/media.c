@@ -17,12 +17,12 @@ void mass_open_media(const char *name)
 
 void mass_close_media(void)
 {
-    mutex_lock(&mass_state.lock, 0);
+    os_mutex_pend(&mass_state.lock, 0);
     if (mass_state.storage && mass_state.storage->media) {
         dev_close(mass_state.storage->media);
         mass_state.storage->media = NULL;
     }
-    mutex_unlock(&mass_state.lock);
+    os_mutex_post(&mass_state.lock);
 }
 
 unsigned mass_ready(struct device *media)

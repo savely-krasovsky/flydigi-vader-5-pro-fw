@@ -8,7 +8,7 @@ unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dm
 {
     if (offset + size > spi_flash.state.limit)
         return 0;
-    mutex_lock(&spi_flash.lock, UINT32_MAX);
+    os_mutex_pend(&spi_flash.lock, -1);
     const uint8_t *bytes = data;
     /* Finish the initial page before advancing in page-sized steps.
      * Even an empty request reaches the NOR driver once. */
@@ -29,6 +29,6 @@ unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dm
         offset += length;
         bytes += length;
     }
-    mutex_unlock(&spi_flash.lock);
+    os_mutex_post(&spi_flash.lock);
     return size;
 }

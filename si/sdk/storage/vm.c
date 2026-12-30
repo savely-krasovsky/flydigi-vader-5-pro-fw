@@ -154,7 +154,7 @@ static int open_vm(uint32_t start, unsigned size, bool small_pages)
     if (!bank_erased(&vm->banks[!vm->active]))
         vm_erase_bank(&vm->banks[!vm->active]);
     rebuild_index(vm);
-    mutex_create(&vm->lock);
+    os_mutex_create(&vm->lock);
     vm->open = 1;
     return 0;
 }
@@ -185,7 +185,7 @@ void vm_enter(void)
     local_irq_disable();
     vm_volume.busy = 1;
     local_irq_enable();
-    mutex_lock(&vm_volume.state.lock, UINT32_MAX);
+    os_mutex_pend(&vm_volume.state.lock, -1);
 }
 
 void vm_leave(void)
@@ -193,7 +193,7 @@ void vm_leave(void)
     local_irq_disable();
     vm_volume.busy = 0;
     local_irq_enable();
-    mutex_unlock(&vm_volume.state.lock);
+    os_mutex_post(&vm_volume.state.lock);
 }
 
 int vm_read(RecordKey key, void *data, uint16_t size)

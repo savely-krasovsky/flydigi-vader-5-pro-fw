@@ -22,7 +22,7 @@ Mount *file_mount(const char *device, const char *path, const char *type, unsign
     critical_enter();
     mount->references = 1;
     local_irq_enable();
-    mutex_create(&mount->mutex);
+    os_mutex_create(&mount->mutex);
     for (const FileSystem *fs = file_systems; fs < file_systems_end; ++fs) {
         if (!strcmp(fs->name, type) && !fs->mount(mount, options)) {
             mount->fs = fs;

@@ -92,7 +92,7 @@ bool mass_launch(void)
 {
     unsigned notified = mass_notify(mass_wake);
     mass_state.running = 1;
-    mutex_create(&mass_state.lock);
+    os_mutex_create(&mass_state.lock);
     task_launch(mass_task, usb_msd_name);
 
     /* HID-only mode still starts the worker. Report whether the storage
@@ -203,9 +203,9 @@ void mass_task(void)
             continue;
         switch (message.command) {
             case MASS_COMMAND:
-                mutex_lock(&mass_state.lock, 0);
+                os_mutex_pend(&mass_state.lock, 0);
                 mass_execute(&message.payload);
-                mutex_unlock(&mass_state.lock);
+                os_mutex_post(&mass_state.lock);
                 break;
             case MASS_STOP:
                 /* The caller terminates this task. */

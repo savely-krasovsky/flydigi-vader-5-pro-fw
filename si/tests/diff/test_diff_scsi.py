@@ -51,7 +51,7 @@ class Disk(Media):
         self.write(STORAGE + MEDIA, "I", HANDLE)
         self.write(REQUEST, "BBHHH", 0xa1, 254, 0, 0, 1)
         self.call("mass_setup", DEVICE, REQUEST)
-        self.call("mutex_create", MASS_LOCK)
+        self.call("os_mutex_create", MASS_LOCK)
         self.call("semaphore_create", STOPPED, 0)
         wait = self.symbols["application_wait"]
         self.stops = (wait, wait+0x2000000)

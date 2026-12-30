@@ -5,8 +5,8 @@
 
 typedef Queue Mutex;
 
-void mutex_create(Mutex *mutex);
-WaitResult mutex_lock(Mutex *mutex, unsigned ticks);
-void mutex_unlock(Mutex *mutex);
+int os_mutex_create(Mutex *mutex);
+int os_mutex_pend(Mutex *mutex, int timeout);
+int os_mutex_post(Mutex *mutex);
 
 #endif

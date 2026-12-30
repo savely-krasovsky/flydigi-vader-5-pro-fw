@@ -112,9 +112,9 @@ static int change_app(struct intent *intent)
 
 int application_switch(struct intent *intent)
 {
-    mutex_lock(&app_state.lock, 0);
+    os_mutex_pend(&app_state.lock, 0);
     int result = change_app(intent);
-    mutex_unlock(&app_state.lock);
+    os_mutex_post(&app_state.lock);
     return result;
 }
 
@@ -179,7 +179,7 @@ int start_app(struct intent *intent)
 void app_core_init(void)
 {
     active_apps.previous = active_apps.next = &active_apps;
-    mutex_create(&app_state.lock);
+    os_mutex_create(&app_state.lock);
     for (struct application *app = applications; app < applications_end; app++)
         app->entry.previous = app->entry.next = &app->entry;
     event_register(0, application_event);

@@ -4,13 +4,12 @@
 #include "kernel/task.h"
 #include <stddef.h>
 
-KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
+KERNEL_RAM(core) int os_mutex_pend(Mutex *mutex, int timeout)
 {
     if (interrupt_active() || interrupt_masked())
         return WAIT_IN_INTERRUPT;
 
-    if (!ticks)
-        ticks = UINT32_MAX;
+    unsigned ticks = timeout ? (unsigned)timeout : UINT32_MAX;
     critical_enter();
     int acquired;
     if (mutex->holder == task_current()) {
@@ -26,18 +25,19 @@ KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
     return acquired == QUEUE_RECEIVED ? WAIT_OK : WAIT_TIMEOUT;
 }
 
-KERNEL_RAM(core) void mutex_unlock(Mutex *mutex)
+KERNEL_RAM(core) int os_mutex_post(Mutex *mutex)
 {
     if (interrupt_active() || interrupt_masked())
-        return;
+        return WAIT_IN_INTERRUPT;
     critical_enter();
     bool release = mutex->holder == task_current() && !--mutex->recursion;
     local_irq_enable();
     if (release)
         queue_send(mutex, NULL);
+    return WAIT_OK;
 }
 
-KERNEL_RAM(core) void mutex_create(Mutex *mutex)
+KERNEL_RAM(core) int os_mutex_create(Mutex *mutex)
 {
     Queue *queue = queue_init(1, 0, NULL, mutex, QUEUE_MUTEX);
     if (queue) {
@@ -46,4 +46,5 @@ KERNEL_RAM(core) void mutex_create(Mutex *mutex)
         queue->recursion = 0;
         queue_send(queue, NULL);
     }
+    return WAIT_OK;
 }

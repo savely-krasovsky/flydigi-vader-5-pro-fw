@@ -29,7 +29,7 @@ int flash_open(struct device **device)
         JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
         JL_SPI0->CON &= ~SPI_WIDTH_MASK;
         JL_IOMAP->CON1 &= ~(1u << 1);
-        mutex_create(&spi_flash.lock);
+        os_mutex_create(&spi_flash.lock);
         nor_state.ready = 1;
     }
     if (device) {
@@ -84,7 +84,7 @@ int flash_control(unsigned command, uintptr_t argument)
     FlashState *flash = &spi_flash.state;
     uint32_t *value = (uint32_t *)argument;
     int status = 0;
-    mutex_lock(&spi_flash.lock, UINT32_MAX);
+    os_mutex_pend(&spi_flash.lock, -1);
     switch (command) {
         case FLASH_ID:
             if (!flash->jedec_id)
@@ -119,7 +119,7 @@ int flash_control(unsigned command, uintptr_t argument)
             status = UNKNOWN_COMMAND;
             break;
     }
-    mutex_unlock(&spi_flash.lock);
+    os_mutex_post(&spi_flash.lock);
     return status;
 }
 
@@ -149,10 +149,10 @@ void flash_whiten(uint16_t seed, void *data, unsigned size)
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset)
 {
     if (offset < spi_flash.state.map.physical) {
-        mutex_lock(&spi_flash.lock, UINT32_MAX);
+        os_mutex_pend(&spi_flash.lock, -1);
         nor_read(data, offset, size);
         flash_whiten(UINT16_MAX, data, size);
-        mutex_unlock(&spi_flash.lock);
+        os_mutex_post(&spi_flash.lock);
     } else {
         memcpy(data, flash_address(offset), size);
     }

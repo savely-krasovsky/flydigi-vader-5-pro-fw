@@ -35,8 +35,8 @@ def test_scheduler_ram(si, subtests):
                  "os_time_dly", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
                  "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
                  "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
-                 "application_wait", "interrupt_masked", "mutex_lock", "task_current_name",
-                 "mutex_unlock", "vListInitialise", "queue_init", "mutex_create", "task_create",
+                 "application_wait", "interrupt_masked", "os_mutex_pend", "task_current_name",
+                 "os_mutex_post", "vListInitialise", "queue_init", "os_mutex_create", "task_create",
                  "task_spawn", "queue_destroy", "mass_lock_destroy", "semaphore_create",
                  "semaphore_wait", "task_release", "task_delete", "os_taskq_post_type", "task_flush",
                  "task_wait"):
@@ -55,7 +55,7 @@ def test_static_queue(si):
 
 
 def test_mass_lock_destroy(si):
-    si.call("mutex_create", MASS_LOCK)
+    si.call("os_mutex_create", MASS_LOCK)
     before = si.load(MASS_LOCK, size("Queue"))
     kind = field("Queue.type")
     assert (before[field("Queue.is_static")], before[kind]) == (1, 1)
@@ -160,17 +160,17 @@ def test_fifo_wrap_and_peek(si):
 
 def test_owner_and_nested_lock(si):
     _, other, owner = seed_scheduler(si, (0, 2, 6))
-    si.call("mutex_create", QUEUE)
+    si.call("os_mutex_create", QUEUE)
     for depth in (1, 2, 3):
-        assert si.call("mutex_lock", QUEUE, 0) == 0
+        assert si.call("os_mutex_pend", QUEUE, 0) == 0
         assert si.read(QUEUE + RECURSION, "I") == (depth,)
         assert si.read(owner + field("Task.mutexes"), "I") == (1,)
     si.write(RUNNING, "I", other)
-    si.call("mutex_unlock", QUEUE)
+    si.call("os_mutex_post", QUEUE)
     assert si.read(QUEUE + RECURSION, "I") == (3,)
     si.write(RUNNING, "I", owner)
     for depth in (2, 1, 0):
-        si.call("mutex_unlock", QUEUE)
+        si.call("os_mutex_post", QUEUE)
         assert si.read(QUEUE + RECURSION, "I") == (depth,)
         assert si.read(owner + field("Task.mutexes"), "I") == (int(bool(depth)),)
 
@@ -180,15 +180,15 @@ def test_priority_inheritance(elf):
     si.prepare((0, 1, 7))
     _, owner, high = si.tasks
     assert si.start() == high
-    si.invoke("mutex_create", QUEUE)
+    si.invoke("os_mutex_create", QUEUE)
     assert si.invoke("os_time_dly", 1) == owner
-    si.invoke("mutex_lock", QUEUE, 0)
+    si.invoke("os_mutex_pend", QUEUE, 0)
     assert si.tick() == high
-    assert si.invoke("mutex_lock", QUEUE, 0) == owner
+    assert si.invoke("os_mutex_pend", QUEUE, 0) == owner
     assert si.read(owner + field("Task.priority"), "I") == (7,)
     assert list(members(si, at("ready_lists", "[7]"))) == [owner]
     assert list(members(si, QUEUE + RECEIVERS)) == [high]
-    assert si.invoke("mutex_unlock", QUEUE) == high
+    assert si.invoke("os_mutex_post", QUEUE) == high
     assert si.read(owner + field("Task.priority"), "I") == (1,)
     assert list(members(si, at("ready_lists", "[7]"))) == [high]
     assert list(members(si, at("ready_lists", "[1]"))) == [owner]

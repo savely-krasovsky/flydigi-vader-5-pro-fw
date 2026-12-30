@@ -30,7 +30,7 @@ def test_media(elf, app):
     pair = UsbCallbacks(elf, app, ((CONTROLLER, CONTROLLER_SIZE),
                                    (STORAGE, size("MassStorage")), (HANDLE, 128),
                                    (STATE, 128), *SCHEDULER_WINDOWS), Media)
-    pair.call("mutex_create", MASS_LOCK)
+    pair.call("os_mutex_create", MASS_LOCK)
     for source, code, present in product((SD0, SD1), (0, 1, 2), (True, False)):
         for cpu in pair.both:
             cpu.present = present

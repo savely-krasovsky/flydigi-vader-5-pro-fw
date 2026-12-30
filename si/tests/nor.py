@@ -40,7 +40,7 @@ class Nor(Storage):
         self.map_nor()
         self.regs.update(dict.fromkeys((WINDOW, WINDOW + 8, WINDOW + 12), 0))
         if self.split_startup:
-            self.call(self.symbols["mutex_create"], LOCK)
+            self.call(self.symbols["os_mutex_create"], LOCK)
         self.write(STATE, "9I", LIMIT, LIMIT, 0, 0, PARTITION, 0, 0x2000,
                    self.physical_base, self.mapped_base)
         self.jedec = 0xC84013

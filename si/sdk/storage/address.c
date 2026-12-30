@@ -81,7 +81,7 @@ static int address_lookup(AddressRecord *record)
 int address_start(void)
 {
     AddressRecord record;
-    mutex_create(&addresses.lock);
+    os_mutex_create(&addresses.lock);
     StorageFile *file = record_file_open(address_path);
     if (!file)
         return NO_FILE;
@@ -116,7 +116,7 @@ int address_read(RecordKey key, void *data, uint16_t size)
 {
     AddressRecord record = {.length = 0};
     record.key = key;
-    mutex_lock(&addresses.lock, UINT32_MAX);
+    os_mutex_pend(&addresses.lock, -1);
     int result = address_lookup(&record);
     if (!result) {
         result = TOO_SMALL;
@@ -125,7 +125,7 @@ int address_read(RecordKey key, void *data, uint16_t size)
             result = record.length;
         }
     }
-    mutex_unlock(&addresses.lock);
+    os_mutex_post(&addresses.lock);
     return result;
 }
 
@@ -160,14 +160,14 @@ static int write_slot(AddressRecord *record, const void *data, uint16_t size)
 int address_write(RecordKey key, const void *data, uint16_t size)
 {
     AddressRecord record;
-    mutex_lock(&addresses.lock, UINT32_MAX);
+    os_mutex_pend(&addresses.lock, -1);
     record.key = key;
     if (address_lookup(&record) != ERASED) {
-        mutex_unlock(&addresses.lock);
+        os_mutex_post(&addresses.lock);
         return NOT_EMPTY;
     }
     int result = write_slot(&record, data, size);
-    mutex_unlock(&addresses.lock);
+    os_mutex_post(&addresses.lock);
     return result;
 }
 
