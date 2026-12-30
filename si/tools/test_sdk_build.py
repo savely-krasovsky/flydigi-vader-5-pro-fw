@@ -356,6 +356,15 @@ def check_vendor_inputs(root, env):
         deps = obj.with_suffix(".d").read_text()
         assert str(asm / header) in deps.split() and str(kit) not in deps, deps
 
+    # An unpacked Soundbox must not pick up the AC63 size build.
+    kit = root / "external-soundbox"
+    shutil.copytree(SOUNDBOX, kit, copy_function=os.symlink)
+    libs = kit / "include_lib/liba/br23"
+    (libs / speed).rename(libs / size)
+    result = subprocess.run([*local, f"SDK_ROOT={kit}", out / "soundbox/.patched"],
+                            cwd=ROOT / "si", env=env, text=True, capture_output=True)
+    assert result.returncode and f"{speed}: FAILED" in result.stdout, result
+
 
 def prepare_driver(root):
     # A different release can still accept the patch. Recheck the original

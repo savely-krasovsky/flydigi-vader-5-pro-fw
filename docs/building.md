@@ -70,8 +70,9 @@ before using it with this application.
 
 Other [AC63 releases](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 can supply board and system headers, the ROM map and the two BR23 Bluetooth
-libraries for comparison. These builds still need the installed Soundbox
-drivers. Check the headers first. For Earphone 0.2.1 stop after the header build.
+libraries for comparison. These builds still use the installed Soundbox
+drivers and their ADC and USB headers. Check the headers first. For Earphone
+0.2.1 stop after the header build.
 
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
@@ -132,8 +133,9 @@ Earphone 0.2.1 and AC63 0.4.0 and 2.4 also require a fourth argument for VDC13.
 
 To update the SDK, change the `F5_SOUNDBOX_*` and `F5_BR23_*` entries together in
 [toolchain.env](../tools/toolchain.env). Rebase the [patches](../si/sdk/patches/)
-and refresh the hashes of their inputs. Use a separate directory for each
-release. AC63 2.0 moved the archives from `include_lib/liba/br23` to
+and refresh the checksums of [their inputs](../si/sdk/patches/SHA256SUMS)
+and [the resulting headers](../si/sdk/patches/headers.sha256). Use a separate
+directory for each release. AC63 2.0 moved the archives from `include_lib/liba/br23` to
 `cpu/br23/liba`. The [factory reference](../si/tools/reference.sh) still uses AC63
 0.4.0 from `work/toolchain/br23/` or downloads it into a temporary directory.
 
