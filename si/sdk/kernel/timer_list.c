@@ -17,7 +17,7 @@ _Static_assert(sizeof(struct static_sys_timer) == 16 &&
                    offsetof(struct static_sys_timer, jiffies) == 12,
                "BR23 static timer");
 
-Timer timer_pool[TIMER_POOL_NUM_CONFIG];
+static Timer timer_pool[TIMER_POOL_NUM_CONFIG];
 
 /* A callback in an interrupt can create a timer too. */
 static bool reserve_slot(Timer **result)

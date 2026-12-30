@@ -7,7 +7,8 @@
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 
-uint8_t wake_mask = 0xff;
+/* The channels that may wake the chip, a bit for each. */
+static uint8_t wake_mask = 0xff;
 
 enum { PORT_FILTER = 7u << 0 };
 

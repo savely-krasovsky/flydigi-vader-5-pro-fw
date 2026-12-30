@@ -1,8 +1,8 @@
-#include "btctrler/tws_sbc.h"
 #include "btctrler/tws.h"
+#include "base/state.h"
 #include <string.h>
 
-SbcMessage sbc_messages[2];
+MODULE_STATE SbcMessage sbc_messages[2];
 static uint8_t sbc_bank;
 static uint8_t sbc_state;
 

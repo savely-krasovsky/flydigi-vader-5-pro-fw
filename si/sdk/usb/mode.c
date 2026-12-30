@@ -14,7 +14,7 @@ enum {
     DISCONNECT_TICKS = 15 /* Long enough for a host to see the lines go away. */
 };
 
-uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
+static uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
 UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
 
 static void disconnect(uint8_t port)

@@ -7,7 +7,7 @@
 #include <string.h>
 #include <system/generic/version.h>
 
-const char sd_root[] = SDFILE_MOUNT_PATH;
+static const char sd_root[] = SDFILE_MOUNT_PATH;
 
 MODULE_VERSION_EXPORT(sdfile, 0x020000);
 

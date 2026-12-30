@@ -9,7 +9,7 @@
 #include "system/generic/jiffies.h"
 
 /* The run-time counter starts with the tasks. Board jiffies start at ten. */
-volatile uint32_t os_ticks;
+static volatile uint32_t os_ticks;
 
 void vMainConfigureTimerForRunTimeStats(void)
 {

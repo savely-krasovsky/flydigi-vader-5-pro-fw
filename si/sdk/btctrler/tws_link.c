@@ -21,7 +21,7 @@ MODULE_STATE struct {
 enum { SUPERVISION_UNIT_SLOTS = 800, REFRESH_POLLS = 30, ESCO_POLLS = 5 };
 
 static uint8_t tws_repeats;
-uint8_t tws_esco_countdown;
+MODULE_STATE uint8_t tws_esco_countdown;
 
 /* The hash of Bernstein, h * 33 + c. */
 static uint32_t state_hash(const uint8_t *state)

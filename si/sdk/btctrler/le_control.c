@@ -1,4 +1,5 @@
 #include "btctrler/le_control.h"
+#include "base/state.h"
 #include "btctrler/bytes.h"
 #include "btctrler/le_rx.h"
 #include "btctrler/le_timing.h"
@@ -13,7 +14,7 @@ enum { USE_LOCAL = 1 << 3 };
 /* The advertising clock has 11 bits. */
 enum { LAST_ADV_SLOT = 2047 };
 
-LeRadio *le_current_radio;
+MODULE_STATE LeRadio *le_current_radio;
 
 void le_set_offset(LeSlot *slot, unsigned slots)
 {

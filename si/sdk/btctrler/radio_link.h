@@ -35,7 +35,6 @@ static inline int8_t radio_rssi(unsigned reading)
 
 void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset);
 void radio_receive_limit(unsigned index, uint8_t percent);
-extern const ActivityOps connection_ops;
 void radio_refresh_supervision(RadioLink *link);
 void radio_link_release(RadioLink *link);
 

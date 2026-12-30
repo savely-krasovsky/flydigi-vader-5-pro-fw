@@ -140,6 +140,32 @@ void radio_refresh_supervision(RadioLink *link)
     link->supervision_start = classic_clock();
 }
 
+static RadioLink *activity_link(RadioActivity *activity)
+{
+    return (RadioLink *)((uint8_t *)activity - offsetof(RadioLink, activity));
+}
+
+static unsigned resume_connection(RadioActivity *activity)
+{
+    RadioLink *link = activity_link(activity);
+    link->state = TURN_ACTIVE;
+    RadioFrame *frame = link->frame;
+    radio_frame_select(frame, frame_clock_offset(frame) & 1 ? SLOTS_ODD : SLOTS_EVEN);
+    return 0;
+}
+
+static unsigned pause_connection(RadioActivity *activity)
+{
+    RadioLink *link = activity_link(activity);
+    if (!link->test && link->state != TURN_PAUSED) {
+        link->state = TURN_PAUSED;
+        radio_frame_suspend(link->frame);
+    }
+    return 0;
+}
+
+static const ActivityOps connection_ops = {resume_connection, pause_connection};
+
 static void initialize_link(RadioLink *link)
 {
     link->state = TURN_ACTIVE;
@@ -190,29 +216,3 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
     activity_add(&link->activity);
     controller_post_link(link, 2, LINK_OPEN, role);
 }
-
-static RadioLink *activity_link(RadioActivity *activity)
-{
-    return (RadioLink *)((uint8_t *)activity - offsetof(RadioLink, activity));
-}
-
-static unsigned resume_connection(RadioActivity *activity)
-{
-    RadioLink *link = activity_link(activity);
-    link->state = TURN_ACTIVE;
-    RadioFrame *frame = link->frame;
-    radio_frame_select(frame, frame_clock_offset(frame) & 1 ? SLOTS_ODD : SLOTS_EVEN);
-    return 0;
-}
-
-static unsigned pause_connection(RadioActivity *activity)
-{
-    RadioLink *link = activity_link(activity);
-    if (!link->test && link->state != TURN_PAUSED) {
-        link->state = TURN_PAUSED;
-        radio_frame_suspend(link->frame);
-    }
-    return 0;
-}
-
-const ActivityOps connection_ops = {resume_connection, pause_connection};

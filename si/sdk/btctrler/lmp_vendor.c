@@ -19,8 +19,8 @@ static const char calibration_fields[] = "1111111111";
 
 /* The RF offset transaction and the controller update acknowledgement
  * have separate owners. BR23 publishes update flags as a volatile word. */
-uint8_t lmp_calibrating;
-volatile uint32_t lmp_update_flags;
+static uint8_t lmp_calibrating;
+static volatile uint32_t lmp_update_flags;
 
 static inline void accept(LmpConnection *connection, enum LmpVendorOpcode request)
 {

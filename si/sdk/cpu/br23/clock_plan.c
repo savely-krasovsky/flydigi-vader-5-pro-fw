@@ -1,4 +1,5 @@
 #include "cpu/br23/clock_plan.h"
+#include "base/state.h"
 #include "driver/cpu/br23/asm/power/p33.h"
 #include "driver/cpu/br23/asm/power_interface.h"
 
@@ -16,7 +17,8 @@ ClockLimits clock_limits[CLOCK_PROFILES] = {
 /* Rates in Hz. */
 #pragma bss_seg(".clock_bss")
 _Alignas(uint32_t) uint8_t clock_profile;
-uint32_t source_rate, system_rate, peripheral_rate, timer_rate;
+MODULE_STATE uint32_t source_rate;
+uint32_t system_rate, peripheral_rate, timer_rate;
 
 void clock_select_profile(unsigned hz)
 {

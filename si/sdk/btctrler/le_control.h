@@ -31,8 +31,6 @@ typedef enum {
     LE_SET_HOLD
 } LeControl;
 
-extern LeRadio *le_current_radio;
-
 void le_control(LeSlot *slot, LeControl command, ...);
 void le_set_period(LeSlot *slot, int duration, unsigned enable);
 void le_set_hop(LeSlot *slot, unsigned hop);

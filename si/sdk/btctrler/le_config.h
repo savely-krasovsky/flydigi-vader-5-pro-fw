@@ -66,7 +66,6 @@ _Static_assert(sizeof(LeInfo) == 168 && offsetof(LeInfo, features) == 34 &&
 extern LeInfo le_info;
 extern LeLayer le_layer;
 extern const LeDelivery le_central_control;
-extern uint8_t le_accept_count;
 extern uint8_t le_request_rejected;
 void le_start(void);
 void le_accept_init(void);

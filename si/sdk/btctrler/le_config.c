@@ -33,7 +33,7 @@ LeInfo le_info = {
 
 /* The value keeps the variable in a section of its own. Without one the pragma
  * below would apply to it too. */
-uint8_t le_accept_count = 0;
+static uint8_t le_accept_count = 0;
 
 #pragma bss_seg(".ble_ll_bss")
 LeLayer le_layer;

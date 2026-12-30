@@ -7,7 +7,7 @@
 
 ListHead radio_activities = {&radio_activities, &radio_activities};
 
-uint8_t activity_timer = UINT8_MAX;
+static uint8_t activity_timer = UINT8_MAX;
 static RadioActivity *current_activity;
 
 /* The queue is empty, or everything in it is paused. */
