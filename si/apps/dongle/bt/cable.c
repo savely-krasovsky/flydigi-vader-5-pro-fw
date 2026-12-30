@@ -90,8 +90,8 @@ static void cable_button(void)
             link_request(true);
             save_and_reset(PENDING_PAIR);
         }
-    } else if (task_state.mode_delay >= PRESS_TICKS) {
-        task_state.mode_delay = 0;
+    } else if (task_state()->mode_delay >= PRESS_TICKS) {
+        task_set_mode_delay(0);
         mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
         link_request(false);
         save_and_reset(PENDING_CONNECT);
@@ -150,7 +150,7 @@ void cable_check(void)
     policy_set_wireless_ready(0);
     connection_set_hid_ready(0);
     connection_set_disconnect_pending(0);
-    task_state.service_time = 0;
+    task_set_service_time(0);
     policy_set_wired_requested(0);
     report_flags_clear(SWITCH_DETACH);
     mode_state_set_pending(IDLE_MODE);

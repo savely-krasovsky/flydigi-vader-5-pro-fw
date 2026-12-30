@@ -27,8 +27,8 @@ void link_post(BluetoothEvent event)
 void link_request(bool pair)
 {
     mode_state_set_request(pair ? INCOMING_CONNECTION : OUTGOING_CONNECTION);
-    task_state.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
-    task_state.service_requested = 1;
+    task_set_indicator_period(pair ? PAIR_INTERVAL : CONNECT_INTERVAL);
+    task_set_service_requested(1);
 }
 
 void link_queue_power_off(void)
@@ -39,14 +39,14 @@ void link_queue_power_off(void)
 
 bool link_pairing_held(void)
 {
-    if (++task_state.mode_delay == 1)
+    if (task_count_mode_delay() == 1)
         os_time_dly(PAIR_DEBOUNCE_TICKS);
-    return task_state.mode_delay >= PAIR_TICKS;
+    return task_state()->mode_delay >= PAIR_TICKS;
 }
 
 static void schedule_classic(void)
 {
-    task_state.service_requested = 1;
+    task_set_service_requested(1);
     mode_state_set_pending(RECONNECT_MODE);
     report_set_interval(1);
     link_post(BT_CLASSIC);
@@ -140,7 +140,7 @@ static void start_classic(bool pair)
     policy_set_reconnect_time(0);
     if (pair)
         mode_state_set_request(INCOMING_CONNECTION);
-    task_state.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
+    task_set_indicator_period(pair ? PAIR_INTERVAL : CONNECT_INTERVAL);
     schedule_classic();
 }
 

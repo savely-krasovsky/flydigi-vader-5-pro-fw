@@ -50,7 +50,7 @@ void select_wireless(Group group, PendingMode pending)
         flashplay_profile()->pair = 1;
         flashplay_profile()->connect = LE_CONNECT_PAIR;
         mode_state_set_request(INCOMING_CONNECTION);
-        task_state.service_requested = 1;
+        task_set_service_requested(1);
         mode_state_set_pending(PENDING_PAIR);
         os_taskq_post_type(bt_main_name, BT_PAIR, 0, NULL);
         return;
@@ -63,7 +63,7 @@ void select_wireless(Group group, PendingMode pending)
     else if (pending == PENDING_CONNECT) {
         mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
         mode_state_set_request(OUTGOING_CONNECTION);
-        task_state.service_requested = 1;
+        task_set_service_requested(1);
         mode_state_set_pending(PENDING_CONNECT);
         os_taskq_post_type(bt_main_name, BT_CONNECT, 0, NULL);
     }

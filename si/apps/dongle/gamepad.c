@@ -131,7 +131,7 @@ static PadControls input_changes(void)
     PadControls sample;
     sample.buttons = gamepad_state()->buttons;
     if (sample.buttons != gamepad_previous.buttons) {
-        task_state.service_time = 0;
+        task_set_service_time(0);
         gamepad_previous.buttons = sample.buttons;
         link_flags_set(INPUT_CHANGED);
     }
@@ -142,7 +142,7 @@ static PadControls input_changes(void)
         axes[0] | ((uint32_t)axes[1] << 8) | ((uint32_t)axes[2] << 16) | ((uint32_t)axes[3] << 24);
     if (sticks != gamepad_previous.sticks) {
         if (gamepad_previous.stick_changed) {
-            task_state.service_time = 0;
+            task_set_service_time(0);
             gamepad_previous.sticks = sticks;
             link_flags_set(INPUT_CHANGED);
             gamepad_previous.stick_changed = 0;
@@ -152,13 +152,13 @@ static PadControls input_changes(void)
     }
     sample.lt = gamepad_state()->lt;
     if (sample.lt != gamepad_previous.lt) {
-        task_state.service_time = 0;
+        task_set_service_time(0);
         gamepad_previous.lt = sample.lt;
         link_flags_set(INPUT_CHANGED);
     }
     sample.rt = gamepad_state()->rt;
     if (sample.rt != gamepad_previous.rt) {
-        task_state.service_time = 0;
+        task_set_service_time(0);
         gamepad_previous.rt = sample.rt;
         link_flags_set(INPUT_CHANGED);
     }

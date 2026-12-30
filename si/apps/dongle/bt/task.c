@@ -168,7 +168,7 @@ static void save_wake(void)
 static void hid_connected(void)
 {
     connection_set_disconnect_pending(1);
-    task_state.service_time = 0;
+    task_set_service_time(0);
     switch_set_usb(0);
     if (settings_state()->wake_variant == WAKE_ALTERNATE) {
         settings_set_wake_variant(WAKE_STANDARD);

@@ -31,11 +31,41 @@ MODULE_STATE struct {
     uint8_t service_divider;
 } user_work;
 
-TaskState task_state;
+MODULE_STATE TaskState task_values;
+
+const TaskState *task_state(void)
+{
+    return &task_values;
+}
+
+void task_set_indicator_period(uint8_t value)
+{
+    task_values.indicator_period = value;
+}
+
+void task_set_service_requested(uint8_t value)
+{
+    task_values.service_requested = value;
+}
+
+void task_set_service_time(uint16_t value)
+{
+    task_values.service_time = value;
+}
+
+void task_set_mode_delay(uint16_t value)
+{
+    task_values.mode_delay = value;
+}
+
+uint16_t task_count_mode_delay(void)
+{
+    return ++task_values.mode_delay;
+}
 
 void shutdown_signal(void)
 {
-    task_state.stopping = 1;
+    task_values.stopping = 1;
     os_time_dly(1);
     board_trigger_low();
 }
@@ -104,7 +134,7 @@ static void indicator_tick(void)
             indicate_idle();
             return;
         }
-        if (!indicator_due(task_state.indicator_period + 1u))
+        if (!indicator_due(task_values.indicator_period + 1u))
             return;
         if (mode_state()->mode == MODE_SWITCH) {
             indicator_advance();
@@ -220,7 +250,7 @@ static void service_tick(void)
     if (++user_work.service_divider < SERVICE_DIVIDER)
         return;
     user_work.service_divider = 0;
-    ++task_state.service_time;
+    ++task_values.service_time;
     uint16_t elapsed = connection_policy()->reconnect_time + 1;
     policy_set_reconnect_time(elapsed);
     if (mode_state()->pending == RECONNECT_MODE) {
@@ -230,16 +260,16 @@ static void service_tick(void)
         uint8_t peer = connection_state()->peer;
         if (disconnect || peer) {
             policy_set_reconnect_time(0);
-            task_state.service_requested = 1;
+            task_values.service_requested = 1;
         } else {
             /* Keep the radio request sampled before the period check. */
-            uint8_t requested = task_state.service_requested;
+            uint8_t requested = task_values.service_requested;
             uint16_t limit = reconnect_window(requested);
             if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit)
                 reconnect_if_requested(requested);
         }
     } else if (mode_state()->pending == IDLE_MODE) {
-        uint16_t limit = reconnect_window(task_state.service_requested);
+        uint16_t limit = reconnect_window(task_values.service_requested);
         if (elapsed > limit)
             policy_set_reconnect_time(limit + 1);
     }
@@ -268,13 +298,13 @@ void user_task(void)
         if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
         if (message[0] == USER_START) {
-            task_state.stopping = 0;
+            task_values.stopping = 0;
             os_time_dly(1);
         } else if (message[0] == USER_TICK) {
             os_time_dly(1);
             /* Both requests can arrive during the delay. Any nonzero
              * stop request takes priority over an update pause. */
-            if (task_state.stopping) {
+            if (task_values.stopping) {
                 os_taskq_post_type(user_name, USER_STOP, 0, NULL);
                 continue;
             }

@@ -38,7 +38,7 @@ static void restore_connection(bool request)
         default:
             break;
     }
-    task_state.mode_delay = 0;
+    task_set_mode_delay(0);
     if (request)
         mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
     link_request(false);
@@ -92,8 +92,8 @@ static void select_startup(void)
             mode_state_set_pending(PENDING_PAIR);
             link_post(BT_PAIR);
         }
-    } else if (task_state.mode_delay >= PRESS_TICKS) {
-        task_state.mode_delay = 0;
+    } else if (task_state()->mode_delay >= PRESS_TICKS) {
+        task_set_mode_delay(0);
         mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
         link_request(false);
         mode_state_set_pending(PENDING_CONNECT);

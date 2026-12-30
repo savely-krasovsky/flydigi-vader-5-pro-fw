@@ -54,7 +54,7 @@ static void defaults(void)
     link_flags_write(0);
     report_flags_write(0);
     mode_state_set_mode(MODE_SWITCH);
-    task_state.mode_delay = 0;
+    task_set_mode_delay(0);
     connection_set_peer(0);
     connection_set_reconnect(0);
     policy_set_wake_delay(0);
@@ -76,8 +76,8 @@ static void defaults(void)
     switch_set_report_mode(0);
     settings_set_startup_option(STARTUP_OPTION);
     settings_set_startup_slot(0);
-    task_state.indicator_period = CONNECT_INTERVAL;
-    task_state.service_requested = 1;
+    task_set_indicator_period(CONNECT_INTERVAL);
+    task_set_service_requested(1);
     report_set_pending(0);
     report_set_delay(0);
     host_reset();
