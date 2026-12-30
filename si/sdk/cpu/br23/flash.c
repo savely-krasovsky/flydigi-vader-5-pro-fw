@@ -2,9 +2,9 @@
 #include "base/state.h"
 #include "driver/br23.h"
 #include "cpu/br23/flash_state.h"
+#include "cpu/br23/nor_spi.h"
 #include "driver/nor.h"
 #include "driver/p33.h"
-#include "driver/spi_regs.h"
 #include "kernel/mutex.h"
 #include <string.h>
 
@@ -26,8 +26,8 @@ int flash_open(struct device **device)
             GPIO_B->direction |= 1u << 4;
         else
             GPIO_D->direction |= 1u << 2;
-        SPI0->control &= ~SPI_BIDIRECTIONAL;
-        SPI0->control &= ~SPI_WIDTH_MASK;
+        JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
+        JL_SPI0->CON &= ~SPI_WIDTH_MASK;
         IO_MAP1 &= ~(1u << 1);
         mutex_create(&spi_flash.lock);
         nor_state.ready = 1;

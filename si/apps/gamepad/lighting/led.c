@@ -16,7 +16,7 @@ typedef struct {
 _Static_assert(sizeof(LedColor) == 3 && offsetof(LedColor, red) == 1, "GRB");
 
 enum {
-    SPI_LEDS = SPI_BUS2,
+    SPI_LEDS = SPI2,
     CHANNEL_BITS = 8,
     PULSE_ZERO = 0xc0,
     PULSE_ONE = 0xfc,

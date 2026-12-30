@@ -5,7 +5,6 @@
 #include "cpu/br23/power_state.h"
 #include "driver/regulator.h"
 #include "cpu/br23/sfc.h"
-#include "driver/spi_regs.h"
 #include "cpu/br23/wake_source.h"
 #include "driver/wakeup.h"
 #include "cpu/br23/wakeup_state.h"
@@ -54,9 +53,9 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
         GPIO_D->digital = 0;
         GPIO_D->digital_high = 0;
         p33_tx_1byte(P3_ANA_LAT, 0xff);
-        SPI0->control = 0;
-        SPI1->control = 0;
-        SPI2->control = 0;
+        JL_SPI0->CON = 0;
+        JL_SPI1->CON = 0;
+        JL_SPI2->CON = 0;
         SD0_CONTROL[0] = 0;
         SD0_CONTROL[1] = 0;
         SD0_CONTROL[2] = 0;

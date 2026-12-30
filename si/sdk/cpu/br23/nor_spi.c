@@ -3,7 +3,6 @@
 #include "cpu/br23/nor_bus.h"
 #include "cpu/br23/nor_transfer.h"
 #include "cpu/br23/sfc.h"
-#include "driver/spi_regs.h"
 
 #pragma code_seg(".ram_code.nor")
 
@@ -56,8 +55,8 @@ void nor_dma(const void *data, unsigned length)
 {
     /* SPI0 reads the caller's buffer directly. Complete the page transfer
      * before the caller releases chip select and advances the source. */
-    SPI0->address = (uintptr_t)data;
-    SPI0->count = length;
+    JL_SPI0->ADR = (uintptr_t)data;
+    JL_SPI0->CNT = length;
     nor_wait();
 }
 

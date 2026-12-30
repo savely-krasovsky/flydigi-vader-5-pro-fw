@@ -2,7 +2,6 @@
 #include "driver/br23.h"
 #include "cpu/br23/nor_spi.h"
 #include "cpu/br23/sfc.h"
-#include "driver/spi_regs.h"
 
 #pragma code_seg(".ram_code.nor")
 
@@ -24,18 +23,18 @@ void nor_select(uint8_t high)
 void nor_wait(void)
 {
     __builtin_pi32v2_csync();
-    while (!(SPI0->control & SPI_PENDING)) {
+    while (!(JL_SPI0->CON & SPI_PENDING)) {
     }
-    SPI0->control |= SPI_CLEAR;
+    JL_SPI0->CON |= SPI_CLEAR;
 }
 
 void nor_send_byte(uint8_t value)
 {
-    SPI0->control |= SPI_BIDIRECTIONAL;
-    SPI0->control &= ~SPI_READ;
-    SPI0->data = value;
+    JL_SPI0->CON |= SPI_BIDIRECTIONAL;
+    JL_SPI0->CON &= ~SPI_READ;
+    JL_SPI0->BUF = value;
     nor_wait();
-    SPI0->control &= ~SPI_BIDIRECTIONAL;
+    JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
 }
 
 void nor_send_address(uint32_t offset)
@@ -48,9 +47,9 @@ void nor_send_address(uint32_t offset)
 /* Direction and bus width are owned by the caller. */
 uint8_t nor_read_lane(void)
 {
-    SPI0->data = 0xff;
+    JL_SPI0->BUF = 0xff;
     nor_wait();
-    return SPI0->data;
+    return JL_SPI0->BUF;
 }
 
 /* The bus width for a read mode, zero for a single line. The two reserved
@@ -72,30 +71,30 @@ int nor_receive_lanes(void *buffer, uint16_t length)
 {
     uint8_t *data = buffer;
     unsigned mode = sfc_read_mode();
-    SPI0->control |= SPI_READ;
+    JL_SPI0->CON |= SPI_READ;
     unsigned width = bus_width(mode);
     if (width)
-        SPI0->control |= width;
+        JL_SPI0->CON |= width;
     while (length--)
         *data++ = nor_read_lane();
-    SPI0->control &= ~SPI_WIDTH_MASK;
+    JL_SPI0->CON &= ~SPI_WIDTH_MASK;
     return 0;
 }
 
 uint8_t nor_receive_byte(void)
 {
-    SPI0->control |= SPI_BIDIRECTIONAL;
-    SPI0->control |= SPI_READ;
-    SPI0->data = 0xff;
+    JL_SPI0->CON |= SPI_BIDIRECTIONAL;
+    JL_SPI0->CON |= SPI_READ;
+    JL_SPI0->BUF = 0xff;
     nor_wait();
-    uint8_t value = SPI0->data;
-    SPI0->control &= ~SPI_BIDIRECTIONAL;
+    uint8_t value = JL_SPI0->BUF;
+    JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
     return value;
 }
 
 void nor_send_lane(uint8_t value)
 {
-    SPI0->data = value;
+    JL_SPI0->BUF = value;
     nor_wait();
 }
 
@@ -103,13 +102,13 @@ int nor_send_lanes(const void *buffer, uint16_t length)
 {
     const uint8_t *data = buffer;
     unsigned mode = sfc_read_mode();
-    SPI0->control &= ~SPI_READ;
+    JL_SPI0->CON &= ~SPI_READ;
     unsigned width = bus_width(mode);
     if (width)
-        SPI0->control |= width;
+        JL_SPI0->CON |= width;
     while (length--)
         nor_send_lane(*data++);
-    SPI0->control &= ~SPI_WIDTH_MASK;
+    JL_SPI0->CON &= ~SPI_WIDTH_MASK;
     return 0;
 }
 

@@ -12,7 +12,7 @@
 #include "link/wire.h"
 #include <string.h>
 
-enum { SPI_MAIN = SPI_BUS1 };
+enum { SPI_MAIN = SPI1 };
 
 /* The phase of the transfer, and the calls for a frame that bus_start sets.
  * Nothing calls stage, which only tells that the bus has started. */
