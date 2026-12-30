@@ -1,15 +1,6 @@
 #include "usb/control.h"
 #include "driver/usb.h"
-#include "usb/endpoint.h"
-#include "usb/usb_state.h"
 #include <string.h>
-
-void usb_control_read(uint8_t *destination, unsigned length)
-{
-    UsbEndpoints *endpoints = usb_state.endpoints[0];
-    if (endpoints)
-        memcpy(destination, endpoints->control, length);
-}
 
 uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
 {
@@ -28,51 +19,22 @@ uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsi
     return buffer;
 }
 
-void usb_ack_status(void)
-{
-    usb_control_write(USB_CLEAR_RX | USB_DATA_END);
-}
-
-void usb_ack_data(void)
-{
-    usb_control_write(USB_CLEAR_RX);
-}
-
-void usb_stall(void)
-{
-    usb_control_write(USB_CLEAR_RX | USB_SEND_STALL);
-}
-
-void usb_send_status(void)
-{
-    usb_control_write(USB_TX_READY | USB_DATA_END);
-}
-
-static void write_packet(const void *data, unsigned count)
-{
-    UsbEndpoints *endpoints = usb_state.endpoints[0];
-    if (endpoints) {
-        memcpy(endpoints->control, data, count);
-        usb_set_tx_count(0, count);
-    }
-}
-
 void usb_control_tx(UsbDevice *device)
 {
-    if (usb_control_status() & USB_TX_READY)
+    if (usb_read_csr0(0) & USB_TX_READY)
         return;
     if (device->remaining) {
         unsigned count = device->remaining;
         if (count > USB_CONTROL_PACKET)
             count = USB_CONTROL_PACKET;
-        write_packet(device->cursor, count);
+        usb_write_ep0(0, device->cursor, count);
         device->cursor += count;
         device->remaining -= count;
         if (device->remaining || device->send_zero) {
-            usb_control_write(USB_TX_READY);
+            usb_write_csr0(0, USB_TX_READY);
             return;
         }
     }
-    usb_send_status();
+    usb_ep0_TxPktEnd(0);
     device->phase = USB_IDLE;
 }

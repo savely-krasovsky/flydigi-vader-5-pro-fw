@@ -19,21 +19,7 @@ enum {
 };
 
 typedef enum { USB_CONTROL_TRANSFER, USB_ISOCHRONOUS, USB_BULK, USB_INTERRUPT } UsbTransfer;
-typedef enum { USB_READ_POLL, USB_READ_WAIT } UsbReadMode;
-
-typedef struct {
-    uint8_t *control;
-    uint32_t reserved;
-    uint32_t tx[USB_ENDPOINTS], tx_bank[USB_ENDPOINTS];
-    uint32_t rx[USB_ENDPOINTS], rx_bank[USB_ENDPOINTS];
-    uint32_t tx_size[USB_ENDPOINTS], rx_size[USB_ENDPOINTS];
-} UsbEndpoints;
-
-_Static_assert(sizeof(UsbEndpoints) == 104 && offsetof(UsbEndpoints, tx) == 8 &&
-                   offsetof(UsbEndpoints, tx_bank) == 24 && offsetof(UsbEndpoints, rx) == 40 &&
-                   offsetof(UsbEndpoints, rx_bank) == 56 && offsetof(UsbEndpoints, tx_size) == 72 &&
-                   offsetof(UsbEndpoints, rx_size) == 88,
-               "BR23 endpoint state");
+enum { USB_READ_POLL, USB_READ_WAIT };
 
 /* EP1 uses two banks per direction in bulk mode. HID reuses the IN bank. */
 typedef struct {
@@ -43,7 +29,5 @@ typedef struct {
 
 _Static_assert(offsetof(UsbBulkBuffers, rx) == 136 && sizeof(UsbBulkBuffers) == 272,
                "EP1 bulk DMA banks");
-
-unsigned usb_send(const uint8_t *buffer, unsigned length);
 
 #endif

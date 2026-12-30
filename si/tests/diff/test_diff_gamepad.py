@@ -148,8 +148,8 @@ def test_gamepad(elf, app):
     for cpu in pair.both:
         cpu.start_stacks()
         cpu.write(controller("endpoints"), "I", STATE)
-    pair.call("usb_open_endpoint", 129, 3, 0, BUFFER)
-    pair.call("usb_open_endpoint", 1, 3, 1, DMA)
+    pair.open_endpoint(129, 3, 0, BUFFER)
+    pair.open_endpoint(1, 3, 1, DMA)
     rng = Random(0x1E084B8)
 
     def service():

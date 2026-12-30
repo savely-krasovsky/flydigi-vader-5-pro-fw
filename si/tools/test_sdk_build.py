@@ -165,6 +165,7 @@ def check_vendor_headers(root, env):
     kit, out = root / "stock", root / "out"
     asm = kit / "include_lib/driver/cpu/br23/asm"
     hci = kit / "include_lib/btctrler/hci_transport.h"
+    staged = out / "soundbox/include_lib/driver/cpu/br23/asm"
     targets = {
         out / "apps/gamepad/board/br23/io.o": asm / "gpio.h",
         out / "apps/gamepad/board/br23/spi.o": asm / "spi.h",
@@ -172,6 +173,9 @@ def check_vendor_headers(root, env):
         out / "sdk/kernel/tick.o": asm / "clock.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",
+        out / "sdk/system/event.o": kit / "include_lib/system/generic/circular_buf.h",
+        out / "sdk/usb/transfer.o": staged / "usb.h",
+        out / "apps/gamepad/power/battery.o": staged / "adc_api.h",
         out / "apps/gamepad/user_cfg.o": kit / "include_lib/system/syscfg_id.h",
         out / "sdk/btctrler/transport.o": hci,
     }

@@ -73,7 +73,7 @@ class UsbIrq(UsbPort):
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook("bluetooth_disconnect",
                   lambda *_: self.events.append("disconnect"))
-        self.observe_call("usb_stall", self.replace_address)
+        self.observe_call("usb_ep0_Set_Stall", self.replace_address)
 
     def replace_address(self, *_):
         if self.pending_address is not None and self.read(PHASE, "B") == (4,):

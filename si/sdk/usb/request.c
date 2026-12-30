@@ -23,9 +23,9 @@ static void clear_endpoint_feature(const UsbDevice *device, uint8_t *phase,
             *phase = USB_IDLE;
     } else if ((uint8_t)request->value == ENDPOINT_HALT) {
         if (request->index & USB_IN)
-            usb_write_tx_csr(endpoint, USB_TX_CLEAR_TOGGLE);
+            usb_write_txcsr(0, endpoint, USB_TX_CLEAR_TOGGLE);
         else
-            usb_write_rx_csr(endpoint, USB_RX_CLEAR_TOGGLE);
+            usb_write_rxcsr(0, endpoint, USB_RX_CLEAR_TOGGLE);
         *phase = USB_IDLE;
     }
 }
@@ -154,7 +154,7 @@ static void device_request(UsbDevice *device, uint8_t *phase, const UsbRequest *
 
 void usb_dispatch_setup(UsbDevice *device, uint8_t *phase)
 {
-    usb_control_read((uint8_t *)&usb_state.workspace->request, sizeof(UsbRequest));
+    usb_read_ep0(0, (uint8_t *)&usb_state.workspace->request, sizeof(UsbRequest));
     /* The setup filter may redirect the port. The recipient remains
      * latched, but the fallback handler uses the current workspace. */
     int recipient = usb_state.workspace->request.type & USB_RECIPIENT_MASK;

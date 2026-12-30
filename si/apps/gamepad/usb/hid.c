@@ -12,6 +12,7 @@
 #include "state/report_timing.h"
 #include "state/peers.h"
 #include "usb/control.h"
+#include "usb/endpoint.h"
 #include "usb/hid.h"
 #include <string.h>
 
@@ -36,7 +37,7 @@ void usb_send_report(const uint8_t *buffer, uint8_t length)
     if (report_timing()->paused == 1)
         return;
     if (cable_state()->linked & 1)
-        usb_send(buffer, length);
+        usb_g_ep_write(0, USB_REPORT_IN, buffer, length);
 }
 
 static void set_address(const uint8_t *address)
@@ -55,7 +56,7 @@ unsigned hid_set_report(UsbDevice *device, UsbRequest *request)
 {
     uint8_t report[USB_CONTROL_PACKET];
     (void)device;
-    usb_control_read(report, request->length);
+    usb_read_ep0(0, report, request->length);
     switch (request->value) {
         case OUTPUT_RUMBLE:
             // NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Branch): 3.6.0.5 does the same
@@ -97,7 +98,7 @@ static void hid_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    usb_disable_endpoint(USB_REPORT_OUT);
+    usb_disable_ep(0, USB_REPORT_OUT);
     /* Reset runs in the USB interrupt and clears the shared flags in two writes. */
     link_flags_clear(1u << 9); /* Nothing sets or reads this bit. */
     link_flags_clear(USB_ADDRESS_SET);

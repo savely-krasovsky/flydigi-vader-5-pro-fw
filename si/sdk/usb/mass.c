@@ -8,7 +8,6 @@
 #include "kernel/task_config.h"
 #include "usb/control.h"
 #include "usb/config.h"
-#include "usb/endpoint_config.h"
 #include "usb/interface.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"
@@ -79,7 +78,7 @@ void mass_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    usb_disable_endpoint(USB_MASS_ENDPOINT);
+    usb_disable_ep(0, USB_MASS_ENDPOINT);
 }
 
 void mass_receive(UsbDevice *device, unsigned endpoint)
@@ -149,10 +148,10 @@ static void standard_request(UsbDevice *device, const UsbRequest *request)
 static void open_storage(UsbDevice *device, const UsbRequest *request)
 {
     uint8_t *lun = device->buffer;
-    usb_open_endpoint(USB_IN | USB_MASS_ENDPOINT, USB_BULK, false, usb_bulk.tx);
-    usb_open_endpoint(USB_MASS_ENDPOINT, USB_BULK, true, usb_bulk.rx);
+    usb_g_ep_config(0, USB_IN | USB_MASS_ENDPOINT, USB_BULK, false, usb_bulk.tx, USB_PACKET_SIZE);
+    usb_g_ep_config(0, USB_MASS_ENDPOINT, USB_BULK, true, usb_bulk.rx, USB_PACKET_SIZE);
     usb_set_completion(0, USB_MASS_ENDPOINT, mass_receive);
-    usb_enable_endpoint(USB_MASS_ENDPOINT);
+    usb_enable_ep(0, USB_MASS_ENDPOINT);
     *lun = 0;
     usb_stage(device, request->length, lun, 1);
 }

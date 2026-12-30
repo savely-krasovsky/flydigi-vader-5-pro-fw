@@ -55,15 +55,15 @@ def test_endpoint(elf, app):
     for present in (False, True):
         for cpu in pair.both:
             cpu.write(controller("endpoints"), "I", STATE if present else 0)
-        pair.call("usb_assign_rx", 0, 0, BUFFER)
-        pair.call("usb_take_rx", 0, result=True)
+        pair.call("usb_set_dma_raddr", 0, 0, BUFFER)
+        pair.call_port("usb_get_dma_raddr", 0, result=True)
         # EP0 always uses the shared control address. The data endpoint
         # sizes, and the OUT bank when selected, reach the last word of
         # the preceding table.
         for direction, kind, irq in product((0, 128), range(4), (0, 1)):
             for cpu in pair.both:
                 cpu.store(STATE, bytes([0xa5]) * size("UsbEndpoints"))
-            pair.call("usb_open_endpoint", direction, kind, irq, BUFFER)
+            pair.open_endpoint(direction, kind, irq, BUFFER)
             if not present:
                 table = pair.factory.load(STATE, size("UsbEndpoints"))
                 require(table == bytes([0xa5]) * size("UsbEndpoints"), "Inactive EP0")
@@ -79,34 +79,34 @@ def test_endpoint(elf, app):
         for cpu in pair.both:
             cpu.store(STATE, bytes(size("UsbEndpoints")))
         for ep, kind, irq, direction in product(range(1, 5), range(1, 4), (0, 1), (0, 128)):
-            pair.call("usb_open_endpoint", ep | direction, kind, irq, BUFFER)
+            pair.open_endpoint(ep | direction, kind, irq, BUFFER)
             if direction:
                 continue
             for turn in range(3):
-                ptr = pair.call("usb_take_rx", ep, result=True)
+                ptr = pair.call_port("usb_get_dma_raddr", ep, result=True)
                 expected = BUFFER+BANK if kind == 2 and turn == 1 else BUFFER
                 require(ptr == (expected if present else 0), "Alternate bulk DMA banks")
     # The previous DMA address selects a bank. Only an exact match with
     # bank zero selects the first packet, even if DMA was reassigned.
     for ep in range(1, 5):
-        pair.call("usb_open_endpoint", ep, 2, 1, BUFFER)
+        pair.open_endpoint(ep, 2, 1, BUFFER)
         for previous in (0, BUFFER + 16, DATA):
-            pair.call("usb_assign_rx", 0, ep, previous)
+            pair.call("usb_set_dma_raddr", 0, ep, previous)
             for expected in (BUFFER + BANK, BUFFER):
-                ptr = pair.call("usb_take_rx", ep, result=True)
+                ptr = pair.call_port("usb_get_dma_raddr", ep, result=True)
                 require(ptr == expected, "Bulk bank after DMA reassignment")
 
     for endpoint in (0, 1, 3, 4, 7, 8, 15):
-        pair.call("usb_enable_tx", endpoint)
-        pair.call("usb_enable_rx", endpoint)
+        pair.call_port("usb_set_intr_txe", endpoint)
+        pair.call_port("usb_set_intr_rxe", endpoint)
         for disabled in (endpoint, -1):
-            pair.call("usb_disable_tx", disabled)
-            pair.call("usb_disable_rx", disabled)
+            pair.call_port("usb_clr_intr_txe", disabled)
+            pair.call_port("usb_clr_intr_rxe", disabled)
     for ep, length, bank, wait, discard in product((1, 4), (0, 1, 3, 63, 64),
                                                    (0, 1), (0, 1), (0, 1)):
-        pair.call("usb_open_endpoint", ep, 2, 1, BUFFER)
+        pair.open_endpoint(ep, 2, 1, BUFFER)
         if bank:
-            pair.call("usb_take_rx", ep, result=True)
+            pair.call_port("usb_get_dma_raddr", ep, result=True)
         payload = rng.randbytes(length)
         for cpu in pair.both:
             cpu.store(BUFFER+bank*BANK, payload)
@@ -115,20 +115,21 @@ def test_endpoint(elf, app):
             cpu.usb[ep, RX+2] = length
             cpu.usb[ep, RX+3] = 0
             cpu.advance = True
-        count = pair.call("usb_read_packet", ep, 0 if discard else DATA, length, wait, result=True)
+        count = pair.call_port("usb_g_ep_read", ep, 0 if discard else DATA, length,
+                               wait, result=True)
         require(count == length, "Read length")
         if not discard:
             require(pair.factory.load(DATA, length) == payload, "Received packet")
     for wait in (0, 1):
         for cpu in pair.both:
             cpu.usb[1, RX] = 0
-        count = pair.call("usb_read_packet", 1, DATA, 64, wait, result=True)
+        count = pair.call_port("usb_g_ep_read", 1, DATA, 64, wait, result=True)
         require(count == 0, "No receive packet")
 
     # A short transfer publishes its bytes in both modes. Only polling
     # returns the partial count when the next FIFO read is empty.
     for wait in (0, 1):
-        pair.call("usb_open_endpoint", 1, 3, 1, BUFFER)
+        pair.open_endpoint(1, 3, 1, BUFFER)
         for cpu in pair.both:
             cpu.store(BUFFER, b"short")
             cpu.store(DATA, b"......")
@@ -138,11 +139,11 @@ def test_endpoint(elf, app):
             cpu.usb[1, RX+2] = 5
             cpu.usb[1, RX+3] = 0
             cpu.advance = True
-        count = pair.call("usb_read_packet", 1, DATA, 64, wait, result=True)
+        count = pair.call_port("usb_g_ep_read", 1, DATA, 64, wait, result=True)
         require(count == (0 if wait else 5), "Partial receive timeout")
         require(pair.factory.load(DATA, 6) == b"short.", "Short transfer data")
 
-    pair.call("usb_open_endpoint", 129, 2, 0, BUFFER)
+    pair.open_endpoint(129, 2, 0, BUFFER)
     for length, status, provide in product((0, 1, 63, 64, 65, 128, 155),
                                            (0, 1, 3, 7, 0x4001), (0, 1)):
         payload = rng.randbytes(length)
@@ -154,7 +155,8 @@ def test_endpoint(elf, app):
             cpu.usb[1, TX] = status & 255
             cpu.usb[1, TX+1] = status >> 8
             cpu.packets.clear()
-        sent = pair.call("usb_send", DATA if provide else 0, length, result=True, budget=24000)
+        sent = pair.call_port("usb_g_ep_write", DATA if provide else 0, length,
+                              result=True, budget=24000)
         require(sent == (0 if status == 1 else length), "Send result")
         packets = pair.factory.packets
         require(packets == pair.rebuilt.packets, "Transmit counts and data")
@@ -172,17 +174,17 @@ def test_endpoint(elf, app):
             cpu.advance = False
             cpu.usb[1, TX] = cpu.usb[1, TX + 1] = 0
             cpu.packets.clear()
-        sent = pair.call("usb_send", DATA, len(payload), result=True, budget=24000)
+        sent = pair.call_port("usb_g_ep_write", DATA, len(payload), result=True, budget=24000)
         require(sent == len(payload), "Endpoint capacity result")
         packets = [payload[i:i+capacity] for i in range(0, len(payload), capacity)]
         require(pair.factory.packets == pair.rebuilt.packets == packets, "Endpoint capacity")
-    pair.call("usb_open_endpoint", 129, 2, 0, BUFFER)
+    pair.open_endpoint(129, 2, 0, BUFFER)
     for now in (0x7ffffffe, 0x7fffffff, 0xfffffffe, 0xffffffff):
         for cpu in pair.both:
             cpu.write(JIFFIES, "I", now)
             cpu.usb[1, TX] = 0
             cpu.usb[1, TX+1] = 0
-        sent = pair.call("usb_send", DATA, 32, result=True)
+        sent = pair.call_port("usb_g_ep_write", DATA, 32, result=True)
         require(sent == (0 if now == 0x7fffffff else 32), "Signed deadline comparison")
     for paused, link in product((0, 1, 2), range(256)):
         for cpu in pair.both:
@@ -203,7 +205,7 @@ def test_endpoint(elf, app):
             cpu.auto_ack = False
             cpu.advance = busy
             cpu.packets.clear()
-        sent = pair.call("usb_send", 0, 64 if busy else 0, result=True)
+        sent = pair.call_port("usb_g_ep_write", 0, 64 if busy else 0, result=True)
         require(sent == 0, "Released endpoint")
         require(pair.factory.packets == pair.rebuilt.packets == ([] if busy else [b""]),
                 "Only the idle endpoint publishes a zero-length packet")
@@ -307,7 +309,7 @@ def test_xinput(elf, app):
     for cpu in pair.both:
         cpu.write(controller("endpoints"), "I", STATE)
         cpu.auto_ack = True
-    pair.call("usb_open_endpoint", 129, 3, 0, BUFFER)
+    pair.open_endpoint(129, 3, 0, BUFFER)
     for hat, link, paused in product((*range(10), 15, 127, 128, 255), range(4), (0, 1, 2)):
         data = bytearray(rng.randbytes(STATE_SIZE))
         data[field("Controller.hat")] = hat

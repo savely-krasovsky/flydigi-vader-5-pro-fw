@@ -1,9 +1,10 @@
 #include "usb/transfer.h"
 #include "driver/power.h"
+#include "driver/usb.h"
 #include "kernel/task_config.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"
-#include "usb/receive.h"
+#include "usb/endpoint.h"
 
 #define BANK_COUNT(n) ((n) > BLOCKS_PER_BANK ? BLOCKS_PER_BANK : (n))
 
@@ -91,8 +92,8 @@ void mass_write(uint32_t sector, uint16_t remaining)
             mass_state.storage->reply.residue = residue - count * SECTOR_SIZE;
         if (transfer->flags & MASS_READY) {
             transfer->flags &= ~MASS_READY;
-            transfer->transferred =
-                usb_read_blocks(USB_MASS_ENDPOINT, transfer->data, transfer->count * SECTOR_SIZE);
+            transfer->transferred = usb_g_ep_readram(0, USB_MASS_ENDPOINT, transfer->data,
+                                                     transfer->count * SECTOR_SIZE);
         }
         if (!transfer->transferred) {
             mass_error(true, MASS_IO_ERROR);

@@ -14,12 +14,16 @@ def test_access(elf):
     si = Usb(elf=elf)
     si.usb[(2, 20)] = 0x57
     si.usb[(2, 21)] = 0x13
-    assert si.call("usb_rx_status", 2) == 0x1357
-    si.call("usb_stall")
+    si.usb[(2, 22)] = 1
+    # The SDK inlines its RXCSR read. Discard a byte and check both status
+    # bytes after the FIFO flush, including the unrelated bits left alone.
+    assert si.call("usb_g_ep_read", 0, 2, 0, 1, 0) == 1
+    assert (si.usb[(2, 20)], si.usb[(2, 21)]) == (0x13, 0x12)
+    si.call("usb_ep0_Set_Stall", 0)
     assert si.usb[INDEX] == 0
     assert si.usb[(0, 17)] == 0x60
     si.regs[CONTROL] = 1
-    assert si.call("usb_rx_status", 2) == 0
+    assert si.call("usb_g_ep_read", 0, 2, 0, 1, 0) == 0
     assert si.usb[INDEX] == 0
 
 
@@ -27,11 +31,11 @@ def test_endpoint_interrupt_masks(elf):
     si = Usb(elf=elf)
     for direction, reg in (("tx", 7), ("rx", 9)):
         si.usb[reg], si.usb[reg + 1] = 3, 0xA0
-        si.call("usb_enable_" + direction, 8)
+        si.call(f"usb_set_intr_{direction}e", 0, 8)
         assert (si.usb[reg], si.usb[reg + 1]) == (3, 0xA1)
-        si.call("usb_disable_" + direction, 1)
+        si.call(f"usb_clr_intr_{direction}e", 0, 1)
         assert (si.usb[reg], si.usb[reg + 1]) == (1, 0xA1)
-        si.call("usb_disable_" + direction, -1)
+        si.call(f"usb_clr_intr_{direction}e", 0, -1)
         assert (si.usb[reg], si.usb[reg + 1]) == (0, 0)
 
 

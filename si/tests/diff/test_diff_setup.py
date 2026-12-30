@@ -118,9 +118,9 @@ def test_standard(elf, app):
                     c.write(REQUEST + field("UsbRequest.value"), "HHH", replacement, 0, 40)
             cpu.hook(symbol, observe)
     for power in (0, 1, 64, 255):
-        pair.call("usb_write_power", power)
-        pair.call("usb_read_power", result=True)
-        pair.call("usb_enable_events", power)
+        pair.call_port("usb_write_power", power)
+        pair.call_port("usb_read_power", result=True)
+        pair.call_port("usb_write_intr_usbe", power)
 
     def request(kind, command, value=0, index=0, length=2, state=4):
         for cpu in pair.both:

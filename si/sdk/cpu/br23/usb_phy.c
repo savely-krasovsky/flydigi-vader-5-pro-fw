@@ -1,9 +1,9 @@
 #include "driver/usb.h"
 #include "cpu/br23/usb_pad.h"
-#include "cpu/br23/usb_regs.h"
 #include "driver/br23.h"
 
 enum {
+    USB_INTRUSB = 6,
     USB_CONNECT = 1u << 11,
     USB_IO_ENABLE = 1u << 12,
     INPUT_PINS = 3u << USB_PAD_INPUT,
@@ -26,10 +26,10 @@ void usb_phy_start(void)
     USB_IO &= ~PULLUPS;
     USB_PAD_SET(USB_DP, USB_PAD_PULLUP, true);
     USB_CONTROL |= USB_DEVICE_ENABLE;
-    usb_write_power(USB_HIGH_SPEED_ENABLE);
-    usb_enable_events(0);
-    usb_disable_tx(-1);
-    usb_disable_rx(-1);
+    usb_write_power(0, USB_HIGH_SPEED_ENABLE);
+    usb_write_intr_usbe(0, 0);
+    usb_clr_intr_txe(0, -1);
+    usb_clr_intr_rxe(0, -1);
     USB_CONTROL |= USB_CONNECT;
 }
 
@@ -76,7 +76,7 @@ void usb_suspend(void)
     USB_PAD_GPIO_MODE();
     USB_PAD_SET(USB_DP, USB_PAD_INPUT, true);
     USB_PAD_GPIO_MODE();
-    usb_read(USB_INTRUSB);
+    musb_read_usb(0, USB_INTRUSB);
 }
 
 void usb_disable(void)

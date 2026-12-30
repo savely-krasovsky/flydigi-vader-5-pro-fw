@@ -4,7 +4,7 @@
 #include "usb/mass.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"
-#include "usb/receive.h"
+#include "usb/endpoint.h"
 #include "usb/transfer.h"
 #include <string.h>
 
@@ -240,18 +240,18 @@ void mass_execute(const MassPayload *payload)
     /* The SDK can pass a device with the command. SI has one USB port
      * and queues only the command word, so the payload is never read. */
     (void)payload;
-    usb_disable_rx(USB_MASS_ENDPOINT);
+    usb_clr_intr_rxe(0, USB_MASS_ENDPOINT);
     /* USB and block-device callbacks can replace the active context.
      * Invalidate the old signature before clearing the command block. */
     mass_state.storage->request.signature = 0;
     memset(&mass_state.storage->request, 0, sizeof(BulkCommand));
-    if (usb_read_packet(USB_MASS_ENDPOINT, (uint8_t *)&mass_state.storage->request,
-                        sizeof(BulkCommand), USB_READ_WAIT) &&
+    if (usb_g_ep_read(0, USB_MASS_ENDPOINT, (uint8_t *)&mass_state.storage->request,
+                      sizeof(BulkCommand), USB_READ_WAIT) &&
         mass_state.storage->request.signature == COMMAND_SIGNATURE) {
         execute_scsi(mass_state.storage);
-        usb_enable_rx(USB_MASS_ENDPOINT);
+        usb_set_intr_rxe(0, USB_MASS_ENDPOINT);
         mass_state.storage->reply.signature = STATUS_SIGNATURE;
         mass_send((const uint8_t *)&mass_state.storage->reply, sizeof(BulkStatus));
     } else
-        usb_enable_rx(USB_MASS_ENDPOINT);
+        usb_set_intr_rxe(0, USB_MASS_ENDPOINT);
 }

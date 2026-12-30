@@ -6,10 +6,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode);
-/* Read whole 64-byte packets from a double-buffered OUT endpoint. */
-unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length);
-
 void hid_receive(UsbDevice *device, unsigned endpoint);
 
 /* The output reports of the host wait in two banks that the USB interrupt

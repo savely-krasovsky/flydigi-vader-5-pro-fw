@@ -64,7 +64,7 @@ def test_switch_report(elf, app):
     for cpu in pair.both:
         cpu.start_stacks()
         cpu.write(controller("endpoints"), "I", STATE)
-    pair.call("usb_open_endpoint", 129, 3, 0, BUFFER)
+    pair.open_endpoint(129, 3, 0, BUFFER)
     mcu = field("Controller.mcu")
     for charge, level, imu, wired, link, paused in product(
             (0, 1), (0, 1, 2), (0, 1), (0, 1), (0, 1), (0, 1)):

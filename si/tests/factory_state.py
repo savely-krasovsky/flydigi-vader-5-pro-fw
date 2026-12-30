@@ -203,7 +203,7 @@ CONTROLLER = variable(0x7310, 6712, "state", {
     "on_select": (372, 4, "port_wkup.callback"),
     "select_enabled": (376, 1, "port_wkup.armed"),
     "both_edges": (380, 1, "port_wkup.both_edges"),
-    "endpoints": (384, 4, "usb_state.endpoints"),
+    "endpoints": (384, 4, "usb_ep_addr"),
     "countdown": (388, 4, "timer_clock.countdown"),
     "centiseconds": (392, 4, "timer_clock.centiseconds"),
     "subsecond": (396, 4, "timer_clock.subsecond"),

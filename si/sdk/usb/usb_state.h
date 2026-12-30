@@ -6,7 +6,6 @@
 
 typedef struct {
     UsbWorkspace *workspace;
-    UsbEndpoints *endpoints[1];
     volatile uint32_t idle;
     uint8_t hid_ready_mask;
     uint8_t hid_bank;

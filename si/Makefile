@@ -155,7 +155,7 @@ DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI_HEADERS)/=jieli/ -fdebug-prefix-map=$(
 # Only the SDK compilation rule adds the directories with private headers.
 jieli_headers = -idirafter $(1) -idirafter $(1)/system -idirafter $(1)/system/generic \
                 -idirafter $(1)/driver/cpu/br23
-sdk_headers = -include $(1)/base/jieli.h -iquote $(1) -iquote $(3) $(call jieli_headers,$(2))
+sdk_headers = -include $(1)/base/jieli.h -iquote $(1) -iquote $(3) -iquote $(3)/driver/cpu/br23 $(call jieli_headers,$(2))
 PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI_HEADERS),$(PATCHED_HEADERS))
 
 # Only the command table imports the vendor event codes. Earphone omits this header.

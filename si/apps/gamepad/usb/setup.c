@@ -34,7 +34,7 @@ static inline void reset_mode(void)
 
 static void set_configuration(void)
 {
-    usb_write_power(usb_read_power() | USB_ENABLE_SUSPEND);
+    usb_write_power(0, usb_read_power(0) | USB_ENABLE_SUSPEND);
     cable_set_linked(1);
     link_flags_set(USB_HOST);
     link_flags_set(USB_ENUMERATED);

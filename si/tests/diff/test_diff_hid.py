@@ -65,8 +65,8 @@ def test_hid(elf, app):
                               (at("wireless_level"), 1), (at("usb_level"), 1)), Hid)
     for cpu in pair.both:
         cpu.write(controller("endpoints"), "I", STATE)
-    pair.call("usb_open_endpoint", 129, 3, 0, BUFFER)
-    pair.call("usb_open_endpoint", 1, 3, 1, DMA)
+    pair.open_endpoint(129, 3, 0, BUFFER)
+    pair.open_endpoint(1, 3, 1, DMA)
     rng = Random(0x1E06F48)
     a, b = pair.both
 
@@ -228,7 +228,7 @@ def test_features(elf, app):
         for cpu in pair.both:
             cpu.write(controller("endpoints"), "I", present)
             cpu.store(BUFFER, data)
-        pair.call("usb_control_read", WORK, count)
+        pair.call_port("usb_read_ep0", WORK, count)
 
     # The SETUP words are also readable in a byte-aligned control buffer.
     for setup, value, length, first, mode, level in product(

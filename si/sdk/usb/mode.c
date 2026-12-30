@@ -3,7 +3,6 @@
 #include "driver/usb.h"
 #include "kernel/sleep.h"
 #include "usb/config.h"
-#include "usb/endpoint_config.h"
 #include "usb/mass.h"
 #include "usb/standard.h"
 #include "usb/usb_state.h"
@@ -13,6 +12,9 @@ enum {
     USB_PRIORITY = 3,
     DISCONNECT_TICKS = 15 /* Long enough for a host to see the lines go away. */
 };
+
+uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
+UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
 
 static void disconnect(uint8_t port)
 {
@@ -31,8 +33,8 @@ static void disconnect(uint8_t port)
     gpio_digital(dm, true);
     gpio_digital(dp, true);
     mass_stop();
-    usb_disable_tx(-1);
-    usb_disable_rx(-1);
+    usb_clr_intr_txe(0, -1);
+    usb_clr_intr_rxe(0, -1);
     gpio_digital(dm, true);
     gpio_digital(dp, true);
     usb_phy_stop();
@@ -52,10 +54,10 @@ void usb_mode(uint8_t port, unsigned classes)
     usb_phy_start();
     /* All DMA channels start on the control endpoint buffer. */
     for (unsigned endpoint = 0; endpoint <= USB_ENDPOINTS; endpoint++)
-        usb_assign_rx(port, endpoint, control_dma);
-    usb_enable_events(USB_EVENT_SUSPEND | USB_EVENT_RESUME | USB_EVENT_RESET);
-    usb_enable_tx(0);
-    usb_enable_rx(0);
+        usb_set_dma_raddr(port, endpoint, control_dma);
+    usb_write_intr_usbe(0, USB_EVENT_SUSPEND | USB_EVENT_RESUME | USB_EVENT_RESET);
+    usb_set_intr_txe(0, 0);
+    usb_set_intr_rxe(0, 0);
     usb_state.idle = 0;
     usb_g_isr_reg(port, USB_PRIORITY, 0);
     if (usb_state.workspace)

@@ -18,6 +18,24 @@ class UsbPair(MemoryPair):
         windows = ((WORK, size("UsbWorkspace")), (controller("usb"), 4), *windows)
         super().__init__(elf, app, windows, model)
 
+    def call_port(self, name, *args, result=False, budget=5000):
+        # The SDK takes the port explicitly. The factory image selects USB0.
+        expected = self.factory.call(name, *args, budget=budget)
+        # Both HID reports and mass storage transmit on EP1.
+        prefix = (0, 1) if name == "usb_g_ep_write" else (0,)
+        actual = self.rebuilt.call(name, *prefix, *args, budget=budget)
+        if result:
+            require(actual == expected, f"{name}{args}: {actual} != {expected}")
+        self.check(name)
+        return expected
+
+    def open_endpoint(self, address, kind, interrupts, buffer):
+        # The factory image specializes the SDK call to USB0 and 64-byte packets.
+        self.factory.call("usb_open_endpoint", address, kind, interrupts, buffer)
+        rc = self.rebuilt.call("usb_g_ep_config", 0, address, kind, interrupts, buffer, 64)
+        require(rc == 0, "USB endpoint configuration")
+        self.check("usb_g_ep_config")
+
     def check(self, name):
         super().check(name)
         a, b = self.both
@@ -66,31 +84,36 @@ class UsbCallbacks(UsbPair):
 def test_usb(elf, app):
     pair = UsbPair(elf, app)
     rng = random.Random(0x1E0015A)
+    # LTO specializes the internal musb_write_* calls to USB0 in both images.
     for enabled in (False, True):
         for device in pair.both:
             device.regs[CONTROL] = 5 if enabled else 0
         for reg in range(32):
             word = rng.getrandbits(32)
-            pair.call("usb_write", reg, word)
-            pair.call("usb_read", reg, result=True)
+            pair.call("musb_write_usb", reg, word)
+            pair.call_port("musb_read_usb", reg, result=True)
         for endpoint in range(5):
-            pair.call("usb_select", endpoint)
-            pair.call("usb_write", 20, 250 + endpoint)
-            pair.call("usb_write", 21, 128 + endpoint)
+            pair.call("musb_write_index", endpoint)
+            pair.call("musb_write_usb", 20, 0xF1 + 2 * endpoint)
+            pair.call("musb_write_usb", 21, 128 + endpoint)
+            pair.call("musb_write_usb", 22, 1)
+            pair.call("musb_write_usb", 23, 0)
         for endpoint in reversed(range(5)):
-            pair.call("usb_rx_status", endpoint, result=True)
+            count = pair.call_port("usb_g_ep_read", endpoint, 0, 1, 0, result=True)
+            require(count == int(enabled), "Discard a byte from the selected endpoint")
         for command in range(0, 256, 17):
-            pair.call("usb_control_write", command)
-            pair.call("usb_control_status", result=True)
-        for i, cmd in enumerate(("usb_ack_status", "usb_ack_data", "usb_stall", "usb_send_status")):
-            pair.call(cmd)
+            pair.call_port("usb_write_csr0", command)
+            pair.call_port("usb_read_csr0", result=True)
+        for cmd in ("usb_ep0_RxPktEnd", "usb_ep0_ClrRxPktRdy", "usb_ep0_Set_Stall",
+                    "usb_ep0_TxPktEnd"):
+            pair.call_port(cmd)
     for delay in (17, 20000, 20001):
         for device in pair.both:
             device.delay = delay
-        pair.call("usb_write", 0, delay, budget=150000)
+        pair.call("musb_write_usb", 0, delay, budget=150000)
         for device in pair.both:
             device.delay = delay
-        pair.call("usb_read", 0, result=True, budget=150000)
+        pair.call_port("musb_read_usb", 0, result=True, budget=150000)
 
     callbacks = [0x1DF0100 + i * 2 for i in range(5)]
     for device in pair.both:

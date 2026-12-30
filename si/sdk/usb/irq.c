@@ -10,24 +10,24 @@ static void finish_setup(UsbDevice *device)
 {
     switch (device->phase) {
         case USB_IDLE:
-            usb_ack_status();
+            usb_ep0_RxPktEnd(0);
             break;
         case USB_DATA_IN:
         case USB_DATA_OUT:
-            usb_ack_data();
+            usb_ep0_ClrRxPktRdy(0);
             break;
         case USB_STALL:
             device->phase = USB_IDLE;
-            usb_stall();
+            usb_ep0_Set_Stall(0);
             break;
         case USB_ADDRESS_PENDING: {
             /* Save the address before waiting for stall completion. */
             uint8_t address = device->address;
-            usb_stall();
-            while (!(usb_control_status() & USB_SENT_STALL)) {
+            usb_ep0_Set_Stall(0);
+            while (!(usb_read_csr0(0) & USB_SENT_STALL)) {
             }
             usb_phy_input(true);
-            usb_set_address(address);
+            usb_write_faddr(0, address);
             device->address = 0;
             break;
         }
@@ -48,27 +48,27 @@ static void receive_data(UsbDevice *device)
     } else
         device->phase = USB_IDLE;
     if (device->phase)
-        usb_ack_data();
+        usb_ep0_ClrRxPktRdy(0);
     else
-        usb_ack_status();
+        usb_ep0_RxPktEnd(0);
 }
 
 static void control_irq(UsbDevice *device)
 {
     if (device->flags & USB_APPLY_ADDRESS) {
         usb_state.workspace->device.state = USB_ADDRESSED;
-        usb_set_address(device->address);
+        usb_write_faddr(0, device->address);
         device->flags &= ~USB_APPLY_ADDRESS;
     }
-    unsigned status = usb_control_status();
+    unsigned status = usb_read_csr0(0);
     if (status & USB_SENT_STALL) {
-        usb_control_write(0);
+        usb_write_csr0(0, 0);
         if (device->phase != USB_ADDRESS_PENDING)
             device->phase = USB_IDLE;
         return;
     }
     if (status & USB_SETUP_END) {
-        usb_control_write(USB_CLEAR_SETUP);
+        usb_write_csr0(0, USB_CLEAR_SETUP);
         if (device->phase != USB_ADDRESS_PENDING)
             device->phase = USB_IDLE;
     }
@@ -89,7 +89,7 @@ static void control_irq(UsbDevice *device)
         case USB_ADDRESS_PENDING:
             if (status & USB_RX_READY) {
                 device->phase = USB_IDLE;
-                usb_set_address(0);
+                usb_write_faddr(0, 0);
                 usb_phy_input(false);
             }
             break;
@@ -102,7 +102,7 @@ static void bus_events(UsbDevice *device, unsigned events)
 {
     if (events & USB_EVENT_RESET) {
         usb_bus_reset(device);
-        usb_read_power();
+        usb_read_power(0);
         if (usb_bus_event(USB_EVENT_RESET)) {
             usb_state.idle = 0;
             p33_reset();

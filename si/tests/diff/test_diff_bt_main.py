@@ -96,7 +96,14 @@ class Bluetooth(Host):
         self.start_stacks()
         self.hook("p33_reset", lambda *_: self.event("reset"))
         self.hook("usb_disable", self.detach)
-        self.hook("usb_send", lambda ptr, size, *_: self.event("usb", self.load(ptr, size)))
+
+        def send(*args):
+            if not self.factory:
+                require(args[:2] == (0, 1), "HID reports on USB0 EP1")
+                args = args[2:]
+            self.event("usb", self.load(*args[:2]))
+
+        self.hook("usb_g_ep_write", send)
         wait = self.symbols["task_wait"]
         off = self.symbols["shutdown_power_off"]
         self.stops = (wait, wait+0x2000000, off, off+0x2000000)
