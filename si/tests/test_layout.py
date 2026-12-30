@@ -16,7 +16,7 @@ CALLS_FLASH = {
     "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
     "mmu_extend", "vmalloc_", "mmu_trim", "vfree_", "nor_enter", "vQueueDelete",
     "vTaskStartScheduler", "shutdown_power_off", "stack_switch", "xTaskCreate",
-    "os_current_task", "task_release",
+    "os_current_task", "task_release", "prvIdleTask", "prvDeleteTCB",
 }
 
 
@@ -211,6 +211,25 @@ def test_moved_state(elf, subtests):
                     assert kind[0] == size
 
 
+def inline_kernel_calls(elf, names):
+    """With tasks.o in the LTO link these calls have ranges but no ELF symbols."""
+    for unit in elf.get_dwarf_info(relocate_dwarf_sections=False).iter_CUs():
+        source = unit.get_top_DIE().attributes.get("DW_AT_name")
+        if not source or not source.value.endswith((b"tasks.c", b"queue.c")):
+            continue
+        for die in unit.iter_DIEs():
+            if die.tag != "DW_TAG_inlined_subroutine":
+                continue
+            origin = die.get_DIE_from_attribute("DW_AT_abstract_origin")
+            name = origin.attributes["DW_AT_name"].value.decode()
+            if name in names:
+                start = die.attributes["DW_AT_low_pc"].value
+                end = die.attributes["DW_AT_high_pc"]
+                length = end.value - start if end.form == "DW_FORM_addr" else end.value
+                assert length > 0, name
+                yield start, length, name
+
+
 def test_ram_code_stays_in_ram(elf):
     """The emulator does not see the time of a fetch from flash, or a helper that
     the compiler no longer inlines."""
@@ -222,13 +241,18 @@ def test_ram_code_stays_in_ram(elf):
         functions = [(s["st_value"], s["st_size"], s.name)
                      for s in elf.get_section_by_name(".symtab").iter_symbols()
                      if s["st_info"]["type"] == "STT_FUNC"]
+        helpers = {"vApplicationIdleHook", "vTaskMissedYield", "pvTaskIncrementMutexHeldCount"}
+        functions.extend(inline_kernel_calls(elf, helpers))
+        for start, length, name in functions:
+            if name in helpers:
+                assert base <= start and start + length <= base + len(data), name
         # The PMU bus and its IRQ masking must work with flash suspended.
         ram = {name for start, length, name in functions
                if base <= start and start + length <= base + len(data)}
         pmu = {"p33_buf", "p33_and_1byte", "p33_or_1byte", "p33_rx_1byte", "p33_tx_1byte",
                "P33_CON_SET", "p33_soft_reset", "local_irq_disable", "local_irq_enable",
                "vApplicationIdleHook", "watchdog_clear"}
-        assert pmu <= ram
+        assert pmu | helpers <= ram
         callers = set()
         for record in elf.get_section_by_name(".rela.ram_code").iter_relocations():
             pc = record["r_offset"]
