@@ -3,7 +3,6 @@
 #include "driver/flash.h"
 #include "driver/flash_program.h"
 #include "kernel/heap.h"
-#include "storage/backend.h"
 #include "storage/header.h"
 #include "storage/vm.h"
 #include "storage/vm_store.h"
@@ -90,21 +89,25 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
     return result;
 }
 
-int vm_write(RecordKey key, const void *data, uint16_t size)
+int vm_write(RecordKey key, uint8_t *data, uint16_t size)
 {
     return vm_append(key, data, size, false);
 }
 
-int vm_write_dma(RecordKey key, const void *data, uint16_t size)
+int vm_write_dma(RecordKey key, uint8_t *data, uint16_t size)
 {
     return vm_append(key, data, size, true);
 }
 
-REGISTER_SYSCFG(vm_store, 1) = {.start = vm_start,
-                                .accept = vm_accept,
-                                .read = vm_read,
-                                .write = vm_write,
-                                .write_dma = vm_write_dma};
+_Static_assert(sizeof(struct syscfg_operataions) == 28 &&
+                   offsetof(struct syscfg_operataions, ptr_read) == 24,
+               "Soundbox configuration backend");
+
+REGISTER_SYSCFG_OPS(cfg_vm, 1) = {.init = vm_start,
+                                  .check_id = vm_accept,
+                                  .read = vm_read,
+                                  .write = vm_write,
+                                  .dma_write = vm_write_dma};
 
 static void copy_record(uint32_t to, uint32_t from, unsigned length)
 {
@@ -165,4 +168,12 @@ int vm_needs_collection(void)
     VmState *vm = &vm_volume.state;
     VmBank *active = &vm->banks[vm->active];
     return vm->next > active->start + active->size * vm->threshold / 100;
+}
+
+/* As in vm.o this empty entry pulls the VM registry into the link. */
+void syscfg_vm_enable(void) {}
+
+const struct syscfg_operataions *get_syscfg_vm_ops(void)
+{
+    return &cfg_vm;
 }

@@ -53,7 +53,7 @@ def test_minimal(elf, binary):
     board.resume(FLASH, 200000, allow_idle=True)
     require(cpu.status == IDLE, "Kernel reached idle")
     require(board.read(at("spi_flash", "state.jedec_id"), "I") == (board.jedec,), "NOR ID")
-    require(board.read(at("addresses"), "I") == (BTIF,), "Address volume loaded")
+    require(board.read(at("btif_cfg"), "I") == (BTIF,), "Address volume loaded")
     require(calls == ["app_main", (monitor, APP_CREATE), (monitor, APP_START)], "Monitor startup")
     require(board.read(at("monitor", "state"), "B") == (APP_START,), "Monitor started")
     require(board.read(at("active_apps"), "I") == (at("monitor", "entry"),), "Monitor active")

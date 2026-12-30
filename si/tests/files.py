@@ -34,11 +34,11 @@ class Files(Storage):
         self.short = False
         self.opened = None
         self.size = {BTIF: len(ERASED), CONFIG: len(ERASED)}
-        for name in ("file_open", "file_attributes", "file_close", "file_flash_offset",
-                     "file_seek", "file_write", "flash_control"):
+        for name in ("fopen", "fget_attrs", "fclose", "sdfile_cpu_addr2flash_addr",
+                     "fseek", "fwrite", "flash_control"):
             self.hook(name, getattr(self, name))
 
-    def file_open(self, path, mode, *_):
+    def fopen(self, path, mode, *_):
         require(self.opened is None and self.load(mode, 2) == b"r\0", "Record file open")
         name = bytearray()
         while len(name) < 80:
@@ -54,29 +54,29 @@ class Files(Storage):
         self.position = 0
         return HANDLE
 
-    def file_attributes(self, handle, info, *_):
+    def fget_attrs(self, handle, info, *_):
         require(handle == HANDLE and self.opened, "File attributes")
         self.events.append(("attributes", self.opened))
         self.write(info, "III", 0, self.size[self.opened], self.opened)
         return 0
 
-    def file_close(self, handle, *_):
+    def fclose(self, handle, *_):
         require(handle == HANDLE and self.opened, "File close")
         self.events.append(("close", self.opened))
         self.opened = None
         return 0
 
-    def file_flash_offset(self, address, *_):
+    def sdfile_cpu_addr2flash_addr(self, address, *_):
         require(address == BTIF, "Address partition")
         return address - MAPPING
 
-    def file_seek(self, handle, offset, origin, _):
+    def fseek(self, handle, offset, origin, _):
         require(handle == HANDLE and self.opened and origin == 0, "File seek")
         self.position = offset
         self.events.append(("seek", offset))
         return 0
 
-    def file_write(self, handle, data, size, _):
+    def fwrite(self, handle, data, size, _):
         require(handle == HANDLE and self.opened == BTIF, "Address file write")
         payload = self.load(data, size)
         self.events.append(("write", payload))

@@ -32,10 +32,13 @@ class Routing(Storage):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.response = 0
-        for name, actions in (("address", ("start", "read", "write")),
-                              ("vm", ("start", "read", "write")), ("config", ("start", "read"))):
-            for action in actions:
-                self.hook(self.symbols[f"{name}_{action}"], self.observe(name, action))
+        self.hook("syscfg_btif_init", self.observe("address", "start"))
+        self.hook("btif_area_read", self.observe("address", "read"))
+        self.hook("btif_area_write", self.observe("address", "write"))
+        for action in ("start", "read", "write"):
+            self.hook("vm_" + action, self.observe("vm", action))
+        self.hook("syscfg_file_init", self.observe("config", "start"))
+        self.hook("syscfg_bin_read", self.observe("config", "read"))
 
     def script_accept(self, name, responses):
         replies = iter(responses)
@@ -45,7 +48,9 @@ class Routing(Storage):
             self.events.append((name, "accept", key, result))
             return result
 
-        self.hook(self.symbols[name + "_accept"], accept)
+        symbols = {"address": "btif_eara_check_id", "vm": "vm_accept",
+                   "config": "syscfg_bin_check_id"}
+        self.hook(symbols[name], accept)
 
     def observe(self, name, action):
         def record(key, data, size, _):

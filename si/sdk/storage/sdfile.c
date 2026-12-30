@@ -12,9 +12,9 @@ enum { INVALID_WRITE = -250 };
 SdImage sd_image;
 const char sdfile_name[] = "sdfile";
 
-uint32_t file_flash_offset(const void *address)
+uint32_t sdfile_cpu_addr2flash_addr(uint32_t address)
 {
-    return (uintptr_t)address - sd_image.map.mapped + sd_image.map.physical;
+    return address - sd_image.map.mapped + sd_image.map.physical;
 }
 
 static int sd_mount(Mount *mount, unsigned options)
@@ -66,7 +66,7 @@ static int sd_write(StorageFile *file, const void *data, unsigned length)
     unsigned left = state->entry.size - state->position;
     if (length > left)
         length = left;
-    uint32_t offset = file_flash_offset((void *)(state->entry.start + state->position));
+    uint32_t offset = sdfile_cpu_addr2flash_addr(state->entry.start + state->position);
     unsigned unit =
         boot_state()->vm.alignment == ERASE_BY_PAGE ? FLASH_PAGE_BYTES : FLASH_SECTOR_BYTES;
     /* Check everything before the first page is written. */

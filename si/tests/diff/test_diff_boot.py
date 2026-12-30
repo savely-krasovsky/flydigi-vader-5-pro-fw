@@ -30,8 +30,8 @@ class BootPort(SdBoot):
 
 def setup(elf, app, model=BootPort):
     pair = StoragePair(elf, app, (*VM_WINDOWS, (BOOT, size("BootInfo")), (IMAGE, size("SdImage")),
-                                  (MOUNTS, 8), (at("addresses"), size("addresses")),
-                                  (at("config_regions"), size("ConfigFiles")), (READY, 4),
+                                  (MOUNTS, 8), (at("btif_cfg"), size("btif_cfg")),
+                                  (at("bin_cfg"), size("bin_cfg")), (READY, 4),
                                   (FLASH_DEVICE, size("Device")),
                                   (DISPATCHER, size("EventDispatcher")), (MAPPED, 0x4000),
                                   (at("rf"), 32)), model)
@@ -63,7 +63,7 @@ def test_boot(elf, app):
             "VM partition")
     require(pair.factory.read(IMAGE, "4I") == (BASE, MAPPED, MAPPED, MAPPED+0x6000),
             "Volume roots")
-    pair.call("records_start", result=True, budget=300000)
+    pair.call("syscfg_tools_init", result=True, budget=300000)
     pair.call("records_read", 21, BUFFER, 32, result=True, budget=30000)
     require(pair.factory.load(BUFFER, 5) == b"model", "VM record")
     for cpu in pair.both:
@@ -147,5 +147,5 @@ def test_services(elf, app):
         require(device.read(oscillator_caps(device), "BB") == (4, 4), "Oscillator defaults")
     pair.check("app_core service tables")
     require(cpu.read(DISPATCHER, "B") == (1,), "Event task started")
-    require(cpu.read(at("addresses"), "I") == (BTIF,), "Address volume loaded")
+    require(cpu.read(at("btif_cfg"), "I") == (BTIF,), "Address volume loaded")
     return pair.results()

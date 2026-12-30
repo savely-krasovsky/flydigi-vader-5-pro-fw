@@ -27,6 +27,7 @@ SECTIONS
         *(.text .text.* .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
         *(.gpio_ram .spi_code .bt_rf_code .mem_code)
         *(.system.cpu.text .system.init.text .system.cbuf.text .system.ascii.text .system.device.text)
+        *(.system.cfg_tool.text)
     }
     .registries ALIGN(4) : {
         INCLUDE linker/devices.ld

@@ -22,3 +22,8 @@ uint16_t crc16(const void *data, unsigned length)
     os_mutex_post(&crc_lock);
     return result;
 }
+
+uint16_t CRC16(const void *data, unsigned length)
+{
+    return crc16(data, length);
+}

@@ -196,7 +196,7 @@ void vm_leave(void)
     os_mutex_post(&vm_volume.state.lock);
 }
 
-int vm_read(RecordKey key, void *data, uint16_t size)
+int vm_read(RecordKey key, uint8_t *data, uint16_t size)
 {
     VmHeader header;
     VmState *vm = &vm_volume.state;

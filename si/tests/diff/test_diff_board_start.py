@@ -91,7 +91,7 @@ class BoardStartup(Startup, BootPort):
             require(self.read(VECTORS+4*line, "I") == (self.symbols[name],), name)
         start, _, length = self.read(at("boot_info", "vm.start"), "III")
         require((start, length) == (PARTITION, 8192), "VM mounted")
-        require(self.read(at("addresses"), "I") == (BTIF,), "Address partition")
+        require(self.read(at("btif_cfg"), "I") == (BTIF,), "Address partition")
         require(self.read(DISPATCHER, "B") == (1,), "Event task")
         task, = self.read(RUNNING, "I")
         require(self.load(task + field("Task.name"), 8) == b"app_core", "Return to core task")
@@ -144,7 +144,7 @@ def check_tasks(pair):
 def test_board_start(elf, app):
     windows = (*MMU_WINDOWS, (STACKS, size("Stacks")), (READY, 268), (BOOT, size("BootInfo")),
                (SCHEDULER, 52), (POWER, field("PowerState.enter")),
-               (at("addresses"), size("addresses")), (DISPATCHER, size("EventDispatcher")),
+               (at("btif_cfg"), size("btif_cfg")), (DISPATCHER, size("EventDispatcher")),
                (MOUNTS, 8))
     coverage = without_volume(elf, app)
     cases = [(route, "default") for route in range(5)] + [(0, "erased"), (0, "alternate")]

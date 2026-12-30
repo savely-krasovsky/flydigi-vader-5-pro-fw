@@ -39,7 +39,7 @@ _Static_assert(sizeof(VmState) == 368 && offsetof(VmState, offsets) == 24 &&
 
 int vm_start(void);
 int vm_accept(RecordKey key);
-int vm_read(RecordKey key, void *data, uint16_t size);
+int vm_read(RecordKey key, uint8_t *data, uint16_t size);
 
 /* The appending in vm_write.c uses these. */
 void vm_enter(void);

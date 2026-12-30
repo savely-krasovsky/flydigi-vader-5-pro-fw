@@ -25,7 +25,7 @@ from vm import CURRENT
 # 0x1e00000. Its six entries end at the BR23 reset vector. Only synthetic
 # configuration data follow the flat program. No loader is executed.
 SECTOR = 4096
-ADDRESS_BOOK, CONFIG_REGIONS = at("addresses"), at("config_regions")
+ADDRESS_BOOK, CONFIG_REGIONS = at("btif_cfg"), at("bin_cfg")
 VM_OFFSET, BTIF_OFFSET = 0x7C000, 0x7E000
 VM = ROOT + VM_OFFSET - APP_OFFSET
 BTIF = ROOT + BTIF_OFFSET - APP_OFFSET

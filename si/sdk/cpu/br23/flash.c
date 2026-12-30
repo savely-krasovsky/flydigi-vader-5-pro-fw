@@ -78,6 +78,12 @@ static void flash_configure(const FlashConfig *config)
     nor_invalidate(start, CACHE_LINE);
 }
 
+int norflash_ioctl(struct device *device, unsigned command, uintptr_t argument)
+{
+    (void)device;
+    return flash_control(command, argument);
+}
+
 int flash_control(unsigned command, uintptr_t argument)
 {
     enum { UNKNOWN_COMMAND = -25 };

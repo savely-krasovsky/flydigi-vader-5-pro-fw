@@ -62,7 +62,7 @@ static StorageFile *open_locked(Mount *mount, const char *path, const char *mode
     return file;
 }
 
-StorageFile *file_open(const char *path, const char *mode)
+StorageFile *fopen(const char *path, const char *mode)
 {
     Mount *mount = find_mount(path);
     if (!mount)
@@ -78,20 +78,22 @@ StorageFile *file_open(const char *path, const char *mode)
     return opened;
 }
 
-void file_attributes(StorageFile *file, FileAttributes *attributes)
+int fget_attrs(StorageFile *file, FileAttributes *attributes)
 {
-    int result = os_mutex_pend(&file->mount->mutex, 0);
-    if (file->mount->active) {
-        if (result != WAIT_OK)
-            return;
-        attributes->flags = 0;
-        if (file->mount->fs->attributes)
-            file->mount->fs->attributes(file, attributes);
+    int wait = os_mutex_pend(&file->mount->mutex, 0);
+    if (!file->mount->active) {
+        os_mutex_post(&file->mount->mutex);
+        return NO_DEVICE;
     }
+    if (wait != WAIT_OK)
+        return NO_DEVICE;
+    attributes->flags = 0;
+    int result = file->mount->fs->attributes ? file->mount->fs->attributes(file, attributes) : 0;
     os_mutex_post(&file->mount->mutex);
+    return result;
 }
 
-int file_seek(StorageFile *file, int offset, int origin)
+int fseek(StorageFile *file, int offset, int origin)
 {
     int wait = os_mutex_pend(&file->mount->mutex, 0);
     if (!file->mount->active) {
@@ -105,7 +107,7 @@ int file_seek(StorageFile *file, int offset, int origin)
     return result;
 }
 
-int file_write(StorageFile *file, const void *data, unsigned length)
+int fwrite(StorageFile *file, void *data, unsigned length)
 {
     int result = 0;
     int wait = os_mutex_pend(&file->mount->mutex, 0);
@@ -119,7 +121,7 @@ int file_write(StorageFile *file, const void *data, unsigned length)
     return result;
 }
 
-int file_close(StorageFile *file)
+int fclose(StorageFile *file)
 {
     int result = os_mutex_pend(&file->mount->mutex, 0);
     if (!file->mount->active) {
@@ -144,15 +146,4 @@ int file_close(StorageFile *file)
     }
     file_release(file);
     return result;
-}
-
-StorageFile *record_file_open(const char *path)
-{
-    return file_open(path, "r");
-}
-
-void record_file_close(StorageFile *file)
-{
-    if (file)
-        file_close(file);
 }

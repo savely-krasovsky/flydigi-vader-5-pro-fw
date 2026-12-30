@@ -4,7 +4,7 @@ from binascii import crc_hqx
 
 import pytest
 
-from addresses import at
+from addresses import at, field, size
 from files import BTIF, CONFIG, ERASED, Files, entry
 from storage import ADDRESS, BUFFER, Routing
 
@@ -17,7 +17,7 @@ def routing(elf):
 @pytest.fixture
 def addresses(elf):
     machine = Files(elf=elf)
-    machine.call("address_start")
+    machine.call("syscfg_btif_init")
     return machine
 
 
@@ -40,18 +40,19 @@ def test_address(routing):
 def test_backend_registry(routing):
     symbols = routing.symbols
     stores = (
-        ("address_store", "address_start", "address_accept", "address_read",
-         "address_write", None, None),
-        ("vm_store", "vm_start", "vm_accept", "vm_read", "vm_write", "vm_write_dma", None),
-        ("file_store", "config_start", "config_accept", "config_read", None, None,
-         "config_read_index"),
+        ("cfg_btif", "syscfg_btif_init", "btif_eara_check_id", "btif_area_read",
+         "btif_area_write", None, None, None),
+        ("cfg_vm", "vm_start", "vm_accept", "vm_read", "vm_write", "vm_write_dma", None, None),
+        ("cfg_bin", "syscfg_file_init", "syscfg_bin_check_id", "syscfg_bin_read", None, None,
+         "syscfg_bin_group_read", "syscfg_bin_ptr_read"),
     )
-    cursor = symbols["stores"]
+    assert field("_btif_cfg.mutex") == 4 and size("btif_cfg") == 4 + size("Queue")
+    cursor = symbols["syscfg_ops_begin"]
     for name, *callbacks in stores:
         assert symbols[name] == cursor
-        assert routing.read(cursor, "6I") == tuple(symbols[c] if c else 0 for c in callbacks)
-        cursor += 24
-    assert cursor == symbols["stores_end"]
+        assert routing.read(cursor, "7I") == tuple(symbols[c] if c else 0 for c in callbacks)
+        cursor += 28
+    assert cursor == symbols["syscfg_ops_end"]
 
 
 def test_file_system_registry(routing):
@@ -106,7 +107,7 @@ def test_acceptance_recheck(routing):
 
 def test_precedence(routing):
     routing.response = -1
-    routing.call("records_start")
+    routing.call("syscfg_tools_init")
     assert routing.events == [(s, "start") for s in ("address", "vm", "config")]
     for key, sources in ((21, ["vm"]), (121, ["vm", "config"]), (128, ["config", "config"]),
                          (512, ["config"]), (102, ["address", "config"])):
@@ -118,17 +119,17 @@ def test_precedence(routing):
 
 def test_write_once(addresses):
     addresses.store(BUFFER, b"abcdef")
-    assert addresses.call("address_write", 110, BUFFER, 3, budget=50000) == 3
+    assert addresses.call("btif_area_write", 110, BUFFER, 3, budget=50000) == 3
     assert addresses.load(BTIF, 20) == b"\xff"*10 + entry(110, b"abc\0\0\0")
-    assert addresses.call("address_write", 110, BUFFER, 6) == (-247) & 0xFFFFFFFF
-    assert addresses.call("address_read", 110, BUFFER, 6) == 6
+    assert addresses.call("btif_area_write", 110, BUFFER, 6) == (-247) & 0xFFFFFFFF
+    assert addresses.call("btif_area_read", 110, BUFFER, 6) == 6
     assert addresses.load(BUFFER, 6) == b"abc\0\0\0"
 
 
 def test_slots_are_independently_bounded(addresses):
     addresses.store(BUFFER, b"abcdefg")
-    assert addresses.call("address_write", 102, BUFFER, 65535, budget=50000) == 6
-    assert addresses.call("address_write", 110, BUFFER + 1, 6, budget=50000) == 6
+    assert addresses.call("btif_area_write", 102, BUFFER, 65535, budget=50000) == 6
+    assert addresses.call("btif_area_write", 110, BUFFER + 1, 6, budget=50000) == 6
     assert addresses.load(BTIF, 20) == entry(102, b"abcdef") + entry(110, b"bcdefg")
     assert addresses.opened is None
 
@@ -136,8 +137,8 @@ def test_slots_are_independently_bounded(addresses):
 def test_damaged_slot_stays_occupied_until_startup(addresses):
     damaged = entry(102, b"abcdef")[:-1] + b"x"
     addresses.store(BTIF, damaged)
-    assert addresses.call("address_read", 102, BUFFER, 6) == (-243) & 0xFFFFFFFF
-    assert addresses.call("address_write", 102, BUFFER, 6) == (-247) & 0xFFFFFFFF
+    assert addresses.call("btif_area_read", 102, BUFFER, 6) == (-243) & 0xFFFFFFFF
+    assert addresses.call("btif_area_write", 102, BUFFER, 6) == (-247) & 0xFFFFFFFF
     assert addresses.load(BTIF, 10) == damaged
 
 
@@ -150,7 +151,7 @@ def test_slot_identifies_key(addresses):
 def test_shared_erase(addresses):
     addresses.store(BTIF, entry(102, b"abcdef") + bytes(10) + bytes(600))
     addresses.write(at("boot_info", "vm.alignment"), "B", 1)
-    addresses.call("address_start")
+    addresses.call("syscfg_btif_init")
     assert addresses.events[-2:] == [("erase", 204, 0x1C0000), ("erase", 204, 0x1C0100)]
     assert addresses.load(BTIF, 513) == ERASED[:512] + b"\0"
 
@@ -163,13 +164,13 @@ def test_override_and_fallback(elf):
     override = entry(121, b"local")
     si.write(BTIF + 512, "I", len(override))
     si.store(BTIF + 516, override)
-    assert si.call("config_start") == 0
-    assert si.call("config_read", 121, BUFFER, 32) == 5
+    assert si.call("syscfg_file_init") == 0
+    assert si.call("syscfg_bin_read", 121, BUFFER, 32) == 5
     assert si.load(BUFFER, 5) == b"local"
-    assert si.call("config_read", 122, BUFFER, 32) == 11
+    assert si.call("syscfg_bin_read", 122, BUFFER, 32) == 11
     assert si.load(BUFFER, 11) == b"calibration"
     si.store(BTIF + 520, b"!")
-    assert si.call("config_read", 121, BUFFER, 32) == 4
+    assert si.call("syscfg_bin_read", 121, BUFFER, 32) == 4
     assert si.load(BUFFER, 4) == b"base"
 
 
@@ -182,8 +183,8 @@ def test_override_length_limit(elf):
         override = entry(121, bytes(length))
         si.write(BTIF + 512, "I", len(override))
         si.store(BTIF + 516, override)
-        assert si.call("config_start", budget=50000) == 0
-        actual = si.call("config_read", 121, BUFFER, 800, budget=50000)
+        assert si.call("syscfg_file_init", budget=50000) == 0
+        actual = si.call("syscfg_bin_read", 121, BUFFER, 800, budget=50000)
         assert actual == (800 if length == 800 else 4)
         assert si.load(BUFFER, actual) == (bytes(800) if length == 800 else b"base")
 
@@ -192,8 +193,8 @@ def test_indexed_names(elf):
     si = Files(elf=elf)
     names = bytes(33*19) + b"\1" + b"controller".ljust(32, b"\0")
     si.store(CONFIG + 4, entry(101, names))
-    si.call("config_start")
-    assert si.call("config_read", 101, BUFFER, 32, budget=20000) == (-251) & 0xFFFFFFFF
-    assert si.call("config_read_index", 101, BUFFER, 32, 19, budget=20000) == 32
+    si.call("syscfg_file_init")
+    assert si.call("syscfg_bin_read", 101, BUFFER, 32, budget=20000) == (-251) & 0xFFFFFFFF
+    assert si.call("syscfg_bin_group_read", 101, BUFFER, 32, 19, budget=20000) == 32
     assert si.load(BUFFER, 10) == b"controller"
-    assert si.call("config_read_index", 101, BUFFER, 32, 20) == (-250) & 0xFFFFFFFF
+    assert si.call("syscfg_bin_group_read", 101, BUFFER, 32, 20) == (-250) & 0xFFFFFFFF

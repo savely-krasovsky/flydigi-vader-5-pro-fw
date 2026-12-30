@@ -53,7 +53,7 @@ def setup(elf, app):
     pair = StoragePair(elf, app, (*WINDOWS, (MOUNTS, size("ListHead")), (IMAGE, size("SdImage")),
                                   (ROOT, 256), (BUFFER, 8192), (MAPPED, 0x8000),
                                   (at("heap_end"), 12), (at("free_list"), 8),
-                                  (at("config_regions"), size("ConfigFiles"))), FilePort)
+                                  (at("bin_cfg"), size("bin_cfg"))), FilePort)
     mount = pair.call("file_mount", 0, ROOT, TYPE, 0, 0, result=True, budget=30000)
     require(mount and pair.factory.read(mount + field("Mount.active"), "BB") == (1, 2),
             "Two volumes")
@@ -65,15 +65,15 @@ def setup(elf, app):
 def open_file(pair, path):
     for cpu in pair.both:
         cpu.store(PATH, path+b"\0")
-    return pair.call("file_open", PATH, MODE, result=True, budget=150000)
+    return pair.call("fopen", PATH, MODE, result=True, budget=150000)
 
 
 def close(pair, file):
-    return pair.call("file_close", file, result=True, budget=30000)
+    return pair.call("fclose", file, result=True, budget=30000)
 
 
 def seek(pair, file, offset, origin=0):
-    return pair.call("file_seek", file, offset & 0xffffffff, origin, result=True)
+    return pair.call("fseek", file, offset & 0xffffffff, origin, result=True)
 
 
 def test_vfs(elf, app):
@@ -108,7 +108,7 @@ def test_vfs(elf, app):
                                 (b"res/hello", RESOURCES+128, 8)):
         file = open_file(pair, b"mnt/sdfile/"+path)
         require(file and pair.factory.read(mount + REFERENCES, "I") == (2,), "Mount held")
-        pair.call("file_attributes", file, INFO)
+        pair.call("fget_attrs", file, INFO)
         require(pair.factory.read(INFO, "B3xII") == (0, length, start), "File attributes")
         require(pair.call("sd_length", file, result=True) == length, "Length")
         pair.call("sd_get_name", file, INFO+32, 32, result=True)
@@ -177,7 +177,7 @@ def test_write(elf, app):
     file = open_file(pair, b"mnt/sdfile/app/btif")
 
     def write(length):
-        return pair.call("file_write", file, BUFFER, length, result=True, budget=200000)
+        return pair.call("fwrite", file, BUFFER, length, result=True, budget=200000)
 
     for alignment in (0, 1):
         for cpu in pair.both:
@@ -208,19 +208,19 @@ def test_write(elf, app):
 
 def test_records(elf, app):
     pair, mount = setup(elf, app)
-    pair.windows += ((at("addresses"), size("addresses")),)
+    pair.windows += ((at("btif_cfg"), size("btif_cfg")),)
     for cpu in pair.both:
         cpu.store(CONFIG+4, entry(121, b"default"))
         override = entry(121, b"preferred")
         cpu.write(BTIF+512, "I", len(override))
         cpu.store(BTIF+516, override)
         cpu.store(BUFFER, b"123456")
-    require(pair.call("address_start", result=True, budget=50000) == 0, "Address partition")
-    pair.call("address_write", 102, BUFFER, 6, result=True, budget=50000)
+    require(pair.call("syscfg_btif_init", result=True, budget=50000) == 0, "Address partition")
+    pair.call("btif_area_write", 102, BUFFER, 6, result=True, budget=50000)
     require(pair.factory.load(BTIF, 10) == entry(102, b"123456"), "Address record")
     for expected in (b"preferred", b"default"):
-        pair.call("config_start", result=True, budget=50000)
-        pair.call("config_read", 121, BUFFER, 32, result=True)
+        pair.call("syscfg_file_init", result=True, budget=50000)
+        pair.call("syscfg_bin_read", 121, BUFFER, 32, result=True)
         require(pair.factory.load(BUFFER, len(expected)) == expected, "Override and defaults")
         for cpu in pair.both:
             cpu.write(BTIF+512, "I", 0)
@@ -253,7 +253,7 @@ def test_release(elf, app):
         cpu.write(mount + REFERENCES, "I", 2)
     require(not open_file(pair, b"mnt/sdfile/app/btif"), "Ignore inactive mount")
     require(seek(pair, first, 0) == (-19 & 0xffffffff), "Media absent")
-    require(not pair.call("file_write", first, BUFFER, 1, result=True), "No write")
+    require(not pair.call("fwrite", first, BUFFER, 1, result=True), "No write")
     pair.windows = tuple(window for window in pair.windows if window != (mount, size("Mount")))
     for file in (second, first):
         require(close(pair, file) == (-22 & 0xffffffff), "Close after removal")
