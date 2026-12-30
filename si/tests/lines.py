@@ -57,21 +57,19 @@ def line_table(elf):
 def source_lines(elf, output):
     """The instructions of each available source line, as
     {file: {line: [range of addresses]}}."""
+    def available(file):
+        if file.parts[0] == "sdk":
+            return (PLATFORM / file.relative_to("sdk")).is_file()
+        if file.parts[0] == "soundbox":
+            return (output / file).is_file()
+        return (SOURCES / file).is_file()
+
     lines = defaultdict(lambda: defaultdict(list))
     for start, end, file, line in line_table(elf):
-        # Compiler headers use paths from the checkout root. With a separate
-        # output directory, generated sources can have absolute paths.
-        if file.is_absolute():
-            continue
-        if file.parts[0] == "sdk":
-            source = PLATFORM / file.relative_to("sdk")
-        elif file.parts[0] == "soundbox":
-            source = output / file
-        else:
-            source = SOURCES / file
-        if source.is_file():
-            lines[file.as_posix()][line].append(range(start, end))
-    return lines
+        # DWARF line zero denotes instructions without a source location.
+        if line and not file.is_absolute():
+            lines[file][line].append(range(start, end))
+    return {file.as_posix(): rows for file, rows in lines.items() if available(file)}
 
 
 def runs(missed, lines):

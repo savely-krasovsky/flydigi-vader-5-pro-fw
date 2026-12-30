@@ -37,6 +37,7 @@ def test_platform_archive(elf):
 def test_driver_sources_in_line_report(elf):
     with elf.open("rb") as stream:
         files = source_lines(ELFFile(stream), elf.parent)
+    assert all(0 not in rows for rows in files.values())
     for entry in (elf.parent / "soundbox/.patched").read_text().splitlines():
         if entry.endswith(".c"):
             _, source = entry.split()
