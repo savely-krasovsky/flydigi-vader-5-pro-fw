@@ -36,9 +36,9 @@ __bss_size = SIZEOF(.bss);
     *(.usb_ep0) *(.usb_msd_dma) *(.usb_hid_dma)
 }
 
-/* Reserve the same 838 low and 103 high pages of 128 bytes that the
- * factory kernel allocates. The space below them is for the modules. */
-__heap_start = __heap_end - 838 * 128;
+/* Use all remaining whole pages unless the board specifies a pool size. */
+PROVIDE(__heap_low_pages = 0);
+__heap_start = __heap_low_pages ? __heap_end - __heap_low_pages * 128 : ALIGN(128);
 ASSERT(. <= __heap_start, "BR23 static data overlaps the page pool")
 
 /* The interrupt vectors occupy the last 256 bytes of low RAM.

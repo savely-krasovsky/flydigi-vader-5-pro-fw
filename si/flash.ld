@@ -7,3 +7,6 @@ __flash_start = __sdfile_bias + 0x30c0;
  * assumes it can move to the end of the first protected range. */
 PROVIDE(__relocate_cfg = 0);
 __flash_limit = __sdfile_bias + (__relocate_cfg ? 0x39000 - 0x370 : 0x3841c);
+
+/* Preserve SI's 838 pages below the interrupt vectors. */
+__heap_low_pages = 838;
