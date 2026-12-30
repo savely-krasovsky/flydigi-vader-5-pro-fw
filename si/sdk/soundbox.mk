@@ -1,5 +1,4 @@
 # Build only the Soundbox modules used by SI. The installed tree stays read-only.
-SB := $(OUT)/soundbox
 PATCHES := $(PLATFORM)/patches
 PATCH_LIST := $(addprefix $(PATCHES)/,$(file <$(PATCHES)/series))
 SB_LIB := $(SOUNDBOX)/include_lib/liba/br23

@@ -10,20 +10,21 @@
 -    cpu_reset();
 -#endif
  }
-@@ -133,9 +128,9 @@
- int app_chip_set_osc_cap(void)
- {
-     u8 cap_l, cap_r;
+@@ -130,13 +125 @@
+-extern void fm_set_osc_cap(u8 sel_l, u8 sel_r);
+-extern void bt_set_osc_cap(u8 sel_l, u8 sel_r);
+-
+-int app_chip_set_osc_cap(void)
+-{
+-    u8 cap_l, cap_r;
 -    cap_l = 0x0a;
 -    cap_r = 0x0a;
 -    fm_set_osc_cap(cap_l, cap_r);
-+    cap_l = 0x04;
-+    cap_r = 0x04;
-+
-     bt_set_osc_cap(cap_l, cap_r); ///电容 0~0x0f
-     return 0;
- }
-@@ -189,9 +184,11 @@
+-    bt_set_osc_cap(cap_l, cap_r); ///电容 0~0x0f
+-    return 0;
+-}
+ early_initcall(app_chip_set_osc_cap);
+@@ -189,9 +172,11 @@
  #endif
 
 

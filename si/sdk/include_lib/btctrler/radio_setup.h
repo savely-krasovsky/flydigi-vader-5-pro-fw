@@ -17,6 +17,7 @@ _Static_assert(sizeof(SniffWindow) == 10 && offsetof(SniffWindow, low_power) == 
                    offsetof(SniffWindow, policy) == 8,
                "Sniff clock policy");
 
+void bt_set_osc_cap(uint8_t cap_l, uint8_t cap_r);
 void radio_set_max_power(void);
 /* The controller copies the settings. Without a record, init uses its defaults. */
 void radio_sniff_configure(const SniffWindow *window);

@@ -95,13 +95,14 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-op
 LINK_INPUTS := $(SOURCE_LIST) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py flash.ld \
                $(ROM_SCRIPT) $(wildcard $(PLATFORM)/linker/*.ld)
 
-# The linker emits all LTO code at the first LLVM IR input. Group the
-# library configuration with support.a after the native objects.
+# Soundbox registers early initcalls in link order, with CPU setup before
+# board hooks and library services last. The first LLVM IR input anchors
+# all LTO code, so put the library configuration with support.a at the end.
 define link
 $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T flash.ld \
     -T $(PLATFORM)/linker/image.ld -Map $(@:.elf=.map) -o $@ \
-    --whole-archive $(PLATFORM_LIB) --no-whole-archive $(filter-out $(APP_CONFIG),$(1)) \
-    --whole-archive $(BT_LIBS) $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) $(BR23_SELECTED) \
+    $(ARCH_SETUP) $(filter-out $(APP_CONFIG),$(1)) --whole-archive $(PLATFORM_LIB) $(BT_LIBS) \
+    $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) $(BR23_SELECTED) \
     --no-whole-archive $(BR23_LIB)/$(BR23_TOOLBOX)
 $(PYTHON) tools/relocations.py $@
 endef

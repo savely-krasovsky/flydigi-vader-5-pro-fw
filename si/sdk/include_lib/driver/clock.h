@@ -8,6 +8,9 @@ typedef struct {
 
 extern const ClockConfig board_clocks;
 
+/* The first early initcall sets the crystal load for this board. */
+int app_chip_set_osc_cap(void);
+
 void clock_set(const char *name, unsigned hz);
 
 #endif

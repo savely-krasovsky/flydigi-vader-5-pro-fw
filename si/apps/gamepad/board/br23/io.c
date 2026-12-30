@@ -1,13 +1,18 @@
 #include "io.h"
 #include "board_config.h"
-#include "driver/br23.h"
 #include "buttons.h"
+#include "driver/br23.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "driver/gpio.h"
 #include "driver/spi.h"
 #include "kernel/timer_clock.h"
 #include "lighting/led.h"
 #include "link/board.h"
 #include "settings/settings.h"
+
+static void io_clock_stop(void) {}
+static void io_clock_restart(void) {}
+CLOCK_CRITICAL_HANDLE_REG(io, io_clock_stop, io_clock_restart);
 
 /* SPI2 A drives the LEDs on PB10. PB8 and PB9 read M6 and Y. */
 const uint8_t spi_output_only_group[SPI_MAX_HW_NUM] = {[SPI2] = TCFG_HW_SPI2_PORT};

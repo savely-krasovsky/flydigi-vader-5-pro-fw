@@ -23,15 +23,6 @@ void clock_dump(void)
     (void)JL_DSP->CON;
 }
 
-/* The board and its pins do not depend on the system clock. */
-static void board_clock_stop(void) {}
-static void board_clock_restart(void) {}
-static void io_clock_stop(void) {}
-static void io_clock_restart(void) {}
-
-CLOCK_CRITICAL_HANDLE_REG(board, board_clock_stop, board_clock_restart);
-CLOCK_CRITICAL_HANDLE_REG(io, io_clock_stop, io_clock_restart);
-
 void timer_clock_stop(void)
 {
     JL_TIMER1->CON = 0;

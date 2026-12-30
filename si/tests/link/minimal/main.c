@@ -5,9 +5,9 @@
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/gpio.h"
 #include "system/app_core.h"
+#include "system/init.h"
 #include "system/syscfg_id.h"
 
-const int config_btctler_single_carrier_en = 0;
 const char log_tag_const_i_CHARGE = 0;
 const int vm_max_size_config = 8 * 1024;
 const struct btif_item btif_table[] = {{0, 0}};
@@ -22,6 +22,11 @@ int board_boot_check(void)
     return 0;
 }
 
+int app_chip_set_osc_cap(void)
+{
+    return 0;
+}
+
 void board_init(void)
 {
     gpio_start();
@@ -29,11 +34,19 @@ void board_init(void)
 
 /* The emulator can inspect the clock at startup and the last charger event. */
 static volatile struct {
+    int early_hz;
     int system_hz;
     int start_status;
     ChargeEvent charge;
     uint8_t input_power;
 } readings = {.start_status = -1};
+
+static int monitor_early_init(void)
+{
+    readings.early_hz = clk_get("sys");
+    return 0;
+}
+early_initcall(monitor_early_init);
 
 void charge_input_init(void)
 {

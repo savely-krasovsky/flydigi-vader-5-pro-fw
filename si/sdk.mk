@@ -101,7 +101,8 @@ else
 ROM_SCRIPT := $(PLATFORM)/linker/rom.ld
 endif
 
-PATCHED_HEADERS := $(if $(PREBUILT),,$(abspath $(OUT))/soundbox/include_lib)
+SB := $(OUT)/soundbox
+PATCHED_HEADERS := $(if $(PREBUILT),,$(abspath $(SB))/include_lib)
 PATCHED_SUMS := $(if $(PREBUILT),,$(PLATFORM)/patches/headers.sha256)
 
 # An archive unpacked over the same path may restore old modification times.
@@ -142,11 +143,12 @@ LIB_DIR := $(or $(PREBUILT),$(OUT)/liba/br23)
 PLATFORM_LIB := $(LIB_DIR)/platform.a
 SUPPORT_LIB := $(LIB_DIR)/support.a
 STARTUP := $(addprefix $(LIB_DIR)/,switch.o reset.o)
+ARCH_SETUP := $(if $(PREBUILT),$(LIB_DIR)/setup.o,$(SB)/cpu/br23/setup.o)
 BT_ROOT := $(if $(strip $(BT_LIB_DIR)),$(abspath $(BT_LIB_DIR)),$(LIB_DIR))
 BT_LIBS := $(addprefix $(BT_ROOT)/,btstack.a btctrler.a)
 BT_MANIFEST := $(BT_ROOT)/bluetooth.sha256
 BR23_SELECTED := $(LIB_DIR)/br23.a
-SDK_LIBS := $(BR23_SELECTED) $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
+SDK_LIBS := $(ARCH_SETUP) $(BR23_SELECTED) $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
 
 # These two BR23 libraries contain PI32v2 LLVM IR. The vendor controller
 # contributes only selected routines. SI has a controller of its own.
@@ -180,7 +182,7 @@ DIRS := base cpu/br23 driver usb kernel system storage
 PLATFORM_SOURCES := $(wildcard $(addprefix $(PLATFORM)/,$(addsuffix /*.c,$(DIRS))))
 PLATFORM_SOURCES := $(filter-out $(PORT_SOURCES),$(PLATFORM_SOURCES))
 PLATFORM_OBJECTS := $(call sdk_objects,$(PLATFORM_SOURCES))
-PLATFORM_MEMBERS := $(SB)/cpu/br23/setup.o $(PLATFORM_OBJECTS) $(SB_DRIVERS) $(PORT_OBJECTS)
+PLATFORM_MEMBERS := $(PLATFORM_OBJECTS) $(SB_DRIVERS) $(PORT_OBJECTS)
 $(PLATFORM_LIB): $(PLATFORM_MEMBERS)
 
 ifneq ($(strip $(BT_LIB_DIR)),)
