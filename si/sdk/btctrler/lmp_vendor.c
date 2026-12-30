@@ -1,4 +1,5 @@
 #include "btctrler/lmp_vendor.h"
+#include "base/state.h"
 #include "btctrler/capabilities.h"
 #include "btctrler/controller_mail.h"
 #include "btctrler/format.h"
@@ -19,7 +20,7 @@ static const char calibration_fields[] = "1111111111";
 
 /* The RF offset transaction and the controller update acknowledgement
  * have separate owners. BR23 publishes update flags as a volatile word. */
-static uint8_t lmp_calibrating;
+MODULE_STATE uint8_t lmp_calibrating;
 static volatile uint32_t lmp_update_flags;
 
 static inline void accept(LmpConnection *connection, enum LmpVendorOpcode request)
