@@ -17,9 +17,17 @@ endif
 
 # The adapter includes the original declaration with angle brackets. This
 # skips the SI include paths even when both headers share a relative name.
-JIELI_FLAGS := -iquote $(CURDIR)/compat/include_lib -I$(CURDIR)/compat \
-               -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
-               -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
+JIELI_SYSTEM := -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
+                -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
+JIELI_FLAGS := -iquote $(CURDIR)/compat/include_lib -I$(CURDIR)/compat $(JIELI_SYSTEM)
+
+# Only the command table can use the vendor event macros and target types.
+# Earphone 0.2.1 lacks bluetooth.h and keeps the SI descriptor.
+ifneq ($(wildcard $(JIELI_HEADERS)/btstack/bluetooth.h),)
+$(OUT)/sdk/btstack/commands.o: private PUBLIC_INCLUDES := \
+    $(JIELI_SYSTEM) -idirafter $(abspath $(PLATFORM))/include_lib
+endif
+
 # -idirafter marks the original SDK headers as system headers. Include
 # them in dependency files so a change to a board declaration rebuilds SI.
 DEPFLAGS := -MD -MP

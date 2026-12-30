@@ -98,19 +98,25 @@ check-sdk-spi-driver: $(SPI_PROBE)/si.elf $(SPI_PROBE)/si.bin $(SPI_PROBE)/si.la
 	SI_ELF=$< $(PYTEST) tests/test_bus.py tests/test_lighting.py tests/image/test_boot.py
 	SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$< $(PYTEST) tests/diff/test_diff_bus.py tests/diff/test_diff_lighting.py
 
-# Compile the actual entry point with each SDK's app_core and task headers.
-# Check the candidate alone first. Only the task names need the SI path.
+# Exercise the task table, startup intent and REGISTER_APPLICATION. The idle
+# callback passes no event data across the boundary between SDK versions.
 # The BR23 HID project selects the PI32v2 port of FreeRTOS for task.h.
 SDK_APP_FLAGS = $(SDK_INCLUDES) -DCONFIG_FREE_RTOS_ENABLE -D__GCC_PI32V2__
+APP_PROBES := $(APP)/app_main $(APP)/idle $(PLATFORM)/btstack/commands
 .PHONY: check-sdk-app
-check-sdk-app: $(APP)/app_main.c tests/sdk/application.c
+check-sdk-app: $(addsuffix .c,$(APP_PROBES)) tests/sdk/application.c
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@mkdir -p $(OUT)/board-check
 	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -fsyntax-only tests/sdk/application.c
-	$(BOARD_CC) $(APP_INCLUDES) -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/app.o
-	$(BOARD_CC) $(APP_INCLUDES) $(SDK_APP_FLAGS) -idirafter $(PLATFORM)/include_lib \
-	    -c $< -o $(OUT)/board-check/app.sdk.o
-	cmp $(OUT)/board-check/app.o $(OUT)/board-check/app.sdk.o
+	$(if $(DRIVER_OUT),@test -f "$(SDK_PATH)/include_lib/btstack/bluetooth.h" || \
+	    { echo "Missing btstack/bluetooth.h in $(SDK_ROOT)/include_lib" >&2; exit 1; })
+	@set -e; for src in $(APP_PROBES); do \
+	    obj="$(OUT)/board-check/$${src##*/}"; \
+	    $(BOARD_CC) $(APP_INCLUDES) -I$(PLATFORM)/include_lib -c $$src.c -o "$$obj.o"; \
+	    $(BOARD_CC) $(APP_INCLUDES) $(SDK_APP_FLAGS) -idirafter $(PLATFORM)/include_lib \
+	        -c $$src.c -o "$$obj.sdk.o"; \
+	    cmp "$$obj.o" "$$obj.sdk.o"; \
+	done
 
 # Boot the flat file that the loader starts.
 .PHONY: verify

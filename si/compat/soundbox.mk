@@ -122,7 +122,7 @@ $(DRIVER_OUT)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB) $(SUPPORT_LIB)
 DRIVER_IMAGE := $(addprefix $(DRIVER_OUT)/si.,elf bin layout.json)
 DRIVER_TEST := SI_ELF=$(DRIVER_OUT)/si.elf F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST)
 .PHONY: check-sdk-drivers diff-sdk-drivers
-check-sdk-drivers diff-sdk-drivers: $(DRIVER_IMAGE) | $(EMU) main-elf
+check-sdk-drivers diff-sdk-drivers: $(DRIVER_IMAGE) | $(EMU) main-elf check-sdk-app
 check-sdk-drivers:
 	$(DRIVER_TEST) tests/test_*.py tests/main tests/image/test_boot.py \
 	    tests/image/test_soundbox.py $(PARALLEL)

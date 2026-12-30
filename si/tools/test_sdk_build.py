@@ -187,6 +187,26 @@ def check_vendor_headers(root, env):
         required = {str(header), str(types), str(ROOT / "si/compat" / header.relative_to(kit))}
         assert required.issubset(deps), (obj, required.difference(deps))
         assert os.fsencode(ROOT / "si/compat") not in obj.read_bytes(), f"Adapter path in {obj}"
+    # Earphone omits bluetooth.h. When it is present, only the command table
+    # should see the vendor HCI event macros.
+    header = Path("include_lib/btstack/bluetooth.h")
+    vendor, local = kit / header, PLATFORM / header
+    table, sender = (out / f"sdk/btstack/{name}.o" for name in ("commands", "hci"))
+    compile_host = [*command, table, sender]
+    subprocess.run(compile_host, cwd=ROOT / "si", env=env, check=True)
+    assert str(local) in table.with_suffix(".d").read_text()
+    vendor.parent.mkdir()
+    source = local.read_text()
+    vendor.write_text(source)
+    subprocess.run(compile_host, cwd=ROOT / "si", env=env, check=True)
+    assert str(vendor) in table.with_suffix(".d").read_text()
+    assert str(local) in sender.with_suffix(".d").read_text()
+    # A wider opcode fits into the padding before the format pointer.
+    vendor.write_text(source.replace("uint16_t opcode", "uint32_t opcode"))
+    os.utime(vendor, (1, 1))
+    result = subprocess.run(compile_host, cwd=ROOT / "si", env=env, capture_output=True)
+    assert result.returncode and b"HCI command" in result.stderr, result.stderr
+    vendor.unlink()
     # A changed ID would silently use another record on existing boards.
     ids = kit / "include_lib/system/syscfg_id.h"
     original = ids.read_text()
@@ -386,9 +406,15 @@ def check_app(env):
         # A redirected entry point passes the layout checks but changes app_main.o.
         task.write_text(original)
         core = sdk / "include_lib/system/app_core.h"
-        core.write_text("#define start_app start_app_v2\n" + core.read_text())
+        original = core.read_text()
+        core.write_text("#define start_app start_app_v2\n" + original)
         result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
-        assert result.returncode and b"app.sdk.o differ" in result.stdout, result.stdout
+        assert result.returncode and b"app_main.sdk.o differ" in result.stdout, result.stdout
+
+        # A registration in another section would never reach the application registry.
+        core.write_text(original.replace('section(".app")', 'section(".other")'))
+        result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
+        assert result.returncode and b"idle.sdk.o differ" in result.stdout, result.stdout
 
 
 def main():

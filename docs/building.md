@@ -88,12 +88,14 @@ For a standalone build keep `si/` and `tools/toolchain.env` together. Set
 `F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
 and venv interpreter.
 
-Only `check-sdk-app` compiles [app_main.c](../si/apps/gamepad/app_main.c)
-with JieLi's `app_core.h` and `task.h`. The firmware keeps SI's application,
-task and event headers. Event handlers take a pointer, so check the
-[event layout](../si/sdk/include_lib/system/event.h) separately.
-SI and Earphone 0.2.1 use 20 bytes with `consumed` at offset 1.
-AC63 0.4.0 through 2.4.0 use 24 bytes with `consumed` at offset 2.
+`check-sdk-app` compares the [task table](../si/apps/gamepad/app_main.c),
+[idle app registration](../si/apps/gamepad/idle.c) and HCI command table.
+Only the [command table](../si/sdk/btstack/commands.c) uses the SDK's
+`btstack/bluetooth.h` in firmware builds when available.
+The firmware keeps SI's [event layout](../si/sdk/include_lib/system/event.h).
+SI, Earphone 0.2.1 and Soundbox 0.0.6 each use 20 bytes. Offsets of
+`consumed`, key action and key value are 1/9/10, 1/8/9 and 2/10/11,
+respectively. AC63 0.4.0 through 2.4.0 use 24 bytes and offsets 2/10/12.
 
 Keep [gamepad record IDs](../si/apps/gamepad/include/records.h) when updating.
 Earphone uses 104 for system volume and 93 for DAC trim. SI stores paired

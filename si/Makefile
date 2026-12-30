@@ -117,7 +117,7 @@ endif
 # Keep the same public include path for applications and the SDK itself.
 # Only the SDK compilation rule adds the directories with private headers.
 PUBLIC_INCLUDES := $(JIELI_FLAGS) -iquote $(abspath $(PLATFORM))/include_lib
-CFLAGS := $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
+CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \
           -isystem $(realpath $(BIN)../include)
