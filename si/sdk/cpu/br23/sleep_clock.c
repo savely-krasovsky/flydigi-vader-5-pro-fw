@@ -111,7 +111,20 @@ INTERRUPT void rc_timer_irq(void)
     rc_timer_enable(true);
 }
 
-const RcClock *rc_clock(void)
+int32_t low_power_trace_drift(uint32_t usec)
 {
-    return &rc_state;
+    if (!rc_state.enabled)
+        return 0;
+
+    /* The LRCT measures PLL cycles over a group of RC periods. */
+    unsigned periods = RC_PERIODS << rc_state.source;
+    unsigned hz = rc_state.frequency;
+    unsigned group_us = periods * 1000000u;
+    uint32_t groups = (uint64_t)hz * usec / group_us;
+    uint32_t expected = (uint64_t)periods * PLL_HZ / hz;
+    int32_t drift = (int32_t)((rc_state.period - expected) * groups) / (PLL_HZ / 1000000);
+
+    /* SI counts whole 12.5 ms intervals before applying the 2.5 us bias. */
+    uint32_t intervals = usec / 12500;
+    return (int32_t)(drift - (intervals - 2.5));
 }

@@ -1425,6 +1425,10 @@ def test_sleep_clock(elf, app):
                     elapsed = pair.call("radio_elapsed", usec, result=True)
                     if source or not enabled:
                         require(elapsed == (usec + phase//12) & 0xFFFFFFFF, "Untrimmed phase")
+                    if not source:
+                        drift = pair.rebuilt.call("low_power_trace_drift", usec)
+                        require(drift == (elapsed - usec - phase//12) & 0xFFFFFFFF,
+                                "RC drift before adding the radio phase")
     for i in range(2):
         slot = pair.call("le_slot_open", result=True, budget=20000)
         client = pair.call("radio_power_register", slot, PAYLOAD, result=True)
