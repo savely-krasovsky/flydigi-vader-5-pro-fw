@@ -305,6 +305,12 @@ static void close_analog_gates(void)
     PLL_CONTROL1 &= ~PLL_CONTROL1_ADC;
 }
 
+/* Timer3 clocks the scan, but the ADC keeps its low-priority user timer. */
+static void adc_idle(void *argument)
+{
+    (void)argument;
+}
+
 void adc_init(void)
 {
     close_analog_gates();
@@ -320,7 +326,7 @@ void adc_init(void)
     adc_sample(AD_CH_VBAT);
     adc_state.result = 1;
     request_irq(IRQ_ADC, 0, adc_isr, 0);
-    timer_user_start();
+    usr_timer_add(NULL, adc_idle, HIGH_TICK_MS, 0);
 
     int bus = clk_get("lsb");
     request_irq(IRQ_TIMER3, 3, adc_timer_irq, 0);

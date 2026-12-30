@@ -42,8 +42,7 @@ $(DRIVER_OUT)/adc.o: $(DRIVER_OUT)/cpu/br23/adc_api.c $(DRIVER_OUT)/include_lib/
 $(DRIVER_OUT)/br23_shared.o: compat/br23_shared.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
 	$(PORT_CC) $(ADC_INCLUDES) -c $< -o $@
 $(DRIVER_OUT)/charge.o: $(DRIVER_OUT)/cpu/br23/charge.c
-	$(BR23_BUILD) $(BR23_CPU) -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write \
-	    -Dusr_timer_del=timer_high_cancel $(BR23_OBJECT)
+	$(BR23_BUILD) $(BR23_CPU) -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_charge.o: compat/br23_charge.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
 

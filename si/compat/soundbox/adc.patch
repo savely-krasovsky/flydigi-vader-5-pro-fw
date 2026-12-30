@@ -149,7 +149,7 @@
 @@ -259,2 +299,16 @@
 
 +/* The user timer stays registered but Timer3 now clocks the scan. */
-+void adc_idle(void *priv)
++static void adc_idle(void *priv)
 +{
 +    (void)priv;
 +}

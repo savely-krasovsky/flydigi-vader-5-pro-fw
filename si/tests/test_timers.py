@@ -14,16 +14,26 @@ def test_timer_lists_and_sleep_vote(elf):
     for head in (HIGH, NORMAL, USER):
         assert si.read(head, "2I") == (head, head)
     si.prepare()
-    si.call("timer_user_start")
+    user_id = si.call("usr_timer_add", 0x55, HANDLER, 4, 0)
     user, = timers(si, USER)
     assert si.call("timer_high_idle") == 1
-    poll = si.call("timer_high_poll", HANDLER)
+    assert user_id == si.read(user + field("Timer.id"), "H")[0] != 0
+    # A charger timer can reuse the user ID after the 16-bit counter wraps.
+    si.write(SEQUENCE, "H", user_id - 1)
+    poll = si.call("usr_timer_add", 0, HANDLER, 2, 1)
+    assert poll == user_id
+    si.write(HIGH_TICKS, "I", 12)
+    si.call("timer_high_dispatch")
+    assert si.events == [(0, 0), (0x55, 0)]
     assert si.call("timer_high_idle") == 0
-    si.call("timer_high_cancel", poll)
+    si.call("usr_timer_del", poll)
     si.call("timer_high_dispatch")
     assert si.call("timer_high_idle") == 1
     assert list(timers(si, USER)) == [user]
-    si.call("timer_user_cancel", si.read(user + field("Timer.id"), "H")[0])
+    si.write(HIGH_TICKS, "I", 14)
+    si.call("timer_high_dispatch")
+    assert si.events == [(0x55, 0)]
+    si.call("timer_user_cancel", user_id)
     si.call("timer_high_dispatch")
     assert list(timers(si, USER)) == []
 
@@ -31,7 +41,7 @@ def test_timer_lists_and_sleep_vote(elf):
 def test_lifetime(elf):
     si = Timers(elf=elf)
     si.prepare()
-    first = si.call("timer_high_poll", HANDLER)
+    first = si.call("usr_timer_add", 0, HANDLER, 2, 1)
     si.call("timer_high_once", 7, HANDLER, 5)
     si.call("timer_high_once", 8, HANDLER, 4)
     a, b, c = timers(si, HIGH)
@@ -45,7 +55,7 @@ def test_lifetime(elf):
     si.call("timer_high_dispatch")
     assert si.events == [(0, 0), (7, 0), (8, 0)]
     assert list(timers(si, HIGH)) == [a]
-    si.call("timer_high_cancel", first)
+    si.call("usr_timer_del", first)
     assert si.call("timer_high_idle") == 0
     si.call("timer_high_dispatch")
     assert si.call("timer_high_idle") == 1
@@ -56,7 +66,7 @@ def test_collision(elf):
     si.prepare()
     for i in range(3):
         si.write(SEQUENCE, "H", 65535)
-        assert si.call("timer_high_poll", HANDLER) == (HANDLER & 65535) + i
+        assert si.call("usr_timer_add", 0, HANDLER, 2, 1) == (HANDLER & 65535) + i
 
 
 def test_post_to_owner(elf):

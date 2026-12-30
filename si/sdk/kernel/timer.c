@@ -19,29 +19,23 @@ uint32_t timer_high_add(void *argument, TimerCallback callback, uint32_t ms, uns
     return timer ? timer_enqueue(timer, &timer_queues.high) : 0;
 }
 
-uint16_t timer_high_poll(TimerCallback callback)
+uint16_t usr_timer_add(void *argument, TimerCallback callback, uint32_t ms, uint8_t priority)
 {
     trace_caller();
-    return (uint16_t)timer_high_add(NULL, callback, HIGH_TICK_MS, 0);
+    if (priority)
+        return (uint16_t)timer_high_add(argument, callback, ms, 0);
+    Timer *timer = new_high_timer(argument, callback, ms, 0);
+    return timer ? timer_enqueue(timer, &timer_queues.user) : 0;
 }
 
-void timer_high_cancel(uint16_t id)
+void usr_timer_del(uint16_t id)
 {
     timer_mark_cancelled(&timer_queues.high, id);
 }
 
-/* The user queue has a timer that does nothing. It does not keep the board
- * awake, as only the high queue does. */
-static void user_tick(void *argument)
+void timer_user_cancel(uint16_t id)
 {
-    (void)argument;
-}
-
-void timer_user_start(void)
-{
-    Timer *timer = new_high_timer(NULL, user_tick, HIGH_TICK_MS, 0);
-    if (timer)
-        timer_enqueue(timer, &timer_queues.user);
+    timer_mark_cancelled(&timer_queues.user, id);
 }
 
 uint8_t timer_high_idle(void)

@@ -22,7 +22,7 @@ static void input_present(void)
     charge_input_power(1);
     charger_state.online = 1;
     charger_state.input_samples = 0;
-    timer_high_cancel(charger_state.input_timer);
+    usr_timer_del(charger_state.input_timer);
     charger_state.input_timer = 0;
     if (charger_state.input_state & PRESENT)
         return;
@@ -40,7 +40,7 @@ static void input_absent(void)
 {
     charger_state.online = 0;
     charger_state.off_samples = 0;
-    timer_high_cancel(charger_state.input_timer);
+    usr_timer_del(charger_state.input_timer);
     charger_state.input_timer = 0;
     if (charger_state.input_state & ABSENT)
         return;
@@ -63,7 +63,7 @@ static void input_keep(void)
     charger_state.online = 1;
     charge_input_power(0);
     charger_state.keep_samples = 0;
-    timer_high_cancel(charger_state.input_timer);
+    usr_timer_del(charger_state.input_timer);
     charger_state.input_timer = 0;
     if (charger_state.input_state & KEEP)
         return;
@@ -120,7 +120,7 @@ static void charge_full_detect_pre(void *argument)
             charger_state.full_samples++;
         } else {
             charger_state.full_samples = 0;
-            timer_high_cancel(charger_state.full_timer);
+            usr_timer_del(charger_state.full_timer);
             charger_state.full_timer = 0;
             charger_notify(CHARGE_FULL);
         }
@@ -128,7 +128,7 @@ static void charge_full_detect_pre(void *argument)
         charger_state.full_samples = 0;
         if (charger_state.full_retry) {
             charger_state.full_retry = 0;
-            timer_high_cancel(charger_state.full_timer);
+            usr_timer_del(charger_state.full_timer);
             charger_state.full_timer = 0;
             chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 1);
             chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 1);
@@ -141,13 +141,13 @@ static void charge_full_detect_pre(void *argument)
 void sub_wakeup_isr(void)
 {
     if (!charger_state.input_timer)
-        charger_state.input_timer = timer_high_poll(ldo5v_detect);
+        charger_state.input_timer = usr_timer_add(NULL, ldo5v_detect, HIGH_TICK_MS, 1);
 }
 
 void charge_wakeup_isr(void)
 {
     if (!charger_state.full_timer)
-        charger_state.full_timer = timer_high_poll(charge_full_detect_pre);
+        charger_state.full_timer = usr_timer_add(NULL, charge_full_detect_pre, HIGH_TICK_MS, 1);
 }
 
 uint8_t get_charge_online_flag(void)

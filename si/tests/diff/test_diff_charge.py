@@ -209,7 +209,7 @@ def compare_cancellation(pair):
             device.events.append((timer, device.read(INPUT_TIMER, "2I"),
                                   device.read(controller("off_samples"), "4H")))
 
-        device.hook("timer_high_cancel", cancel)
+        device.hook("usr_timer_del", cancel)
 
     for device in pair.both:
         observe(device)

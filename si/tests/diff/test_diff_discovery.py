@@ -9,7 +9,7 @@ from test_diff_classic_clock import CLOCK, fire
 from test_diff_classic_start import ControllerPort, STATE, start
 from test_diff_exchange import ALLOCATED, BASE, EXCHANGE, FLAGS
 from test_diff_le import RadioPair, list_entries, variables
-from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
+from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, start_adc_timer, timers
 
 DATA, DESCRIPTOR = 0x18300, 0x18400
 INFO, REQUEST, CONNECTIONS = at("hci_info"), at("page_request"), at("connections")
@@ -206,7 +206,7 @@ def test_reset(elf, app):
                 cpu.store(item + field("Page.remote.peer.address"), PEER)
                 cpu.write(item + field("Page.complete"), "I", cpu.at("lmp_page_complete"))
         pair.call("activity_add", item+activity)
-    pair.call("timer_user_start")
+    start_adc_timer(pair)
     timer, = timers(pair.factory, USER)
     timer_id, = pair.factory.read(timer + field("Timer.id"), "H")
     for cpu in pair.both:
@@ -225,7 +225,7 @@ def test_reset(elf, app):
 
     # The public close operation may run twice before the timer task
     # processes the first cancellation.
-    pair.call("timer_user_start")
+    start_adc_timer(pair)
     timer, = timers(pair.factory, USER)
     timer_id, = pair.factory.read(timer + field("Timer.id"), "H")
     for cpu in pair.both:

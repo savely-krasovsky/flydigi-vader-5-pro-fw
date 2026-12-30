@@ -14,6 +14,5 @@ void timer_cancel_once(uint16_t id);
 void timer_set_argument(uint16_t id, void *argument);
 
 uint32_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms);
-void timer_user_cancel(uint16_t id);
 
 #endif

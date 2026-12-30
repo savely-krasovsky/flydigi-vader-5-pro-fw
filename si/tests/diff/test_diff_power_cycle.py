@@ -87,7 +87,7 @@ def test_power_cycle(elf, app):
                 for slot in (controller("input_timer"), controller("full_timer")):
                     timer, = device.read(slot, "I")
                     if timer:
-                        device.call("timer_high_cancel", timer)
+                        device.call("usr_timer_del", timer)
                         device.write(slot, "I", 0)
                 device.call("timer_high_dispatch")
     pair.check("wake timer cleanup")

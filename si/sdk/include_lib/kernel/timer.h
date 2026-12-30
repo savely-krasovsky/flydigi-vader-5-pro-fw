@@ -24,12 +24,14 @@ _Static_assert(sizeof(StaticTimer) == 16 && offsetof(StaticTimer, deadline) == 1
         .interval = (ms),                                                                          \
     }
 
-/* The high timer service returns the ID in a word. The polling adapter
- * explicitly narrows it for callers with a 16-bit timer ID. */
+/* Both queues run on Timer1. Only priority 1 prevents sleep. */
+uint16_t usr_timer_add(void *argument, TimerCallback callback, uint32_t ms, uint8_t priority);
+/* SI can reuse the same ID in both queues. usr_timer_del cancels priority 1,
+ * timer_user_cancel cancels priority 0. */
+void usr_timer_del(uint16_t id);
+void timer_user_cancel(uint16_t id);
+
 uint32_t timer_high_add(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
-uint16_t timer_high_poll(TimerCallback callback);
-void timer_high_cancel(uint16_t id);
-void timer_user_start(void);
 uint8_t timer_high_idle(void);
 
 #endif

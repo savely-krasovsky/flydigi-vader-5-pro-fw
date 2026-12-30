@@ -10,7 +10,7 @@ from pointers import LinkedAddress
 from test_diff_memory import MemoryPair
 from timers import (COUNTERS, HANDLER, HIGH, HIGH_TICKS, LINE, MESSAGE, NAME, NORMAL, POOL,
                     PRESCALER, READY, SEQUENCE, TIMER_RAM, USER, WINDOWS, TaskTimers, Timers,
-                    bind_timers, start_timer_clock, timers)
+                    bind_timers, start_adc_timer, start_timer_clock, timers)
 
 # The cancelled bit is the lowest one above the 24-bit interval.
 CANCELLED = field("Timer.cancelled") + 3
@@ -48,7 +48,9 @@ def test_timers(elf, app):
         for device in pair.both:
             device.write(SEQUENCE, "H", 0xFFFE)
             device.write(HIGH_TICKS, "I", now)
-        first = pair.call("timer_high_poll", HANDLER, result=True)
+        # The factory passes the callback alone. The SDK also takes a context and priority.
+        first = pair.call("usr_timer_add", LinkedAddress(HANDLER, 0), HANDLER, 2, 1,
+                          stage="timer_high_poll", result=True)
         second = pair.call("timer_high_once", 0x55, HANDLER, 7, result=True)
         require((first, second) == (65535, HANDLER & 65535), "Timer ID at wrap")
         for device in pair.both:
@@ -56,17 +58,23 @@ def test_timers(elf, app):
         duplicate = pair.call("timer_high_add", 42, HANDLER, 8, 0, result=True)
         require(duplicate == second + 1, "Collision after wrap")
         pair.call("timer_high_add", 0, 0, 1, 1, result=True)
-        pair.call("timer_user_start")
+        # Both IDs can be active. The charger must cancel only its own timer.
+        for device in pair.both:
+            device.write(SEQUENCE, "H", first - 1)
+        start_adc_timer(pair)
         user, = timers(pair.factory, USER)
         user_id, = pair.factory.read(user + field("Timer.id"), "H")
+        require(user_id == first, "Per-queue timer ID")
         for step in range(13):
             for device in pair.both:
                 device.write(HIGH_TICKS, "I", (now + step) & 0xFFFFFFFF)
             if step == 7:
-                pair.call("timer_high_cancel", first)
+                pair.call("usr_timer_del", first)
+            if step == 8:
+                require(list(timers(pair.factory, USER)) == [user], "Stopped the wrong timer")
             if step == 9:
                 for timer_id in (0, second, duplicate):
-                    pair.call("timer_high_cancel", timer_id)
+                    pair.call("usr_timer_del", timer_id)
             if step == 11:
                 pair.call("timer_user_cancel", user_id)
             pair.call("timer_high_dispatch")
@@ -105,9 +113,12 @@ def check_exhaustion(pair):
         reject(device)
     previous = [[cpu.load(base, length) for base, length in WINDOWS] for cpu in pair.both]
     for name, args in (("timer_high_add", (1, HANDLER, 17, 1)), ("timer_once", (2, HANDLER, 3)),
-                       ("timer_add", (3, HANDLER, 23)), ("timer_user_start", ())):
-        value = pair.call(name, *args, result=bool(args))
-        require(not args or value == 0, f"{name} returned a timer after allocation failure")
+                       ("timer_add", (3, HANDLER, 23)), ("usr_timer_add", ())):
+        if args:
+            require(pair.call(name, *args, result=True) == 0,
+                    f"{name} returned a timer after allocation failure")
+        else:
+            start_adc_timer(pair)
         for device, snapshot in zip(pair.both, previous, strict=True):
             require(device.events == [(size("Timer"), 0)],
                     f"{name} allocation under the timer lock")

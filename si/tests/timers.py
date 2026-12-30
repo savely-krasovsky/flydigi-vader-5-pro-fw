@@ -44,11 +44,16 @@ def bind_timers(pair, *, callbacks, owners):
             action = pair.factory.physical(timer + field("Timer.callback"))
             owner = pair.factory.physical(timer + field("Timer.task"))
             if head == USER:
-                pair.bind_pointer(action, "user_tick")
+                pair.bind_pointer(action, "adc_idle")
             elif callback in callbacks:
                 pair.bind_pointer(action, callbacks[callback])
             for original, symbol in owners.items():
                 pair.bind_pointer(owner, symbol)
+
+
+def start_adc_timer(pair):
+    # The factory specializes the low-priority registration to this ADC callback.
+    pair.call("usr_timer_add", 0, pair.address("adc_idle"), 2, 0, stage="timer_user_start")
 
 
 def setup(device):

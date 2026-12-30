@@ -149,11 +149,6 @@ uint32_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms)
     return timer_high_add(argument, callback, ms, 1);
 }
 
-void timer_user_cancel(uint16_t id)
-{
-    timer_mark_cancelled(&timer_queues.user, id);
-}
-
 /* Wait for a post in progress, then remove the call from the mailbox. The
  * timer task frees the record on its next pass. */
 static void cancel(uint16_t id)
