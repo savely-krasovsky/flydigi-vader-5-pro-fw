@@ -70,9 +70,14 @@ static inline void report_status(Mapper *mapper, FlashplayState *flashplay)
     flashplay_status(mapper, flashplay, id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
 }
 
+_Static_assert(FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
+               "Flashplay selector, Main serial number and checksum");
+
 static void send_serial(FlashplayState *flashplay, uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
-    __builtin_memcpy(serial, profile_serial_reply, FLASHPLAY_SERIAL_SIZE);
+    /* The reply starts as the request does. */
+    static const uint8_t start[FLASHPLAY_SERIAL_SIZE] = {FLASHPLAY_READ_IDENTITY, IDENTITY_SERIAL};
+    __builtin_memcpy(serial, start, FLASHPLAY_SERIAL_SIZE);
     memcpy(serial + 2, main_serial(), SERIAL_SIZE);
     serial[FLASHPLAY_SERIAL_SIZE - 1] = checksum(serial, FLASHPLAY_SERIAL_SIZE - 1);
     flashplay_send(flashplay, serial, FLASHPLAY_SERIAL_SIZE);

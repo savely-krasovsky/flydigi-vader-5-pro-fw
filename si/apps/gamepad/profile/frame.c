@@ -34,7 +34,9 @@ static Mapping mapping = {
                 [6 ... BUTTON_BINDINGS - 1] = {.source = UNBOUND, .type = UNBOUND}},
     .steps = {[0 ... STEP_COUNT - 1] = {.type = UNBOUND, .x = UNBOUND}}};
 
-uint8_t feedback_ticks, feedback_left, feedback_right;
+/* The levels of the motors that a feedback binding asked for, and for how
+ * many frames more. */
+static uint8_t feedback_ticks, feedback_left, feedback_right;
 
 static inline void clear_feedback(void)
 {

@@ -73,6 +73,4 @@ void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashpla
 void flashplay_send(FlashplayState *flashplay, const uint8_t *data, unsigned length);
 void flashplay_send_direct(Mapper *mapper, FlashplayState *flashplay);
 
-extern const uint8_t profile_serial_reply[16];
-
 #endif

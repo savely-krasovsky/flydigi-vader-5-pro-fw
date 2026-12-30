@@ -145,11 +145,6 @@ void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashpla
     }
 }
 
-_Static_assert(FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
-               "Flashplay selector, Main serial number and checksum");
-
-const uint8_t profile_serial_reply[16] = {FLASHPLAY_READ_IDENTITY, IDENTITY_SERIAL};
-
 void flashplay_status(Mapper *mapper, FlashplayState *flashplay, const uint8_t *id, uint8_t level,
                       uint8_t major, uint8_t minor)
 {
