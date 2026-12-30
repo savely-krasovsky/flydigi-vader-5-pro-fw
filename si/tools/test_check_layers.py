@@ -229,18 +229,18 @@ def check_jieli_headers():
             expect({name: f'#include "{path}"\n#include <{path}>\n'},
                    (f"{relative}:1:", "no header on the include path"),
                    (f"{relative}:2:", check_layers.PATH_RULE))
-    expect({"include_lib/driver/cpu/br23/asm/spi.h": "#include <stdint.h>\n",
-            "include_lib/system/init.h": "#include <stddef.h>\n",
+    expect({board: '#include "system/generic/typedef.h"\n'}, (f"{board}:1:", check_layers.API_RULE))
+    expect({"include_lib/base/jieli.h": '#include "system/generic/typedef.h"\n',
             "include_lib/system/task.h": "#include <stdint.h>\n",
             "include_lib/system/os/os_api.h": "void os_time_dly(int time_tick);\n",
             "kernel/task.c": '#include "system/os/os_api.h"\n',
             "apps/gamepad/user.c": '#include "system/os/os_api.h"\n',
-            "include_lib/system/syscfg_id.h": "#define CFG_BT_NAME 101\n",
             "storage/router.c": '#include "system/syscfg_id.h"\n',
             "kernel/task_config.c": '#include "system/task.h"\n',
             board: '#include "driver/cpu/br23/asm/spi.h"\n#include "system/init.h"\n',
             "lib/curve.c": '#include <sys/types.h>\n#include "uECC.h"\n'})
-    print("Only the adapters import JieLi headers directly")
+    expect({"driver/cpu/br23/asm/spi.h": ""}, ("driver/cpu/br23/asm/spi.h:", "same include path"))
+    print("Only the BR23 port uses private JieLi headers")
 
 
 def check_command_line():

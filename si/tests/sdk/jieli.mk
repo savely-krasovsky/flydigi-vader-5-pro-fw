@@ -1,10 +1,7 @@
-# Stock BR23 releases share a subset of the SI interfaces. Import those
-# headers explicitly. All other names keep the SI definitions, even when
-# the distribution has an unrelated header with the same name.
 JIELI_HEADERS := $(JIELI)/include_lib
 KIT_INPUTS := $(JIELI_HEADERS)
 BR23_HEADERS := $(JIELI_HEADERS)/driver/cpu/br23
-REQUIRED := $(addprefix $(BR23_HEADERS)/asm/,gpio.h spi.h charge.h clock.h power_interface.h) \
+REQUIRED := $(addprefix $(BR23_HEADERS)/asm/,gpio.h spi.h charge.h clock.h power_interface.h efuse.h) \
             $(JIELI_HEADERS)/btctrler/hci_transport.h $(JIELI_HEADERS)/system/init.h \
             $(JIELI_HEADERS)/system/generic/typedef.h $(JIELI_HEADERS)/system/syscfg_id.h
 MISSING := $(filter-out $(wildcard $(REQUIRED)),$(REQUIRED))
@@ -14,24 +11,6 @@ endif
 ifeq ($(wildcard $(PLATFORM)/kernel/reset.S),)
 $(error A JieLi distribution needs the reconstructed SI platform in $(PLATFORM))
 endif
-
-# The adapter includes the original declaration with angle brackets. This
-# skips the SI include paths even when both headers share a relative name.
-JIELI_SYSTEM := -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
-                -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
-JIELI_FLAGS := -iquote $(CURDIR)/tests/sdk/include_lib -I$(CURDIR)/tests/sdk -I$(abspath $(PLATFORM))/include $(JIELI_SYSTEM)
-
-# Only the command table can use the vendor event macros and target types.
-# Earphone 0.2.1 lacks bluetooth.h and keeps the SI descriptor.
-ifneq ($(wildcard $(JIELI_HEADERS)/btstack/bluetooth.h),)
-$(OUT)/sdk/btstack/commands.o: private PUBLIC_INCLUDES := \
-    $(JIELI_SYSTEM) -idirafter $(abspath $(PLATFORM))/include_lib
-endif
-
-# -idirafter marks the original SDK headers as system headers. Include
-# them in dependency files so a change to a board declaration rebuilds SI.
-DEPFLAGS := -MD -MP
-BOARD_ABI := $(OUT)/tests/sdk/board.o
 
 ifneq ($(SDK_HEADERS_ONLY),1)
 # AC63 moved the BR23 archives to cpu/br23 in 2.0. After an upgrade in

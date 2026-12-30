@@ -58,7 +58,7 @@ SDK_INCLUDES = -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
 check-board-abi: tests/sdk/board.c tests/sdk/clock.c tests/sdk/application.c
-	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -fsyntax-only $^
+	$(BOARD_CC) -I. $(PUBLIC_INCLUDES) -fsyntax-only $^
 check-sdk-headers: tests/sdk/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@for header in spi charge clock adc_api efuse power_interface; do \
@@ -72,7 +72,7 @@ check-sdk-charge: $(APP)/board/br23/charge.c
 check-sdk-clock: tests/sdk/clock.c
 $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	@mkdir -p $(OUT)/board-check
-	$(BOARD_CC) -I$(PLATFORM)/include_lib -c $< -o $(OUT)/board-check/$*.o
+	$(BOARD_CC) $(PUBLIC_INCLUDES) -c $< -o $(OUT)/board-check/$*.o
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
 
@@ -135,7 +135,7 @@ check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(
            $(if $(PREBUILT),,check-sdk check-package)))
 check-sdk:
 	$(if $(PREBUILT),$(error check-sdk needs the SI platform sources))
-	SI_PLATFORM="$(abspath $(PLATFORM))" $(PYTHON) -B tools/test_sdk_build.py
+	SI_PLATFORM="$(abspath $(PLATFORM))" SI_SOUNDBOX="$(SOUNDBOX)" $(PYTHON) -B tools/test_sdk_build.py
 
 EXPORT_TOOLS := PI32_CLANG="$(abspath $(PI32_CLANG))" \
                 PYTHON="$(if $(findstring /,$(PYTHON)),$(abspath $(PYTHON)),$(PYTHON))"
@@ -168,14 +168,13 @@ check-package: $(OUT)/si.bin sdk
 	    vendor="$$kit/include_lib/liba/br23"; \
 	    set -- "$$vendor"/*.a; test "$$#" = 2; \
 	    for lib in $(VENDOR_LIBS); do cmp "$$lib" "$$vendor/$${lib##*/}"; done; \
-	    find "$$kit/include_lib" -name '*.h' | while read -r header; do \
-	        $(BOARD_CC) -iquote "$$kit/include_lib" -Wall -Wextra -Werror \
+	    find "$$kit/include_lib" -path "$$kit/include_lib/jieli" -prune -o -name '*.h' -print | while read -r header; do \
+	        $(BOARD_CC) $(call sdk_headers,$$kit/include_lib,$$kit/include_lib/jieli) -Wall -Wextra -Werror \
 	            -include "$$header" -x c -fsyntax-only /dev/null; \
 	    done; \
 	    mkdir "$$root/old"; ln "$$kit"/liba/br23/bt*.a "$$root/old"; \
 	    touch "$$kit/include_lib/retired.h"; \
-	    (cd "$$kit"; find include_lib -name '*.h' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | \
-	        sha256sum | sed 's/  -$$/  include_lib/'; tail -n +2 liba/br23/bluetooth.sha256) \
+	    (cd "$$kit"; $(call public_id,include_lib,include_lib/jieli) | sed 's/  -$$/  include_lib/'; tail -n +2 liba/br23/bluetooth.sha256) \
 	        > "$$root/old/bluetooth.sha256"; \
 	    if $(kit_make) BT_LIB_DIR="$$root/old" -n image > "$$root/log" 2>&1; then exit 1; fi; \
 	    grep -q 'Inconsistent SI SDK' "$$root/log"; \

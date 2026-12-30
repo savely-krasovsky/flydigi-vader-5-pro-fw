@@ -1,4 +1,4 @@
-"""Exercise the BR23 archive rules and board checks without a vendor SDK."""
+"""Exercise the BR23 archive rules and board checks on isolated copies of the installed headers."""
 import hashlib
 import os
 import shutil
@@ -8,6 +8,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORM = Path(os.environ.get("SI_PLATFORM", ROOT / "si/sdk"))
+SOUNDBOX = Path(os.environ["SI_SOUNDBOX"])
+
+
+def copy_headers(kit):
+    shutil.copytree(SOUNDBOX / "include_lib", kit / "include_lib",
+                    ignore=shutil.ignore_patterns("liba", "*.a"))
 
 
 def check_archives(si, env):
@@ -43,7 +49,7 @@ def check_public_headers(si, env):
     private = si / "sdk/base/private.h"
     private.write_text("#define SDK_VALUE 1\n")
     public = si / "sdk/include_lib/base/value.h"
-    public.parent.mkdir(parents=True)
+    public.parent.mkdir(parents=True, exist_ok=True)
     public.write_text("#define PUBLIC_VALUE 2\n")
     (si / "sdk/base/list.c").write_text(
         '#include "base/private.h"\n#include "base/value.h"\nint list = SDK_VALUE + PUBLIC_VALUE;\n')
@@ -104,12 +110,14 @@ def check_prebuilt(si, env):
     # Explicitly consuming the output directory must never regenerate its manifest.
     own = ["make", "-q", "libs", "BT_LIB_DIR=out/liba/br23"]
     subprocess.run(own, cwd=si, env=env, check=True)
-    header = si / "sdk/include_lib/base/value.h"
-    saved = header.read_bytes()
-    header.write_bytes(saved + b"#define NEW_FIELD 1\n")
-    result = subprocess.run(own, cwd=si, env=env, capture_output=True)
-    assert result.returncode == 2 and b"include_lib" in result.stderr, result.stderr
-    header.write_bytes(saved)
+    for header in (si / "sdk/include_lib/base/value.h",
+                   Path(env["SOUNDBOX"]) / "include_lib/system/generic/typedef.h"):
+        saved = header.read_bytes()
+        header.write_bytes(saved + b"#define NEW_FIELD 1\n")
+        os.utime(header, (1, 1))
+        result = subprocess.run(own, cwd=si, env=env, capture_output=True)
+        assert result.returncode == 2 and b"include_lib" in result.stderr, result.stderr
+        header.write_bytes(saved)
 
     libs = (si / "out/liba/br23").rename(si.parent / "prebuilt")
     for name in ("btstack", "btctrler"):
@@ -153,7 +161,7 @@ def check_prebuilt(si, env):
 
 
 def check_vendor_headers(root, env):
-    # Build real objects against a header-only kit made from the SI declarations.
+    # Build real objects from the application and the SDK against the same kit.
     kit, out = root / "stock", root / "out"
     asm = kit / "include_lib/driver/cpu/br23/asm"
     hci = kit / "include_lib/btctrler/hci_transport.h"
@@ -167,42 +175,33 @@ def check_vendor_headers(root, env):
         out / "apps/gamepad/user_cfg.o": kit / "include_lib/system/syscfg_id.h",
         out / "sdk/btctrler/transport.o": hci,
     }
-    for header in targets.values():
-        header.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(PLATFORM / header.relative_to(kit), header)
-    # The vendor uses aliases declared by tests/sdk/asm/cpu.h. They make the
-    # compiler record the adapter directory in the debug line table.
-    spi = asm / "spi.h"
-    spi.write_text(spi.read_text().replace("uint8_t", "u8").replace("uint32_t", "u32"))
-    with hci.open("a") as f:
-        f.write("extern const hci_transport_t *hci_transport;\n")
+    copy_headers(kit)
     types = kit / "include_lib/system/generic/typedef.h"
-    types.parent.mkdir(parents=True)
-    types.write_text('#include "asm/cpu.h"\n#include "system/malloc.h"\n')
     command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", "SDK_HEADERS_ONLY=1",
                f"OUT={out}", *targets]
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
     for obj, header in targets.items():
         deps = obj.with_suffix(".d").read_text().split()
-        required = {str(header), str(types), str(ROOT / "si/tests/sdk" / header.relative_to(kit))}
+        required = {str(header), str(types), str(asm / "cpu.h"),
+                    str(kit / "include_lib/system/malloc.h")}
         assert required.issubset(deps), (obj, required.difference(deps))
-        assert os.fsencode(ROOT / "si/tests/sdk") not in obj.read_bytes(), f"Adapter path in {obj}"
+        assert os.fsencode(kit) not in obj.read_bytes(), f"Vendor path in {obj}"
     # Earphone omits bluetooth.h. When it is present, only the command table
     # should see the vendor HCI event macros.
     header = Path("include_lib/btstack/bluetooth.h")
     vendor, local = kit / header, PLATFORM / header
+    source = vendor.read_text()
+    vendor.unlink()
     table, sender = (out / f"sdk/btstack/{name}.o" for name in ("commands", "hci"))
     compile_host = [*command, table, sender]
     subprocess.run(compile_host, cwd=ROOT / "si", env=env, check=True)
     assert str(local) in table.with_suffix(".d").read_text()
-    vendor.parent.mkdir()
-    source = local.read_text()
     vendor.write_text(source)
     subprocess.run(compile_host, cwd=ROOT / "si", env=env, check=True)
     assert str(vendor) in table.with_suffix(".d").read_text()
     assert str(local) in sender.with_suffix(".d").read_text()
     # A wider opcode fits into the padding before the format pointer.
-    vendor.write_text(source.replace("uint16_t opcode", "uint32_t opcode"))
+    vendor.write_text(source.replace("uint16_t    opcode", "uint32_t    opcode"))
     os.utime(vendor, (1, 1))
     result = subprocess.run(compile_host, cwd=ROOT / "si", env=env, capture_output=True)
     assert result.returncode and b"HCI command" in result.stderr, result.stderr
@@ -225,7 +224,7 @@ def check_vendor_headers(root, env):
 
 
 def check_vendor_inputs(root, env):
-    # Inspect the exact link prerequisites without installing either SDK.
+    # Inspect the exact link prerequisites without copying vendor archives.
     def check_pair(build, *paths, error=None):
         result = subprocess.run([*build, "-f", "Makefile", "-f", "-", "pair"], cwd=ROOT / "si",
                                 env=env, text=True, capture_output=True,
@@ -334,7 +333,7 @@ def check_vendor_inputs(root, env):
     # Return to SI in two steps. Updating the toolchain for the tick leaves
     # the SPI dependency file naming headers in a directory that is gone.
     kit.rename(root / "removed")
-    asm = PLATFORM / "include_lib/driver/cpu/br23/asm"
+    asm = Path(env["SOUNDBOX"]) / "include_lib/driver/cpu/br23/asm"
     for obj, header in objects.items():
         subprocess.run([*local, obj], cwd=ROOT / "si", env=env, check=True)
         deps = obj.with_suffix(".d").read_text()
@@ -372,11 +371,8 @@ def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
         headers = Path("include_lib/driver/cpu/br23/asm")
-        shutil.copytree(PLATFORM / headers, sdk / headers)
-        transport = Path("include_lib/btctrler/hci_transport.h")
-        hci = sdk / transport
-        hci.parent.mkdir()
-        shutil.copyfile(PLATFORM / transport, hci)
+        copy_headers(sdk)
+        hci = sdk / "include_lib/btctrler/hci_transport.h"
         clock = sdk / headers / "clock.h"
         original = clock.read_text()
         relative = os.path.relpath(sdk, ROOT / "si")
@@ -398,12 +394,22 @@ def check_board(env):
         shutil.copyfile(hci, stale)
         # Packet types are passed as int, even though the H4 prefix takes one byte.
         source = hci.read_text()
-        hci.write_text(source.replace("(*handler)(int,", "(*handler)(uint8_t,"))
+        hci.write_text(source.replace("(*handler)(int packet_type", "(*handler)(u8 packet_type"))
         compare("hci_transport_t.register_packet_handler")
         hci.write_text(source)
+        efuse = sdk / headers / "efuse.h"
+        source = efuse.read_text()
+        efuse.write_text(source.replace("u16 get_vbat_trim(", "u32 get_vbat_trim("))
+        compare("get_vbat_trim")
+        efuse.write_text(source)
+        irq = sdk / headers / "hwi.h"
+        source = irq.read_text()
+        irq.write_text(source.replace("void request_irq(u8 index", "void request_irq(u16 index"))
+        compare("request_irq")
+        irq.write_text(source)
         power = sdk / headers / "power_interface.h"
         source = power.read_text()
-        power.write_text(source.replace("power_set_wvdd(uint8_t", "power_set_wvdd(uint32_t"))
+        power.write_text(source.replace("power_set_wvdd(u8", "power_set_wvdd(u32"))
         compare("power_set_wvdd")
         power.write_text(source)
         clock.write_text(original.replace("int clk_get(", "unsigned clk_get("))
@@ -463,13 +469,16 @@ def main():
     clang = Path(os.environ["PI32_CLANG"]).absolute()
     env = {"PATH": os.environ["PATH"], "PI32_CLANG": str(clang), "LC_ALL": "C"}
     with tempfile.TemporaryDirectory() as root:
-        for name in ("si/Makefile", "si/sdk.mk", "si/sdk/soundbox.mk", "tools/toolchain.env"):
+        installed = Path(root) / "soundbox"
+        copy_headers(installed)
+        env["SOUNDBOX"] = str(installed)
+        for name in ("si/Makefile", "si/sdk.mk", "tools/toolchain.env", "si/sdk/soundbox.mk",
+                     "si/sdk/include_lib/base/jieli.h"):
             path = Path(root) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, path)
         si = Path(root) / "si"
         sdk = si / "sdk"
-        (sdk / "include_lib").mkdir(parents=True)
         for name in ("sdk/base/list.c", "sdk/btstack/host.c", "sdk/btstack/hci.c", "sdk/btctrler/radio.c"):
             path = si / name
             path.parent.mkdir(exist_ok=True)
@@ -484,8 +493,8 @@ def main():
         check_vendor_headers(si.parent, env)
         check_vendor_inputs(si.parent, env)
         check_driver_sources(si.parent, env)
-    check_board(env)
-    check_app(env)
+        check_board(env)
+        check_app(env)
 
 
 if __name__ == "__main__":

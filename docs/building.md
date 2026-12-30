@@ -58,9 +58,9 @@ tar xzf si/out/br23-sdk.tar.gz -C "$kit"
 make TARGET=si SDK_ROOT="$kit/br23-sdk"
 ```
 
-Make verifies the kit against `sdk.sha256`. Rebuild it as a unit.
-`liba/br23/` holds five libraries and two startup objects. Its `support.a`
-depends on micro-ecc and the vendor controller in `include_lib/liba/br23/`.
+Make verifies the kit against `sdk.sha256`. It includes the vendor headers
+under `include_lib/jieli/` and keeps the original BR23 libraries separate
+from SI's own `liba/br23/`. Rebuild the kit as a unit.
 SDK build tests and three native tests need the sources.
 
 To reuse just the SI Bluetooth pair, run `make -C si libs` and set

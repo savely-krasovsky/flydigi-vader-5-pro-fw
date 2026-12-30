@@ -143,10 +143,11 @@ SDK_PACKAGE := $(OUT)/br23-sdk.tar.gz
 sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
 	@mkdir -p $(OUT)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
-	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23"; \
+	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23" "$$kit/include_lib/jieli"; \
 	    (cd "$(PLATFORM)" && find include_lib -name '*.h' \
 	        -exec cp --parents -t "$$kit" {} + && cp --parents -t "$$kit" linker/*.ld); \
 	    cp "$(ROM_SCRIPT)" "$$kit/linker/rom.ld"; \
+	    (cd "$(JIELI_HEADERS)" && $(header_files) -exec cp --parents -t "$$kit/include_lib/jieli" {} +); \
 	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \
 	    cp $(VENDOR_LIBS) "$$kit/include_lib/liba/br23/"; \
 	    (cd "$$kit" && $(sdk_checksums) > sdk.sha256); \

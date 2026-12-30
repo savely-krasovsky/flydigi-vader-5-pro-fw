@@ -1,5 +1,5 @@
 /* Only Soundbox charger events use this adapter. */
-#include "include/jieli_types.h"
+#include "base/jieli.h"
 #include <asm/charge.h>
 #include <asm/power_interface.h>
 #include <device/device.h>

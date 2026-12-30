@@ -30,9 +30,9 @@ enum {
     IRQ_SWITCH = 60
 };
 
-void request_irq(uint8_t source, uint8_t priority, InterruptHandler handler, uint8_t cpu);
-void local_irq_disable(void);
-void local_irq_enable(void);
+/* Supply strict prototypes for the SDK's K&R declarations and the host tests. */
+void local_irq_disable(void); // NOLINT(readability-redundant-declaration)
+void local_irq_enable(void);  // NOLINT(readability-redundant-declaration)
 int interrupt_masked(void);
 
 /* CSYNC drains the pipeline before the first access to a shared object. */

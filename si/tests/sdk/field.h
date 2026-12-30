@@ -1,5 +1,5 @@
-#ifndef SI_COMPAT_FIELD_H
-#define SI_COMPAT_FIELD_H
+#ifndef SI_SDK_FIELD_H
+#define SI_SDK_FIELD_H
 
 /* A wider field can consume padding without changing the initializer bytes.
  * The SDK's offsetof is not a C11 constant expression. */

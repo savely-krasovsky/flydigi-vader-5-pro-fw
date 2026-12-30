@@ -15,10 +15,5 @@ _Static_assert(_Generic(((hci_transport_t *)0)->send_packet,
                "HCI packet sender");
 
 extern const hci_transport_t h4_controller;
-/* JieLi declares the selected transport in its public header. SI keeps
- * this pointer private to the controller. */
-#ifndef HCI_TRANSPORT_DECLARED
-extern const hci_transport_t *hci_transport;
-#endif
 
 #endif

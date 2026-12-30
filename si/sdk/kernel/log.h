@@ -4,8 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void log_print(int level, const char *tag, const char *format, ...);
-
 /* The arguments are evaluated only if the channel is on. */
 #define BR23_LOG(level, enabled, ...)                                                              \
     do {                                                                                           \

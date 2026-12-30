@@ -54,8 +54,19 @@ SYSTEM_HEADERS = set("""
     time.h uchar.h wchar.h wctype.h sys/types.h
 """.split())
 # Only the sources compiled against Soundbox may include its private headers.
-SOUNDBOX = {"include/jieli_types.h", "cpu/br23/driver_api.c", "cpu/br23/clock_init.c",
+SOUNDBOX = {"cpu/br23/driver_api.c", "cpu/br23/clock_init.c",
             "cpu/br23/charge_event.c", "cpu/br23/spi_gpio.c", "usb/allocation.c"}
+# Public BR23 declarations supplied by the vendor SDK.
+JIELI_HEADERS = {
+    "btctrler/hci_transport.h",
+    "driver/cpu/br23/asm/charge.h",
+    "driver/cpu/br23/asm/clock.h",
+    "driver/cpu/br23/asm/gpio.h",
+    "driver/cpu/br23/asm/power_interface.h",
+    "driver/cpu/br23/asm/spi.h",
+    "system/init.h",
+    "system/syscfg_id.h",
+}
 API_RULE = "only headers in include_lib are public"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
@@ -116,12 +127,19 @@ def sources(root, sdk, layers, app):
         for path in sorted((parent / tree).rglob("*.[chS]")):
             name = path.relative_to(parent).as_posix()
             if tree == "include_lib":
+                if name.startswith("include_lib/jieli/"):
+                    continue
                 name = name.removeprefix("include_lib/")
                 public.add(name)
             if name in files:
                 duplicates.add(name)
             if layer_of(directory_of(name, layers, public), layers):
                 files[name] = path.read_text(encoding="utf-8", errors="replace")
+    for name in JIELI_HEADERS:
+        if name in files and name not in public:
+            duplicates.add(name)
+        public.add(name)
+        files.setdefault(name, "")
     return files, public, duplicates
 
 
@@ -193,6 +211,8 @@ def check(root, layers=None, mutual=None, *, sdk=None, app=APP):
             target = directory_of(included, layers, public)
             target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {path}:"
+            if not angle and (name, path) == ("base/jieli.h", "system/generic/typedef.h"):
+                continue
             if (path.startswith(("sdk/", "tests/sdk/", "include_lib/", "/"))
                     or ".." in path.split("/") or (angle and path not in SYSTEM_HEADERS and name not in SOUNDBOX)
                     or (name.startswith(app + "/") and path.startswith("apps/"))):

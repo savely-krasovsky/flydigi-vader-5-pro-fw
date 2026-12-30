@@ -170,13 +170,13 @@ void heap_release(void *allocation)
     local_irq_enable();
 }
 
-void free(void *allocation)
+void free(void *mem)
 {
-    heap_release(allocation);
+    heap_release(mem);
 }
 
-void *malloc(size_t bytes)
+void *malloc(size_t size)
 {
     trace_caller();
-    return heap_allocate(bytes);
+    return heap_allocate(size);
 }

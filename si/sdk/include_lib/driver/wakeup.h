@@ -2,6 +2,7 @@
 #define SI_WAKEUP_H
 
 #include "driver/cpu/br23/asm/gpio.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -30,8 +31,6 @@ _Static_assert(sizeof(WakeConfig) == 48 && offsetof(WakeConfig, charge) == 32, "
 
 void wake_clear(unsigned index);
 void wake_enable_pin(unsigned index);
-void power_wakeup_index_enable(uint8_t index);
-void power_wakeup_index_disable(uint8_t index);
 void wake_configure(const WakeConfig *config);
 void wake_pin_configure(uint8_t index, const WakePin *pin);
 void wake_pins_configure(const WakeConfig *config);

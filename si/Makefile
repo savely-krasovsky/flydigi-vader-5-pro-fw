@@ -22,8 +22,8 @@ OUT ?= out
 # Interface comparisons need just the candidate headers. Building an image
 # takes the complete platform, including its reset code and linker scripts.
 PLATFORM := sdk
-SOUNDBOX := $(abspath $(F5_TOOLS)/$(F5_SOUNDBOX_DIR))
-DEPFLAGS := -MMD -MP
+SOUNDBOX ?= $(abspath $(F5_TOOLS)/$(F5_SOUNDBOX_DIR))
+DEPFLAGS := -MD -MP
 SDK_HEADERS_ONLY ?= 0
 ifneq ($(SDK_HEADERS_ONLY),0)
 ifneq ($(SDK_HEADERS_ONLY),1)
@@ -93,6 +93,12 @@ else
 ROM_SCRIPT := $(PLATFORM)/linker/rom.ld
 endif
 
+JIELI_HEADERS := $(if $(PREBUILT),$(abspath $(PLATFORM))/include_lib/jieli,$(or $(JIELI),$(SOUNDBOX))/include_lib)
+ifeq ($(wildcard $(JIELI_HEADERS)/system/generic/typedef.h),)
+$(error Missing $(JIELI_HEADERS)/system/generic/typedef.h. Run tools/setup.sh or use a complete BR23 SDK)
+endif
+BOARD_ABI := $(if $(wildcard tests/sdk/board.c),$(OUT)/tests/sdk/board.o)
+
 # An archive unpacked over the same path may restore old modification times.
 # The inode change time still records the replacement. A nested output
 # directory must not make the build depend on its own stamp.
@@ -101,9 +107,12 @@ input_id = $(if $(1),$(firstword $(shell find -L $(1) -path "$(abspath $(OUT))" 
 KIT_ID := $(call input_id,$(KIT_INPUTS))
 # A shared struct can change while the names of all its accessors stay the
 # same. Rebuild both sides of the interface, even after restoring old dates.
-PUBLIC_ID := $(firstword $(shell cd "$(PLATFORM)" && find -L include_lib -name '*.h' -print0 | \
-             LC_ALL=C sort -z | xargs -0r sha256sum | sha256sum))
-TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI) $(BR23_LIB)) \
+# Hash local and vendor paths separately so a relocated kit has the same ID.
+header_files = find -L . -path ./jieli -prune -o -name '*.h'
+header_sums = (cd "$(1)" && $(header_files) -print0 | LC_ALL=C sort -z | xargs -0r sha256sum)
+public_id = { $(call header_sums,$(1)); $(call header_sums,$(2)); } | sha256sum
+PUBLIC_ID := $(firstword $(shell $(call public_id,$(PLATFORM)/include_lib,$(JIELI_HEADERS))))
+TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI_HEADERS) $(BR23_LIB)) \
                      $(KIT_ID) $(PUBLIC_ID))
 TOOLS_FILE := $(OUT)/.toolchain
 ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
@@ -136,12 +145,19 @@ APP_CONFIG := $(filter $(OUT)/$(APP)/lib_config/%,$(APP_OBJECTS))
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
-ifdef JIELI
-DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/ -fdebug-prefix-map=$(CURDIR)/tests/sdk/=tests/sdk/
-endif
+DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI_HEADERS)/=jieli/
 # Keep the same public include path for applications and the SDK itself.
 # Only the SDK compilation rule adds the directories with private headers.
-PUBLIC_INCLUDES := $(JIELI_FLAGS) -iquote $(abspath $(PLATFORM))/include_lib
+jieli_headers = -idirafter $(1) -idirafter $(1)/system -idirafter $(1)/system/generic \
+                -idirafter $(1)/driver/cpu/br23
+sdk_headers = -include $(1)/base/jieli.h -iquote $(1) $(call jieli_headers,$(2))
+PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI_HEADERS))
+
+# Only the command table imports the vendor event codes. Earphone omits this header.
+ifneq ($(wildcard $(JIELI_HEADERS)/btstack/bluetooth.h),)
+$(OUT)/sdk/btstack/commands.o: private PUBLIC_INCLUDES := \
+    $(call jieli_headers,$(JIELI_HEADERS)) -idirafter $(abspath $(PLATFORM))/include_lib
+endif
 CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \
@@ -220,25 +236,25 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 
 # clang-tidy with the project's checks. PI32v2 is not a target of clang, so it
 # reads the sources as Thumb code of the old Arm ABI, in which va_list is a
-# plain pointer as here. tools/lint.h stands in for the compiler's builtins.
+# plain pointer as here. PI32v2's size_t is unsigned long. tools/lint.h
+# stands in for the compiler's builtins.
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
 SDK_LINTED := $(SDK_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
-TIDY_FLAGS = --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
-              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(TIDY_INCLUDES) $(PUBLIC_INCLUDES) \
+TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
+              -U__SIZE_TYPE__ -D__SIZE_TYPE__='unsigned long' \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(PUBLIC_INCLUDES) \
               -include tools/lint.h -isystem $(abspath $(BIN)../include)
 LINT_TARGETS := $(addprefix lint/,$(SDK_LINTED) $(APP_SOURCES))
 $(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
 $(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
 PORT_LINT := $(addprefix lint/,$(PORT_SOURCES))
-$(PORT_LINT): private TIDY_FLAGS += -std=gnu11 -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
+PORT_TIDY_FLAGS := -std=gnu11 -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
     -DCONFIG_FREE_RTOS_ENABLE $(SB_ADC) $(SB_HEADERS) $(SB_USB)
-# PI32v2 uses unsigned long for size_t. The port compiles both declarations
-# to check types even when the SDK uses different parameter names.
-$(PORT_LINT): private TIDY_FLAGS += -U__SIZE_TYPE__ -D__SIZE_TYPE__='unsigned long'
+$(PORT_LINT): private TIDY_FLAGS += $(PORT_TIDY_FLAGS)
+# The port checks both sets of declarations even when their parameter names differ.
 $(PORT_LINT): private TIDY_CHECKS := --checks=-readability-redundant-declaration,-readability-inconsistent-declaration-parameter-name
-lint/$(PLATFORM)/cpu/br23/spi_gpio.c: private TIDY_INCLUDES := -iquote $(SB_INC)
-$(PORT_LINT): | $(SB)/.patched
+$(PORT_LINT) compile-commands: | $(if $(PORT_SOURCES),$(SB)/.patched)
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands
 lint: lint-layers $(LINT_TARGETS)
 lint-layers:
@@ -263,7 +279,9 @@ $(LINT_TARGETS): lint/%:
 lint/$(APP)/bt/sdp_database.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
 
 compile-commands:
-	@$(PYTHON) -B ../tools/compile-commands.py si $(SDK_LINTED) -- $(TIDY_FLAGS) -iquote $(PLATFORM) \
+	@$(PYTHON) -B ../tools/compile-commands.py si $(filter-out $(PORT_SOURCES),$(SDK_LINTED)) -- \
+	    $(TIDY_FLAGS) -iquote $(PLATFORM) \
+	    $(if $(PORT_SOURCES),--next $(PORT_SOURCES) -- $(TIDY_FLAGS) -iquote $(PLATFORM) $(PORT_TIDY_FLAGS)) \
 	    --next $(APP_SOURCES) -- $(TIDY_FLAGS) $(APP_INCLUDES)
 
 # Firmware-only checkouts can omit the comparison and emulator tests.

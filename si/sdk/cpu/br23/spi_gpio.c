@@ -1,5 +1,5 @@
 /* The SPI driver ignores the return values of the GPIO operations. */
-#include "include/jieli_types.h"
+#include "base/jieli.h"
 #include <asm/cpu.h>
 #include "driver/gpio.h"
 #include "driver/p33.h"

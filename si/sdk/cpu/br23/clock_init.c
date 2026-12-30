@@ -1,5 +1,5 @@
 /* Adapt the Soundbox clock and CRC setup to the SI platform. */
-#include "include/jieli_types.h"
+#include "base/jieli.h"
 #include <asm/clock.h>
 #include <asm/power_interface.h>
 #include <asm/power/p33.h>

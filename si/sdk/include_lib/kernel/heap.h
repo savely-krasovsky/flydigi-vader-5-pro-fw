@@ -7,7 +7,5 @@
 void *heap_allocate(size_t bytes);
 void heap_release(void *allocation);
 void *heap_zero(size_t bytes);
-void *malloc(size_t bytes);
-void free(void *allocation);
 
 #endif

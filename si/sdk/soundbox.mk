@@ -43,7 +43,6 @@ PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_e
                 cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 $(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
-$(OUT)/sdk/cpu/br23/spi_gpio.o: private PORT_FLAGS := -iquote $(SB_INC)
 $(OUT)/sdk/cpu/br23/clock_init.o: private PORT_FLAGS := -flto
 $(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := $(SB_USB)
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(SB)/.patched

@@ -1,5 +1,5 @@
 /* Check the IRQ and user timer declarations against the same SDK as the drivers. */
-#include "include/jieli_types.h"
+#include "base/jieli.h"
 #include <stdbool.h>
 #include <asm/hwi.h>
 #include <asm/adc_api.h>
