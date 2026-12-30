@@ -23,9 +23,15 @@
      bt_set_osc_cap(cap_l, cap_r); ///电容 0~0x0f
      return 0;
  }
-@@ -192,3 +187,5 @@
+@@ -189,9 +184,11 @@
+ #endif
+
+
 +#ifdef CONFIG_DEBUG_ENABLE
      printf("\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n");
      printf("         setup_arch %s %s \n", __DATE__, __TIME__);
      printf("\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n");
 +#endif
+
+
+     clock_dump();
