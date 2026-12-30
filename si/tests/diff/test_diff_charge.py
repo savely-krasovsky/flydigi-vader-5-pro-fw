@@ -7,7 +7,8 @@ from addresses import at
 from board import CONTROLLER, controller
 from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
 from charging import (CONFIG, Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER,
-                      LDO5V, LVCMP, SOURCE)
+                      LDO5V, LVCMP, SOURCE, poll_charge)
+from events import prepare_events
 from kernel import LOCK_DEPTH
 from machine import require
 from test_diff_memory import MemoryPair
@@ -239,6 +240,49 @@ def compare_cancellation(pair):
         require(pair.factory.events[0] == (0x42, (0, 0xABCD0042), (0, 0, 0, 0)),
                 "Full debounce state at cancellation")
         require(pair.factory.read(FULL_TIMER, "I") == (0,), "Full handle released")
+
+
+def test_restart_during_charge(elf, app):
+    # Bring both timers to their last sample. The startup probe then sees
+    # no supply, but does not discard either timer or its sample history.
+    windows = (*TIMER_RAM, *CONTROL, (CONTROLLER, 1000), *WAKE_WINDOWS)
+    pair = MemoryPair(elf, app, windows, ChargerStart)
+    bind_charger_wake(pair)
+    pair.bind_pointer(controller("charger"), BOARD_CHARGER)
+    for cpu in pair.both:
+        prepare_events(cpu)
+        cpu.write(at("timer_rate"), "I", 24000000)
+
+    def start(sample):
+        for cpu in pair.both:
+            cpu.prepare([sample] * 20, 5)
+        pair.call("charger_start", 0, BOARD_CHARGER, result=True, budget=30000)
+
+    def poll(count, events=()):
+        for _ in range(count):
+            for cpu in pair.both:
+                cpu.sample(3)  # Both comparators high.
+                poll_charge(cpu)
+                require(cpu.events == [("charge", code) for code in events], "Charger event order")
+            pair.check("charge across restart")
+            require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "Charger SPI")
+            for cpu in pair.both:
+                cpu.p33.accesses.clear()
+
+    start(3)
+    poll(25)
+    pair.call("charge_wakeup_isr")
+    for cpu in pair.both:
+        cpu.p33.regs[SOURCE] = 64
+    poll(25)
+    timers = pair.factory.read(INPUT_TIMER, "2I")
+    require(all(timers), "Both filters active before restart")
+    start(0)
+    require(pair.factory.read(ONLINE, "B") == (0,), "Offline at restart")
+    require(pair.factory.read(INPUT_TIMER, "2I") == timers, "Keep timers across restart")
+    poll(1, (4, 0, 2))  # INPUT, START and FULL share the next tick.
+    require(pair.factory.read(INPUT_TIMER, "2I") == (0, 0), "Both timers released")
+    return pair.results()
 
 
 def test_start(elf, app):

@@ -14,6 +14,17 @@ LDO5V, LVCMP, SOURCE = 0xA1, 0xA2, 0xA8
 DETECT = 32
 
 
+def poll_charge(cpu):
+    cpu.write(HIGH_TICKS, "I", cpu.read(HIGH_TICKS, "I")[0] + 1)
+    cpu.call("timer_high_dispatch", budget=20000)
+    notifications = list(cpu.events)
+    while event := take_event(cpu):
+        kind, tag, code, value = event
+        require((kind, tag, value) == (4, 0x43484700, 0), "Invalid charger event")
+        notifications.append(("charge", code))
+    cpu.events[:] = notifications
+
+
 class Charging(Board):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -29,14 +40,7 @@ class Charging(Board):
             super().p33_access(op, address, value)
 
     def poll(self):
-        self.write(HIGH_TICKS, "I", self.read(HIGH_TICKS, "I")[0] + 1)
-        self.call("timer_high_dispatch", budget=20000)
-        notifications = list(self.events)
-        while event := take_event(self):
-            kind, tag, code, value = event
-            require((kind, tag, value) == (4, 0x43484700, 0), "Invalid charger event")
-            notifications.append(("charge", code))
-        self.events[:] = notifications
+        poll_charge(self)
 
     def link(self, flags=0, state=0):
         self.write(controller("flags"), "I", flags)
