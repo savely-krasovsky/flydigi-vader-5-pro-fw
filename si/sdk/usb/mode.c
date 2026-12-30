@@ -20,23 +20,23 @@ static void disconnect(uint8_t port)
 {
     unsigned dm = USB_DM + 2 * port, dp = USB_DP + 2 * port;
     gpio_input(dm);
-    gpio_pullup(dm, false);
-    gpio_pulldown(dm, false);
-    gpio_digital(dm, false);
+    gpio_set_pull_up(dm, false);
+    gpio_set_pull_down(dm, false);
+    gpio_set_die(dm, false);
 
     gpio_input(dp);
-    gpio_pullup(dp, false);
-    gpio_pulldown(dp, false);
-    gpio_digital(dp, false);
+    gpio_set_pull_up(dp, false);
+    gpio_set_pull_down(dp, false);
+    gpio_set_die(dp, false);
 
     os_time_dly(DISCONNECT_TICKS);
-    gpio_digital(dm, true);
-    gpio_digital(dp, true);
+    gpio_set_die(dm, true);
+    gpio_set_die(dp, true);
     mass_stop();
     usb_clr_intr_txe(0, -1);
     usb_clr_intr_rxe(0, -1);
-    gpio_digital(dm, true);
-    gpio_digital(dp, true);
+    gpio_set_die(dm, true);
+    gpio_set_die(dp, true);
     usb_phy_stop();
     usb_release(port);
 }
@@ -49,8 +49,8 @@ void usb_mode(uint8_t port, unsigned classes)
     }
     usb_select_classes(port, classes);
     usb_config(port);
-    gpio_digital(USB_DM + 2 * port, true);
-    gpio_digital(USB_DP + 2 * port, true);
+    gpio_set_die(USB_DM + 2 * port, true);
+    gpio_set_die(USB_DP + 2 * port, true);
     usb_phy_start();
     /* All DMA channels start on the control endpoint buffer. */
     for (unsigned endpoint = 0; endpoint <= USB_ENDPOINTS; endpoint++)

@@ -63,7 +63,7 @@ $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 
 # Import only the BR23 drivers and kernel services used by SI.
 SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o memory.o circular_buf.o ASCII_lib.o device_api.o)
-SB_CPU_OBJECTS := $(addprefix $(SB)/,p33.o efuse.o usb.o)
+SB_CPU_OBJECTS := $(addprefix $(SB)/,p33.o efuse.o gpio.o usb.o)
 SB_RADIO := $(addprefix $(SB)/,RF.o analog.o)
 $(SB_SYSTEM_OBJECTS): $(SB_LIB)/system.a
 $(SB_CPU_OBJECTS): $(SB_LIB)/cpu.a

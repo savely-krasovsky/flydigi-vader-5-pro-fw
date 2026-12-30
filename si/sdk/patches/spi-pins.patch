@@ -1,13 +1,32 @@
 --- a/cpu/br23/spi.c
 +++ b/cpu/br23/spi.c
-@@ -109,4 +109,6 @@
+@@ -109,4 +109,7 @@
  };
 
 +extern const u8 spi_output_only_group[SPI_MAX_HW_NUM];
++extern void gpio_direction(unsigned pin, _Bool input);
 +
  static JL_SPI_TypeDef *const spi_regs[SPI_MAX_HW_NUM] = {
      JL_SPI0,
-@@ -443,5 +445,7 @@
+@@ -264,9 +267,5 @@
+ {
+     if (port != (u8) - 1) {
+-        if (dir == 1) {
+-            gpio_set_direction(port, 1);
+-        } else {
+-            gpio_set_direction(port, 0);
+-        }
++        gpio_direction(port, dir == 1);
+         gpio_set_die(port, 1);
+         gpio_set_pull_up(port, 0);
+@@ -278,5 +277,5 @@
+ {
+     if (port != (u8) - 1) {
+-        gpio_set_direction(port, 1);
++        gpio_direction(port, 1);
+         gpio_set_die(port, 0);
+         gpio_set_pull_up(port, 0);
+@@ -443,5 +442,7 @@
 
      port -= 'A';
 -    if (id == SPI2 && port + 'A' == 'B') {
@@ -16,7 +35,7 @@
 +    } else if (id == SPI2 && port + 'A' == 'B') {
          JL_USB_IO->CON0 |= BIT(11);  //IO MODE
          spi_io_port_init(spi_io_map[id].io[port].di_pin, 1);
-@@ -624,5 +628,7 @@
+@@ -624,5 +625,7 @@
 
      port -= 'A';
 -    if (id == SPI2 && port + 'A' == 'B') {

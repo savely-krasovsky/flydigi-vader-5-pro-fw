@@ -1,7 +1,5 @@
-/* The SPI driver ignores the return values of the GPIO operations. */
 #include "base/jieli.h"
 #include <asm/cpu.h>
-#include "driver/gpio.h"
 #include "driver/p33.h"
 #include "driver/spi_regs.h"
 #include "kernel/fault.h"
@@ -12,30 +10,6 @@ _Static_assert(SPI_MAX_IO_GROUP == 2, "Expected the two BR23 SPI groups");
 void p33_soft_reset(void)
 {
     p33_reset();
-}
-
-int gpio_set_direction(unsigned pin, unsigned input)
-{
-    gpio_direction(pin, input);
-    return 0;
-}
-
-int gpio_set_die(unsigned pin, int enabled)
-{
-    gpio_digital(pin, enabled);
-    return 0;
-}
-
-int gpio_set_pull_up(unsigned pin, int enabled)
-{
-    gpio_pullup(pin, enabled);
-    return 0;
-}
-
-int gpio_set_pull_down(unsigned pin, int enabled)
-{
-    gpio_pulldown(pin, enabled);
-    return 0;
 }
 
 /* SI releases MISO between transactions. JieLi keeps the gate macros

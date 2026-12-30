@@ -146,7 +146,8 @@ def test_drivers(elf, app):
     factory, rebuilt = Bus(app=app), Bus(elf=elf)
     rng = random.Random(0x1E016EE)
     counts = Counter()
-    for name in ("gpio_input", "gpio_direction", "gpio_pullup", "gpio_pulldown", "gpio_digital"):
+    for name in ("gpio_input", "gpio_direction", "gpio_set_pull_up", "gpio_set_pull_down",
+                 "gpio_set_die"):
         for pin, on in itertools.product(range(63), (0, 1)):
             initial = {a: rng.getrandbits(32) for a in REGISTERS}
             for bus in (factory, rebuilt):

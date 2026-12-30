@@ -35,10 +35,10 @@ void board_release_pulse(void)
 
 static void usb_input(unsigned pin, bool pullup)
 {
-    gpio_pullup(pin, pullup);
-    gpio_pulldown(pin, false);
+    gpio_set_pull_up(pin, pullup);
+    gpio_set_pull_down(pin, false);
     gpio_input(pin);
-    gpio_digital(pin, true);
+    gpio_set_die(pin, true);
 }
 
 /* At shutdown the D+ pull-up stays on. Both lines float at startup. */
