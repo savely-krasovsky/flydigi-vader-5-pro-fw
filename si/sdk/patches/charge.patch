@@ -1,6 +1,13 @@
 --- a/cpu/br23/charge.c
 +++ b/cpu/br23/charge.c
-@@ -25,16 +25,9 @@
+@@ -10,4 +10,6 @@
+ #include "asm/efuse.h"
+ #include "gpio.h"
++
++#include "driver/charger.h"
+
+ #define LOG_TAG_CONST   CHARGE
+@@ -25,16 +27,9 @@
  #define BIT_LDO5V_ERR		BIT(2)
 
 -enum {
@@ -17,15 +24,7 @@
 -    volatile int charge_timer;
      volatile int charge_timer_pre;
  } CHARGE_VAR;
-@@ -43,4 +36,7 @@
- static CHARGE_VAR charge_var;
- static u8 charge_flag;
-+/* SI also reports short power interruptions before the filtered OFF event. */
-+extern void charge_input_init(void);
-+extern void charge_input_power(u8 present);
- extern void charge_set_callback(void (*wakup_callback)(void), void (*sub_callback)(void));
-
-@@ -123,9 +119,4 @@
+@@ -123,9 +118,4 @@
      u8 i = 0;
 
 -    //only for br23 fix charge load too small
@@ -35,7 +34,7 @@
 -
      __this->charge_online_flag = 0;
 
-@@ -217,34 +208,11 @@
+@@ -217,34 +207,11 @@
  }
 
 -static void set_charge_wkup_source(u8 source)
@@ -73,7 +72,7 @@
 +    CHARGE_EN(0);
      charge_event_to_user(CHARGE_EVENT_CHARGE_START);
  }
-@@ -260,17 +228,5 @@
+@@ -260,17 +227,5 @@
      CHARGE_EN(0);
      CHARGE_WKUP_PND_CLR();
 -    /* PDIO_KEEP(0); */
@@ -91,7 +90,7 @@
 -    }
  }
 
-@@ -290,62 +246,32 @@
+@@ -290,62 +245,32 @@
  }
 
 -static void charge_full_detect(void *priv)
@@ -175,13 +174,13 @@
 -    return;
  }
 
-@@ -366,4 +292,5 @@
+@@ -366,4 +291,5 @@
          } else {
              /* printf("ldo5V_IN\n"); */
 +            charge_input_power(1);
              set_charge_online_flag(1);
              ldo5v_in_normal_cnt = 0;
-@@ -373,10 +300,6 @@
+@@ -373,10 +299,6 @@
                  charge_flag = BIT_LDO5V_IN;
 
 -                //only for br23 fix charge load too small
@@ -193,10 +192,11 @@
 +                charge_start();
                  LVCMP_EDGE_SEL(1);	//检测ldoin比vbat电压低的情况(充电仓给电池充满后会关断，此时电压会掉下来)
                  LDO5V_EDGE_SEL(1);
-@@ -386,5 +309,5 @@
+@@ -386,5 +308,6 @@
          }
      } else if (LDO5V_DET_GET() == 0) {	//ldoin<拔出电压（0.6）
 -        /* putchar('Q'); */
++        /* Report short interruptions before the filtered OFF event. */
 +        charge_input_power(0);
          ldo5v_in_normal_cnt = 0;
          ldo5v_in_err_cnt = 0;
