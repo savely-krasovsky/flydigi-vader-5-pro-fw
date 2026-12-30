@@ -145,7 +145,7 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
         configure_pad_wake(index, number, falling);
 }
 
-/* RTC_CONTROL. The purpose of the three other sources is not known. */
+/* JL_P33->RTC_CON. The purpose of the three other sources is not known. */
 enum { RTC_PENDING = 1u << 0, RTC_IRQ = 1u << 4, OTHER_PENDING = 5, OTHER_CLEAR = 13, OTHERS = 3 };
 
 void wake_pins_configure(const WakeConfig *config)
@@ -153,7 +153,7 @@ void wake_pins_configure(const WakeConfig *config)
     for (unsigned i = 0; i < WAKE_CHANNELS; i++)
         if (config->ports[i] && (wake_mask & (1u << i)))
             wake_pin_configure(i, config->ports[i]);
-    RTC_CONTROL |= RTC_IRQ;
+    JL_P33->RTC_CON |= RTC_IRQ;
 }
 
 /* R3_WKUP_SRC */
@@ -195,13 +195,13 @@ static void acknowledge_rtc(void)
 
 static INTERRUPT void wake_irq(void)
 {
-    if (RTC_CONTROL & RTC_PENDING) {
+    if (JL_P33->RTC_CON & RTC_PENDING) {
         collect_sources();
         acknowledge_rtc();
     }
     for (unsigned i = 0; i < OTHERS; i++)
-        if (RTC_CONTROL & (1u << (OTHER_PENDING + i)))
-            RTC_CONTROL |= 1u << (OTHER_CLEAR + i);
+        if (JL_P33->RTC_CON & (1u << (OTHER_PENDING + i)))
+            JL_P33->RTC_CON |= 1u << (OTHER_CLEAR + i);
 }
 
 void wake_configure(const WakeConfig *config)
@@ -213,7 +213,7 @@ void wake_configure(const WakeConfig *config)
     wake_pins_configure(config);
     input_attributes = *config->input;
     charge_attributes = *config->charge;
-    RTC_CONTROL |= RTC_IRQ;
+    JL_P33->RTC_CON |= RTC_IRQ;
     request_irq(IRQ_RTC, 1, wake_irq, 0);
 }
 

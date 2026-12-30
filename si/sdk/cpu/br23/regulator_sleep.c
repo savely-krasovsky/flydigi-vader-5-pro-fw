@@ -21,7 +21,7 @@ enum { KEEP_CHARGER = 1u << 5, KEEP_OSCILLATOR = 1u << 2 | KEEP_CHARGER };
 
 static bool pled_enabled(void)
 {
-    return PLED_CONTROL & 1;
+    return JL_PLED->CON0 & 1;
 }
 
 static void set_shunt(bool sleeping)
@@ -58,41 +58,41 @@ void regulator_suspend(void)
     standby_state.vd13_level = p33_rx_1byte(P3_ANA_CON6) & VDC13_LEVEL;
 
     if (power.source == SYSTEM_XTAL) {
-        PMU_CONTROL &= ~(1u << 12);
-        PMU_CONTROL |= KEEP_CLOCKS;
+        JL_P33->PMU_CON &= ~(1u << 12);
+        JL_P33->PMU_CON |= KEEP_CLOCKS;
         p33_or_1byte(P3_ANA_KEEP, KEEP_OSCILLATOR);
         p33_and_1byte(P3_ANA_CON1, (uint8_t)~SYSVDD_BYPASS);
     } else {
-        PMU_CONTROL &= ~KEEP_CLOCKS;
+        JL_P33->PMU_CON &= ~KEEP_CLOCKS;
         p33_and_1byte(P3_ANA_KEEP, (uint8_t)~KEEP_OSCILLATOR);
         if (chg_con0 & CHARGE_ENABLE)
             p33_or_1byte(P3_ANA_KEEP, KEEP_CHARGER);
         else
             pled_enabled();
-        CLOCK_CONTROL0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
-        CLOCK_CONTROL0 &= ~CLOCK_MAIN_OSCILLATOR;
-        saved_divider = SYSTEM_DIVIDER;
-        SYSTEM_DIVIDER = 0;
+        JL_CLOCK->CLK_CON0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
+        JL_CLOCK->CLK_CON0 &= ~CLOCK_MAIN_OSCILLATOR;
+        saved_divider = JL_CLOCK->SYS_DIV;
+        JL_CLOCK->SYS_DIV = 0;
     }
 }
 
 void regulator_resume(void)
 {
-    PMU_CONTROL |= KEEP_CLOCKS;
+    JL_P33->PMU_CON |= KEEP_CLOCKS;
     if (power.mode == POWER_DCDC15)
         p33_and_1byte(P3_ANA_CON0, (uint8_t)~LDO13_ENABLE);
     if (power.source != SYSTEM_XTAL) {
         /* The core runs from the RC oscillator until the crystal is stable. */
         enum { CRYSTAL_START_CYCLES = 16000 };
-        TIMER0->control = TIMER_CLEAR;
-        TIMER0->count = 0;
-        TIMER0->period = CRYSTAL_START_CYCLES;
-        TIMER0->control = TIMER_COUNT;
-        while (!(TIMER0->control & TIMER_ELAPSED)) {
+        JL_TIMER0->CON = TIMER_CLEAR;
+        JL_TIMER0->CNT = 0;
+        JL_TIMER0->PRD = CRYSTAL_START_CYCLES;
+        JL_TIMER0->CON = TIMER_COUNT;
+        while (!(JL_TIMER0->CON & TIMER_ELAPSED)) {
         }
-        TIMER0->control = TIMER_CLEAR;
-        SYSTEM_DIVIDER = saved_divider;
-        CLOCK_CONTROL0 |= CLOCK_MAIN_OSCILLATOR;
+        JL_TIMER0->CON = TIMER_CLEAR;
+        JL_CLOCK->SYS_DIV = saved_divider;
+        JL_CLOCK->CLK_CON0 |= CLOCK_MAIN_OSCILLATOR;
     }
     p33_and_1byte(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
     standby_override(false);

@@ -15,12 +15,12 @@ _Alignas(uint32_t) uint8_t peripheral_divider, pll_source, pll_divider;
 /* SI keeps the diagnostic register reads with the logger disabled. */
 void clock_dump(void)
 {
-    (void)CHIP_ID;
+    (void)JL_SYSTEM->CHIP_ID;
     p33_rx_1byte(P3_ANA_CON9);
     p33_rx_1byte(P3_ANA_CON6);
-    (void)SFC->control;
-    (void)SFC->queued;
-    (void)CACHE_CONTROL;
+    (void)JL_SFC->CON;
+    (void)JL_SFC->QUCNT;
+    (void)JL_DSP->CON;
 }
 
 /* The board and its pins do not depend on the system clock. */
@@ -34,12 +34,12 @@ CLOCK_CRITICAL_HANDLE_REG(io, io_clock_stop, io_clock_restart);
 
 void timer_clock_stop(void)
 {
-    TIMER1->control = 0;
+    JL_TIMER1->CON = 0;
 }
 
 void timer_clock_restart(void)
 {
-    TIMER1->control = timer_setup();
+    JL_TIMER1->CON = timer_setup();
 }
 
 CLOCK_CRITICAL_HANDLE_REG(timer, timer_clock_stop, timer_clock_restart);

@@ -24,7 +24,7 @@ static void rc_start(void)
     rc_state.enabled = 1;
     rc_state.source = true;
     rc_state.average = 1;
-    if (!(RC_CONTROL & RC_COUNT_ENABLE))
+    if (!(JL_LRCT->CON & RC_COUNT_ENABLE))
         rc_timer_enable(true);
     request_irq(IRQ_RC_TIMER, 2, rc_timer_irq, 0);
     rc_state.ready = rc_calibrate;
@@ -61,11 +61,11 @@ void select_sleep_clock(const PowerConfig *startup)
     p33_tx_1byte(P3_PMU_CON0, 9);
     if (startup) {
         /* Bits 10 and 15 are KEEP_CLOCKS. */
-        PMU_CONTROL &= ~(1u << 8);
-        PMU_CONTROL |= 1u << 13;
-        PMU_CONTROL &= ~(1u << 12);
-        PMU_CONTROL |= 1u << 10;
-        PMU_CONTROL |= 1u << 15;
+        JL_P33->PMU_CON &= ~(1u << 8);
+        JL_P33->PMU_CON |= 1u << 13;
+        JL_P33->PMU_CON &= ~(1u << 12);
+        JL_P33->PMU_CON |= 1u << 10;
+        JL_P33->PMU_CON |= 1u << 15;
     }
     /* Live RC selection reuses the running calibration timer. Only
      * boot installs its interrupt and initializes the sample history. */

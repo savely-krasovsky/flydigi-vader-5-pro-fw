@@ -24,22 +24,22 @@ void pll_select(void)
 {
     if (pll_rate == UINT32_MAX)
         return;
-    CLOCK_CONTROL2 = (CLOCK_CONTROL2 & ~3u) | (pll_source & 3);
-    CLOCK_CONTROL2 = (CLOCK_CONTROL2 & ~0x3cu) | (pll_divider & 15) << 2;
+    JL_CLOCK->CLK_CON2 = (JL_CLOCK->CLK_CON2 & ~3u) | (pll_source & 3);
+    JL_CLOCK->CLK_CON2 = (JL_CLOCK->CLK_CON2 & ~0x3cu) | (pll_divider & 15) << 2;
 }
 
 void pll_outputs_enable(void)
 {
     /* The output gates follow six reads of the selector register. */
-    (void)CLOCK_CONTROL2;
-    (void)CLOCK_CONTROL2;
-    (void)CLOCK_CONTROL2;
-    (void)CLOCK_CONTROL2;
-    (void)CLOCK_CONTROL2;
-    (void)CLOCK_CONTROL2;
-    PLL_CONTROL1 |= PLL_OUTPUT_107;
-    PLL_CONTROL1 |= PLL_OUTPUT_137;
-    PLL_CONTROL1 |= PLL_OUTPUT_192;
-    PLL_CONTROL1 |= PLL_OUTPUT_320;
-    PLL_CONTROL1 |= PLL_OUTPUT_480;
+    (void)JL_CLOCK->CLK_CON2;
+    (void)JL_CLOCK->CLK_CON2;
+    (void)JL_CLOCK->CLK_CON2;
+    (void)JL_CLOCK->CLK_CON2;
+    (void)JL_CLOCK->CLK_CON2;
+    (void)JL_CLOCK->CLK_CON2;
+    JL_CLOCK->PLL_CON1 |= PLL_OUTPUT_107;
+    JL_CLOCK->PLL_CON1 |= PLL_OUTPUT_137;
+    JL_CLOCK->PLL_CON1 |= PLL_OUTPUT_192;
+    JL_CLOCK->PLL_CON1 |= PLL_OUTPUT_320;
+    JL_CLOCK->PLL_CON1 |= PLL_OUTPUT_480;
 }

@@ -101,7 +101,7 @@ static void system_sleep(void)
     __hw_nv_timer1_enable();
     if (timeout != POWER_FOREVER) {
         p33_tx_1byte(P3_PMU_CON4, TIMER_SYSTEM);
-        PMU_CONTROL |= PMU_POWER_DOWN;
+        JL_P33->PMU_CON |= PMU_POWER_DOWN;
     }
     if (!programmed)
         return;

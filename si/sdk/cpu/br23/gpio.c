@@ -29,10 +29,10 @@ void gpio_start(void)
 {
     enum { PSRAM_PINS = 0x1dc, FLASH_PINS = 0x36 };
     unsigned route = DEBUG_OFF;
-    if (DEBUG_CONTROL & 1)
+    if (JL_SDTAP->CON & 1)
         route = (JL_IOMAP->CON1 >> 21) & 3;
 
-    JL_PORTA->DIE = PSRAM_CONTROL & 1 ? PSRAM_PINS : 0;
+    JL_PORTA->DIE = JL_PSRAM->CON & 1 ? PSRAM_PINS : 0;
     JL_PORTA->DIEH = 0;
     if (route == DEBUG_ON_PB1_PB2) {
         JL_PORTB->DIE = 1u << 1 | 1u << 2;

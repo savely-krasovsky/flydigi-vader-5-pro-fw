@@ -35,17 +35,17 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
     }
 
     for (;;) {
-        CLOCK_CONTROL0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
-        CLOCK_CONTROL0 &= ~CLOCK_MAIN_OSCILLATOR;
+        JL_CLOCK->CLK_CON0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
+        JL_CLOCK->CLK_CON0 &= ~CLOCK_MAIN_OSCILLATOR;
         memset((void *)WIRELESS_ANALOG, 0, WIRELESS_ANALOG_BYTES);
-        ADC_CONTROL = 0;
-        ADC_CONTROL = 0;
+        JL_ADC->CON = 0;
+        JL_ADC->CON = 0;
         JL_USB->CON0 = 0;
-        PLL_CONTROL = 0;
-        PLL_CONTROL1 = 0;
+        JL_CLOCK->PLL_CON = 0;
+        JL_CLOCK->PLL_CON1 = 0;
         board_disconnect_usb();
         sfc_sleep();
-        PMU_CONTROL &= ~PMU_HOLD_FLASH_PINS;
+        JL_P33->PMU_CON &= ~PMU_HOLD_FLASH_PINS;
         p33_tx_1byte(P3_FSPG_CON, 0);
         JL_PORTD->DIR = 0xffff;
         JL_PORTD->PU = 0;
@@ -56,19 +56,19 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
         JL_SPI0->CON = 0;
         JL_SPI1->CON = 0;
         JL_SPI2->CON = 0;
-        SD0_CONTROL[0] = 0;
-        SD0_CONTROL[1] = 0;
-        SD0_CONTROL[2] = 0;
-        SD1_CONTROL[0] = 0;
-        SD1_CONTROL[1] = 0;
-        SD1_CONTROL[2] = 0;
-        IIC_CONTROL0 = 0;
-        IIC_CONTROL1 = 0;
-        PLED_CONTROL = 0;
+        JL_SD0->CON0 = 0;
+        JL_SD0->CON1 = 0;
+        JL_SD0->CON2 = 0;
+        JL_SD1->CON0 = 0;
+        JL_SD1->CON1 = 0;
+        JL_SD1->CON2 = 0;
+        JL_IIC->CON0 = 0;
+        JL_IIC->CON1 = 0;
+        JL_PLED->CON0 = 0;
         p33_tx_1byte(P3_ANA_LAT, 0xff);
         p33_tx_1byte(P3_WKUP_CPND, 0xff);
-        PMU_CONTROL |= PMU_POWER_DOWN;
-        POWER_CONTROL |= POWER_DOWN_CORE;
+        JL_P33->PMU_CON |= PMU_POWER_DOWN;
+        JL_CLOCK->PWR_CON |= POWER_DOWN_CORE;
         if (++off_attempts > MAX_OFF_ATTEMPTS)
             p33_or_1byte(P3_PR_PWR, PMU_RESET);
     }

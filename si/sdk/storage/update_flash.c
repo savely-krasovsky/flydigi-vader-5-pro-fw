@@ -19,11 +19,11 @@ uint16_t update_crc(uint16_t crc, const void *data, uint16_t length)
 {
     const uint8_t *bytes = data;
     critical_enter();
-    CRC->result = crc;
+    JL_CRC->REG = crc;
     while (length--)
-        CRC->input = *bytes++;
+        JL_CRC->FIFO = *bytes++;
     __builtin_pi32v2_csync();
-    uint16_t result = CRC->result;
+    uint16_t result = JL_CRC->REG;
     local_irq_enable();
     return result;
 }

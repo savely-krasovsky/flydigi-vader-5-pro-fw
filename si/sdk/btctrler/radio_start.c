@@ -45,14 +45,14 @@ enum { CALIBRATION_MHZ = 2476 };
 static void radio_prepare(void)
 {
     hci_init_version();
-    CLOCK_CONTROL1 &= ~(3u << 14);
-    CLOCK_CONTROL1 &= ~(3u << 18);
-    CLOCK_CONTROL1 &= ~(3u << 20);
+    JL_CLOCK->CLK_CON1 &= ~(3u << 14);
+    JL_CLOCK->CLK_CON1 &= ~(3u << 18);
+    JL_CLOCK->CLK_CON1 &= ~(3u << 20);
     delay(10 * rf.cycles_per_us);
-    BT_CLOCK_CONTROL |= 0x80;
-    BT_CLOCK_CONTROL = (BT_CLOCK_CONTROL & ~(31u << 16)) | (12u << 16);
+    JL_WL->CON0 |= 0x80;
+    JL_WL->CON0 = (JL_WL->CON0 & ~(31u << 16)) | (12u << 16);
     delay(10 * rf.cycles_per_us);
-    BT_CLOCK_CONTROL |= 1;
+    JL_WL->CON0 |= 1;
     delay(10 * rf.cycles_per_us);
     BT_COMMON_CONTROL |= 1 << 10;
     BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
@@ -100,8 +100,8 @@ static void radio_run(void)
     BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
     delay(10 * rf.cycles_per_us);
     if (rf.tx_rx_status) {
-        BT_CLOCK_CONTROL |= 8;
-        BT_CLOCK_CONTROL |= 16;
+        JL_WL->CON0 |= 8;
+        JL_WL->CON0 |= 16;
         JL_PORTA->DIR &= ~0x600u;
     }
 }

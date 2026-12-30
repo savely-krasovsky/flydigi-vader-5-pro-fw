@@ -32,14 +32,14 @@ unsigned timer_setup(void)
     }
     timer_clock.prescaler = index;
     timer_clock.period = period;
-    TIMER1->count = 0;
-    TIMER1->period = period;
+    JL_TIMER1->CNT = 0;
+    JL_TIMER1->PRD = period;
     return (index << TIMER_PRESCALE_SHIFT) | TIMER_FROM_CRYSTAL | TIMER_COUNT;
 }
 
 INTERRUPT void timer_clock_irq(void)
 {
-    TIMER1->control |= TIMER_CLEAR;
+    JL_TIMER1->CON |= TIMER_CLEAR;
     timer_clock.subsecond++;
     usr_jiffies++;
     timer_high_dispatch();

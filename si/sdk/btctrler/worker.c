@@ -5,20 +5,20 @@
 uint32_t worker_name_id(const char *name)
 {
     unsigned length = 0;
-    CRC->result = 0;
+    JL_CRC->REG = 0;
     do {
-        CRC->input = name[length++];
+        JL_CRC->FIFO = name[length++];
     } while (name[length]);
     __builtin_pi32v2_csync();
-    uint32_t forward = CRC->result;
+    uint32_t forward = JL_CRC->REG;
     /* The second pass runs backwards. It includes the terminator and omits the
      * first byte. */
-    CRC->result = 0;
+    JL_CRC->REG = 0;
     do {
-        CRC->input = name[length];
+        JL_CRC->FIFO = name[length];
     } while (--length);
     __builtin_pi32v2_csync();
-    return forward | CRC->result << 16;
+    return forward | JL_CRC->REG << 16;
 }
 
 int worker_register(Worker *worker, const char *name, WorkerHandler run, WorkerGroup *group)

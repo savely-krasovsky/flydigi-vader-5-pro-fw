@@ -20,7 +20,7 @@ void regulator_select(RegulatorMode mode)
         P33_CON_SET(P3_ANA_CON7, P33_FIELD(DCDC_DUTY), 1);
         P33_CON_SET(P3_ANA_CON7, P33_FIELD(DCDC_OSCILLATOR), DCDC_1030_KHZ);
         standby_delay(DCDC_START_US);
-        PMU_CONTROL |= KEEP_CLOCKS;
+        JL_P33->PMU_CON |= KEEP_CLOCKS;
         p33_and_1byte(P3_ANA_CON0, (uint8_t)~LDO13_ENABLE);
     } else if (mode == POWER_LDO15) {
         p33_or_1byte(P3_ANA_CON0, LDO13_ENABLE);

@@ -72,9 +72,9 @@ static void flash_configure(const FlashConfig *config)
     memcpy(&flash->map, &config->map, sizeof flash->map);
     flash->capacity = config->capacity;
     uint32_t start = flash->partition.start;
-    FLASH_WINDOW->start = (uintptr_t)flash_address(start);
-    FLASH_WINDOW->end = MAPPED_END;
-    FLASH_WINDOW->control |= 2;
+    JL_SFCENC->UNENC_ADRL = (uintptr_t)flash_address(start);
+    JL_SFCENC->UNENC_ADRH = MAPPED_END;
+    JL_SFCENC->CON |= 2;
     nor_invalidate(start, CACHE_LINE);
 }
 
@@ -184,8 +184,8 @@ const uint8_t *flash_address(uint32_t offset)
 void flash_cache_drop(const void *address, unsigned length)
 {
     enum { CACHE_ACCESS = 7u << 8, TAG_MASK = 0x1fff, TAG_SHIFT = 12 };
-    unsigned saved = CACHE_CONTROL;
-    CACHE_CONTROL &= ~CACHE_ACCESS;
+    unsigned saved = JL_DSP->CON;
+    JL_DSP->CON &= ~CACHE_ACCESS;
 
     uintptr_t first = (uintptr_t)address & -CACHE_LINE;
     unsigned offset = (uintptr_t)address - first;
@@ -203,5 +203,5 @@ void flash_cache_drop(const void *address, unsigned length)
             ++tag;
         }
     }
-    CACHE_CONTROL = saved;
+    JL_DSP->CON = saved;
 }

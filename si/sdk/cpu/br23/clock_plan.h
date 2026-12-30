@@ -29,7 +29,7 @@ void clock_find_pll(unsigned hz);
 uint8_t system_min_divider(unsigned hz);
 void clock_plan(unsigned source, unsigned hz);
 
-/* The main source of the core in CLOCK_CONTROL0. All bits select the PLL. */
+/* The main source of the core in JL_CLOCK->CLK_CON0. All bits select the PLL. */
 enum { CLOCK_MAIN_SELECT = 7u << 6, CLOCK_MAIN_CRYSTAL = 4u << 6 };
 
 static inline bool clock_prepare(unsigned hz)

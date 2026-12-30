@@ -92,7 +92,7 @@ KERNEL_RAM(core) bool scheduler_select(void)
 void scheduler_switched(void)
 {
     running_tasks[0] = selected_tasks[0];
-    SWI_CLEAR = 1;
+    SOFT_CLEAR_PENDING = 1;
 }
 
 KERNEL_RAM(core) void scheduler_suspend(void)

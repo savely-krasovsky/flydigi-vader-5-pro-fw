@@ -36,7 +36,7 @@ enum {
 /* Read the mode without calling into flash while it is off. */
 static inline __attribute__((always_inline)) unsigned sfc_read_mode(void)
 {
-    return (SFC->control >> SFC_READ_MODE_SHIFT) & SFC_READ_MODE_MASK;
+    return (JL_SFC->CON >> SFC_READ_MODE_SHIFT) & SFC_READ_MODE_MASK;
 }
 
 /* Zero when the flash is on port D. */

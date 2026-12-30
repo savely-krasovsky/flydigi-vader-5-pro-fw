@@ -14,7 +14,7 @@ volatile uint32_t os_ticks;
 INTERRUPT void tick_irq(void)
 {
     jiffies++;
-    TICK_TIMER->control |= TICK_CLEAR;
+    TICK_CON |= TICK_CLEAR;
     os_ticks++;
     if (scheduler_tick())
         PORT_YIELD();
@@ -22,14 +22,14 @@ INTERRUPT void tick_irq(void)
 
 void tick_stop(void)
 {
-    TICK_TIMER->control = 0;
+    TICK_CON = 0;
 }
 
 void tick_restart(void)
 {
-    TICK_TIMER->count = 0;
-    TICK_TIMER->period = clk_get("sys") / TICKS_PER_SECOND;
-    TICK_TIMER->control = TICK_ENABLE;
+    TICK_CNT = 0;
+    TICK_PRD = clk_get("sys") / TICKS_PER_SECOND;
+    TICK_CON = TICK_ENABLE;
 }
 
 CLOCK_CRITICAL_HANDLE_REG(tick, tick_stop, tick_restart);
@@ -43,8 +43,8 @@ void tick_pause(void *context, uint32_t usec)
     (void)context;
     (void)usec;
     tick_paused = 1;
-    paused_count = TICK_TIMER->count;
-    TICK_TIMER->control = TICK_CLEAR;
+    paused_count = TICK_CNT;
+    TICK_CON = TICK_CLEAR;
 }
 
 void tick_resume(void *context, uint32_t usec)
@@ -62,9 +62,9 @@ void tick_resume(void *context, uint32_t usec)
     uint32_t period = clk_get("sys") / TICKS_PER_SECOND - 1;
     uint32_t count = paused_count + sleep_cycles;
     if (count <= period)
-        TICK_TIMER->count = count;
-    TICK_TIMER->period = period;
-    TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;
+        TICK_CNT = count;
+    TICK_PRD = period;
+    TICK_CON = TICK_CLEAR | TICK_ENABLE;
     tick_paused = 0;
 }
 
@@ -82,9 +82,9 @@ void tick_start(void)
 {
     request_irq(IRQ_TICK, 1, tick_irq, 0);
     int rate = clk_get("sys");
-    TICK_TIMER->count = 0;
-    TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
-    TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;
+    TICK_CNT = 0;
+    TICK_PRD = rate / TICKS_PER_SECOND - 1;
+    TICK_CON = TICK_CLEAR | TICK_ENABLE;
 }
 
 void tick_timer_init(void)

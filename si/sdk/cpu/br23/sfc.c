@@ -17,19 +17,19 @@ unsigned flash_route(void)
 static void sfc_stop(void)
 {
     enum { CACHE_READY = 1u << 5 };
-    while (!(CACHE_CONTROL & CACHE_READY)) {
+    while (!(JL_DSP->CON & CACHE_READY)) {
     }
-    while (SFC->control & SFC_BUSY) {
+    while (JL_SFC->CON & SFC_BUSY) {
     }
-    SFC->control &= ~SFC_ENABLE;
+    JL_SFC->CON &= ~SFC_ENABLE;
 }
 
 void sfc_set_rate(uint8_t divider)
 {
     critical_enter();
     sfc_stop();
-    SFC->divider = divider;
-    SFC->control |= SFC_ENABLE;
+    JL_SFC->BAUD = divider;
+    JL_SFC->CON |= SFC_ENABLE;
     local_irq_enable();
 }
 
@@ -53,5 +53,5 @@ void sfc_sleep(void)
         JL_PORTD->HD0 |= FLASH_SUPPLY;
         JL_PORTD->HD |= FLASH_SUPPLY;
     }
-    PMU_CONTROL |= PMU_HOLD_FLASH_PINS;
+    JL_P33->PMU_CON |= PMU_HOLD_FLASH_PINS;
 }

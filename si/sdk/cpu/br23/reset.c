@@ -13,7 +13,7 @@ void wdt_init(uint8_t timeout)
 
 void reset_source_dump(void)
 {
-    (void)RESET_SOURCE;
+    (void)JL_RST->SRC;
 }
 
 uint8_t power_reset_source_dump(void)

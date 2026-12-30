@@ -8,7 +8,7 @@
 /* The PMU counts the system crystal divided by 64. */
 enum { XTAL_DIVIDER_SHIFT = 6 };
 
-/* RC_CONTROL */
+/* JL_LRCT->CON */
 enum { RC_COUNT_ENABLE = 1u << 0 };
 
 void sleep_clock_set(uint32_t hz);

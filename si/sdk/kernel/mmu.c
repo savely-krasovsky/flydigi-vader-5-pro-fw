@@ -81,12 +81,12 @@ void mmu_init(void)
     page_pool.first = page_count(low);
     page_pool.limit = high_end / PAGE_SIZE;
 
-    MMU->control |= MMU_ENABLE;
-    MMU->begin = (uintptr_t)mmu_table;
-    MMU->end = (uintptr_t)mmu_table + sizeof mmu_table - 1;
-    MMU->control |= TABLE_WRITE;
+    JL_MMU->CON |= MMU_ENABLE;
+    JL_MMU->TLB1_BEG = (uintptr_t)mmu_table;
+    JL_MMU->TLB1_END = (uintptr_t)mmu_table + sizeof mmu_table - 1;
+    JL_MMU->CON |= TABLE_WRITE;
     memset(mmu_table, 0, sizeof mmu_table);
-    MMU->control &= ~TABLE_WRITE;
+    JL_MMU->CON &= ~TABLE_WRITE;
     page_table = mmu_table;
     mmu_enabled = true;
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
@@ -138,14 +138,14 @@ uintptr_t mmu_map(uintptr_t base, unsigned size)
     for (unsigned i = 0; i < count; i++) {
         if (page_table[index].valid)
             page_map_fault();
-        MMU->control |= TABLE_WRITE;
+        JL_MMU->CON |= TABLE_WRITE;
         uint16_t page;
         ACQUIRE_PAGE(page);
         PageTag *tag = &page_table[index];
         tag->page = page;
         tag->valid = 1;
         index++;
-        MMU->control &= ~TABLE_WRITE;
+        JL_MMU->CON &= ~TABLE_WRITE;
     }
     return base;
 }
@@ -157,9 +157,9 @@ void mmu_unmap(uintptr_t base, unsigned size)
         if (!page_table[index].valid)
             continue;
         RELEASE_PAGE(page_table[index].page);
-        MMU->control |= TABLE_WRITE;
+        JL_MMU->CON |= TABLE_WRITE;
         page_table[index].valid = 0;
-        MMU->control &= ~TABLE_WRITE;
+        JL_MMU->CON &= ~TABLE_WRITE;
     }
 }
 
@@ -174,14 +174,14 @@ uintptr_t mmu_extend(uintptr_t base, unsigned size)
         page_map_fault();
         return MAP_FAILED;
     }
-    MMU->control |= TABLE_WRITE;
+    JL_MMU->CON |= TABLE_WRITE;
     uint16_t *entry = (uint16_t *)(page_table + index);
     for (unsigned i = 0; i < count; i++) {
         uint16_t page;
         ACQUIRE_PAGE(page);
         *entry++ = page | VALID;
     }
-    MMU->control &= ~TABLE_WRITE;
+    JL_MMU->CON &= ~TABLE_WRITE;
     return base;
 }
 
@@ -189,7 +189,7 @@ void mmu_trim(uintptr_t base, unsigned size)
 {
     unsigned index = PAGE_INDEX(base);
     uint16_t *entry = (uint16_t *)(page_table + index);
-    MMU->control |= TABLE_WRITE;
+    JL_MMU->CON |= TABLE_WRITE;
     /* The pages below a saved context have no gap. */
     for (unsigned i = 0; i < page_count(size); i++) {
         if (*entry & VALID) {
@@ -197,7 +197,7 @@ void mmu_trim(uintptr_t base, unsigned size)
             *entry++ = 0;
         }
     }
-    MMU->control &= ~TABLE_WRITE;
+    JL_MMU->CON &= ~TABLE_WRITE;
 }
 
 /* No interrupt comes inside REP, so none can see a page at both places. REP
@@ -226,7 +226,7 @@ void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)
 {
     uint16_t *to = (uint16_t *)(page_table + PAGE_INDEX(destination));
     uint16_t *from = (uint16_t *)(page_table + PAGE_INDEX(source));
-    MMU->control |= TABLE_WRITE;
+    JL_MMU->CON |= TABLE_WRITE;
     move_tags(to, from, page_count(size));
-    MMU->control &= ~TABLE_WRITE;
+    JL_MMU->CON &= ~TABLE_WRITE;
 }

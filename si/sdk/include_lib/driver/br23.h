@@ -1,25 +1,14 @@
 #ifndef SI_BR23_H
 #define SI_BR23_H
 
+#include "driver/cpu/br23/asm/br23.h"
+#include "driver/cpu/br23/asm/csfr.h"
 #include <stddef.h>
 #include <stdint.h>
 
 /* The loader maps internal RAM at zero. The RTC handler samples its
  * first byte once, before reading the P33 pending bits. */
 #define RTC_WAKE_SELECTOR (*(volatile const uint8_t *)(uintptr_t)0)
-
-/* BR23 low-speed bus. Even narrow peripheral accesses use a word. */
-typedef struct {
-    volatile uint32_t control, begin, end;
-} Mmu;
-
-_Static_assert(sizeof(Mmu) == 12 && offsetof(Mmu, end) == 8, "BR23 MMU");
-
-typedef struct {
-    volatile uint32_t control, count, period;
-} TickTimer;
-
-_Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tick timer");
 
 /* The control word of timers 0 to 3. They count the low-speed bus clock
  * unless another source is selected. */
@@ -31,55 +20,8 @@ enum {
     TIMER_ELAPSED = 1u << 15
 };
 
-#define TIMER0       ((TickTimer *)0x1e0400)
-#define TIMER1       ((TickTimer *)0x1e0500)
-#define TIMER3       ((TickTimer *)0x1e0700)
-#define TICK_TIMER   ((TickTimer *)0x10f0ec)
-#define SWI_CLEAR    (*(volatile uint32_t *)0x10f1a4)
-#define MMU          ((Mmu *)0x100300)
-#define SD0_CONTROL  ((volatile uint32_t *)0x1e1400)
-#define SD1_CONTROL  ((volatile uint32_t *)0x1e1500)
-#define IIC_CONTROL0 (*(volatile uint32_t *)0x1e2400)
-#define IIC_CONTROL1 (*(volatile uint32_t *)0x1e240c)
-
-#define POWER_CONTROL (*(volatile uint32_t *)0x1e0000)
-
-#define WIRELESS_ANALOG ((volatile uint32_t *)0x1e1900)
-#define DAC_CONTROL7    (*(volatile uint32_t *)0x1e19dc)
-#define AUDIO_ADC       ((volatile uint32_t *)0x1e19e0)
-#define ADC_CONTROL     (*(volatile uint32_t *)0x1e3100)
-#define ADC_RESULT      (*(volatile const uint32_t *)0x1e3104)
-#define ADC_AUDIO_MUX   (*(volatile uint32_t *)0x1e19ec)
-#define ADC_FM_MUX      (*(volatile uint32_t *)0x1e1964)
-#define CRC             ((Crc *)0x1e3500)
-#define RC_COUNT        (*(volatile const uint32_t *)0x1e3604)
-#define RC_CONTROL      (*(volatile uint32_t *)0x1e3600)
-#define TOUCH_CONTROL   ((volatile uint32_t *)0x1e3c00)
-#define LCD_CONTROL     (*(volatile uint32_t *)0x1e5300)
-
-typedef struct {
-    volatile uint32_t input, result;
-} Crc;
-
-_Static_assert(offsetof(Crc, result) == 4, "hardware CRC");
-
-typedef struct {
-    volatile uint32_t control, data;
-} P33Bus;
-
-_Static_assert(sizeof(P33Bus) == 8 && offsetof(P33Bus, data) == 4, "P33 SPI");
-
-typedef struct {
-    volatile uint32_t control, divider, command, base, queued;
-} SerialFlash;
-
-_Static_assert(offsetof(SerialFlash, divider) == 4, "serial flash controller");
-
-typedef struct {
-    volatile uint32_t control, reserved, end, start;
-} FlashWindow;
-
-_Static_assert(offsetof(FlashWindow, start) == 12, "flash window");
+#define WIRELESS_ANALOG ((volatile uint32_t *)JL_ANA_BASE)
+#define AUDIO_ADC       ((volatile uint32_t *)(JL_ANA_BASE + offsetof(JL_ANA_TypeDef, ADA_CON0)))
 
 typedef struct {
     volatile uint32_t command, write_data;
@@ -108,31 +50,18 @@ typedef struct {
 
 _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag) == 52,
                "BR23 AES DMA");
-#define RANDOM_NUMBER  (*(volatile const uint32_t *)0x1e3b00)
-#define AES            ((AesRegisters *)0x1e4300)
-#define LE_CONTROL     (*(volatile uint32_t *)0x1c8000)
-#define LE_TX_PHASE    (*(volatile uint32_t *)0x1c8008)
-#define LE_SLOT_PHASE  (*(volatile uint32_t *)0x1c800c)
-#define LE_TURNAROUND  (*(volatile uint32_t *)0x1c8010)
-#define LE_RX_DELAY    (*(volatile uint32_t *)0x1c8014)
-#define LE_GUARD       (*(volatile uint32_t *)0x1c8018)
-#define BT_LE_ENABLE   (*(volatile uint32_t *)0x1cfc80)
-#define BT_LE_BASE     (*(volatile uint32_t *)0x1cfc84)
-#define BT_LE_END      (*(volatile uint32_t *)0x1cfcbc)
-#define LE_PORT        ((LeRegisters *)0x1c801c)
-#define FLASH_WINDOW   ((FlashWindow *)0x1f0300)
-#define CACHE_CONTROL  (*(volatile uint32_t *)0x101000)
-#define SFC            ((SerialFlash *)0x1f0200)
-#define SYSTEM_DIVIDER (*(volatile uint32_t *)0x1e0008)
-#define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
-#define CLOCK_CONTROL2 (*(volatile uint32_t *)0x1e0014)
-#define PLL_CONTROL    (*(volatile uint32_t *)0x1e0040)
-#define PLL_CONTROL1   (*(volatile uint32_t *)0x1e0044)
-#define DEBUG_CONTROL  (*(volatile const uint32_t *)0x100100)
-#define PSRAM_CONTROL  (*(volatile const uint32_t *)0x1f0500)
-#define RESET_SOURCE   (*(volatile const uint32_t *)0x1e00c0)
-#define CHIP_ID        (*(volatile const uint32_t *)0x1e0200)
-#define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
+#define RANDOM_NUMBER JL_RAND->R64L
+#define AES           ((AesRegisters *)0x1e4300)
+#define LE_CONTROL    (*(volatile uint32_t *)0x1c8000)
+#define LE_TX_PHASE   (*(volatile uint32_t *)0x1c8008)
+#define LE_SLOT_PHASE (*(volatile uint32_t *)0x1c800c)
+#define LE_TURNAROUND (*(volatile uint32_t *)0x1c8010)
+#define LE_RX_DELAY   (*(volatile uint32_t *)0x1c8014)
+#define LE_GUARD      (*(volatile uint32_t *)0x1c8018)
+#define BT_LE_ENABLE  (*(volatile uint32_t *)0x1cfc80)
+#define BT_LE_BASE    (*(volatile uint32_t *)0x1cfc84)
+#define BT_LE_END     (*(volatile uint32_t *)0x1cfcbc)
+#define LE_PORT       ((LeRegisters *)0x1c801c)
 
 typedef struct {
     volatile uint32_t control;
@@ -175,8 +104,6 @@ _Static_assert(offsetof(CalibrationPort, tx) == 12 && offsetof(CalibrationPort, 
 #define BT_CAPTURE       (*(volatile uint32_t *)0x1cfcb4)
 #define BT_CAPTURE_BASE  (*(volatile uint32_t *)0x1cfcb8)
 #define BT_AGC           ((GainControl *)0x1cfd80)
-#define CLOCK_CONTROL1   (*(volatile uint32_t *)0x1e0010)
-#define BT_CLOCK_CONTROL (*(volatile uint32_t *)0x1f1800)
 #define BT_CLOCK_ENABLE  (*(volatile uint32_t *)0x1cfc78)
 #define BT_RADIO_CONTROL (*(volatile uint32_t *)0x1cfc50)
 #define BT_MODEM_ENABLE  (*(volatile uint32_t *)0x1cfc7c)
@@ -235,9 +162,6 @@ _Static_assert(sizeof(AfhBank) == 12, "AFH register bank");
 #define BT_WAKE_CONTROL     (*(volatile uint32_t *)0x1cfc70)
 #define BT_FREQUENCY_ERROR  (*(volatile const uint32_t *)0x1cfc18)
 #define BT_EXCHANGE_BASE    (*(volatile uint32_t *)0x1cfc44)
-#define PMU_CONTROL         (*(volatile uint32_t *)0x1e3e00)
-#define RTC_CONTROL         (*(volatile uint32_t *)0x1e3e04)
-#define P33                 ((P33Bus *)0x1e3e08)
 
 /* POWER_CONTROL */
 enum { POWER_DOWN_CORE = 1u << 2, RESET_CPU = 1u << 4 };

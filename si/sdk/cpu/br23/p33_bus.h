@@ -6,12 +6,7 @@
 #include "kernel/interrupt.h"
 #include <stdint.h>
 
-enum {
-    P33_RTC_ADDRESS = 1u << 15,
-    P33_SELECT = 1u << 0,
-    P33_RTC = 1u << 8,
-    P33_WRITE = 0
-};
+enum { P33_RTC_ADDRESS = 1u << 15, P33_SELECT = 1u << 0, P33_RTC = 1u << 8, P33_WRITE = 0 };
 
 /* A transaction starts with the operation and ten bits of the register.
  * Bit 15 of the address selects the bank of the RTC. Between P33_BEGIN and
@@ -24,15 +19,15 @@ enum {
         if (reg_address & P33_RTC_ADDRESS)                                                         \
             select |= P33_RTC;                                                                     \
         else                                                                                       \
-            P33->control &= ~P33_RTC;                                                              \
-        P33->control |= select;                                                                    \
+            JL_P33->SPI_CON &= ~P33_RTC;                                                           \
+        JL_P33->SPI_CON |= select;                                                                 \
         p33_buf((operation) | ((reg_address >> 8) & 3));                                           \
         p33_buf(reg_address);                                                                      \
     } while (0)
 
 #define P33_END()                                                                                  \
     do {                                                                                           \
-        P33->control &= ~(P33_SELECT | P33_RTC);                                                   \
+        JL_P33->SPI_CON &= ~(P33_SELECT | P33_RTC);                                                \
         local_irq_enable();                                                                        \
     } while (0)
 

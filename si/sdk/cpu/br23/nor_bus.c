@@ -15,17 +15,17 @@ static unsigned nor_clock = 48000000;
 void nor_delay(unsigned us)
 {
     unsigned cycles = nor_clock / 1000000;
-    unsigned period = TICK_TIMER->period;
-    unsigned start = TICK_TIMER->count;
+    unsigned period = TICK_PRD;
+    unsigned start = TICK_CNT;
     unsigned wait = us * cycles;
     if (wait > period - start) {
-        while (TICK_TIMER->count > cycles) {
+        while (TICK_CNT > cycles) {
         }
         wait -= period - start;
-        while (wait > TICK_TIMER->count) {
+        while (wait > TICK_CNT) {
         }
     } else {
-        while (start + wait > TICK_TIMER->count) {
+        while (start + wait > TICK_CNT) {
         }
     }
 }

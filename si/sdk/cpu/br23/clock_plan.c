@@ -49,7 +49,7 @@ unsigned clock_target(unsigned hz)
     return (target >= hz ? target / hz : hz / target) * hz;
 }
 
-/* In the order of the selector of CLOCK_CONTROL2. */
+/* In the order of the selector of JL_CLOCK->CLK_CON2. */
 static const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
 
 enum { PLL_OUTPUTS = sizeof pll_outputs / sizeof *pll_outputs };

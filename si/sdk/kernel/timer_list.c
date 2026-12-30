@@ -172,5 +172,5 @@ void sys_timer_init(void)
     task_launch(timer_task, timer_name);
     unsigned control = timer_setup();
     request_irq(IRQ_TIMER1, 3, timer_clock_irq, 0);
-    TIMER1->control = control;
+    JL_TIMER1->CON = control;
 }

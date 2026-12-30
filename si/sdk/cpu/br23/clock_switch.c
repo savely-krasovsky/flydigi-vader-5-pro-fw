@@ -13,12 +13,12 @@ extern const struct clock_critical_handler clock_clients[], clock_clients_end[];
 void pll_apply_dividers(void)
 {
     enum { CORE = 0xff, BUS_SHIFT = 8, BUS = 7, SOURCE_SHIFT = 12, SOURCE = 7 };
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~(SOURCE << SOURCE_SHIFT)) | (source_divider & SOURCE)
-                                                                        << SOURCE_SHIFT;
+    JL_CLOCK->SYS_DIV = (JL_CLOCK->SYS_DIV & ~(SOURCE << SOURCE_SHIFT)) | (source_divider & SOURCE)
+                                                                              << SOURCE_SHIFT;
     sfc_set_rate(flash_divider);
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~CORE) | (system_divider & CORE);
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~(BUS << BUS_SHIFT)) | (peripheral_divider & BUS)
-                                                                  << BUS_SHIFT;
+    JL_CLOCK->SYS_DIV = (JL_CLOCK->SYS_DIV & ~CORE) | (system_divider & CORE);
+    JL_CLOCK->SYS_DIV = (JL_CLOCK->SYS_DIV & ~(BUS << BUS_SHIFT)) | (peripheral_divider & BUS)
+                                                                        << BUS_SHIFT;
 }
 
 static unsigned requested_rate;
@@ -33,13 +33,13 @@ void clock_set(const char *name, unsigned hz)
         client->enter();
     if (pll_rate && clock_prepare(hz)) {
         critical_enter();
-        CLOCK_CONTROL0 &= ~CLOCK_TEST_SOURCE;
-        CLOCK_CONTROL0 = (CLOCK_CONTROL0 & ~CLOCK_MAIN_SELECT) | CLOCK_MAIN_CRYSTAL;
+        JL_CLOCK->CLK_CON0 &= ~CLOCK_TEST_SOURCE;
+        JL_CLOCK->CLK_CON0 = (JL_CLOCK->CLK_CON0 & ~CLOCK_MAIN_SELECT) | CLOCK_MAIN_CRYSTAL;
         pll_voltage();
         pll_select();
         pll_outputs_enable();
         pll_apply_dividers();
-        CLOCK_CONTROL0 |= CLOCK_MAIN_SELECT;
+        JL_CLOCK->CLK_CON0 |= CLOCK_MAIN_SELECT;
         local_irq_enable();
     }
     for (const struct clock_critical_handler *client = clock_clients;

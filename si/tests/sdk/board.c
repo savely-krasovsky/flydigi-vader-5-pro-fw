@@ -55,6 +55,16 @@ _Static_assert(_Generic(&adc_pmu_ch_select, void (*)(uint32_t): 1, default: 0),
                "adc_pmu_ch_select");
 _Static_assert(_Generic(&power_set_wvdd, void (*)(uint8_t): 1, default: 0), "power_set_wvdd");
 
+/* The core and the peripheral bus both use word accesses for these registers. */
+TYPE_FIELD(JL_MMU_TypeDef, TLB1_END, uint32_t, 8);
+TYPE_FIELD(JL_TypeDef_q32DSP, TTMR_CON, uint32_t, 0xec);
+TYPE_FIELD(JL_TypeDef_q32DSP, ILAT_CLR, uint32_t, 0x1a4);
+TYPE_FIELD(JL_TIMER_TypeDef, PRD, uint32_t, 8);
+TYPE_FIELD(JL_CRC_TypeDef, REG, uint32_t, 4);
+TYPE_FIELD(JL_P33_TypeDef, SPI_DAT, uint32_t, 12);
+TYPE_FIELD(JL_SFC_TypeDef, BAUD, uint32_t, 4);
+TYPE_FIELD(JL_SFCENC_TypeDef, UNENC_ADRL, uint32_t, 12);
+
 /* The in-process H4 link uses the first seven slots. */
 _Static_assert(sizeof(hci_transport_t) == 40 && _Alignof(hci_transport_t) == 4, "HCI transport");
 typedef void (*PacketHandler)(int, const uint8_t *, int);

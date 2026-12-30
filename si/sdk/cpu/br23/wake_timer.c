@@ -102,7 +102,7 @@ void sleep_timer_start(void)
     p33_tx_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
     p33_tx_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER0, 3, sleep_clients_irq, 0);
-    PMU_CONTROL |= PMU_CLIENT_TIMER_IRQ;
+    JL_P33->PMU_CON |= PMU_CLIENT_TIMER_IRQ;
 
     power.system.next = &power.system;
     power.system.previous = &power.system;
@@ -110,7 +110,7 @@ void sleep_timer_start(void)
     p33_tx_1byte(P3_LP_TMR1_CON,
                  LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER1, 3, sleep_system_irq, 0);
-    PMU_CONTROL |= PMU_SYSTEM_TIMER_IRQ;
+    JL_P33->PMU_CON |= PMU_SYSTEM_TIMER_IRQ;
     if (power.flags & SYSTEM_SLEEP)
         sleep_register();
 }

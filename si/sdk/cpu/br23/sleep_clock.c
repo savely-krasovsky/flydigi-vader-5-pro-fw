@@ -8,7 +8,7 @@
 
 RcClock rc_state;
 
-/* RC_CONTROL */
+/* JL_LRCT->CON */
 enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, RC_CLEAR_PENDING = 1u << 6 };
 
 enum { RC_SAMPLES = 20 };
@@ -75,17 +75,17 @@ void rc_timer_enable(bool enable)
 {
     if (!rc_state.enabled)
         return;
-    RC_CONTROL |= RC_CLEAR_PENDING;
-    RC_CONTROL = 0;
+    JL_LRCT->CON |= RC_CLEAR_PENDING;
+    JL_LRCT->CON = 0;
     if (enable) {
-        RC_CONTROL = (RC_CONTROL & ~RC_SELECT_MASK) | (rc_state.source ? RC_SELECT : 0);
-        RC_CONTROL |= RC_COUNT_ENABLE;
+        JL_LRCT->CON = (JL_LRCT->CON & ~RC_SELECT_MASK) | (rc_state.source ? RC_SELECT : 0);
+        JL_LRCT->CON |= RC_COUNT_ENABLE;
     }
 }
 
 INTERRUPT void rc_timer_irq(void)
 {
-    unsigned measure = RC_COUNT;
+    unsigned measure = JL_LRCT->NUM;
     if (measure) {
         uint32_t *samples = &rc_state.history[1];
         uint8_t count = rc_state.average ? RC_SAMPLES : 0;

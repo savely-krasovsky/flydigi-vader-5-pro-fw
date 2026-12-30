@@ -14,11 +14,11 @@ uint16_t crc16(const void *data, unsigned length)
 {
     const uint8_t *bytes = data;
     mutex_lock(&crc_lock, 0);
-    CRC->result = 0;
+    JL_CRC->REG = 0;
     while (length--)
-        CRC->input = *bytes++;
+        JL_CRC->FIFO = *bytes++;
     __builtin_pi32v2_csync();
-    uint16_t result = CRC->result;
+    uint16_t result = JL_CRC->REG;
     mutex_unlock(&crc_lock);
     return result;
 }

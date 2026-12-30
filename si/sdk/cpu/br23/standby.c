@@ -28,7 +28,7 @@ void standby_override(bool enable)
 
 static void sfc_wake(void)
 {
-    PMU_CONTROL &= ~PMU_HOLD_FLASH_PINS;
+    JL_P33->PMU_CON &= ~PMU_HOLD_FLASH_PINS;
     if (!flash_route()) {
         const FlashPins *pins = &standby_state.flash_pins;
         JL_PORTD->DIR = pins->direction;
@@ -39,7 +39,7 @@ static void sfc_wake(void)
         JL_PORTD->DIE = pins->digital;
         JL_PORTD->DIEH = pins->digital_high;
     }
-    SFC->control |= SFC_ENABLE;
+    JL_SFC->CON |= SFC_ENABLE;
 }
 
 void standby_enter(void)
@@ -47,14 +47,14 @@ void standby_enter(void)
     enum { VDC13_SETTLE_US = 10 };
     sfc_sleep();
     p33_tx_1byte(P3_PMU_CON4, 1);
-    if (PMU_CONTROL & (1u << 6))
+    if (JL_P33->PMU_CON & (1u << 6))
         power.reset_on_wake = 1;
-    if (PMU_CONTROL & (1u << 7))
+    if (JL_P33->PMU_CON & (1u << 7))
         power.reset_on_wake = 1;
 
     standby_override(true);
     p33_or_1byte(P3_ANA_CON1, WLDO06_ENABLE);
-    PMU_CONTROL |= PMU_POWER_DOWN;
+    JL_P33->PMU_CON |= PMU_POWER_DOWN;
     while (p33_rx_1byte(P3_PMU_CON5) & 1) {
     }
     /* Allow three instruction cycles for the PMU before restoring VD13. */
