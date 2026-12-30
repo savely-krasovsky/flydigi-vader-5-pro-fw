@@ -17,7 +17,7 @@ void le_tx_wake(LeSlot *slot)
     critical_enter();
     if (radio->latency)
         le_latency_disable(slot);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void le_send_control(LeSlot *slot, void (*sent)(void *), uint8_t llid, const uint8_t *payload,

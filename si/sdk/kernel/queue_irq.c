@@ -34,7 +34,7 @@ KERNEL_RAM(core) bool scheduler_wake(TaskList *events)
         uxListRemove(&task->state);
         MAKE_READY(task);
     }
-    interrupt_unlock();
+    local_irq_enable();
 
     unsigned priority = task->priority;
     Task *current;
@@ -59,5 +59,5 @@ KERNEL_RAM(core) void queue_send_irq(Queue *queue, const void *item, unsigned *p
         else if (queue->receivers.count && scheduler_wake(&queue->receivers) && preempt)
             *preempt = 1;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

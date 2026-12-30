@@ -5,7 +5,7 @@
 /* A failed assertion leaves the CPU in the interrupt lock on this board. */
 _Noreturn void cpu_assert_debug(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     for (;;) {
     }
 }

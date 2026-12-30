@@ -46,13 +46,13 @@ static inline unsigned buffer_allocation_size(const BufferPool *pool, unsigned l
 
 static inline unsigned buffer_count_packets(BufferPool *pool, unsigned length)
 {
-    interrupt_lock();
+    local_irq_disable();
     unsigned size = buffer_allocation_size(pool, length);
     unsigned count = 0;
     ListHead *head = &pool->available;
     for (ListHead *entry = head->next; entry != head; entry = entry->next)
         count += ((FreeBlock *)entry)->size / size;
-    interrupt_unlock();
+    local_irq_enable();
     return count;
 }
 

@@ -21,7 +21,7 @@ static int tws_keys_build(LmpConnection *link, void *output, int option)
 {
     (void)link;
     (void)option;
-    interrupt_lock();
+    local_irq_disable();
     unsigned bank = tws_key_queue.bank & KEY_BANK;
     unsigned count = tws_key_queue.length[bank];
     if (count) {
@@ -30,7 +30,7 @@ static int tws_keys_build(LmpConnection *link, void *output, int option)
         *frame++ = tws_key_queue.tx;
         memcpy(frame, tws_key_queue.keys[bank], count);
     }
-    interrupt_unlock();
+    local_irq_enable();
 
     /* A completion can switch banks as soon as interrupts resume. The
      * result samples the original bank's live byte, even if it changed
@@ -45,14 +45,14 @@ static int tws_keys_build(LmpConnection *link, void *output, int option)
 static void tws_keys_sent(LmpConnection *link)
 {
     (void)link;
-    interrupt_lock();
+    local_irq_disable();
     if (tws_key_queue.bank & KEY_SENT) {
         unsigned bank = tws_key_queue.bank & KEY_BANK;
         tws_key_queue.length[bank] = 0;
         tws_key_queue.bank = bank ^ KEY_BANK;
         ++tws_key_queue.tx;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static void tws_keys_receive(LmpConnection *link, void *data, int length)

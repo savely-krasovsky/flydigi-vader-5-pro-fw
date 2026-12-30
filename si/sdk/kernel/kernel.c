@@ -39,7 +39,7 @@ _Noreturn void kernel_start(void)
     scheduler_start();
 
     /* scheduler_start() returns only if it cannot create the idle task. */
-    interrupt_unlock();
+    local_irq_enable();
     for (;;)
         __asm__ volatile("idle" ::: "memory");
 }

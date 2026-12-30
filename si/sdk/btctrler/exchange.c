@@ -32,23 +32,23 @@ void radio_coexistence(void *context)
     unsigned available = radio_next_slot();
     if (!held) {
         if (!available) {
-            interrupt_lock();
+            local_irq_disable();
             schedule_flags |= LE_RESERVED;
             radio_schedule_bit(SLOT_DISABLED_BIT, true);
-            interrupt_unlock();
+            local_irq_enable();
         }
     } else if (available) {
-        interrupt_lock();
+        local_irq_disable();
         schedule_flags &= ~LE_RESERVED;
         if (schedule_flags & RADIO_ACTIVE)
             radio_apply_phase();
-        interrupt_lock();
+        local_irq_disable();
         if (coexistence_timer) {
             slot_timer_release(coexistence_timer);
             coexistence_timer = 0;
         }
-        interrupt_unlock();
-        interrupt_unlock();
+        local_irq_enable();
+        local_irq_enable();
     }
 }
 

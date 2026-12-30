@@ -40,7 +40,7 @@ void clock_set(const char *name, unsigned hz)
         pll_outputs_enable();
         pll_apply_dividers();
         CLOCK_CONTROL0 |= CLOCK_MAIN_SELECT;
-        interrupt_unlock();
+        local_irq_enable();
     }
     for (const struct clock_critical_handler *client = clock_clients;
          (uintptr_t)client < (uintptr_t)clock_clients_end; ++client)

@@ -115,7 +115,7 @@ def reviewed_ranges(cpu):
     def spin(pc):
         require(ops[pc] == "goto.s" and incoming[pc] == {pc}, f"Spin at {pc:#x}")
 
-    # cpu_assert_debug calls interrupt_lock, then spins with no exit.
+    # cpu_assert_debug calls local_irq_disable, then spins with no exit.
     require(0x1E003B0 in returns[0xD5E] and ops[0x1E003AC] == "call.l",
             "Assertion handler lock")
     spin(0x1E003B0)

@@ -91,15 +91,15 @@ static TransmitPacket *submit(RadioLink *link, unsigned bank)
     if (packet->length == packet->offset)
         radio_queue_detach(&packet->queue);
 
-    interrupt_lock();
-    interrupt_lock();
+    local_irq_disable();
+    local_irq_disable();
     if (!coexistence_timer) {
         coexistence_timer = slot_timer_allocate();
         slot_timer_set(coexistence_timer, radio_coexistence, NULL, COEXISTENCE_SLOTS);
     }
-    interrupt_unlock();
+    local_irq_enable();
     radio_tx_clear(frame, bank);
-    interrupt_unlock();
+    local_irq_enable();
     return packet;
 }
 
@@ -111,7 +111,7 @@ void radio_fill_tx(void *context)
     if (link->link_flags & LINK_TX_BUSY)
         return;
     link->link_flags |= LINK_TX_BUSY;
-    interrupt_lock();
+    local_irq_disable();
     unsigned toggle = frame->tx_toggle & 1;
     uint8_t first = frame->tx_control[0];
     uint8_t second = frame->tx_control[1];
@@ -119,10 +119,10 @@ void radio_fill_tx(void *context)
     (void)frame->link_control[1];
     if (toggle != (frame->tx_toggle & 1)) {
         link->link_flags &= ~LINK_TX_BUSY;
-        interrupt_unlock();
+        local_irq_enable();
         return;
     }
-    interrupt_unlock();
+    local_irq_enable();
 
     /* Keep the DMA order, including unavailable banks. An empty first
      * position prevents a new packet from starting in the second one. */
@@ -156,11 +156,11 @@ void radio_fill_tx(void *context)
 
 bool radio_tx_empty(RadioLink *link)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (!link->test)
         radio_fill_tx(link);
     bool empty = !link->tx[0] && !link->tx[1] && radio_queue_empty(&link->control) &&
                  radio_queue_empty(&link->user);
-    interrupt_unlock();
+    local_irq_enable();
     return empty;
 }

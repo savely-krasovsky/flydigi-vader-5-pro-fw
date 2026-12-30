@@ -16,16 +16,16 @@ Timer timer_pool[POOL_TIMERS];
 /* A callback in an interrupt can create a timer too. */
 static bool reserve_slot(Timer **result)
 {
-    interrupt_lock();
+    local_irq_disable();
     for (unsigned i = 0; i < POOL_TIMERS; i++) {
         if (!timer_pool[i].allocated) {
             timer_pool[i].allocated = 1;
-            interrupt_unlock();
+            local_irq_enable();
             *result = &timer_pool[i];
             return true;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return false;
 }
 
@@ -73,11 +73,11 @@ static void make_id_unique(Timer *timer, ListHead *head)
 
 uint16_t timer_enqueue(Timer *timer, ListHead *head)
 {
-    interrupt_lock();
+    local_irq_disable();
     make_id_unique(timer, head);
     uint16_t id = timer->id;
     list_insert_tail(&timer->link, head);
-    interrupt_unlock();
+    local_irq_enable();
     return id;
 }
 
@@ -93,11 +93,11 @@ Timer *timer_find(ListHead *head, uint16_t id)
 
 void timer_mark_cancelled(ListHead *head, uint16_t id)
 {
-    interrupt_lock();
+    local_irq_disable();
     Timer *timer = timer_find(head, id);
     if (timer)
         timer->cancelled = 1;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void timer_unlink(ListHead *entry)
@@ -118,10 +118,10 @@ bool timer_release_slot(Timer *timer)
 
 void timer_remove(Timer *timer)
 {
-    interrupt_lock();
+    local_irq_disable();
     timer_unlink(&timer->link);
     bool pooled = timer_release_slot(timer);
-    interrupt_unlock();
+    local_irq_enable();
     if (!pooled)
         free(timer);
 }
@@ -136,18 +136,18 @@ static void dispatch_queue(ListHead *head)
         if (!timer->cancelled) {
             if ((int32_t)high_ticks < (int32_t)timer->deadline)
                 continue;
-            interrupt_unlock();
+            local_irq_enable();
             if (timer->callback)
                 timer->callback(timer->argument);
-            interrupt_lock();
+            local_irq_disable();
             if (!timer->once) {
                 timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
                 continue;
             }
         }
-        interrupt_unlock();
+        local_irq_enable();
         timer_remove(timer);
-        interrupt_lock();
+        local_irq_disable();
     }
 }
 
@@ -160,10 +160,10 @@ void timer_high_dispatch(void)
             timer->callback(timer->argument);
         timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
     }
-    interrupt_lock();
+    local_irq_disable();
     dispatch_queue(&timer_queues.high);
     dispatch_queue(&timer_queues.user);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void sys_timer_init(void)

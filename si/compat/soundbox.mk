@@ -38,13 +38,11 @@ $(DRIVER_OUT)/port_wkup.o: $(DRIVER_OUT)/cpu/br23/port_wkup.c
 ADC_INCLUDES := -I$(abspath $(DRIVER_OUT))/include_lib/driver/cpu/br23 $(BR23_CPU)
 $(DRIVER_OUT)/adc.o: $(DRIVER_OUT)/cpu/br23/adc_api.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
 	$(BR23_BUILD) $(ADC_INCLUDES) \
-	    -Dlocal_irq_disable=interrupt_lock -Dlocal_irq_enable=interrupt_unlock \
 	    -Dp33_and_1byte=p33_and -Dp33_or_1byte=p33_or $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_shared.o: compat/br23_shared.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
 	$(PORT_CC) $(ADC_INCLUDES) -c $< -o $@
 $(DRIVER_OUT)/charge.o: $(DRIVER_OUT)/cpu/br23/charge.c
 	$(BR23_BUILD) $(BR23_CPU) -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write \
-	    -Dlocal_irq_enable=interrupt_unlock -Dlocal_irq_disable=interrupt_lock \
 	    -Dusr_timer_del=timer_high_cancel $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_charge.o: compat/br23_charge.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@

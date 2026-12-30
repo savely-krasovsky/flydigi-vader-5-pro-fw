@@ -22,9 +22,9 @@ unsigned event_enqueue(EventQueue *queue, const SystemEvent *event)
 {
     if (!queue)
         return 0;
-    interrupt_lock();
+    local_irq_disable();
     if (queue->capacity - queue->used < sizeof *event) {
-        interrupt_unlock();
+        local_irq_enable();
         return 0;
     }
     unsigned tail = queue->end - queue->write;
@@ -40,7 +40,7 @@ unsigned event_enqueue(EventQueue *queue, const SystemEvent *event)
     queue->used += sizeof *event;
     queue->pending = queue->write;
     queue->reserved = queue->used;
-    interrupt_unlock();
+    local_irq_enable();
     return sizeof *event;
 }
 
@@ -68,10 +68,10 @@ unsigned event_dequeue(EventQueue *queue)
         memcpy((uint8_t *)&current_event + first, queue->begin, rest);
         next = queue->begin + rest;
     }
-    interrupt_lock();
+    local_irq_disable();
     queue->used -= sizeof current_event;
     queue->reserved -= sizeof current_event;
     queue->read = next;
-    interrupt_unlock();
+    local_irq_enable();
     return sizeof current_event;
 }

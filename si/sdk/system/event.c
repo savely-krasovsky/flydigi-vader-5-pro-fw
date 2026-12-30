@@ -26,7 +26,7 @@ EventDispatcher events = {.filter_keys = 1, .timeout_ms = 40000};
 static bool is_suppressed(const SystemEvent *event)
 {
     bool suppressed = false;
-    interrupt_lock();
+    local_irq_disable();
     if (events.filter_keys | events.key_busy) {
         if (event->key.action == KEY_LONG) {
             events.suppressed_key = event->key.value;
@@ -37,7 +37,7 @@ static bool is_suppressed(const SystemEvent *event)
             events.suppressed_key = NO_KEY;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return suppressed;
 }
 
@@ -123,12 +123,12 @@ static void dispatch_event(Semaphore *completion)
         return;
     }
     const char *owner = events.owner;
-    interrupt_lock();
+    local_irq_disable();
     Listener *next = (Listener *)events.handlers.next;
     Listener *listener;
     while ((listener = next_listener(&next, owner))) {
         listener->posting = 1;
-        interrupt_unlock();
+        local_irq_enable();
         deliver(listener, completion);
         if (events.broadcast)
             current_event.consumed = 0;
@@ -136,7 +136,7 @@ static void dispatch_event(Semaphore *completion)
             free(completion);
             return;
         }
-        interrupt_lock();
+        local_irq_disable();
         if (!owner && events.owner)
             owner = events.owner;
         /* The callback may have changed the list while it was unlocked. */
@@ -145,7 +145,7 @@ static void dispatch_event(Semaphore *completion)
     }
     free(completion);
     events.broadcast = 0;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void event_task(void)
@@ -156,23 +156,23 @@ void event_task(void)
     semaphore_create(ready, 0);
     events.ready = ready;
     for (;;) {
-        interrupt_lock();
+        local_irq_disable();
         if (!event_dequeue(events.queue)) {
-            interrupt_unlock();
+            local_irq_enable();
             semaphore_wait(events.ready, 0);
             continue;
         }
         if (current_event.type == EVENT_KEY)
             events.key_busy = 1;
-        interrupt_unlock();
+        local_irq_enable();
         Semaphore *completion = malloc(sizeof *completion);
         if (!completion)
             event_abort();
         dispatch_event(completion);
-        interrupt_lock();
+        local_irq_disable();
         if (current_event.type == EVENT_KEY)
             events.key_busy = 0;
-        interrupt_unlock();
+        local_irq_enable();
     }
 }
 
@@ -185,9 +185,9 @@ static Listener *take_listener(void)
         link = link->next;
     if (link == head)
         return malloc(sizeof(Listener));
-    interrupt_lock();
+    local_irq_disable();
     list_connect(link->next, link->previous);
-    interrupt_unlock();
+    local_irq_enable();
     return (Listener *)link;
 }
 
@@ -211,7 +211,7 @@ void event_register(uint8_t priority, EventHandler callback)
     listener->id = uptime_ticks();
     listener->id = crc16(listener, sizeof *listener);
 
-    interrupt_lock();
+    local_irq_disable();
     ListHead *pos = head->next;
     while (pos != head && ((Listener *)pos)->priority >= priority)
         pos = pos->next;
@@ -224,5 +224,5 @@ void event_register(uint8_t priority, EventHandler callback)
         listener->link.previous = previous;
         previous->next = &listener->link;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

@@ -21,7 +21,7 @@ KERNEL_RAM(core) bool queue_empty(const Queue *queue)
 {
     critical_enter();
     bool empty = !queue->count;
-    interrupt_unlock();
+    local_irq_enable();
     return empty;
 }
 
@@ -34,7 +34,7 @@ static KERNEL_RAM(core) void queue_lock(Queue *queue)
         queue->read_lock = 0;
     if (queue->write_lock == QUEUE_UNLOCKED)
         queue->write_lock = 0;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static KERNEL_RAM(core) void wake_waiters(TaskList *waiters, volatile int8_t *lock)
@@ -45,7 +45,7 @@ static KERNEL_RAM(core) void wake_waiters(TaskList *waiters, volatile int8_t *lo
             yield_pending = 1;
     }
     *lock = QUEUE_UNLOCKED;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 KERNEL_RAM(core) void queue_unlock(Queue *queue)
@@ -66,7 +66,7 @@ KERNEL_RAM(core) bool queue_send(Queue *queue, const void *item)
         if (reschedule)
             PORT_YIELD();
     }
-    interrupt_unlock();
+    local_irq_enable();
     return room;
 }
 
@@ -130,18 +130,18 @@ KERNEL_RAM(core) int queue_receive(Queue *queue, void *item, uint32_t ticks, boo
         unsigned count = queue->count;
         if (count) {
             take_item(queue, item, count, peek);
-            interrupt_unlock();
+            local_irq_enable();
             return QUEUE_RECEIVED;
         }
         if (!ticks) {
-            interrupt_unlock();
+            local_irq_enable();
             return 0;
         }
         if (!timing) {
             STAMP_TIMEOUT(&timer);
             timing = true;
         }
-        interrupt_unlock();
+        local_irq_enable();
         if (!wait_for_item(queue, &timer, &ticks))
             return 0;
     }
@@ -151,7 +151,7 @@ KERNEL_RAM(core) unsigned queue_count(const Queue *queue)
 {
     critical_enter();
     unsigned count = queue->count;
-    interrupt_unlock();
+    local_irq_enable();
     return count;
 }
 
@@ -195,7 +195,7 @@ Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue
     queue->write_lock = QUEUE_UNLOCKED;
     vListInitialise(&queue->senders);
     vListInitialise(&queue->receivers);
-    interrupt_unlock();
+    local_irq_enable();
 
     queue->type = type;
     return queue;

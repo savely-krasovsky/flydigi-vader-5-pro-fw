@@ -22,8 +22,8 @@ class KernelPair:
         self.factory = model(app=app)
         self.rebuilt = model(elf=elf)
         self.both = self.factory, self.rebuilt
-        self.factory.count_calls("interrupt_lock", "interrupt_unlock")
-        self.rebuilt.count_calls("interrupt_lock", "interrupt_unlock", "board_set_motors")
+        self.factory.count_calls("local_irq_disable", "local_irq_enable")
+        self.rebuilt.count_calls("local_irq_disable", "local_irq_enable", "board_set_motors")
         self.pointer_bindings = PointerBindings()
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))
@@ -185,7 +185,7 @@ def test_kernel(elf, app):
     # Only the outermost exit may restore interrupts.
     for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
         pair.call("semaphore_create", QUEUE, count)
-        pair.call("interrupt_lock")
+        pair.call("local_irq_disable")
         mask = pair.factory.cpu.get_reg("icfg")
         pair.call("vListInsertEnd", LIST, ITEMS)
         pair.call("uxListRemove", ITEMS, result=True)
@@ -194,7 +194,7 @@ def test_kernel(elf, app):
                 "Semaphore empty")
         require(pair.factory.read(LOCK_DEPTH, "I") == (1,) and
                 pair.factory.cpu.get_reg("icfg") == mask, "Outer interrupt mask")
-        pair.call("interrupt_unlock")
+        pair.call("local_irq_enable")
     # CLI and STI change only the global enable bit. The counter wraps
     # as an unsigned word, including an unlock entered at depth zero.
     for flags, depth in itertools.product((0x100, 0x208, 0x300),
@@ -202,11 +202,11 @@ def test_kernel(elf, app):
         for machine in pair.both:
             machine.cpu.set_reg("icfg", flags)
             machine.write(LOCK_DEPTH, "I", depth)
-        pair.call("interrupt_lock")
+        pair.call("local_irq_disable")
         masked = flags & ~0x200
         require(pair.factory.read(LOCK_DEPTH, "I") == ((depth + 1) & 0xFFFFFFFF,)
                 and pair.factory.cpu.get_reg("icfg") == masked, "IRQ lock")
-        pair.call("interrupt_unlock")
+        pair.call("local_irq_enable")
         expected = masked if depth else flags | 0x200
         require(pair.factory.read(LOCK_DEPTH, "I") == (depth,)
                 and pair.factory.cpu.get_reg("icfg") == expected, "IRQ unlock")

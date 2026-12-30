@@ -139,10 +139,10 @@ void power_sleep(void)
         if ((power.flags & SYSTEM_SLEEP) && power.system.next != &power.system) {
             critical_enter();
             system_sleep();
-            interrupt_unlock();
+            local_irq_enable();
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void power_request_sleep(void)
@@ -172,7 +172,7 @@ void power_request_sleep(void)
             power_suspend(&power.clients, power.client_duration);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* Publish each client after installing the callbacks and their context.

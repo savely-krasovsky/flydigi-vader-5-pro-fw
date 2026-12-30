@@ -106,11 +106,11 @@ void le_tx_service(LeSlot *slot)
     /* Finish pending writes before the lock is read. */
     __builtin_pi32v2_csync();
     if (radio->tx_lock == 1) {
-        interrupt_unlock();
+        local_irq_enable();
         return;
     }
     le_set_flag(&radio->tx_lock, 1);
-    interrupt_unlock();
+    local_irq_enable();
 
     /* Hardware can advance the toggle between the two snapshots. Keep
      * the first one unless the observed transition selects the second. */

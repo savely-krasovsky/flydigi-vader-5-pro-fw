@@ -71,7 +71,7 @@ unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length)
         if (status & USB_RX_READY) {
             uint8_t *packet = usb_take_rx(endpoint);
             usb_write_rx_low_locked((status & ~RX_STATUS_CLEAR) | USB_RX_FLUSH);
-            interrupt_unlock();
+            local_irq_enable();
             if (data) {
                 memcpy(data, packet, USB_PACKET_SIZE);
                 data += USB_PACKET_SIZE;
@@ -79,7 +79,7 @@ unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length)
             length -= USB_PACKET_SIZE;
             done += USB_PACKET_SIZE;
         } else {
-            interrupt_unlock();
+            local_irq_enable();
         }
     }
     return done;

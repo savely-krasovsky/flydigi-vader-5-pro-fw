@@ -39,6 +39,6 @@ KERNEL_RAM(core) void semaphore_post(Semaphore *sem)
         else if (sem->receivers.count)
             scheduler_wake(&sem->receivers);
     }
-    interrupt_unlock();
+    local_irq_enable();
     PORT_YIELD();
 }

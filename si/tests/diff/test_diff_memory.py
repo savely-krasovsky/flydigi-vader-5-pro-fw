@@ -41,8 +41,8 @@ def interrupt_move(machine, destination, nested):
     core.irq_config(line, True, 3)
     core.set_reg("icfg", 0x300)
     if nested:
-        machine.call("interrupt_lock")
-        machine.call("interrupt_lock")
+        machine.call("local_irq_disable")
+        machine.call("local_irq_disable")
     core.set_reg("sp", machine.call_stack)
     # Keep the interrupt stack clear of the active mmu_move frame.
     core.set_reg("ssp", machine.call_stack - 128)
@@ -67,7 +67,7 @@ def interrupt_move(machine, destination, nested):
         # With both locks held the IRQ stays pending across the entire
         # move and the inner unlock. Step the outer return through STI.
         machine.resume(start, 5000)
-        start = machine.symbols["interrupt_unlock"]
+        start = machine.symbols["local_irq_enable"]
         machine.call(start)
         require(core.get_reg("irq_entries") == entries and machine.read(LOCK_DEPTH, "I") == (1,),
                 "IRQ escaped the outer lock")

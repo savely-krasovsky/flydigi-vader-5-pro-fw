@@ -87,7 +87,7 @@ void *packet_alloc(PacketPool *pool, unsigned size)
         data = packet + 1;
         break;
     }
-    interrupt_unlock();
+    local_irq_enable();
     return data;
 }
 
@@ -149,7 +149,7 @@ void packet_release(void *data)
         if ((uintptr_t)other > (uintptr_t)block)
             break;
         if ((uintptr_t)other + other->length > (uintptr_t)block) {
-            interrupt_unlock();
+            local_irq_enable();
             return;
         }
         next = next->next;
@@ -165,7 +165,7 @@ void packet_release(void *data)
         previous->next = &block->entry;
     }
     coalesce(available);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void le_dma_release(void *data)
@@ -202,7 +202,7 @@ void packet_push(void *data)
     packet->claimed = 0;
     if (!packet->references++)
         packet_append(&packet->entry, &packet->pool->queued);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void *packet_pop(PacketPool *pool)
@@ -212,11 +212,11 @@ void *packet_pop(PacketPool *pool)
         Packet *packet = QUEUED_PACKET(entry);
         if (!packet->claimed) {
             packet->claimed = 1;
-            interrupt_unlock();
+            local_irq_enable();
             return (uint8_t *)entry + (sizeof *packet - offsetof(Packet, entry));
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return NULL;
 }
 
@@ -224,7 +224,7 @@ bool packet_pool_empty(PacketPool *pool)
 {
     critical_enter();
     bool empty = pool->queued.next == &pool->queued;
-    interrupt_unlock();
+    local_irq_enable();
     return empty;
 }
 
@@ -237,7 +237,7 @@ void packet_pool_clear(PacketPool *pool)
         packet_release(QUEUED_PACKET(entry) + 1);
         entry = next;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* Give back the end of a packet that turned out shorter than its buffer. */
@@ -266,6 +266,6 @@ void *packet_trim(void *data, unsigned size)
         tail->end_guard = LIVE;
         packet_release(tail + 1);
     }
-    interrupt_unlock();
+    local_irq_enable();
     return data;
 }

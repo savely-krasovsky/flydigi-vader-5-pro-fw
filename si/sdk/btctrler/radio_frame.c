@@ -76,7 +76,7 @@ void radio_frame_power(RadioFrame *frame, unsigned level)
 
 RadioFrame *radio_frame_alloc(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     uint8_t allocated = classic_exchange.allocated;
     for (int i = 0; i < RADIO_FRAMES; ++i) {
         unsigned bit = 1u << i;
@@ -101,10 +101,10 @@ RadioFrame *radio_frame_alloc(void)
         frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
         radio_gain(frame, false, RADIO_MAX_GAIN);
         radio_frame_power(frame, RADIO_FULL_POWER);
-        interrupt_unlock();
+        local_irq_enable();
         return frame;
     }
-    interrupt_unlock();
+    local_irq_enable();
     return NULL;
 }
 

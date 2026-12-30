@@ -32,7 +32,7 @@ static void device_acquire(Device *device)
 {
     critical_enter();
     device->references++;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 Device *device_open(const char *name, void *argument)
@@ -70,7 +70,7 @@ int device_close(Device *device)
 {
     critical_enter();
     unsigned remaining = --device->references;
-    interrupt_unlock();
+    local_irq_enable();
     if (!remaining && device->ops->close)
         return device->ops->close(device);
     return 0;

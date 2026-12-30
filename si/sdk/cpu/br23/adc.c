@@ -175,10 +175,10 @@ static INTERRUPT void adc_isr(void)
 {
     adc_state.result = ADC_RESULT;
     adc_pmu_ch_select(PMU_IDLE_SOURCE);
-    interrupt_lock();
+    local_irq_disable();
     ADC_CONTROL = ADC_CLEAR;
     ADC_CONTROL = 0;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static __attribute__((section(".ram_code.adc"))) INTERRUPT void adc_timer_irq(void)

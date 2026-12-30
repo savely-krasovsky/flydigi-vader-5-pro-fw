@@ -36,7 +36,7 @@ class KeySync(Stacks):
 
 def switch_key_bank(cpu, bank, length):
     """Publish a replacement length immediately after the real unlock returns."""
-    unlock = cpu.symbols["interrupt_unlock"]
+    unlock = cpu.symbols["local_irq_enable"]
 
     def complete(*_):
         core = cpu.cpu

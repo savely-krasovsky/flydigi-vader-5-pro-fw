@@ -30,11 +30,11 @@ KERNEL_RAM(core) Queue *mailbox_find(Task *task)
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
         Mailbox *mail = (Mailbox *)link;
         if (mail->owner == (uintptr_t)task) {
-            interrupt_unlock();
+            local_irq_enable();
             return &mail->queue;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return NULL;
 }
 
@@ -50,7 +50,7 @@ KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
     mail->link.next = first;
     mail->link.previous = &mailboxes;
     mailboxes.next = &mail->link;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, Queue *queue)
@@ -66,12 +66,12 @@ KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, Queue *queue)
             previous->next = next;
             link->next = link;
             link->previous = link;
-            interrupt_unlock();
+            local_irq_enable();
             free(mail);
             return;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 KERNEL_RAM(core)
@@ -83,16 +83,16 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
     critical_enter();
     Queue *queue = mailbox_find(task);
     if (!queue) {
-        interrupt_unlock();
+        local_irq_enable();
         return MESSAGE_NO_QUEUE;
     }
 
     MessageHeader header = {.count = count, .type = type};
     critical_enter();
     unsigned space = queue->capacity - queue->count;
-    interrupt_unlock();
+    local_irq_enable();
     if (space < 1 + count) {
-        interrupt_unlock();
+        local_irq_enable();
         return MESSAGE_FULL;
     }
     /* Not used: a post always yields. */
@@ -101,7 +101,7 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
     const uint8_t *payload = args;
     for (int i = 0; i < (int)count; i++)
         queue_send_irq(queue, payload + i * sizeof(uint32_t), &preempt);
-    interrupt_unlock();
+    local_irq_enable();
     PORT_YIELD();
     return MESSAGE_OK;
 }
@@ -152,14 +152,14 @@ KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
     while (queue_receive(queue, &header, UINT32_MAX, true)) {
         critical_enter();
         if (!queue_count(queue)) {
-            interrupt_unlock();
+            local_irq_enable();
             continue;
         }
         queue_receive_irq(queue, &header);
         message[0] = header.type;
         for (int i = 0; i < header.count; i++)
             queue_receive_irq(queue, &message[1 + i]);
-        interrupt_unlock();
+        local_irq_enable();
         if ((message[0] & TYPE_MASK) != MESSAGE_CALLBACK)
             return MESSAGE_RECEIVED;
         dispatch(message, 1 + header.count);

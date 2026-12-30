@@ -129,7 +129,7 @@ void radio_clear_test_data(RadioLink *link)
     if (!link->test)
         return;
     RadioFrame *frame = link->frame;
-    interrupt_lock();
+    local_irq_disable();
     if (link->tx[0]) {
         transmit_release(link->tx[0]);
         if (link->tx[1] == link->tx[0])
@@ -146,7 +146,7 @@ void radio_clear_test_data(RadioLink *link)
     }
     radio_link_control(frame, 0, PACKET_NULL);
     radio_link_control(frame, 1, PACKET_NULL);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* The packets that a certification test can ask for by index. */

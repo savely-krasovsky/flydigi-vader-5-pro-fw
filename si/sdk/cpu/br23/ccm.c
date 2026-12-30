@@ -67,6 +67,6 @@ void ccm_transfer(const uint8_t key[16], const uint8_t nonce[13], const uint8_t 
         result[4 * i + 2] = AES->tag[i] >> 8;
         result[4 * i + 3] = AES->tag[i];
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 /* NOLINTEND(readability-non-const-parameter) */

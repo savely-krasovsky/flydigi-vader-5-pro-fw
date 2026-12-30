@@ -30,5 +30,5 @@ void aes_encrypt_block(const uint8_t key[16], const uint8_t input[16], uint8_t o
         output[4 * i + 2] = AES->block[i] >> 16;
         output[4 * i + 3] = AES->block[i] >> 24;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

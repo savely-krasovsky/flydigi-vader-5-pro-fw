@@ -56,6 +56,8 @@ FACTORY_NAMES = {
     "clock_dump": "clock_read_status",
     "exception_irq_handler": "fault_entry",
     "ldo5v_detect": "charger_sample_input",
+    "local_irq_disable": "interrupt_lock",
+    "local_irq_enable": "interrupt_unlock",
     "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
     "port_wkup_irq_fun": "bus_port_irq",

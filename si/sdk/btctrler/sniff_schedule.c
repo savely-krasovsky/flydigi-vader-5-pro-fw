@@ -21,12 +21,12 @@ void sniff_schedule(LmpConnection *connection)
     if (sniff->interval < MINIMUM_INTERVAL_SLOTS)
         return;
     if (lmp_has_esco() == 1) {
-        interrupt_lock();
+        local_irq_disable();
         if (sniff->timer != UINT8_MAX) {
             slot_timer_release(sniff->timer);
             sniff->timer = UINT8_MAX;
         }
-        interrupt_unlock();
+        local_irq_enable();
         return;
     }
 
@@ -44,7 +44,7 @@ void sniff_schedule(LmpConnection *connection)
 void sniff_accepted(LmpConnection *connection)
 {
     SniffConnection *sniff = connection->sniff;
-    interrupt_lock();
+    local_irq_disable();
     if (sniff) {
         sniff->negotiations = 0;
         sniff_schedule(connection);
@@ -52,7 +52,7 @@ void sniff_accepted(LmpConnection *connection)
         uint16_t interval = sniff->interval;
         mode_change(connection->mode, connection->handle, interval);
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* The master suspends its frame two slots before reopening the window.

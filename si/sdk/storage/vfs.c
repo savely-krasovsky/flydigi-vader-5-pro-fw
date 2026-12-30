@@ -21,15 +21,15 @@ Mount *file_mount(const char *device, const char *path, const char *type, unsign
     mount->active = 1;
     critical_enter();
     mount->references = 1;
-    interrupt_unlock();
+    local_irq_enable();
     mutex_create(&mount->mutex);
     for (const FileSystem *fs = file_systems; fs < file_systems_end; ++fs) {
         if (!strcmp(fs->name, type) && !fs->mount(mount, options)) {
             mount->fs = fs;
             mount->path = path;
-            interrupt_lock();
+            local_irq_disable();
             list_insert_tail(&mount->link, &mounts);
-            interrupt_unlock();
+            local_irq_enable();
             return mount;
         }
     }

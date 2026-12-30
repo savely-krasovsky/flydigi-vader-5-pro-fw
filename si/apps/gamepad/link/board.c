@@ -84,10 +84,10 @@ void board_set_display(bool enabled)
 
 void board_set_motors(uint8_t left, uint8_t right)
 {
-    interrupt_lock();
+    local_irq_disable();
     board.left = left;
     board.right = right;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void board_latch_motors(uint8_t left, uint8_t right)

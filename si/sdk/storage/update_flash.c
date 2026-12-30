@@ -24,7 +24,7 @@ uint16_t update_crc(uint16_t crc, const void *data, uint16_t length)
         CRC->input = *bytes++;
     __builtin_pi32v2_csync();
     uint16_t result = CRC->result;
-    interrupt_unlock();
+    local_irq_enable();
     return result;
 }
 

@@ -30,7 +30,7 @@ void sfc_set_rate(uint8_t divider)
     sfc_stop();
     SFC->divider = divider;
     SFC->control |= SFC_ENABLE;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void sfc_sleep(void)

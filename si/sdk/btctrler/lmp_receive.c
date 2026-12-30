@@ -185,7 +185,7 @@ static void rejected(LmpConnection *connection, const uint8_t *reply)
 static void test_control(LmpConnection *connection, const uint8_t *payload)
 {
     enum { WHITENING = 0x55, WHITENING_16 = 0x5555 };
-    interrupt_lock();
+    local_irq_disable();
     TestMode *test = connection->link->test;
     if (!test) {
         test = lmp_malloc(sizeof *test);
@@ -205,7 +205,7 @@ static void test_control(LmpConnection *connection, const uint8_t *payload)
     test->data_length = bt_load16(payload + 7) ^ WHITENING_16;
     test->started = 0;
     lmp_response(connection, "D11", LMP_ACCEPTED, LMP_TEST_CONTROL >> 1);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static void detached(LmpConnection *connection, uint8_t *payload)

@@ -13,12 +13,12 @@ static struct {
 } memory;
 static int depth;
 
-void interrupt_lock(void)
+void local_irq_disable(void)
 {
     ++depth;
 }
 
-void interrupt_unlock(void)
+void local_irq_enable(void)
 {
     assert(depth-- > 0);
 }

@@ -182,17 +182,17 @@ int vm_accept(RecordKey key)
 
 void vm_enter(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     vm_volume.busy = 1;
-    interrupt_unlock();
+    local_irq_enable();
     mutex_lock(&vm_volume.state.lock, UINT32_MAX);
 }
 
 void vm_leave(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     vm_volume.busy = 0;
-    interrupt_unlock();
+    local_irq_enable();
     mutex_unlock(&vm_volume.state.lock);
 }
 

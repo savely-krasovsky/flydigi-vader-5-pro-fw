@@ -13,13 +13,13 @@ enum {
 void lmp_switch_prepare(void *context)
 {
     LmpConnection *connection = context;
-    interrupt_lock();
+    local_irq_disable();
     if (connection->role_switch->timeout != UINT8_MAX) {
         slot_timer_release(connection->role_switch->timeout);
         connection->role_switch->timeout = UINT8_MAX;
     }
     activity_run_for(&connection->link->activity, ACTIVITY_SLOTS);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* The switching instant is expressed in the old master's slot clock.
@@ -65,10 +65,10 @@ void lmp_switch_schedule(void *context)
 void lmp_switch_begin(void *context)
 {
     LmpConnection *connection = context;
-    interrupt_lock();
+    local_irq_disable();
     slot_timer_release(connection->role_switch->timer);
     connection->role_switch->timer = UINT8_MAX;
-    interrupt_unlock();
+    local_irq_enable();
     RoleSwitch *change = connection->role_switch;
     change->context = connection;
     if (!connection->role)

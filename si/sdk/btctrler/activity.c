@@ -106,7 +106,7 @@ void activity_schedule(void *forced)
 
 void activity_dequeue(RadioActivity *activity)
 {
-    interrupt_lock();
+    local_irq_disable();
     list_unlink(&activity->entry);
     if (activity_is_link(activity)) {
         for (ListHead *entry = radio_activities.next; entry != &radio_activities;
@@ -128,7 +128,7 @@ void activity_dequeue(RadioActivity *activity)
             activity_schedule(NULL);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static bool is_queued(const RadioActivity *activity)
@@ -143,7 +143,7 @@ static bool is_queued(const RadioActivity *activity)
 
 void activity_enqueue(RadioActivity *activity)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (!is_queued(activity)) {
         activity->runs = 0;
         activity->credit = activity->priority;
@@ -157,63 +157,63 @@ void activity_enqueue(RadioActivity *activity)
             activity_schedule(activity);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_add(RadioActivity *activity)
 {
-    interrupt_lock();
+    local_irq_disable();
     activity_enqueue(activity);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_remove(RadioActivity *activity)
 {
-    interrupt_lock();
+    local_irq_disable();
     activity_dequeue(activity);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_enable(RadioActivity *activity, bool enable)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (enable)
         activity->state &= ~ACTIVITY_PAUSED;
     else
         activity->state |= ACTIVITY_PAUSED;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_run(RadioActivity *activity)
 {
-    interrupt_lock();
+    local_irq_disable();
     activity_schedule(activity);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_run_for(RadioActivity *activity, unsigned slots)
 {
-    interrupt_lock();
+    local_irq_disable();
     activity_schedule(activity);
     slot_timer_reset(activity_timer, slots);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_restart(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
         RadioActivity *item = ACTIVITY_OWNER(entry);
         item->runs = 0;
         item->credit = item->priority;
     }
     activate(NULL);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_close_all(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     radio_idle_disable();
     RadioActivity *item, *next;
     for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
@@ -229,12 +229,12 @@ void activity_close_all(void)
         slot_timer_release(activity_timer);
         activity_timer = UINT8_MAX;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void activity_run_others(RadioActivity *current, unsigned slots)
 {
-    interrupt_lock();
+    local_irq_disable();
     for (ListHead *item = radio_activities.next; item != &radio_activities; item = item->next) {
         RadioActivity *other = ACTIVITY_OWNER(item);
         if (other->kind == RADIO_CONNECTION && other != current) {
@@ -242,5 +242,5 @@ void activity_run_others(RadioActivity *current, unsigned slots)
             slot_timer_reset(activity_timer, slots);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

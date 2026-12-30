@@ -97,7 +97,7 @@ void le_send_acl(unsigned handle, const uint8_t *packet, int length)
     } while (length);
     critical_enter();
     le_add_tail(&transfer->entry, &link->outstanding);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void le_reset(void)

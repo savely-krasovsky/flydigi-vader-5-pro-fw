@@ -49,12 +49,12 @@ void slot_timer_disable(uint8_t index)
 
 void classic_cancel_supervision(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (baseband.supervision_timer) {
         timer_user_cancel(baseband.supervision_timer);
         baseband.supervision_timer = 0;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 uint32_t classic_clock_add(uint32_t clock, uint32_t slots)

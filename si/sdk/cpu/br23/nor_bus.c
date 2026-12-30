@@ -42,5 +42,5 @@ void nor_leave(uint8_t active)
 {
     rom_sfc_resume(SPI_ACCESS);
     nor_active = active;
-    interrupt_unlock();
+    local_irq_enable();
 }

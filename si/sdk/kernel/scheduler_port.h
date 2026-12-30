@@ -11,7 +11,7 @@
     do {                                                                                           \
         critical_enter();                                                                          \
         (task) = running_tasks[0];                                                                 \
-        interrupt_unlock();                                                                        \
+        local_irq_enable();                                                                        \
     } while (0)
 
 /* The software interrupt that switches the tasks waits for the end of the
@@ -26,7 +26,7 @@
                     __asm__ volatile("swi 0" ::: "memory");                                        \
             }                                                                                      \
         }                                                                                          \
-        interrupt_unlock();                                                                        \
+        local_irq_enable();                                                                        \
     } while (0)
 
 /* The caller holds the interrupt lock. */

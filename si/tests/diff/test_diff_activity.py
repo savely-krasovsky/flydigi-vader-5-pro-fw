@@ -214,7 +214,7 @@ def test_idle(elf, app):
                 cpu.write(HEAD, "II", other + ENTRY, other + ENTRY)
                 cpu.write(other + ENTRY, "II", HEAD, HEAD)
 
-        cpu.observe_call("interrupt_lock", publish)
+        cpu.observe_call("local_irq_disable", publish)
     pair.call("radio_idle_enable")
     for cpu in pair.both:
         require(cpu.locks == 2 and cpu.read(IDLE, "B") == (0,), "Paging prevents idle")

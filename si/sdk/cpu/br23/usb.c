@@ -91,7 +91,7 @@ static unsigned read_status(unsigned endpoint, unsigned reg)
     critical_enter();
     usb_select(endpoint);
     unsigned status = read_pair(reg);
-    interrupt_unlock();
+    local_irq_enable();
     return status;
 }
 
@@ -121,7 +121,7 @@ unsigned usb_rx_count(unsigned endpoint)
     critical_enter();
     uint8_t status = usb_rx_status_low_locked(endpoint);
     unsigned count = status & USB_RX_READY ? read_pair(USB_RXCOUNT_L) : 0;
-    interrupt_unlock();
+    local_irq_enable();
     return count;
 }
 
@@ -131,7 +131,7 @@ static void write_status(unsigned endpoint, unsigned reg, unsigned value)
     usb_select(endpoint);
     usb_write(reg, (uint8_t)value);
     usb_write(reg + 1, value >> 8);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void usb_write_tx_csr(unsigned endpoint, unsigned value)
@@ -150,7 +150,7 @@ static void set_packet_limit(unsigned endpoint, unsigned reg)
     critical_enter();
     usb_select(endpoint);
     usb_write(reg, MAX_PACKET);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* SI releases the interrupt mask between MAXP and the FIFO reset. */
@@ -172,28 +172,28 @@ void usb_set_address(unsigned address)
     critical_enter();
     usb_select(0);
     usb_write(USB_FADDR, address);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void usb_write_power(unsigned value)
 {
     critical_enter();
     usb_write(USB_POWER, value);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void usb_enable_events(unsigned mask)
 {
     critical_enter();
     usb_write(USB_INTRUSBE, mask);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 unsigned usb_read_power(void)
 {
     critical_enter();
     unsigned value = usb_read(USB_POWER);
-    interrupt_unlock();
+    local_irq_enable();
     return value;
 }
 
@@ -202,7 +202,7 @@ unsigned usb_control_status(void)
     critical_enter();
     usb_select(0);
     unsigned status = usb_read(USB_CSR0);
-    interrupt_unlock();
+    local_irq_enable();
     return status;
 }
 
@@ -211,7 +211,7 @@ void usb_control_write(unsigned command)
     critical_enter();
     usb_select(0);
     usb_write(USB_CSR0, command);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* Both directions use a pair of indirect registers. Disabling -1 clears
@@ -228,7 +228,7 @@ static void update_interrupt(unsigned reg, int endpoint, bool enable)
         mask &= ~(1u << endpoint);
     usb_write(reg, (uint8_t)mask);
     usb_write(reg + 1, (uint8_t)(mask >> 8));
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void usb_enable_tx(unsigned endpoint)
@@ -258,7 +258,7 @@ static void read_events(unsigned bus, unsigned tx, unsigned rx, unsigned *bus_fl
     *bus_flags = usb_read(bus);
     *tx_flags = read_pair(tx);
     *rx_flags = read_pair(rx);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* Read the latched events before sampling the interrupt enable masks. */

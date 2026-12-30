@@ -7,14 +7,14 @@ void le_queue_push(ListHead *queue, ListHead *entry)
 {
     critical_enter();
     list_insert_tail(entry, queue);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void le_set_flag(volatile unsigned *flag, unsigned value)
 {
     critical_enter();
     *flag = value;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void le_unlink(ListHead *entry)
@@ -33,7 +33,7 @@ ListHead *le_queue_pop(ListHead *queue)
         return NULL;
     critical_enter();
     le_unlink(first);
-    interrupt_unlock();
+    local_irq_enable();
     return first;
 }
 

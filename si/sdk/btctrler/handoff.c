@@ -18,7 +18,7 @@ void discovery_cancel_alarm(void)
 
 void radio_stop_random_page(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (random_page) {
         radio_release_address(random_page->lt_address);
         radio_search_leave();
@@ -30,7 +30,7 @@ void radio_stop_random_page(void)
         bt_free(random_page);
         random_page = NULL;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void radio_prepare_rx(RadioLink *link, unsigned bank)

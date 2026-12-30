@@ -16,13 +16,13 @@ KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
     if (mutex->holder == task_current()) {
         acquired = QUEUE_RECEIVED;
     } else {
-        interrupt_unlock();
+        local_irq_enable();
         acquired = queue_receive(mutex, NULL, ticks, false);
         critical_enter();
     }
     if (acquired)
         mutex->recursion++;
-    interrupt_unlock();
+    local_irq_enable();
     return acquired == QUEUE_RECEIVED ? WAIT_OK : WAIT_TIMEOUT;
 }
 
@@ -32,7 +32,7 @@ KERNEL_RAM(core) void mutex_unlock(Mutex *mutex)
         return;
     critical_enter();
     bool release = mutex->holder == task_current() && !--mutex->recursion;
-    interrupt_unlock();
+    local_irq_enable();
     if (release)
         queue_send(mutex, NULL);
 }

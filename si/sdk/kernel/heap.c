@@ -91,12 +91,12 @@ void *heap_allocate(size_t bytes)
                 /* While free, the first payload word links the next block. */
                 void *result = (uint8_t *)previous->next + HEADER;
                 take_block(previous, block, size);
-                interrupt_unlock();
+                local_irq_enable();
                 return result;
             }
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return NULL;
 }
 
@@ -167,7 +167,7 @@ void heap_release(void *allocation)
         heap_adjust(first, -spare);
     if (previous != block)
         previous->next = block;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void free(void *allocation)

@@ -78,8 +78,8 @@ static void rotate(RadioLink *link, EscoLink *voice, unsigned bank, uint16_t *h2
     voice->rx[bank] = receive_alloc(link->index, voice->parameters.tx_length);
     voice->pending_yields++;
     if (!voice->rx[bank]) {
-        interrupt_lock();
-        interrupt_unlock();
+        local_irq_disable();
+        local_irq_enable();
         /* The bank is read again after the lock. */
         if (!voice->rx[bank]) {
             cpu_assert_debug();

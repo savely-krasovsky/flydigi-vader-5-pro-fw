@@ -35,7 +35,7 @@ KERNEL_RAM(core) const char *task_current_name(void)
      * address 8 in RAM, where it is empty. */
     uintptr_t address = (uintptr_t)task + offsetof(Task, name);
     const char *name = task_name((const char *)address);
-    interrupt_unlock();
+    local_irq_enable();
     return name;
 }
 

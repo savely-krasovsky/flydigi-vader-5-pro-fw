@@ -89,9 +89,9 @@ class VolumeBoot(boot_model()):
             core.irq_line(line, 0)
             require(not self.nor_pending and self.regs[SFC] & 1 and
                     self.read(ACTIVE, "B") == (0,), "Flash fetch before port release")
-            # The interrupt comes right after the STI of interrupt_unlock.
+            # The interrupt comes right after the STI of local_irq_enable.
             resume = core.get_reg("reti") - ALIAS
-            unlock = self.symbols["interrupt_unlock"]
+            unlock = self.symbols["local_irq_enable"]
             require(core.get_reg("irq_entries") == entries+1 and
                     self.read(LOCK_DEPTH, "I") == (0,) and
                     unlock < resume < unlock + 32 and core.decode(resume - 2) == ("sti", 2),

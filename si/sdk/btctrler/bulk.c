@@ -57,9 +57,9 @@ void receive_release(ReceivePacket *packet)
 
 void receive_enqueue(ListHead *queue, ReceivePacket *packet)
 {
-    interrupt_lock();
+    local_irq_disable();
     list_insert_tail(&packet->queue, queue);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 unsigned receive_capacity(unsigned size)
@@ -150,9 +150,9 @@ void transmit_release(TransmitPacket *packet)
 {
     trace_caller();
     buffer_check(packet);
-    interrupt_lock();
+    local_irq_disable();
     list_unlink(&packet->queue);
-    interrupt_unlock();
+    local_irq_enable();
     buffer_release(packet);
     semaphore_post(&acl_tx_ready);
 }

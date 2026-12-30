@@ -15,7 +15,7 @@ void radio_voice_trim(void)
     for (; connection < connections + BR_EDR_LINKS; ++connection) {
         if (!connection->esco)
             continue;
-        interrupt_lock();
+        local_irq_disable();
         EscoLink *voice = connection->link->esco;
         ListHead *queue = &voice->receive;
         for (ListHead *item = queue->next; item != queue; item = item->next)
@@ -32,7 +32,7 @@ void radio_voice_trim(void)
             dropped++;
             voice = connection->link->esco;
         }
-        interrupt_unlock();
+        local_irq_enable();
     }
 }
 
@@ -40,7 +40,7 @@ void radio_voice_trim(void)
 
 void lmp_discard_audio(LmpConnection *connection)
 {
-    interrupt_lock();
+    local_irq_disable();
     ListHead *head = &connection->link->received;
     bool audio = false;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
@@ -68,15 +68,15 @@ void lmp_discard_audio(LmpConnection *connection)
             receive_release(packet);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 unsigned lmp_audio_queued(LmpConnection *connection)
 {
     unsigned received = 0, pending = 0;
-    interrupt_lock();
+    local_irq_disable();
     if ((connection->state & DETACH_SENT) || !connection->audio_open) {
-        interrupt_unlock();
+        local_irq_enable();
         return 0;
     }
     const ListHead *head = &connection->link->received;
@@ -91,7 +91,7 @@ unsigned lmp_audio_queued(LmpConnection *connection)
         if (packet->audio == 1)
             pending += packet->length - L2CAP_HEADER;
     }
-    interrupt_unlock();
+    local_irq_enable();
     return received + pending;
 }
 
@@ -113,10 +113,10 @@ unsigned lmp_audio_space(LmpConnection *connection)
 
 bool radio_rx_ready(RadioLink *link)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (!link->test)
         radio_drain_rx(link, 0);
     bool ready = !link->rx_pending;
-    interrupt_unlock();
+    local_irq_enable();
     return ready;
 }

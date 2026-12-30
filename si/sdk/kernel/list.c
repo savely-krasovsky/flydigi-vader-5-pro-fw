@@ -12,7 +12,7 @@ KERNEL_RAM(core) unsigned uxListRemove(TaskNode *node)
         list->cursor = node->link.previous;
     node->list = NULL;
     list->count--;
-    interrupt_unlock();
+    local_irq_enable();
     return list->count;
 }
 

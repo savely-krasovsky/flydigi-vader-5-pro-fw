@@ -12,7 +12,7 @@
 static void post_timer(Timer *timer)
 {
     timer->posting = 1;
-    interrupt_unlock();
+    local_irq_enable();
     enum { CALL_WORDS = 3 };
     int args[CALL_WORDS] = {(intptr_t)timer->callback, 1, (intptr_t)timer->argument};
     MessageResult result =
@@ -38,12 +38,12 @@ static void post_timer(Timer *timer)
             timer_remove(timer);
             break;
     }
-    interrupt_lock();
+    local_irq_disable();
 }
 
 static uint32_t dispatch_timers(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     ListHead *head = &timer_queues.normal;
     ListHead *link = head->next;
     while (link != head) {
@@ -52,9 +52,9 @@ static uint32_t dispatch_timers(void)
         if (timer->cancelled) {
             timer_unlink(&timer->link);
             if (!timer_release_slot(timer)) {
-                interrupt_unlock();
+                local_irq_enable();
                 free(timer);
-                interrupt_lock();
+                local_irq_disable();
             }
         } else if ((int32_t)jiffies >= (int32_t)timer->deadline) {
             post_timer(timer);
@@ -67,7 +67,7 @@ static uint32_t dispatch_timers(void)
         if (earliest > timer->deadline)
             earliest = timer->deadline;
     }
-    interrupt_unlock();
+    local_irq_enable();
     return earliest;
 }
 
@@ -88,23 +88,23 @@ void timer_task(void)
 
 void timer_modify(uint16_t id, uint32_t ms)
 {
-    interrupt_lock();
+    local_irq_disable();
     Timer *timer = timer_find(&timer_queues.normal, id);
     if (timer) {
         timer->interval = ms;
         timer->deadline = jiffies + ms / TICK_MS;
     }
-    interrupt_unlock();
+    local_irq_enable();
     semaphore_post(&timer_clock.ready);
 }
 
 void timer_restart(uint16_t id)
 {
-    interrupt_lock();
+    local_irq_disable();
     Timer *timer = timer_find(&timer_queues.normal, id);
     if (timer)
         timer->deadline = jiffies + timer->interval / TICK_MS;
-    interrupt_unlock();
+    local_irq_enable();
     semaphore_post(&timer_clock.ready);
 }
 
@@ -137,11 +137,11 @@ uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms)
 
 void timer_set_argument(uint16_t id, void *argument)
 {
-    interrupt_lock();
+    local_irq_disable();
     Timer *timer = timer_find(&timer_queues.normal, id);
     if (timer)
         timer->argument = argument;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 uint32_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms)
@@ -158,16 +158,16 @@ void timer_user_cancel(uint16_t id)
  * timer task frees the record on its next pass. */
 static void cancel(uint16_t id)
 {
-    interrupt_lock();
+    local_irq_disable();
     Timer *timer = timer_find(&timer_queues.normal, id);
     if (timer) {
-        interrupt_unlock();
+        local_irq_enable();
         while (timer->posting)
             os_time_dly(1);
-        interrupt_lock();
+        local_irq_disable();
         timer->cancelled = 1;
     }
-    interrupt_unlock();
+    local_irq_enable();
     const char *name = task_current_name();
     task_cancel(name ? name : core_name, MESSAGE_CALLBACK | id);
     semaphore_post(&timer_clock.ready);

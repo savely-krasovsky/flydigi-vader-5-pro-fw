@@ -123,9 +123,9 @@ static void tws_media_event(LmpConnection *link, int event, void *context)
             break;
         }
         case TWS_MEDIA_ACK:
-            interrupt_lock();
+            local_irq_disable();
             tws_media_exchange(NULL, NULL, 0, NULL);
-            interrupt_unlock();
+            local_irq_enable();
             break;
         default:
             break;

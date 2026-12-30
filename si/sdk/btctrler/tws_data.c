@@ -49,7 +49,7 @@ static void tws_discard_clocks(void)
 static inline int pending_audio(uint16_t channel)
 {
     int queued = 0;
-    interrupt_lock();
+    local_irq_disable();
     if (tws_stream.state == LINK_SYNCHRONIZED) {
         ListHead *head = &tws_stream.pending;
         LIST_FOR_EACH_SAFE(entry, head)
@@ -59,7 +59,7 @@ static inline int pending_audio(uint16_t channel)
                 queued += packet->data[0] | packet->data[1] << 8;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return queued;
 }
 

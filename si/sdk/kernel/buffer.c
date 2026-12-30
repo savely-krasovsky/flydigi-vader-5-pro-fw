@@ -110,28 +110,28 @@ void *buffer_alloc(BufferPool *pool, unsigned length)
     unsigned gap = buffer_gap(pool);
     unsigned size = buffer_allocation_size(pool, length);
     void *result = NULL;
-    interrupt_lock();
+    local_irq_disable();
     FreeBlock *block = find_block(pool, size);
     if (block) {
         pool->last = (uintptr_t)block;
         size = split_block(block, size);
         result = prepare_buffer(pool, (Buffer *)((uint8_t *)block + gap), size);
     }
-    interrupt_unlock();
+    local_irq_enable();
     return result;
 }
 
 /* Only the reads of the lists are left of a consistency check. */
 void buffer_inspect(BufferPool *pool)
 {
-    interrupt_lock();
+    local_irq_disable();
     ListHead *head = &pool->free_anchor.links;
     for (ListHead *entry = head->next; entry != head; entry = entry->next) {
     }
     head = &pool->queue;
     for (ListHead *entry = head->next; entry != head; entry = entry->next) {
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void buffer_check(void *data)
@@ -200,14 +200,14 @@ void buffer_release(void *data)
     CHECK_HEADERS(pool, &buffer->entry);
     FreeBlock *block = (FreeBlock *)((uint8_t *)buffer - buffer_gap(pool));
     unsigned size = buffer->entry.size;
-    interrupt_lock();
+    local_irq_disable();
     if (!--buffer->entry.references) {
         buffer->guard = BUFFER_RELEASED;
         join_links(&buffer->entry.links);
         block->size = size;
         return_block(pool, block);
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static void clear_link(ListHead *link)
@@ -258,7 +258,7 @@ void buffer_shrink(void *data, int length)
 
 unsigned buffer_largest(BufferPool *pool)
 {
-    interrupt_lock();
+    local_irq_disable();
     unsigned largest = 0;
     ListHead *head = &pool->free_anchor.links;
     for (ListHead *entry = head->next; entry != head; entry = entry->next) {
@@ -266,7 +266,7 @@ unsigned buffer_largest(BufferPool *pool)
         if (largest < size)
             largest = size;
     }
-    interrupt_unlock();
+    local_irq_enable();
     int header = (int)(sizeof(Buffer) + buffer_gap(pool) + pool->prefix);
     return (int)largest < header ? 0 : (largest - header) & -pool->alignment;
 }
@@ -302,7 +302,7 @@ void buffer_push(void *data)
     Buffer *buffer = (Buffer *)data - 1;
     BufferPool *pool = BUFFER_OWNER(buffer);
     CHECK_HEADERS(pool, &buffer->entry);
-    interrupt_lock();
+    local_irq_disable();
     BufferEntry *entry = (BufferEntry *)data - 1;
     /* One reference per destination. Only channel zero is active here. */
     entry->references = 0;
@@ -319,22 +319,22 @@ void buffer_push(void *data)
         list_insert_tail(&entry->links, &pool->queue);
     }
     CHECK_HEADERS(pool, entry);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void *buffer_pop(BufferPool *pool)
 {
-    interrupt_lock();
+    local_irq_disable();
     ListHead *head = &pool->queue;
     for (ListHead *link = head->next; link != head; link = link->next) {
         BufferEntry *entry = (BufferEntry *)link;
         if (entry->channels & CHANNEL) {
             entry->channels &= ~CHANNEL;
-            interrupt_unlock();
+            local_irq_enable();
             CHECK_HEADERS(pool, entry);
             return entry + 1;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return NULL;
 }

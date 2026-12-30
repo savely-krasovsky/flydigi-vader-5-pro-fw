@@ -50,7 +50,7 @@ void radio_schedule_bit(int bit, int set)
 
 void radio_schedule_enable(int enable)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (enable) {
         schedule_flags |= RADIO_ACTIVE;
         if (!(schedule_flags & LE_RESERVED))
@@ -59,7 +59,7 @@ void radio_schedule_enable(int enable)
         schedule_flags &= ~RADIO_ACTIVE;
         radio_schedule_bit(SLOT_DISABLED_BIT, true);
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void radio_frame_select(RadioFrame *frame, uint8_t phase)
@@ -70,7 +70,7 @@ void radio_frame_select(RadioFrame *frame, uint8_t phase)
         BR23_ASSERT(RADIO_DMA_OFFSET(frame) < RADIO_FRAME_LIMIT);
     BR23_ASSERT((uintptr_t)frame < (uintptr_t)classic_exchange.rx);
 
-    interrupt_lock();
+    local_irq_disable();
     for (unsigned i = 0; i < RADIO_SLOTS; ++i) {
         uint16_t flags = classic_exchange.schedule[i] & ~(RADIO_FRAME_LIMIT - 1);
         classic_exchange.schedule[i] = flags | RADIO_DMA_OFFSET(frame);
@@ -78,7 +78,7 @@ void radio_frame_select(RadioFrame *frame, uint8_t phase)
     classic_exchange.phase = phase;
     classic_exchange.current = frame;
     radio_schedule_enable(true);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void radio_frame_suspend(RadioFrame *frame)
@@ -105,10 +105,10 @@ uint8_t radio_hop_index(RadioFrame *frame)
 void radio_frame_release(RadioFrame *frame)
 {
     radio_frame_suspend(frame);
-    interrupt_lock();
+    local_irq_disable();
     bool active = classic_exchange.current == frame;
     unsigned index = frame - classic_exchange.frames;
-    interrupt_unlock();
+    local_irq_enable();
     if (active) {
         uint32_t deadline = classic_clock() + RELEASE_SLOTS;
         while (!classic_clock_ahead(classic_clock(), deadline)) {

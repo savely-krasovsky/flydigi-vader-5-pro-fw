@@ -70,7 +70,7 @@ void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
 
 void radio_enqueue(RadioLink *link, TransmitPacket *packet)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (!link || !link->frame) {
         transmit_release(packet);
     } else if (packet) {
@@ -81,5 +81,5 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
             radio_queue_add(&packet->queue, &link->user);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

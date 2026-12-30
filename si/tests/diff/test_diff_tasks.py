@@ -44,7 +44,7 @@ def test_tasks(elf, app):
     # slot. SI resolves the empty string at the name offset in low RAM.
     for nested in (False, True):
         if nested:
-            pair.call("interrupt_lock")
+            pair.call("local_irq_disable")
         for cpu in pair.both:
             require(cpu.read(RUNNING, "I") == (0,) and cpu.load(8, 1) == b"\0",
                     "Task already active before launch")
@@ -52,7 +52,7 @@ def test_tasks(elf, app):
                 "Early task name address")
         if nested:
             require(pair.factory.read(LOCK_DEPTH, "I") == (1,), "Lost caller's interrupt lock")
-            pair.call("interrupt_unlock")
+            pair.call("local_irq_enable")
     names = {}
     for i, (name, _, symbol) in enumerate(TASK_NAMES):
         for machine in pair.both:

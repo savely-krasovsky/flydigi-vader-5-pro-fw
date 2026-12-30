@@ -30,7 +30,7 @@ void lmp_process(LmpConnection *connection, ReceivePacket *packet, const uint32_
  * second consumer and stay on the queue until released by that path. */
 void lmp_resume_acl(LmpConnection *connection)
 {
-    interrupt_lock();
+    local_irq_disable();
     for (ListHead *item = connection->pending_acl.next, *next; item != &connection->pending_acl;
          item = next) {
         next = item->next;
@@ -40,14 +40,14 @@ void lmp_resume_acl(LmpConnection *connection)
             radio_release_packet(packet);
         } else if (!packet->sent) {
             packet->sent = 1;
-            interrupt_unlock();
+            local_irq_enable();
             transport_send(HCI_ACL, packet->hci, (uint16_t)(packet->length + sizeof packet->hci));
-            interrupt_lock();
+            local_irq_disable();
             list_join(item->next, item->previous);
             break;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* The first ACL fragment starts with the little-endian L2CAP payload length. */
@@ -95,7 +95,7 @@ static void deliver(LmpConnection *connection, ReceivePacket *packet)
     packet->hci[2] = packet->length;
     packet->hci[3] = packet->length >> 8;
     uint16_t channel = packet->data[2] | packet->data[3] << 8;
-    interrupt_lock();
+    local_irq_disable();
     if (channel == connection->audio_channel && connection->audio_open) {
         packet->audio = 1;
         packet->hold = 1;
@@ -103,7 +103,7 @@ static void deliver(LmpConnection *connection, ReceivePacket *packet)
         semaphore_post(connection->audio_ready);
     }
     list_insert_tail(&packet->queue, &connection->pending_acl);
-    interrupt_unlock();
+    local_irq_enable();
     lmp_resume_acl(connection);
 }
 
@@ -112,15 +112,15 @@ static void deliver(LmpConnection *connection, ReceivePacket *packet)
 static ReceivePacket *next_received(const volatile LmpConnection *connection)
 {
     ListHead *queue = &connection->link->received;
-    interrupt_lock();
+    local_irq_disable();
     ListHead *item = queue->next;
     if (item == queue) {
-        interrupt_unlock();
+        local_irq_enable();
         return NULL;
     }
     ListHead *previous = item->previous;
     list_connect(item->next, previous);
-    interrupt_unlock();
+    local_irq_enable();
     return (ReceivePacket *)item;
 }
 
@@ -155,13 +155,13 @@ void radio_release_packet(ReceivePacket *packet)
 {
     if (packet)
         receive_release(packet);
-    interrupt_lock();
+    local_irq_disable();
     FOR_EACH_RADIO_LINK(link)
     {
         if (link->frame && !link->rx_blocked && !link->test)
             radio_drain_rx(link, 0);
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 volatile uint8_t classic_rx_resumed;
@@ -172,9 +172,9 @@ void classic_release_acl(uint8_t *data)
 {
     if (!data)
         return;
-    interrupt_lock();
+    local_irq_disable();
     receive_release((ReceivePacket *)(data - offsetof(ReceivePacket, hci)));
-    interrupt_unlock();
+    local_irq_enable();
     classic_rx_resumed = 1;
 }
 
@@ -185,11 +185,11 @@ void radio_block_rx(RadioLink *link)
 
 void radio_resume_rx(RadioLink *link)
 {
-    interrupt_lock();
+    local_irq_disable();
     link->rx_blocked = 0;
     if (!link->test)
         radio_drain_rx(link, 0);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 /* The host may resume an ACL drain while the radio is active. Take a
@@ -201,15 +201,15 @@ void radio_drain_rx(RadioLink *link, unsigned slot)
     if (link->link_flags & LINK_RX_BUSY)
         return;
     link->link_flags |= LINK_RX_BUSY;
-    interrupt_lock();
+    local_irq_disable();
     unsigned first = frame->rx_toggle & 1;
     RadioRxSnapshot ready = radio_rx_snapshot(frame);
     if (first != (frame->rx_toggle & 1)) {
         link->link_flags &= ~LINK_RX_BUSY;
-        interrupt_unlock();
+        local_irq_enable();
         return;
     }
-    interrupt_unlock();
+    local_irq_enable();
     radio_process_rx(link, frame, first, &ready, slot);
     link->link_flags &= ~LINK_RX_BUSY;
 }

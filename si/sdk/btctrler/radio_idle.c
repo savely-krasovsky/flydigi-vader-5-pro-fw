@@ -26,9 +26,9 @@ MODULE_STATE struct {
 
 void radio_idle_set_deadline(uint32_t clock)
 {
-    interrupt_lock();
+    local_irq_disable();
     radio_schedule.idle_until = clock;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void classic_request_sleep(uint32_t delay)
@@ -55,10 +55,10 @@ uint32_t classic_sleep_timeout(void *context)
 
 static void idle_timeout(void *duration)
 {
-    interrupt_lock();
+    local_irq_disable();
     slot_timer_release(idle_timer);
     idle_timer = UINT8_MAX;
-    interrupt_unlock();
+    local_irq_enable();
     if (radio_schedule.idle_active)
         classic_request_sleep((uintptr_t)duration);
 }
@@ -115,33 +115,33 @@ static uint16_t queued_kinds(void)
 
 void radio_idle_enable(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (!links_sleep()) {
-        interrupt_unlock();
+        local_irq_enable();
         return;
     }
     uint16_t busy = queued_kinds();
-    interrupt_unlock();
+    local_irq_enable();
     if (busy & BUSY_ACTIVITIES)
         return;
 
     /* Paging may have started between the two critical sections. */
-    interrupt_lock();
+    local_irq_disable();
     if (!(queued_kinds() & RADIO_PAGE) && !radio_schedule.idle_active) {
         radio_schedule.idle_active = 1;
         activity_init(&radio_schedule.idle, RADIO_IDLE, IDLE_SLOTS, 0, &idle_ops);
         activity_enqueue(&radio_schedule.idle);
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void radio_idle_disable(void)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (radio_schedule.idle_active & 1) {
         radio_schedule.idle_active = 0;
         radio_schedule.idle_until = 0;
         activity_dequeue(&radio_schedule.idle);
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

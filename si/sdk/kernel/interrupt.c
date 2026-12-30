@@ -7,7 +7,7 @@ static volatile unsigned lock_depth;
 #define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
 
 /* In RAM for the code that changes the clock or the pins of the flash. */
-KERNEL_RAM(lock) void interrupt_lock(void)
+KERNEL_RAM(lock) void local_irq_disable(void)
 {
     __builtin_pi32v2_cli();
     COMPILER_BARRIER();
@@ -15,7 +15,7 @@ KERNEL_RAM(lock) void interrupt_lock(void)
     COMPILER_BARRIER();
 }
 
-KERNEL_RAM(unlock) void interrupt_unlock(void)
+KERNEL_RAM(unlock) void local_irq_enable(void)
 {
     COMPILER_BARRIER();
     unsigned depth = --lock_depth;
@@ -36,9 +36,9 @@ void request_irq(uint8_t source, uint8_t priority, InterruptHandler handler, uin
     unsigned shift = SLOT_BITS * (source % SOURCES_PER_WORD);
     volatile unsigned *control = &IRQ_CONTROL[source / SOURCES_PER_WORD];
     unsigned slot = ((priority & PRIORITY_MASK) << 1) | 1;
-    interrupt_lock();
+    local_irq_disable();
     *control = (*control & ~((unsigned)SLOT_MASK << shift)) | (slot << shift);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 KERNEL_RAM(core) int interrupt_masked(void)

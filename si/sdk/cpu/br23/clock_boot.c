@@ -107,7 +107,7 @@ void clock_start(void)
     pll_start(feedback);
     pll_apply_dividers();
     CLOCK_CONTROL0 |= CLOCK_MAIN_SELECT;
-    interrupt_unlock();
+    local_irq_enable();
 
     /* UART runs from the crystal, audio from its default input. */
     CLOCK_CONTROL1 = (CLOCK_CONTROL1 & ~(3u << 10)) | (1u << 10);

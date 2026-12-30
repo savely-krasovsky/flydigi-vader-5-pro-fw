@@ -64,7 +64,7 @@ void sniff_close(LmpConnection *connection, bool resume)
     if (!sniff)
         return;
     radio_idle_disable();
-    interrupt_lock();
+    local_irq_disable();
     if (sniff->state & SNIFF_ACTIVE) {
         sniff->state &= ~SNIFF_ACTIVE;
         --active_sniff_links;
@@ -84,7 +84,7 @@ void sniff_close(LmpConnection *connection, bool resume)
     activity_enable(&connection->link->activity, true);
     if (resume)
         activity_run_for(&connection->link->activity, ACTIVE_SLOTS);
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void sniff_end(LmpConnection *connection, bool resume)
@@ -173,10 +173,10 @@ void sniff_begin(void *context)
     SniffConnection *sniff = connection->sniff;
     sniff_wake_primary(connection);
     radio_sniff_window(connection->link, SNIFF_INIT);
-    interrupt_lock();
+    local_irq_disable();
     sniff->state |= SNIFF_ACTIVE;
     ++active_sniff_links;
-    interrupt_unlock();
+    local_irq_enable();
     sniff->wake_instant = (radio_native_clock() + sniff->interval) & (CLASSIC_CLOCK_WRAP - 1);
     radio_idle_enable();
     radio_sniff_window(connection->link, SNIFF_START);

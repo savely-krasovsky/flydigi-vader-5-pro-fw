@@ -8,15 +8,15 @@ enum { NO_DEVICE = -19, INVALID_FILE = -22 };
 
 static Mount *find_mount(const char *path)
 {
-    interrupt_lock();
+    local_irq_disable();
     for (ListHead *link = mounts.next; link != &mounts; link = link->next) {
         Mount *mount = (Mount *)((uintptr_t)link - offsetof(Mount, link));
         if (mount->active && !memcmp(mount->path, path, strlen(mount->path))) {
-            interrupt_unlock();
+            local_irq_enable();
             return mount;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return NULL;
 }
 
@@ -58,7 +58,7 @@ static StorageFile *open_locked(Mount *mount, const char *path, const char *mode
     }
     critical_enter();
     ++mount->references;
-    interrupt_unlock();
+    local_irq_enable();
     return file;
 }
 
@@ -133,11 +133,11 @@ int file_close(StorageFile *file)
     Mount *mount = file->mount;
     critical_enter();
     unsigned remaining = --mount->references;
-    interrupt_unlock();
+    local_irq_enable();
     if (!remaining) {
-        interrupt_lock();
+        local_irq_disable();
         list_unlink(&mount->link);
-        interrupt_unlock();
+        local_irq_enable();
         if (mount->fs->unmount)
             mount->fs->unmount(mount);
         free(mount);

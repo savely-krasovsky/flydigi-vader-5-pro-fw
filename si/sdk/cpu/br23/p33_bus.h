@@ -23,7 +23,7 @@ uint8_t p33_transfer(uint8_t value);
 #define P33_BEGIN(address, operation)                                                              \
     do {                                                                                           \
         uint16_t reg_address = (address);                                                          \
-        interrupt_lock();                                                                          \
+        local_irq_disable();                                                                       \
         unsigned select = P33_SELECT;                                                              \
         if (reg_address & P33_RTC_ADDRESS)                                                         \
             select |= P33_RTC;                                                                     \
@@ -37,7 +37,7 @@ uint8_t p33_transfer(uint8_t value);
 #define P33_END()                                                                                  \
     do {                                                                                           \
         P33->control &= ~(P33_SELECT | P33_RTC);                                                   \
-        interrupt_unlock();                                                                        \
+        local_irq_enable();                                                                        \
     } while (0)
 
 /* PMU timer words are shifted most significant byte first.

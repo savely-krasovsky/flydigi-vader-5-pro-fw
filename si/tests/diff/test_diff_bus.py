@@ -222,7 +222,7 @@ def test_drivers(elf, app):
             for bus in (factory, rebuilt):
                 bus.cpu.set_reg("icfg", enable)
                 bus.write(LOCK_DEPTH, "I", depth)
-            for name in ("interrupt_lock",) * 2 + ("interrupt_unlock",) * 2:
+            for name in ("local_irq_disable",) * 2 + ("local_irq_enable",) * 2:
                 factory.call(name)
                 rebuilt.call(name)
                 require(factory.read(LOCK_DEPTH, "I") == rebuilt.read(LOCK_DEPTH, "I"),

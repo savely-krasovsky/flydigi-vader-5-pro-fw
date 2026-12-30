@@ -106,13 +106,13 @@ static void ldo5v_detect(void *argument)
 static void charge_full_detect_pre(void *argument)
 {
     (void)argument;
-    interrupt_lock();
+    local_irq_disable();
     chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 1);
     uint8_t source = p33_read(P3_WKUP_SRC);
     chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
     if (source & WAKE_BY_FULL)
         chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
-    interrupt_unlock();
+    local_irq_enable();
 
     if ((source & WAKE_BY_FULL) && (p33_read(P3_LVCMP_CON) & SUPPLY_DETECTED)) {
         charger_state.full_retry = 0;

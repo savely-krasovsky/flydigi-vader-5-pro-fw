@@ -32,7 +32,7 @@ void radio_rearm_sleep(void)
 {
     critical_enter();
     sleep_timer_rearm();
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 ListHead *radio_power_register(void *context, const PowerOps *ops)

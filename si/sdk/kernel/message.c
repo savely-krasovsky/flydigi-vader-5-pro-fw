@@ -53,7 +53,7 @@ KERNEL_RAM(core) void task_flush(void)
             cancel_callback(words, header.type);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
@@ -64,7 +64,7 @@ KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
     critical_enter();
     Queue *queue = mailbox_find(task);
     if (!queue) {
-        interrupt_unlock();
+        local_irq_enable();
         return MESSAGE_INVALID;
     }
 
@@ -83,7 +83,7 @@ KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
             cancel_callback(words, type);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return result;
 }
 

@@ -129,12 +129,12 @@ void afh_schedule(RadioLink *link, uint32_t instant, uint8_t enabled, const uint
 void afh_timeout(void *context)
 {
     RadioLink *link = context;
-    interrupt_lock();
+    local_irq_disable();
     if (link->afh_timer != UINT8_MAX) {
         slot_timer_release(link->afh_timer);
         link->afh_timer = UINT8_MAX;
     }
-    interrupt_unlock();
+    local_irq_enable();
     afh_apply(link->frame, link->channel_map);
 }
 

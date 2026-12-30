@@ -46,12 +46,12 @@ void lmp_page(bool name_request, const uint8_t *address, uint8_t repetition, uin
 {
     if (page_request.timer)
         lmp_cancel_page();
-    interrupt_lock();
+    local_irq_disable();
     memcpy(page_request.address, address, sizeof page_request.address);
     page_request.name_request = name_request;
     page_request.repetition = repetition;
     page_request.clock_offset = offset;
-    interrupt_unlock();
+    local_irq_enable();
     page_request.timer = timer_once(&page_request, begin_page, PAGE_SETUP_MS);
 }
 

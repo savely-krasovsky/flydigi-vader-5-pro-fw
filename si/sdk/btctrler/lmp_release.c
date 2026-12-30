@@ -49,7 +49,7 @@ void lmp_role_open(LmpConnection *connection)
 
 void lmp_role_close(LmpConnection *connection)
 {
-    interrupt_lock();
+    local_irq_disable();
     if (connection->role_switch) {
         if (connection->role_switch->timer != UINT8_MAX) {
             slot_timer_release(connection->role_switch->timer);
@@ -63,16 +63,16 @@ void lmp_role_close(LmpConnection *connection)
         connection->role_switch = NULL;
         connection->switch_role = 0;
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 static void release_services(LmpConnection *connection)
 {
     lmp_receive(connection);
-    interrupt_lock();
+    local_irq_disable();
     if (connection->audio_open && connection->audio_ready)
         semaphore_post(connection->audio_ready);
-    interrupt_unlock();
+    local_irq_enable();
 
     if (connection->pairing) {
         if (connection->pairing->workspace)
@@ -103,7 +103,7 @@ static void release_services(LmpConnection *connection)
 static int release_pending(LmpConnection *connection)
 {
     int ready = 1;
-    interrupt_lock();
+    local_irq_disable();
     /* The static RX pool returns the block header to its free list.
      * Packet links remain intact until the next allocation, which the
      * interrupt lock excludes throughout this walk. */
@@ -117,7 +117,7 @@ static int release_pending(LmpConnection *connection)
             ready = 0;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return ready;
 }
 
@@ -212,10 +212,10 @@ void lmp_esco_close(LmpConnection *connection, uint8_t reason)
     if (reason)
         lmp_emit_event(HCI_EVENT_DISCONNECTION_COMPLETE, esco_disconnect_fields, 0, esco->handle,
                        reason, esco->link_type, connection->link->address);
-    interrupt_lock();
+    local_irq_disable();
     lmp_free(connection->esco);
     connection->esco = NULL;
-    interrupt_unlock();
+    local_irq_enable();
     connection->stage = LMP_CONNECTED;
     connection->esco_state = 0;
 }

@@ -67,7 +67,7 @@ void radio_voice_close(RadioLink *link)
     }
     link->frame->format &= ~FRAME_VOICE;
     radio_voice_schedule(VOICE_SLOTS_IDLE, false, false);
-    interrupt_lock();
+    local_irq_disable();
     radio_voice_buffers();
     receive_release(link->esco->rx[0]);
     receive_release(link->esco->rx[1]);
@@ -89,7 +89,7 @@ void radio_voice_close(RadioLink *link)
         bt_free(link->esco->sync);
     bt_free(link->esco);
     link->esco = NULL;
-    interrupt_unlock();
+    local_irq_enable();
     semaphore_post(&link->voice_ready);
 }
 

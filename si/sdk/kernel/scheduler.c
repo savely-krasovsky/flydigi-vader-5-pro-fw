@@ -42,7 +42,7 @@ static KERNEL_RAM(core) bool end_delays(uint32_t now)
         if (task->priority >= running_tasks[0]->priority)
             reschedule = true;
     }
-    interrupt_unlock();
+    local_irq_enable();
     return reschedule;
 }
 
@@ -84,7 +84,7 @@ KERNEL_RAM(core) bool scheduler_select(void)
     /* The idle task keeps the ready mask nonzero. */
     unsigned priority = 31u - __builtin_clz(ready_mask);
     NEXT_TASK(selected_tasks[0], &ready_lists[priority]);
-    interrupt_unlock();
+    local_irq_enable();
     return true;
 }
 
@@ -133,7 +133,7 @@ KERNEL_RAM(core) bool scheduler_resume(void)
             yielded = true;
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return yielded;
 }
 
@@ -213,7 +213,7 @@ KERNEL_RAM(core) void scheduler_inherit(Task *owner)
             }
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 KERNEL_RAM(core) bool scheduler_release(Task *owner)
@@ -231,7 +231,7 @@ KERNEL_RAM(core) bool scheduler_release(Task *owner)
     owner->priority = owner->base_priority;
     owner->event.link.key = PRIORITIES - owner->priority;
     MAKE_READY(owner);
-    interrupt_unlock();
+    local_irq_enable();
     return true;
 }
 
@@ -272,7 +272,7 @@ KERNEL_RAM(core) bool timeout_expired(Timeout *timer, uint32_t *remaining)
             timeout_start(timer);
         }
     }
-    interrupt_unlock();
+    local_irq_enable();
     return expired;
 }
 
@@ -290,7 +290,7 @@ KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
         READ_CURRENT(task);
         ready_mask &= ~(1u << task->priority);
     }
-    interrupt_unlock();
+    local_irq_enable();
 
     if (allow_forever && duration == UINT32_MAX) {
         READ_CURRENT(task);
@@ -333,7 +333,7 @@ KERNEL_RAM(core) void scheduler_add(Task *task)
     }
     task->sequence = ++task_sequence;
     MAKE_READY(task);
-    interrupt_unlock();
+    local_irq_enable();
 
     if (scheduler_running) {
         READ_CURRENT(current);
@@ -364,5 +364,5 @@ KERNEL_RAM(core) void scheduler_remove(Task *task)
         kernel_assert(!suspend_depth);
         PORT_YIELD();
     }
-    interrupt_unlock();
+    local_irq_enable();
 }

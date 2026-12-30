@@ -87,7 +87,7 @@ void radio_link_release(RadioLink *link)
         baseband.state &= ~BASEBAND_CONNECTED;
         activity_remove(&link->activity);
         radio_frame_release(link->frame);
-        interrupt_lock();
+        local_irq_disable();
         if (!(link->link_flags & LINK_SLAVE))
             radio_release_address(link->frame->mode & FRAME_LT_ADDRESS);
         link->supervision_timeout = 0;
@@ -111,7 +111,7 @@ void radio_link_release(RadioLink *link)
         radio_idle_enable();
         release_queues(link);
         radio_queue_join(link->entry.next, link->entry.previous);
-        interrupt_unlock();
+        local_irq_enable();
         free(link);
         lmp_dump();
     }

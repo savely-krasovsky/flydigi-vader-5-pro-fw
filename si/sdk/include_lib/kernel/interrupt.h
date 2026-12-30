@@ -31,14 +31,14 @@ enum {
 };
 
 void request_irq(uint8_t source, uint8_t priority, InterruptHandler handler, uint8_t cpu);
-void interrupt_lock(void);
-void interrupt_unlock(void);
+void local_irq_disable(void);
+void local_irq_enable(void);
 int interrupt_masked(void);
 
 /* CSYNC drains the pipeline before the first access to a shared object. */
 #define critical_enter()                                                                           \
     do {                                                                                           \
-        interrupt_lock();                                                                          \
+        local_irq_disable();                                                                       \
         __asm__ volatile("csync;");                                                                \
     } while (0)
 

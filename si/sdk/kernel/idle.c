@@ -13,7 +13,7 @@ KERNEL_RAM(idle) uint32_t idle_ticks(void)
     unsigned ready = ready_mask;
     critical_enter();
     Task *current = running_tasks[0];
-    interrupt_unlock();
+    local_irq_enable();
     /* Bit zero stands for the idle priority. Another bit means that a higher
      * priority is ready, or a second task of the idle priority. */
     if (current->priority | ((ready | ready_lists[0].count) & ~1u))
@@ -35,7 +35,7 @@ static KERNEL_RAM(idle) void reclaim_tasks(void)
             uxListRemove(&task->state);
             task_count--;
             deleted_count--;
-            interrupt_unlock();
+            local_irq_enable();
             task_release(task);
         }
         scheduler_resume();

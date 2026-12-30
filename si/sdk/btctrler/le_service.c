@@ -32,14 +32,14 @@ void le_count_sent(volatile unsigned *count)
 {
     critical_enter();
     ++*count;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void le_consume_sent(volatile unsigned *count)
 {
     critical_enter();
     --*count;
-    interrupt_unlock();
+    local_irq_enable();
 }
 
 void *le_allocate(unsigned size)
