@@ -41,9 +41,6 @@ void timer_unlink(ListHead *entry);
 Timer *timer_find(ListHead *head, uint16_t id);
 void timer_mark_cancelled(ListHead *head, uint16_t id);
 
-/* The timers of SYS_HI_TIMER_ADD, from data.ld. */
-extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
-
 void timer_high_dispatch(void);
 
 #endif

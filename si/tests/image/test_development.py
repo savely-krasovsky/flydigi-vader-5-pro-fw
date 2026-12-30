@@ -65,7 +65,7 @@ def test_development_image(elf, binary):
     check_limits(symbols)
     link = symbols["sample_app"] + field("application.entry")
     timer = symbols["static_hi_timer_begin"]
-    require(symbols["static_hi_timer_end"] == timer + size("StaticTimer") ==
+    require(symbols["static_hi_timer_end"] == timer + size("static_sys_timer") ==
             symbols["app_begin"], "One high timer before the application registry")
     saved = None
     # NOR programming delays one Timer 1 interrupt. Restart needs no writes.

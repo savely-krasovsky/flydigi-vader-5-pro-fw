@@ -9,6 +9,12 @@
 #include "kernel/timer.h"
 #include "kernel/timer_clock.h"
 #include "kernel/timer_state.h"
+#include "system/timer.h"
+#include <stddef.h>
+
+_Static_assert(sizeof(struct static_sys_timer) == 16 &&
+                   offsetof(struct static_sys_timer, jiffies) == 12,
+               "BR23 static timer");
 
 Timer timer_pool[TIMER_POOL_NUM_CONFIG];
 
@@ -152,12 +158,14 @@ static void dispatch_queue(ListHead *head)
 
 void timer_high_dispatch(void)
 {
-    for (StaticTimer *timer = static_hi_timer_begin; timer < static_hi_timer_end; ++timer) {
-        if ((int32_t)usr_jiffies < (int32_t)timer->deadline)
+    struct static_sys_timer *timer;
+    list_for_each_static_hi_timer(timer)
+    {
+        if ((int32_t)usr_jiffies < (int32_t)timer->jiffies)
             continue;
-        if (timer->callback)
-            timer->callback(timer->argument);
-        timer->deadline = usr_jiffies + timer->interval / HIGH_TICK_MS;
+        if (timer->func)
+            timer->func(timer->priv);
+        timer->jiffies = usr_jiffies + timer->msec / HIGH_TICK_MS;
     }
     local_irq_disable();
     dispatch_queue(&timer_queues.high);

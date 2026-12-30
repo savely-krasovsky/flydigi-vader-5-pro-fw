@@ -2,6 +2,7 @@
 #include "kernel/timer_list.h"
 #include "kernel/timer_state.h"
 #include "kernel/trace.h"
+#include "system/timer.h"
 
 static Timer *new_high_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
 {

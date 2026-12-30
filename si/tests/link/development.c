@@ -5,7 +5,7 @@
 #include "kernel/heap.h"
 #include "system/init.h"
 #include "driver/cpu/br23/asm/power_interface.h"
-#include "kernel/timer.h"
+#include "system/timer.h"
 #include <stdint.h>
 
 enum { WINDOW = 16, ACTION_SAMPLE = 3 };

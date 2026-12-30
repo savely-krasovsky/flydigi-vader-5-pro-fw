@@ -53,7 +53,8 @@ KIT_INPUTS := $(JIELI_HEADERS)
 BR23_HEADERS := $(JIELI_HEADERS)/driver/cpu/br23
 REQUIRED := $(addprefix $(BR23_HEADERS)/asm/,gpio.h spi.h charge.h clock.h crc16.h power_interface.h efuse.h power/p33.h) \
             $(JIELI_HEADERS)/btctrler/hci_transport.h $(JIELI_HEADERS)/system/init.h \
-            $(JIELI_HEADERS)/system/generic/circular_buf.h $(JIELI_HEADERS)/system/syscfg_id.h
+            $(JIELI_HEADERS)/system/generic/circular_buf.h $(JIELI_HEADERS)/system/syscfg_id.h \
+            $(JIELI_HEADERS)/system/timer.h
 MISSING := $(filter-out $(wildcard $(REQUIRED)),$(REQUIRED))
 ifneq ($(MISSING),)
 $(error Expected the SI source tree or a BR23 SDK at SDK_ROOT=$(JIELI). Missing $(firstword $(MISSING)))

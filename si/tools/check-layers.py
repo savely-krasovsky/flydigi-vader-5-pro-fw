@@ -76,6 +76,7 @@ JIELI_HEADERS = {
     "system/generic/circular_buf.h",
     "system/init.h",
     "system/syscfg_id.h",
+    "system/timer.h",
 }
 API_RULE = "only headers in include_lib are public"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
@@ -100,7 +101,7 @@ def directory_of(name, layers, public=()):
     # JieLi declares kernel initcalls and tasks under system. The two Bluetooth
     # libraries share their interfaces but keep their own private headers.
     if name in public:
-        if name in ("system/init.h", "system/os/os_api.h", "system/task.h"):
+        if name in ("system/init.h", "system/os/os_api.h", "system/task.h", "system/timer.h"):
             return "kernel"
         if name == "system/device/device.h":
             return "driver"
