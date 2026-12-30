@@ -35,6 +35,10 @@ APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
 APP_CONFIG := $(filter $(OUT)/$(APP)/lib_config/%,$(APP_OBJECTS))
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
+# Clang resolves its builtin and C library headers through the physical
+# toolchain path even if the compiler directory is a symlink.
+PI32_HEADERS := -isystem $(realpath $(BIN)../include) \
+    -fdebug-prefix-map=$(realpath $(BIN)../..)/=./work/toolchain/jieli-linux-toolchains-$(F5_JIELI_VERSION)/
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI_HEADERS)/=jieli/ $(if $(PATCHED_HEADERS),-fdebug-prefix-map=$(PATCHED_HEADERS)/=patched/)
 # Keep the same public include path for applications and the SDK itself.
@@ -53,11 +57,7 @@ endif
 CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=gnu11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \
-          -isystem $(realpath $(BIN)../include)
-# Clang resolves its builtin headers through the toolchain's physical path.
-ifneq ($(realpath $(F5_TOOLS)),)
-CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/
-endif
+          $(PI32_HEADERS)
 
 # Clang records the input name verbatim in STT_FILE. Compile from each
 # source tree with relative names, but keep targets relative to Make.

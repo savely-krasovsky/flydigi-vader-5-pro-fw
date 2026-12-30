@@ -242,7 +242,8 @@ $(OUT)/sdk/params.o: $(BR23_LIB)/btctrler.a $(COMPILE_RULES)
 	$(BIN)ld -r --gc-sections -u local_private_key -o $@ $@.lto.o
 
 # The routine for squaring is as large as the one for multiplication.
-UECC_FLAGS := -I$(realpath $(UECC_DIR)) -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
+UECC_FLAGS := -I$(realpath $(UECC_DIR)) -fdebug-prefix-map=$(realpath $(UECC_DIR))/=./work/toolchain/micro-ecc/ \
+              -DuECC_CURVE=uECC_secp192r1 -DuECC_SQUARE_FUNC=0
 $(OUT)/sdk/lib/curve.o: CFLAGS += $(UECC_FLAGS)
 $(OUT)/sdk/lib/curve.o: $(UECC_DIR)/uECC.h
 # Supply BR23 entropy in the bare-metal port. The downloaded source stays as it is.

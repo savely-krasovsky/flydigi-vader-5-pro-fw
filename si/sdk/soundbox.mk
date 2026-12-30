@@ -32,7 +32,7 @@ $(STAGED): $(PATCHED_SUMS) $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/ser
 # Assertions in the stock drivers embed __FILE__ in the image. Compile from
 # the staged SDK so the strings are relative to its root on every machine.
 SB_CC = $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -std=gnu11 -g \
-        -isystem $(abspath $(BIN)../include) -ffunction-sections -fdata-sections -Werror \
+        $(PI32_HEADERS) -ffunction-sections -fdata-sections -Werror \
         -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE \
         -Xclang -fdebug-compilation-dir -Xclang soundbox \
         -fdebug-prefix-map=$(SOUNDBOX)/=soundbox/ -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
