@@ -6,7 +6,8 @@ from addresses import at, field, size
 from context import ELAPSED, JIFFIES, RATE, TASK_ENTRY, TIMER, Contexts
 from idle import IDLE_HANDLE, NAME, Startup
 from kernel import (DEADLINE, DELAYS, MASK, MAX, PENDING_READY, QUEUE, READY, SCHEDULER,
-                    SCHEDULER_WINDOWS, STORAGE, SUSPENDED, TICKS, YIELD, members, seed_scheduler)
+                    SCHEDULER_WINDOWS, STORAGE, SUSPENDED, TICKS, WRAPS, YIELD, members,
+                    seed_scheduler)
 from machine import require
 from test_diff_kernel import KernelPair
 from test_diff_memory import MemoryPair
@@ -67,18 +68,18 @@ def test_idle(elf, app):
     return pair.results()
 
 
-def test_late_wake(elf, app):
-    # An empty queue sets a real deadline. Sleep runs through it by one tick.
+def sleeping_reader(elf, app, now, usec):
+    # A blocked receive sets the deadline three ticks ahead.
     target = STORAGE + 4
     receivers = QUEUE + field("Queue.receivers")
     windows = (*SCHEDULER_WINDOWS, (ELAPSED, 4), (JIFFIES, 4), (SLEEP, 9),
-               (QUEUE, size("Queue")), (STORAGE, 8))
+               (QUEUE, size("Queue")), (STORAGE, 12))
     pair = KernelPair(elf, app, windows, Contexts)
     for device in pair.both:
         device.prepare((0, 7), (5, 10))
         device.call("xQueueGenericCreateStatic", 1, 4, STORAGE, QUEUE, 0)
         device.write(target, "I", 0xFEEDBEEF)
-        device.write(TICKS, "I", 10)
+        device.write(TICKS, "I", now)
         device.start()
     idle, reader = pair.factory.tasks
     for task in pair.factory.tasks:
@@ -90,12 +91,16 @@ def test_late_wake(elf, app):
         pair.check(name)
 
     run("xQueueGenericReceive", QUEUE, target, 3, 0)
-    require(pair.factory.read(DEADLINE, "I") == (13,), "Queue deadline")
+    require(pair.factory.read(DEADLINE, "I") == (now + 3,), "Queue deadline")
     run("vTaskSuspendAll", masked=True)
     run("tick_pause", 0, 30000, masked=True)
-    run("tick_resume", 0, 40000, masked=True)
+    run("tick_resume", 0, usec, masked=True)
     run("xTaskResumeAll")
+    return pair, reader, receivers, target
 
+
+def test_late_wake(elf, app):
+    pair, reader, receivers, target = sleeping_reader(elf, app, 10, 40000)
     # Stepping the clock does not remove the waiter. The first timer IRQ does.
     for device in pair.both:
         require(device.read(TICKS, "I") == (14,), "Late wake")
@@ -108,6 +113,30 @@ def test_late_wake(elf, app):
                 "Dangling queue waiter")
         require(device.read(target, "I") == (0xFEEDBEEF,), "Read from empty queue")
     pair.check("timed out reader")
+    return pair.results()
+
+
+def test_wake_at_wrap(elf, app):
+    # Sleep reaches the deadline exactly. The first tick swaps the delay lists
+    # before expiring the old one. A queue send can still wake its reader.
+    pair, reader, receivers, target = sleeping_reader(elf, app, MAX - 3, 30000)
+    for device in pair.both:
+        require(device.read(TICKS, "I") == (MAX,), "Final tick before wrap")
+        require(device.tick() == device.tasks[0], "Timeout at wrap")
+        require(device.read(TICKS, "I") == (0,) and device.read(WRAPS, "I") == (1,),
+                "Tick count did not wrap")
+        require(device.read(at("overflow_tasks"), "I") == (device.at(DELAYS),) and
+                list(members(device, DELAYS)) == list(members(device, receivers)) == [reader],
+                "Reader lost across wrap")
+    pair.check("reader at tick wrap")
+    for device in pair.both:
+        device.write(STORAGE + 8, "I", 0x12345678)
+        require(device.invoke("xQueueGenericSend", QUEUE, STORAGE + 8, 0, 0) == reader and
+                device.cpu.r[0] == 1, "Wake reader by send")
+        require(device.read(target, "I") == (0x12345678,) and
+                not list(members(device, DELAYS)) and not list(members(device, receivers)),
+                "Delivery after wrap")
+    pair.check("reader after tick wrap")
     return pair.results()
 
 

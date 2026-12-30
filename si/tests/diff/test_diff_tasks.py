@@ -248,7 +248,7 @@ def test_messages(elf, app):
 
     def name(value):
         for device in pair.both:
-            device.write(NAME, "12s", value)
+            device.write(NAME, "16s", value)
 
     def send(kind, *words, offset=0):
         address = args + offset
@@ -342,6 +342,14 @@ def test_messages(elf, app):
     name(b"not-alive")
     require(send(0x400000) == 14, "No task")
     pair.call("os_taskq_del_type", NAME, 0x400000, result=True)
+
+    # Creation truncates a twelve-byte name. A lookup does not.
+    name(b"test_worker2")
+    require(pair.call("os_task_create", 0x1DF0300, 0, 4, 256, 96, NAME, result=True,
+                      budget=20000) == 0, "Create worker with a long name")
+    require(send(0x400000) == 14, "Untruncated name selected a task")
+    name(b"test_worker")
+    require(send(0x400000) == 0, "Stored name did not reach worker")
     return pair.results()
 
 
