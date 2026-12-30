@@ -256,7 +256,7 @@ def test_restart_during_charge(elf, app):
     def start(sample):
         for cpu in pair.both:
             cpu.prepare([sample] * 20, 5)
-        pair.call("charger_start", 0, BOARD_CHARGER, result=True, budget=30000)
+        pair.call("charge_init", 0, BOARD_CHARGER, result=True, budget=30000)
 
     def poll(count, events=(), *, sample=3):
         for _ in range(count):
@@ -339,7 +339,7 @@ def test_start(elf, app):
             device.write(INPUT_POWER, "B", 1)
             device.write(controller("charge_active"), "B", 1)
             device.prepare(samples, trim | 0xAD00, next_rate)
-        pair.call("charger_start", 0, CONFIG, result=True, budget=30000)
+        pair.call("charge_init", 0, CONFIG, result=True, budget=30000)
         a, b = pair.both
         require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
         require(a.p33.regs[0x1B] >> 4 == current and a.p33.regs[0x1C] >> 4 & 7 == full,
@@ -370,7 +370,7 @@ def test_start(elf, app):
         device.write(LOCK_DEPTH, "I", 0)
         device.cpu.set_reg("icfg", 0x300)
         try:
-            device.call("charger_start", 0, 0, budget=128)
+            device.call("charge_init", 0, 0, budget=128)
         except AssertionError as error:
             if not str(error).startswith("Execution budget exhausted"):
                 raise

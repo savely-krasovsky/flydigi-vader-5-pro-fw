@@ -515,12 +515,12 @@ def test_faults(elf, app):
     # device. Keep the board registry and check its node and config.
     pair = start()
     for cpu in pair.both:
-        ops, = cpu.read(cpu.symbols["devices"] + field("DeviceNode.ops"), "I")
+        ops, = cpu.read(cpu.symbols["device_node_begin"] + field("DeviceNode.ops"), "I")
         init, = cpu.read(ops + field("DeviceOps.init"), "I")
         cpu.hook(init, lambda n, arg, *_, m=cpu: m.events.append((n, arg)) or -1)
     check(pair, "devices_start", (), "p33_reset")
     for cpu in pair.both:
-        node = cpu.symbols["devices"]
+        node = cpu.symbols["device_node_begin"]
         config, = cpu.read(node + field("DeviceNode.config"), "I")
         require(cpu.events == [(node, config)], "Device init arguments")
 

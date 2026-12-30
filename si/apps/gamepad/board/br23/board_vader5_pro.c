@@ -4,7 +4,7 @@
 #include "driver/cpu/br23/asm/adc_api.h"
 #include "driver/boot.h"
 #include "driver/cpu/br23/asm/charge.h"
-#include "driver/device.h"
+#include "driver/devices.h"
 #include "driver/gpio.h"
 #include "driver/power.h"
 #include "driver/regulator.h"

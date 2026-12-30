@@ -8,9 +8,9 @@ ListHead mounts = {&mounts, &mounts};
 Mount *file_mount(const char *device, const char *path, const char *type, unsigned options,
                   void *argument)
 {
-    Device *handle = NULL;
+    struct device *handle = NULL;
     if (device) {
-        handle = device_open(device, argument);
+        handle = dev_open(device, argument);
         if (!handle)
             return NULL;
     }
@@ -34,7 +34,7 @@ Mount *file_mount(const char *device, const char *path, const char *type, unsign
         }
     }
     if (handle)
-        device_close(handle);
+        dev_close(handle);
     free(mount);
     return NULL;
 }

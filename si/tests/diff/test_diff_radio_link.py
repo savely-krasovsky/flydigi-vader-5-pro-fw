@@ -22,7 +22,7 @@ def open_link(pair, index, role):
                      link + field("RadioLink.user")):
             cpu.write(head, "II", head, head)
         define(cpu, link + field("RadioLink.activity"), 1, 32)
-    pair.call("list_add_tail", link, STATE)
+    pair.call("list_link_tail", link, STATE)
     pair.call("activity_add", link + field("RadioLink.activity"))
     return link
 

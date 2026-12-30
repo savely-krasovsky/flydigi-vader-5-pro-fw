@@ -158,7 +158,7 @@ ifneq ($(wildcard $(JIELI_HEADERS)/btstack/bluetooth.h),)
 $(OUT)/sdk/btstack/commands.o: private PUBLIC_INCLUDES := \
     $(call jieli_headers,$(JIELI_HEADERS)) -idirafter $(abspath $(PLATFORM))/include_lib
 endif
-CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=c11 -ffreestanding -fno-common \
+CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=gnu11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \
           -isystem $(realpath $(BIN)../include)
@@ -241,7 +241,7 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
 SDK_LINTED := $(SDK_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
-TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
+TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=gnu11 -ffreestanding \
               -U__SIZE_TYPE__ -D__SIZE_TYPE__='unsigned long' \
               -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(PUBLIC_INCLUDES) \
               -include tools/lint.h -isystem $(abspath $(BIN)../include)
@@ -249,7 +249,7 @@ LINT_TARGETS := $(addprefix lint/,$(SDK_LINTED) $(APP_SOURCES))
 $(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
 $(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
 PORT_LINT := $(addprefix lint/,$(PORT_SOURCES))
-PORT_TIDY_FLAGS := -std=gnu11 -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
+PORT_TIDY_FLAGS := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
     -DCONFIG_FREE_RTOS_ENABLE $(SB_ADC) $(SB_HEADERS) $(SB_USB)
 $(PORT_LINT): private TIDY_FLAGS += $(PORT_TIDY_FLAGS)
 # The port checks both sets of declarations even when their parameter names differ.

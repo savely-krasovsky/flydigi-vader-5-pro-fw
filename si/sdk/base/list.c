@@ -1,6 +1,6 @@
 #include "base/list.h"
 
-ListHead *list_add_tail(ListHead *entry, ListHead *head)
+ListHead *list_link_tail(ListHead *entry, ListHead *head)
 {
     list_insert_tail(entry, head);
     return entry;

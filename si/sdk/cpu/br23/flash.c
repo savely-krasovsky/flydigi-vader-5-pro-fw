@@ -12,13 +12,13 @@ SpiFlash spi_flash;
 
 MODULE_STATE struct {
     uint8_t ready;
-    Device device;
+    struct device device;
 } nor_state;
 
 enum { CACHE_SETS = 128, CACHE_WAYS = 4, CACHE_LINE = 32 };
 #define CACHE_TAGS ((volatile uint32_t *)0xfc000)
 
-int flash_open(Device **device)
+int flash_open(struct device **device)
 {
     if (!nor_state.ready) {
         /* The data input of SPI0 is PB4 or PD2. */
@@ -34,7 +34,7 @@ int flash_open(Device **device)
     }
     if (device) {
         *device = &nor_state.device;
-        nor_state.device.driver = &nor_state.ready;
+        nor_state.device.driver_data = &nor_state.ready;
     }
     return 0;
 }

@@ -1,7 +1,9 @@
 #ifndef SI_USB_MEDIA_H
 #define SI_USB_MEDIA_H
 
-#include "driver/device.h"
+#include "system/device/device.h"
+#include <stdbool.h>
+#include <stdint.h>
 
 enum { MEDIA_SELECT = 39, MEDIA_RELEASE = 40, MEDIA_SECTORS = 103, MEDIA_ONLINE = 108 };
 enum { SECTOR_SIZE = 512, BLOCKS_PER_BANK = 4, BANK_SIZE = SECTOR_SIZE * BLOCKS_PER_BANK };
@@ -18,7 +20,7 @@ enum {
 
 void mass_open_media(const char *name);
 void mass_close_media(void);
-unsigned mass_ready(Device *media);
+unsigned mass_ready(struct device *media);
 unsigned mass_send(const uint8_t *data, unsigned length);
 MassResult mass_stall_tx(void);
 void mass_error(bool out, uint8_t error);

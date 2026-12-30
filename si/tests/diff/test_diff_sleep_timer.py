@@ -103,7 +103,7 @@ def test_interrupts(elf, app):
         first, ops = 0x18800, 0x18C00
         for i in range(2):
             device.write(first + i * 16 + field("PowerClient.context"), "2I", i, ops)
-            device.call(device.symbols["list_add_tail"], first + i * 16, POWER)
+            device.call(device.symbols["list_link_tail"], first + i * 16, POWER)
         device.write(ops + field("PowerOps.resume"), "2I", 0x1DF2000, 0x1DF2002)
         for i in range(2):
             def callback(arg, usec, *_, index=i, board=device):

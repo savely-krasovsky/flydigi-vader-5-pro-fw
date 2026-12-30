@@ -174,7 +174,7 @@ def test_requests(elf, app):
     for index in range(2):
         for device in pair.both:
             device.write(first + index * 16 + field("PowerClient.context"), "2I", index, ops)
-        pair.call("list_add_tail", first + index * 16, POWER)
+        pair.call("list_link_tail", first + index * 16, POWER)
     for source, active in ((0, 2), (2, 0), (2, 2), (1, 1), (1, 2)):
         for usec in (0, 1501, 1502, 4000, 8000, 15001, 100000):
             for device in pair.both:

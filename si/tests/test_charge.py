@@ -98,7 +98,7 @@ def test_detection(elf):
         si = ChargerStart(elf=elf)
         assert si.read(BOARD_CHARGER, "6BH") == (1, 0, 8, 4, 0, 0, 100)
         si.prepare([0] * (20 - count) + [1] * count, 15)
-        si.call("charger_start", 0, BOARD_CHARGER, budget=30000)
+        si.call("charge_init", 0, BOARD_CHARGER, budget=30000)
         assert si.periods == [24000] * 20
         assert si.p33.regs[CHG_CON0] & (CHARGE_ENABLE | CHARGE_BANDGAP) == 0
         assert si.p33.regs[0x1B] == 8

@@ -39,7 +39,7 @@ static inline void list_unlink(ListHead *entry)
     entry->previous = entry->next = entry;
 }
 
-ListHead *list_add_tail(ListHead *entry, ListHead *head);
+ListHead *list_link_tail(ListHead *entry, ListHead *head);
 void list_join(ListHead *next, ListHead *previous);
 ListHead *list_detach(ListHead *entry);
 

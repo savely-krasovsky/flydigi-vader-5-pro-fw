@@ -47,7 +47,7 @@ def new_link(pair):
         for queue in QUEUES:
             cpu.write(link+queue, "II", link+queue, link+queue)
         cpu.write(le_radio("state"), "B", 7)
-    pair.call("list_add_tail", link + field("LeLink.entry"), LINKS)
+    pair.call("list_link_tail", link + field("LeLink.entry"), LINKS)
     pair.call("le_set_callbacks", RADIOS, link,
               pair.address("le_link_callbacks"))
     return link

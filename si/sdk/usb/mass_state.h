@@ -1,7 +1,7 @@
 #ifndef SI_USB_MASS_STATE_H
 #define SI_USB_MASS_STATE_H
 
-#include "driver/device.h"
+#include "system/device/device.h"
 #include "kernel/mutex.h"
 #include "usb/mass.h"
 #include <stddef.h>
@@ -25,7 +25,7 @@ typedef struct {
     BulkStatus reply;
     uint8_t error, sense, asc, ascq;
     uint8_t ejected;
-    Device *media;
+    struct device *media;
     MassNotify notify;
     uint8_t *buffer;
 } MassStorage;

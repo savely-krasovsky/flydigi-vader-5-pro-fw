@@ -2,7 +2,7 @@
 #define SI_VFS_H
 
 #include "base/list.h"
-#include "driver/device.h"
+#include "system/device/device.h"
 #include "kernel/mutex.h"
 #include "storage/file.h"
 #include <stdbool.h>
@@ -12,7 +12,7 @@ typedef struct Volume Volume;
 typedef struct DirectoryScan DirectoryScan;
 
 typedef struct {
-    Device *handle;
+    struct device *handle;
     unsigned sector_size;
     void *context;
 } VolumeDevice;

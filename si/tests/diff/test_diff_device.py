@@ -9,7 +9,7 @@ from test_diff_memory import MemoryPair
 
 HANDLE, OPS, BUFFER = 0x1D000, 0x1D020, 0x1D100
 READ, WRITE, CONTROL, CLOSE = 0x1DF0600, 0x1DF0602, 0x1DF0604, 0x1DF0606
-OPEN, REGISTRY = 0x1DF0608, at("devices")
+OPEN, REGISTRY = 0x1DF0608, at("device_node_begin")
 
 
 def check_open(pair):
@@ -31,14 +31,14 @@ def check_open(pair):
         cpu.hook(OPEN, open_driver)
 
     for argument, count in ((0, 0), (BUFFER + 16, 1), (BUFFER + 32, 2)):
-        handle = pair.call("device_open", BUFFER, argument, result=True)
+        handle = pair.call("dev_open", BUFFER, argument, result=True)
         require(handle == (HANDLE if count else 0), "Driver open result")
         for cpu in pair.both:
             require(cpu.events == [(OPEN, BUFFER, argument)], "Open callback parameters")
             require(cpu.read(HANDLE, "3I") == (count, 0, OPS if count else 0),
                     "Driver reference and operations")
     for count in (1, 0):
-        pair.call("device_close", HANDLE, result=True)
+        pair.call("dev_close", HANDLE, result=True)
         for cpu in pair.both:
             require(cpu.read(HANDLE, "I") == (count,), "Driver reference release")
             require(cpu.events == ([] if count else [(CLOSE, (HANDLE,))]),
@@ -63,11 +63,11 @@ def test_device(elf, app):
     for a, b in itertools.product(names, repeat=2):
         for device in pair.both:
             device.write(BUFFER, "16s16s", a, b)
-        pair.call("device_name_compare", BUFFER, BUFFER + 16, result=True)
+        pair.call("ASCII_StrCmp", BUFFER, BUFFER + 16, 0xffffffff, result=True)
     for name in (b"sd0", b"udisk0", b"spi", b""):
         for device in pair.both:
             device.write(BUFFER, "16s", name)
-        result = pair.call("device_open", BUFFER, 0, result=True)
+        result = pair.call("dev_open", BUFFER, 0, result=True)
         require(result == 0, "Unexpected block device")
     for installed in (False, True):
         for device in pair.both:
@@ -75,11 +75,11 @@ def test_device(elf, app):
             if installed:
                 device.write(OPS, "8I", 0, 0, 0, READ, WRITE, 0, CONTROL, CLOSE)
         for name, args, expected in (
-                ("device_read", (BUFFER, 8, 13), [(READ, (HANDLE, BUFFER, 13, 8))]),
-                ("device_write", (BUFFER, 33, 7), [(WRITE, (HANDLE, BUFFER, 7, 33))]),
-                ("device_control", (11, 22), [(CONTROL, (HANDLE, 11, 22))]),
-                ("device_close", (), []),
-                ("device_close", (), [(CLOSE, (HANDLE,))])):
+                ("dev_bulk_read", (BUFFER, 8, 13), [(READ, (HANDLE, BUFFER, 13, 8))]),
+                ("dev_bulk_write", (BUFFER, 33, 7), [(WRITE, (HANDLE, BUFFER, 7, 33))]),
+                ("dev_ioctl", (11, 22), [(CONTROL, (HANDLE, 11, 22))]),
+                ("dev_close", (), []),
+                ("dev_close", (), [(CLOSE, (HANDLE,))])):
             pair.call(name, HANDLE, *args, result=True)
             require(pair.factory.events == pair.rebuilt.events == (expected if installed else []),
                     f"{name}: driver callback")

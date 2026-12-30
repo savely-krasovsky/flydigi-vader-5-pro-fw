@@ -64,6 +64,7 @@ JIELI_HEADERS = {
     "driver/cpu/br23/asm/gpio.h",
     "driver/cpu/br23/asm/power_interface.h",
     "driver/cpu/br23/asm/spi.h",
+    "system/device/device.h",
     "system/init.h",
     "system/syscfg_id.h",
 }
@@ -92,6 +93,8 @@ def directory_of(name, layers, public=()):
     if name in public:
         if name in ("system/init.h", "system/os/os_api.h", "system/task.h"):
             return "kernel"
+        if name == "system/device/device.h":
+            return "driver"
         if name == "system/syscfg_id.h":
             return "storage"
         if name.split("/", 1)[0] in BLUETOOTH:

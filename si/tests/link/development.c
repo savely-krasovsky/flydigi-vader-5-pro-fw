@@ -33,7 +33,7 @@ static int sample_start(void)
 
 platform_initcall(sample_start);
 
-static int sample_init(const DeviceNode *node, const void *config)
+static int sample_init(const struct dev_node *node, void *config)
 {
     (void)node;
     sample_levels = config;
@@ -45,8 +45,8 @@ static uint8_t sample_idle(void)
     return total == 0;
 }
 
-static const DeviceOps sample_ops = {.init = sample_init};
-REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, sample_table};
+static const struct device_operations sample_ops = {.init = sample_init};
+REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, (void *)sample_table};
 REGISTER_IDLE_TARGET(sample_target) = {"sample", sample_idle};
 
 static int sample_transition(struct application *app, enum app_state state, struct intent *intent)

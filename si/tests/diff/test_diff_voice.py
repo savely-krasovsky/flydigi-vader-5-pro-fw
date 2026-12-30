@@ -149,7 +149,7 @@ def test_links(elf, app):
         packet = pair.call("receive_alloc", 0, 30, result=True)
         pair.call("receive_enqueue", voice + field("EscoLink.receive"), packet)
         packet = pair.call("transmit_alloc", 30, result=True)
-        pair.call("list_add_tail", packet + field("TransmitPacket.queue"),
+        pair.call("list_link_tail", packet + field("TransmitPacket.queue"),
                   voice + field("EscoLink.transmit"))
         pair.call("radio_voice_close", LINKS, budget=50000)
         require(pair.factory.read(at("baseband", "timers_used"), "B") == (1,),
@@ -212,7 +212,7 @@ def test_packets(elf, app):
         length = 30 if air == 3 and n & 2 else 60
         if n % 8 == 0:
             queued = pair.call("transmit_alloc", 60, result=True)
-            pair.call("list_add_tail", queued + field("TransmitPacket.queue"),
+            pair.call("list_link_tail", queued + field("TransmitPacket.queue"),
                       voice + field("EscoLink.transmit"))
         for cpu in pair.both:
             cpu.regs[CLOCK] = 100+n

@@ -1080,7 +1080,7 @@ def test_roles(elf, app):
 
 def test_acl(elf, app):
     pair = prepare(elf, app)
-    pair.call("list_add_tail", LINKS, STATE)
+    pair.call("list_link_tail", LINKS, STATE)
     for now in range(1, 31):
         data = b"\x1e\x00\x41\x00" + bytes(range(30))
         start = now & 1

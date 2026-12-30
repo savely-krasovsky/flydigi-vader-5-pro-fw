@@ -26,7 +26,7 @@ def test_sniff_window(elf, app):
         cpu.regs[CLOCK] = 0x1234567
     require(pair.call("radio_native_clock", result=True) == 0x1234567, "Radio clock")
     for link in (LINKS, other):
-        pair.call("list_add_tail", link, STATE)
+        pair.call("list_link_tail", link, STATE)
     for slave, offset, window in product((0, 8), (0, 11, 624, 0x4000, 0xffff), (0, 0x31, 0xffff)):
         for cpu in pair.both:
             cpu.write(radio_link("link_flags"), "B", slave)

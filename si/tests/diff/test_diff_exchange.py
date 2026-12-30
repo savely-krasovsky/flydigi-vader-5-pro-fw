@@ -241,7 +241,7 @@ def test_link_control(elf, app):
                 cpu.write(link + field("RadioLink.link_flags"), "B", 4 if mask & (4 << i) else 0)
                 cpu.write(link + field("RadioLink.frame"), "I",
                           at("classic_exchange", f"frames[{i}]") if mask & (1 << i) else 0)
-            pair.call("list_add_tail", link, STATE)
+            pair.call("list_link_tail", link, STATE)
         value = pair.call("radio_multiple_links", result=True)
         require(value == (mask == 3), "TWS and inactive links excluded")
     return pair.results()

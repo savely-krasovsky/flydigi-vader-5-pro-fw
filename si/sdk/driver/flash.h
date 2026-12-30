@@ -2,7 +2,7 @@
 #define SI_FLASH_H
 
 #include "driver/boot.h"
-#include "driver/device.h"
+#include "system/device/device.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -43,7 +43,7 @@ _Static_assert(sizeof(FlashState) == 36 && offsetof(FlashState, partition) == 12
 
 const uint8_t *flash_address(uint32_t offset);
 uint32_t flash_offset(const void *address);
-int flash_open(Device **device);
+int flash_open(struct device **device);
 void flash_reset(void);
 /* Convert the JEDEC capacity exponent after subtracting log2(block size). */
 unsigned flash_capacity_blocks(int exponent);

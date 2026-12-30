@@ -11,7 +11,7 @@ static void fill(void)
 {
     head.next = head.previous = &head;
     for (unsigned i = 0; i < ENTRIES; ++i)
-        assert(list_add_tail(&entries[i], &head) == &entries[i]);
+        assert(list_link_tail(&entries[i], &head) == &entries[i]);
 }
 
 /* The links agree in both directions, and the list has these entries. */

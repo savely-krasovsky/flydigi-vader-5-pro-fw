@@ -140,7 +140,7 @@ def test_clients(elf, app):
         for device in pair.both:
             device.write(first + size("PowerClient") * i + field("PowerClient.context"),
                          "2I", max(i - 2, 0), table)
-        pair.call("list_add_tail", first + size("PowerClient") * i, SYSTEM)
+        pair.call("list_link_tail", first + size("PowerClient") * i, SYSTEM)
         usec = pair.call("power_timeout", SYSTEM, result=True)
         require(usec == expected and pair.factory.events == pair.rebuilt.events, "Timeout minimum")
     pair.call("power_suspend", SYSTEM, 777)

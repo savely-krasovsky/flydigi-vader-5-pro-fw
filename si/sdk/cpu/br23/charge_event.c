@@ -2,11 +2,9 @@
 #include "base/jieli.h"
 #include <asm/charge.h>
 #include <asm/power_interface.h>
-#include <device/device.h>
 #include <system/event.h>
 
 #include "driver/charger.h"
-#include "driver/device.h"
 #include "driver/wakeup.h"
 #include "kernel/fault.h"
 
@@ -18,16 +16,7 @@ _Static_assert(CHARGE_EVENT_CHARGE_START == CHARGE_START &&
                    CHARGE_EVENT_LDO5V_IN == CHARGE_INPUT && CHARGE_EVENT_LDO5V_OFF == CHARGE_OFF,
                "Soundbox charger events");
 
-extern int charge_init(const struct dev_node *node, void *arg);
 const char log_tag_const_i_CHARGE = 0;
-
-static int charger_start(const DeviceNode *node, const void *config)
-{
-    (void)node;
-    return charge_init(NULL, (void *)config);
-}
-
-const DeviceOps charger_ops = {.init = charger_start};
 
 void power_wakeup_set_wakeup_io(uint8_t index, struct port_wakeup *port)
 {

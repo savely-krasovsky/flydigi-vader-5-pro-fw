@@ -186,7 +186,7 @@ static ListHead *add(ListHead *head, void *context, const PowerOps *ops)
     }
     client->ops = ops;
     client->context = context;
-    return list_add_tail(&client->link, head);
+    return list_link_tail(&client->link, head);
 }
 
 ListHead *power_add_client(void *context, const PowerOps *ops)

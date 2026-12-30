@@ -611,7 +611,7 @@ def expect_radio_assert(pair, name, entry, *args, reason="out of buffers"):
 def test_pending(elf, app):
 
     pair = setup(elf, app)
-    pair.call("list_add_tail", LINKS, STATE)
+    pair.call("list_link_tail", LINKS, STATE)
     pair.call("receive_limit", 0, 1)
     data = pack("<HH", 3, 0x41) + b"abc"
     for bank in (0, 1):
@@ -643,7 +643,7 @@ def test_pending(elf, app):
     # Before the first host release there is no resume path. The
     # same quota failure marks the bank pending and then asserts.
     pair = setup(elf, app)
-    pair.call("list_add_tail", LINKS, STATE)
+    pair.call("list_link_tail", LINKS, STATE)
     pair.call("receive_limit", 0, 1)
     held = pair.call("receive_alloc", 0, 256, result=True)
     require(held and pair.factory.read(RESUMED, "B") == (0,), "No host releases yet")

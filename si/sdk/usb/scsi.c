@@ -110,7 +110,7 @@ static void report_format_capacity(void)
         mass_error(false, MASS_NO_MEDIA);
         return;
     }
-    device_control(mass_state.storage->media, MEDIA_SECTORS, (uintptr_t)&sectors);
+    dev_ioctl(mass_state.storage->media, MEDIA_SECTORS, (uintptr_t)&sectors);
     reply.sectors = __builtin_bswap32(sectors);
     reply.list_length = sizeof reply - offsetof(FormatCapacity, sectors);
     reply.descriptor = FORMATTED_MEDIA;
@@ -131,7 +131,7 @@ static void report_capacity(void)
     }
     /* The caller expects the block count even on error. Only a
      * successful query converts it to the last LBA in wire order. */
-    if (!device_control(mass_state.storage->media, MEDIA_SECTORS, (uintptr_t)&sectors))
+    if (!dev_ioctl(mass_state.storage->media, MEDIA_SECTORS, (uintptr_t)&sectors))
         sectors = __builtin_bswap32(sectors - 1);
     reply.last_sector = sectors;
     reply.sector_size[2] = SECTOR_SIZE >> 8;

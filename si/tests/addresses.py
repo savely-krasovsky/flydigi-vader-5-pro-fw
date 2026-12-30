@@ -46,6 +46,7 @@ UNUSED_SIZE = 0x4000
 
 # si-reconstruction-v1 predates the identification of these JieLi symbols.
 FACTORY_NAMES = {
+    "ASCII_StrCmp": "device_name_compare",
     "P33_CON_SET": "p33_update",
     "RF_mdm_init": "radio_modem_start",
     "adc_add_sample_ch": "adc_add",
@@ -56,14 +57,23 @@ FACTORY_NAMES = {
     "app_chip_set_osc_cap": "radio_defaults",
     "bt_osc_offset_set": "radio_adjust_offset",
     "charge_full_detect_pre": "charger_sample_full",
+    "charge_init": "charger_start",
     "charge_wakeup_isr": "charger_full_wake",
     "chg_con0": "charger_control",
     "chg_reg_set": "charger_update",
     "clock_dump": "clock_read_status",
+    "dev_bulk_read": "device_read",
+    "dev_bulk_write": "device_write",
+    "dev_close": "device_close",
+    "dev_ioctl": "device_control",
+    "dev_open": "device_open",
+    "device_node_begin": "devices",
+    "device_node_end": "devices_end",
     "exception_irq_handler": "fault_entry",
     "get_bt_osc_offset_flag": "radio_calibrated",
     "get_bta_pll_bank": "radio_pll_bank",
     "ldo5v_detect": "charger_sample_input",
+    "list_link_tail": "list_add_tail",
     "local_irq_disable": "interrupt_lock",
     "local_irq_enable": "interrupt_unlock",
     "os_taskq_post_type": "task_post",
@@ -242,6 +252,8 @@ class Image:
         if self.is_reference:
             # A discarded AC63 object also describes rf. The factory table
             # is the variable named radio_config in the tagged ELF.
+            records = layout["records"]
+            records["device_operations"] = records["DeviceOps"]
             variables = layout["variables"]
             for current, original in FACTORY_NAMES.items():
                 if original in variables:

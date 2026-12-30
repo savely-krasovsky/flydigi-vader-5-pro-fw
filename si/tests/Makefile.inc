@@ -48,7 +48,7 @@ PARALLEL := -n $(TEST_JOBS) --dist worksteal
 # Check the local platform declarations on every full test run. The optional
 # SDK comparison also checks their types and initializers against another kit.
 PROBE_CC := $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -isystem $(abspath $(BIN)../include)
-BOARD_CC := $(PROBE_CC) -std=c11
+BOARD_CC := $(PROBE_CC) -std=gnu11
 # The SPI probe compiles in its output directory. Make's abspath splits
 # a quoted SDK name such as "BR23 SDK" into two paths.
 SDK_PATH := $(if $(filter /%,$(firstword $(SDK_ROOT))),,$(CURDIR)/)$(SDK_ROOT)

@@ -27,8 +27,8 @@ class Media(Endpoint):
         self.write(DEVICE + field("UsbDevice.buffer"), "I", WORK)
         self.write(STORAGE + field("MassStorage.buffer"), "I", SECTORS)
         self.write(HANDLE, "III", 1, 0, OPS)
-        self.write(OPS + field("DeviceOps.read"), "5I", READ, WRITE, 0, CONTROL, CLOSE)
-        self.hook("device_open", self.open_media)
+        self.write(OPS + field("device_operations.read"), "5I", READ, WRITE, 0, CONTROL, CLOSE)
+        self.hook("dev_open", self.open_media)
         self.hook(CONTROL, self.control)
         self.hook(CLOSE, lambda handle, *_: self.events.append(("close", handle)))
 

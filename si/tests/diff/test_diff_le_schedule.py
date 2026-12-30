@@ -19,7 +19,7 @@ def classic_links(pair):
     for device in pair.both:
         device.write(LINKS, "2I", LINKS, LINKS)
     for link in (LINK, LINK+320):
-        pair.call("list_add_tail", link, LINKS)
+        pair.call("list_link_tail", link, LINKS)
 
 
 def test_sniff(elf, app):

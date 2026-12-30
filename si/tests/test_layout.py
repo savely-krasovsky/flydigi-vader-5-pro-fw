@@ -55,7 +55,7 @@ def test_boot_registries(si):
     assert symbols["idle_app"] == symbols["dongle_app"] + 32
     assert symbols["applications_end"] == symbols["idle_app"] + 32
     assert symbols["memory_ready"] == symbols["applications_end"]
-    assert symbols["devices_end"] - symbols["devices"] == 12
+    assert symbols["device_node_end"] - symbols["device_node_begin"] == 12
     for table, *callbacks in (("system_services", "app_chip_set_osc_cap", "event_start", "sd_start"),
                               ("storage_services", "records_start")):
         start = symbols[table]

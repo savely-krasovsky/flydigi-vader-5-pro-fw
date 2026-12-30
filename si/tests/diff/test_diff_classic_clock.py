@@ -146,7 +146,7 @@ def test_supervision(elf, app):
     pair.call("mailbox_init")
     pair.call("task_launch", 0x1DF0000, pair.address("controller_name"),
               budget=20000)
-    pair.call("list_add_tail", LINK, STATE)
+    pair.call("list_link_tail", LINK, STATE)
     for cpu in pair.both:
         cpu.write(CONFIG, "H", 7)
         cpu.write(LINK + field("RadioLink.frame"), "I", FRAME)

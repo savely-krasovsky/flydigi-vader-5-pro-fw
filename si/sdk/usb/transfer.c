@@ -11,10 +11,10 @@ static bool read_sectors(uint32_t sector, uint16_t count, uint8_t bank)
 {
     if (mass_ready(mass_state.storage->media) != 1)
         return false;
-    device_control(mass_state.storage->media, MEDIA_SELECT, 0);
-    int read = device_read(mass_state.storage->media, mass_state.storage->buffer + BANK_SIZE * bank,
-                           sector, count);
-    device_control(mass_state.storage->media, MEDIA_RELEASE, 0);
+    dev_ioctl(mass_state.storage->media, MEDIA_SELECT, 0);
+    int read = dev_bulk_read(mass_state.storage->media,
+                             mass_state.storage->buffer + BANK_SIZE * bank, sector, count);
+    dev_ioctl(mass_state.storage->media, MEDIA_RELEASE, 0);
     return read == (int)count;
 }
 
@@ -32,9 +32,9 @@ void mass_read(uint32_t sector, uint16_t remaining)
         mass_error(false, MASS_IO_ERROR);
         return;
     }
-    device_control(mass_state.storage->media, MEDIA_SELECT, 0);
-    device_read(mass_state.storage->media, mass_state.storage->buffer, sector, count);
-    device_control(mass_state.storage->media, MEDIA_RELEASE, 0);
+    dev_ioctl(mass_state.storage->media, MEDIA_SELECT, 0);
+    dev_bulk_read(mass_state.storage->media, mass_state.storage->buffer, sector, count);
+    dev_ioctl(mass_state.storage->media, MEDIA_RELEASE, 0);
 
     uint8_t bank = 0;
     while (remaining) {
@@ -106,10 +106,10 @@ void mass_write(uint32_t sector, uint16_t remaining)
             mass_error(true, MASS_IO_ERROR);
             break;
         }
-        device_control(mass_state.storage->media, MEDIA_SELECT, 0);
-        int written = device_write(mass_state.storage->media,
-                                   mass_state.storage->buffer + !bank * BANK_SIZE, sector, count);
-        device_control(mass_state.storage->media, MEDIA_RELEASE, 0);
+        dev_ioctl(mass_state.storage->media, MEDIA_SELECT, 0);
+        int written = dev_bulk_write(mass_state.storage->media,
+                                     mass_state.storage->buffer + !bank * BANK_SIZE, sector, count);
+        dev_ioctl(mass_state.storage->media, MEDIA_RELEASE, 0);
         if (written != (int)count) {
             mass_error(true, MASS_IO_ERROR);
             break;

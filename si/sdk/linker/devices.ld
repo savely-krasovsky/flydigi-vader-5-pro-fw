@@ -1,5 +1,5 @@
 /* The device manager visits the registry in link order. */
 . = ALIGN(4);
-devices = .;
+device_node_begin = .;
 KEEP(*(.device))
-devices_end = .;
+device_node_end = .;
