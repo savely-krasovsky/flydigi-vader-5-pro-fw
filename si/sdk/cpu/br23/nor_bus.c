@@ -35,12 +35,12 @@ void nor_enter(void)
     critical_enter();
     nor_clock = clk_get("sys");
     nor_active = 1;
-    rom_sfc_suspend(SPI_ACCESS);
+    sfc_suspend(SPI_ACCESS);
 }
 
 void nor_leave(uint8_t active)
 {
-    rom_sfc_resume(SPI_ACCESS);
+    sfc_resume(SPI_ACCESS);
     nor_active = active;
     local_irq_enable();
 }

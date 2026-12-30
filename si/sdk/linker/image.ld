@@ -4,8 +4,6 @@ ENTRY(si_reset)
 
 /* Both BR23 ROM maps supply these entry points. */
 rom_copy = memcpy;
-rom_sfc_suspend = sfc_suspend;
-rom_sfc_resume = sfc_resume;
 ISR_BASE = _IRQ_MEM_ADDR;
 
 __ram_code_start = 0;
