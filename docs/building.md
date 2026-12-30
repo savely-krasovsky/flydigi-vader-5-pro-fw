@@ -38,18 +38,18 @@ way.
 
 ## SI and the BR23 SDK
 
-The default SI build uses
-[AC695N Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out).
-It checks the driver sources, applies the [SI patches](../si/sdk/patches/series)
-to copies under `OUT/soundbox` and links selected routines from `cpu.a`,
-`system.a`, `btctrler.a` and `crypto_toolbox_Ospeed.a`. The rest of the
-platform and SI's own Bluetooth libraries are built from [si/sdk/](../si/sdk/).
-To use an existing unpacked release, set `SDK_ROOT=/path/to/cbp_out`.
+The default build applies [SI patches](../si/sdk/patches/series) to a copy of
+[AC695N Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out)
+under `OUT/soundbox`. Set `SDK_ROOT=/path/to/cbp_out` to use your own checkout.
+The build links selected code from `cpu.a`, `system.a`, `btctrler.a` and
+`crypto_toolbox_Ospeed.a`. [si/sdk/](../si/sdk/) supplies the remaining platform
+code, including SI's scheduler, Bluetooth stack and controller.
 
-To build the gamepad without [`si/sdk/`](../si/sdk/), point `SDK_ROOT` at a
-separate copy of that tree or a kit made with the same compiler. Unpack each
-kit into an empty directory so old headers cannot survive an upgrade.
-Relative paths start where Make runs.
+### Building the gamepad separately
+
+`SDK_ROOT` also accepts a separate copy of `si/sdk/` or a binary kit made
+with the same compiler. Unpack into an empty directory to avoid stale headers.
+Paths are relative to the directory where Make runs.
 
 ```sh
 make -C si sdk
@@ -58,22 +58,28 @@ tar xzf si/out/br23-sdk.tar.gz -C "$kit"
 make TARGET=si SDK_ROOT="$kit/br23-sdk"
 ```
 
-Make verifies the kit against `sdk.sha256`. It includes the vendor headers
-under `include_lib/jieli/` and keeps the original BR23 libraries separate
-from SI's own `liba/br23/`. Rebuild the kit as a unit.
-The SDK build tests and native list and SMP tests need the sources.
+Rebuild the kit as a unit. Make checks `sdk.sha256`. The SDK build tests
+and native list and SMP tests require sources. To reuse just the SI Bluetooth
+pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`. Keep
+`bluetooth.sha256` with the archives to verify their contents and public headers.
 
-To reuse just the SI Bluetooth pair, run `make -C si libs` and set
-`BT_LIB_DIR=si/out/liba/br23`. Keep `bluetooth.sha256` with the two archives.
-It checks their contents and the exact public headers. Rebuild an older kit
-before using it with this application.
+`APP_CASE` selects a directory in `si/apps/` and defaults to `gamepad`.
+Set `APP` relative to `si/` for a different path. Build the
+[monitor](../si/tests/link/minimal/) with
+`make -C si APP=tests/link/minimal OUT=out/minimal image`.
+Each application provides `btif_table` (`{{0, 0}}` for no Bluetooth slots)
+and `const int vm_max_size_config` in bytes across both banks. Align each
+bank to a flash erase unit. For a standalone build keep `si/` alongside
+`tools/toolchain.env`. `make -C si` skips the repository's `local.mk`.
+Pass absolute paths in `F5_TOOLS` and `PYTHON` for custom installations.
 
-Other [AC63 releases](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
-can supply board and system headers, the ROM map and the two BR23 Bluetooth
-libraries for comparison. The Soundbox drivers keep their ADC and USB
-headers. The VM backend uses the declarations from the same release as
-`syscfg_api.o`, while the gamepad checks record IDs against the candidate
-headers. For Earphone 0.2.1 stop after the header build.
+### Trying another release
+
+Compare the board and application first, then the headers alone. Stop there
+for Earphone 0.2.1. The last command also tries the ROM map, controller
+routines and toolbox from [AC63](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354).
+The Soundbox drivers, ADC and USB headers, VFS and VM interfaces stay paired
+with their original implementations.
 
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
@@ -81,77 +87,51 @@ make TARGET=si SDK_ROOT=/path/to/ac63 SDK_HEADERS_ONLY=1 OUT=out/headers
 make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
 
-CI reproduces the default `si.bin` with Soundbox 0.0.6 and with just the
-headers from AC63 0.4.0 or [2.4](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2).
-AC63 0.4.0 ships `crypto_toolbox_Osize.a` and produces a different image.
-AC63 0.8.0 is the first release where the
-[Classic allocation test](../si/tests/test_bluetooth.py)
-observes heap use in place of SI's receive pool. For AC63 2.1 and later add
-`ROM_SCRIPT=si/sdk/linker/rom.ld` to the last command. Their ROM maps omit
-`sfc_suspend`, which SI still calls.
+CI reproduces the default `si.bin` with the headers from AC63 0.4.0 and
+[2.4](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2).
+AC63 0.4.0 ships `crypto_toolbox_Osize.a`, which changes the image. The
+[Classic allocation test](../si/tests/test_bluetooth.py) first observes heap
+use in place of SI's receive pool with 0.8.0. AC63 2.1 and later omit
+`sfc_suspend` from the ROM map. Add `ROM_SCRIPT=si/sdk/linker/rom.ld` to
+the last command for those releases.
 
-`APP_CASE=name` selects `si/apps/name/` and defaults to `gamepad`.
-Set `APP` relative to `si/` for a project outside `apps/`. Build the
-[monitor](../si/tests/link/minimal/) with
-`make -C si APP=tests/link/minimal OUT=out/minimal image`.
-Each application supplies `btif_table` to select its Bluetooth configuration
-slots. Use `{{0, 0}}` if the board reserves none. Define
-`const int vm_max_size_config` in bytes for both VM banks combined. When
-shortening a partition, align each bank to the flash erase unit. Keep
-SI's 16 KiB limit and 128 keys when updating the SDK. These match the
-[HID and gamebox settings](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/apps/app_cfg#L413-L504).
-The [Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
-selects 64 KiB and 256 keys.
+### Porting the SDK
 
-For a standalone build keep `si/` and `tools/toolchain.env` together.
-`make -C si` skips the repository's `local.mk`. For a custom installation,
-pass absolute paths in `F5_TOOLS` and `PYTHON`.
-
-`check-sdk-app` compares the [task table](../si/apps/gamepad/app_main.c),
-[idle app registration](../si/apps/gamepad/idle.c) and HCI command table.
-Only the [command table](../si/sdk/btstack/commands.c) uses the SDK's
-`btstack/bluetooth.h` in firmware builds when available.
-The firmware keeps SI's [event layout](../si/sdk/include_lib/system/event.h).
-SI, Earphone 0.2.1 and Soundbox 0.0.6 each use 20 bytes. Offsets of
-`consumed`, key action and key value are 1/9/10, 1/8/9 and 2/10/11,
-respectively. AC63 0.4.0 through 2.4.0 use 24 bytes and offsets 2/10/12.
-
-Keep [gamepad record IDs](../si/apps/gamepad/include/records.h) when updating.
-Earphone uses 104 for system volume and 93 for DAC trim. SI stores paired
-LE devices and radio calibration there. AC63 assigns 116 to RTC trim and,
-from 0.5.0, 117–127 to the BLE database. Both overlap gamepad records.
-
-`check-sdk-board` compares SPI and charger settings, clock callback
-registrations and the ADC and eFuse signatures. To run the SPI driver from
-Earphone 0.2.1 (`sdk`) or Soundbox 0.0.6 (`cbp_out`), use
-`make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
-It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
-[pin changes](../si/sdk/patches/spi-pins.patch) with `patch` and tests a separate
-emulator image. SPI2 must drive only PB10 because
-[M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
-
-SI keeps its scheduler and timer cancellation. Soundbox cancels matching IDs
-in both timer queues, while the SI charger must leave the ADC timer running.
-
-SI keeps the internal charger off.
-Rebuild ADC clients with the patched header. SI uses eight scan slots and
-VBAT channel `0x50000f`. Stock Soundbox uses ten slots and `0x5000f`.
-AC63 adopted the SI channel encoding in 2.0.0 and kept ten slots.
-The boot adapter uses the three-argument `clk_voltage_init` from Soundbox.
-Earphone 0.2.1 and AC63 0.4.0 and 2.4 also require a fourth argument for VDC13.
-
-To update the SDK, change the `F5_SOUNDBOX_*` and `F5_BR23_*` entries together in
+Change `F5_SOUNDBOX_*` and `F5_BR23_*` together in
 [toolchain.env](../tools/toolchain.env). Rebase the [patches](../si/sdk/patches/)
-and refresh the checksums of [their inputs](../si/sdk/patches/SHA256SUMS)
-and [the resulting headers](../si/sdk/patches/headers.sha256). Use a separate
-directory for each release. AC63 2.0 moved the archives from `include_lib/liba/br23` to
-`cpu/br23/liba`. The [factory reference](../si/tools/reference.sh) still uses AC63
-0.4.0 from `work/toolchain/br23/` or downloads it into a temporary directory.
+and refresh the checksums for [inputs](../si/sdk/patches/SHA256SUMS) and
+[patched headers](../si/sdk/patches/headers.sha256). AC63 2.0 moved the
+archives from `include_lib/liba/br23` to `cpu/br23/liba`. Keep the
+[factory reference](../si/tools/reference.sh) on AC63 0.4.0.
 
 ```sh
 F5_TOOLS=work/toolchain-next tools/setup.sh
 make check diff TARGET=si F5_TOOLS=work/toolchain-next OUT=out/sdk-next REF_TOOLS=work/toolchain
 ```
+
+Preserve these SI settings across upgrades.
+
+- **Storage.** SI uses 16 KiB and 128 VM keys, as in
+  [HID and gamebox](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/apps/app_cfg#L413-L504).
+  The [Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
+  sets 64 KiB and 256 keys. SI also needs [VFS](../si/sdk/storage/vfs.h)
+  enabled with no static file pool. Keep the [record IDs](../si/apps/gamepad/include/records.h).
+  Earphone uses 93 and 104 for audio settings. AC63 uses 116 for the RTC
+  and, since 0.5.0, 117–127 for BLE.
+- **Events.** Equal sizes can hide different [field offsets](../si/sdk/include_lib/system/event.h).
+  `consumed`, key action and value are at 1/9/10 in SI, 1/8/9 in Earphone
+  and 2/10/11 in Soundbox. All three use 20 bytes. AC63 0.4.0 through
+  2.4.0 use 24 bytes and offsets 2/10/12.
+- **Charging.** Leave the internal charger off. SI cancels a charger timer
+  without cancelling an ADC timer with the same ID in the other queue.
+  Rebuild ADC clients for eight slots and VBAT `0x50000f`. Soundbox uses
+  ten slots and `0x5000f`. AC63 2.0 adopted SI's channel encoding
+  and kept ten slots.
+- **Board.** Soundbox takes three arguments to `clk_voltage_init`. Earphone
+  0.2.1, AC63 0.4.0 and AC63 2.4 require a fourth for VDC13. Test
+  the [SPI pin patch](../si/sdk/patches/spi-pins.patch) on Soundbox or Earphone
+  with `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
+  SPI2 must drive only PB10 because [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
 ## Windows
 
