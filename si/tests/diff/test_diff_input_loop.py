@@ -400,6 +400,21 @@ def test_switch(elf, app):
             require(device.read(controller("motors"), "BB") == motors, "Five-tick right motor kick")
         pair.check(f"SPI DMA during {edge}")
         previous = motion
+
+    # With both banks full, a third OUT replaces bank zero. The user task
+    # drains bank zero first, so the third request is answered before the second.
+    second = b"\x80\x02" + b"\x22"*62
+    third = b"\x80\x03" + b"\x33"*62
+    pair.send(b"\x80\x01", second)
+    for device in pair.both:
+        device.output(third)
+        require(device.read(controller("hid_ready_mask"), "B") == (3,), "Both HID banks ready")
+        require(device.read(controller("hid_bank"), "B") == (1,), "Next OUT targets bank one")
+        require(device.load(controller("hid_mailbox"), 128) == third + second,
+                "Third OUT replaces only bank zero")
+    pair.check("Three USB OUT interrupts before a user tick")
+    pair.tick(b"\x81\x03", 2)
+    pair.tick(b"\x81\x02")
     return pair.results()
 
 def test_update_pause(elf, app):

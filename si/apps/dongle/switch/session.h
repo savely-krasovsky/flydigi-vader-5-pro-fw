@@ -17,7 +17,7 @@ typedef struct SwitchSession {
     uint8_t report_mode;
     uint8_t hid_length;
     uint8_t startup;
-    uint8_t reply_pending;
+    volatile uint8_t reply_pending;
     uint8_t suspend_reply;
     volatile uint8_t imu_enabled;
     uint8_t mcu_mode;

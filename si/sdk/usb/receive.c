@@ -1,5 +1,6 @@
 #include "usb/receive.h"
 #include "driver/usb.h"
+#include "kernel/interrupt.h"
 #include "usb/endpoint.h"
 #include "usb/usb_state.h"
 #include <string.h>
@@ -21,6 +22,7 @@ void hid_receive(UsbDevice *device, unsigned endpoint)
      * the rest of the previous transfer in that bank. */
     for (unsigned i = 0; i < count; ++i)
         usb_state.hid_mailbox[bank][i] = hid_rx[i];
+    irq_barrier();
     usb_state.hid_ready_mask = ready | (!bank ? HID_FIRST_READY : HID_SECOND_READY);
     usb_state.hid_bank = !bank;
 }
@@ -35,11 +37,16 @@ bool hid_take_report(uint8_t report[USB_PACKET_SIZE])
     uint8_t ready = usb_state.hid_ready_mask;
     if (!ready)
         return false;
+    /* The task reads the bank after seeing its bit and releases it after
+     * the copy. As on the board, a third OUT can overwrite a full bank. */
+    irq_barrier();
     if (ready & HID_FIRST_READY) {
         memcpy(report, usb_state.hid_mailbox[0], USB_PACKET_SIZE);
+        irq_barrier();
         usb_state.hid_ready_mask &= ~HID_FIRST_READY;
     } else if (ready & HID_SECOND_READY) {
         memcpy(report, usb_state.hid_mailbox[1], USB_PACKET_SIZE);
+        irq_barrier();
         usb_state.hid_ready_mask &= ~HID_SECOND_READY;
     } else {
         usb_state.hid_ready_mask = 0;

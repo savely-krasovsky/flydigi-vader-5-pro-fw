@@ -12,11 +12,15 @@ void local_irq_disable(void); // NOLINT(readability-redundant-declaration)
 void local_irq_enable(void);  // NOLINT(readability-redundant-declaration)
 int interrupt_masked(void);
 
+/* Order buffer accesses around an IRQ flag without masking interrupts.
+ * At -Oz a plain inline function here can turn into a call into flash. */
+#define irq_barrier() __asm__ volatile("" ::: "memory")
+
 /* CSYNC drains the pipeline before the first access to a shared object. */
 #define critical_enter()                                                                           \
     do {                                                                                           \
         local_irq_disable();                                                                       \
-        __asm__ volatile("csync;");                                                                \
+        __asm__ volatile("csync;" ::: "memory");                                                   \
     } while (0)
 
 /* The low byte of ICFG records active interrupt priorities. Functions in RAM read

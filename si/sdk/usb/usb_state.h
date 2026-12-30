@@ -7,7 +7,7 @@
 typedef struct {
     UsbWorkspace *workspace;
     volatile uint32_t idle;
-    uint8_t hid_ready_mask;
+    volatile uint8_t hid_ready_mask;
     uint8_t hid_bank;
     uint8_t hid_mailbox[2][USB_PACKET_SIZE];
 } UsbState;

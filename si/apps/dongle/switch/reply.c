@@ -2,6 +2,7 @@
 #include "btstack/host.h"
 #include "btstack/hid_packet.h"
 #include "input/reports.h"
+#include "kernel/interrupt.h"
 #include "switch/acknowledge.h"
 #include "switch/session.h"
 #include "power/battery.h"
@@ -107,8 +108,8 @@ void switch_reply_usb(SwitchSession *session, const SwitchReply *reply)
 {
     switch_copy_payload(gamepad_work_report()->bytes, reply, sizeof *reply);
     /* The endpoint may take the reply as soon as this byte is set. */
-    volatile uint8_t *pending = &session->reply_pending;
-    *pending = 1;
+    irq_barrier();
+    session->reply_pending = 1;
 }
 
 void switch_reply_acl(const SwitchReplyPacket *packet)
