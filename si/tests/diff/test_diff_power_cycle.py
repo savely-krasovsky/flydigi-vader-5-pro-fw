@@ -358,18 +358,19 @@ def test_off(elf, app):
     for pin in (0, 1, 2, 255):
         for prior, setting in itertools.product((0, 0x55, 0xAA, 0xFF), (0, 1)):
             for device in pair.both:
-                device.p33.regs.update({0x809B: prior, 0x809C: prior})
+                device.p33.regs.update({0x8098: prior, 0x809B: prior, 0x809C: prior})
                 device.p33.accesses.clear()
-            pair.call("rtc_pullup", pin, setting)
-            pair.call("rtc_digital", pin, setting)
+            pair.call("rtc_port_pr_pu", pin, setting)
+            pair.call("rtc_port_pr_die", pin, setting)
+            pair.call("rtc_port_pr_read", pin, result=True)
             require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "RTC access order")
             mask = 1 << pin if pin < 2 else 0
             expected = prior | mask if setting else prior & ~mask
             for reg in (0x809B, 0x809C):
                 require(pair.factory.p33.regs[reg] == expected, "RTC trigger pin mask")
             require(bool(pair.factory.p33.accesses) == (pin < 2), "RTC transactions")
-        pair.call("rtc_pulldown_disable", pin)
-        pair.call("rtc_input", pin)
+        pair.call("rtc_port_pr_pd", pin, 0)
+        pair.call("rtc_port_pr_in", pin)
     for _ in range(32):
         registers = {port + reg: rng.getrandbits(32) for port in range(0x1E5000, 0x1E5100, 64)
                      for reg in (0, 8, 12, 16, 20)}
@@ -379,6 +380,7 @@ def test_off(elf, app):
             device.regs.update(registers)
             device.p33.regs.update(port)
         pair.call("board_power_off")
+        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "RTC shutdown order")
         for device in pair.both:
             check_usb_inputs(device, registers[IO], registers[CONTROL], dp_pullup=True)
     return pair.results()

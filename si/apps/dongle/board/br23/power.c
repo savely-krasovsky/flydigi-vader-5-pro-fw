@@ -7,7 +7,7 @@
 #include "driver/gpio.h"
 #include "driver/p33.h"
 #include "driver/power.h"
-#include "driver/rtc_gpio.h"
+#include "driver/cpu/br23/asm/rtc.h"
 #include "driver/shutdown.h"
 #include "driver/usb.h"
 #include "driver/wakeup.h"
@@ -55,10 +55,10 @@ void board_disconnect_usb(void)
 void board_trigger_low(void)
 {
     enum { TRIGGER_PIN = 0 };
-    rtc_pullup(TRIGGER_PIN, false);
-    rtc_pulldown_disable(TRIGGER_PIN);
-    rtc_digital(TRIGGER_PIN, true);
-    rtc_output_low(TRIGGER_PIN);
+    rtc_port_pr_pu(TRIGGER_PIN, false);
+    rtc_port_pr_pd(TRIGGER_PIN, false);
+    rtc_port_pr_die(TRIGGER_PIN, true);
+    rtc_port_pr_out(TRIGGER_PIN, false);
 }
 
 /* Isolate a bank with a single read-modify-write per pad register. */
@@ -76,10 +76,10 @@ static void board_power_off(void)
 {
     enum { PB2 = 1u << 2 };
     board_trigger_low();
-    rtc_pullup(1, false);
-    rtc_pulldown_disable(1);
-    rtc_digital(1, false);
-    rtc_input(1);
+    rtc_port_pr_pu(1, false);
+    rtc_port_pr_pd(1, false);
+    rtc_port_pr_die(1, false);
+    rtc_port_pr_in(1);
 
     BOARD_ISOLATE_PINS(JL_PORTA, UINT16_MAX);
     /* PB2 is the only pin that retains its pull and input settings. */

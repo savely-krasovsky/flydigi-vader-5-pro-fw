@@ -1,7 +1,6 @@
 #include "buttons.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
-#include "driver/rtc_gpio.h"
+#include "driver/cpu/br23/asm/rtc.h"
 #include <stddef.h>
 
 enum { WAKE_PIN = 1u << 15 };
@@ -53,12 +52,12 @@ static inline void input_pullup(JL_PORT_FLASH_TypeDef *bank, unsigned bit)
     bank->DIE |= mask;
 }
 
-static inline void init_trigger(unsigned channel)
+static inline void init_trigger(uint8_t channel)
 {
-    rtc_digital(channel, true);
-    rtc_pullup(channel, true);
-    rtc_pulldown_disable(channel);
-    rtc_input(channel);
+    rtc_port_pr_die(channel, true);
+    rtc_port_pr_pu(channel, true);
+    rtc_port_pr_pd(channel, false);
+    rtc_port_pr_in(channel);
 }
 
 void buttons_init(void)
@@ -80,7 +79,7 @@ bool buttons_pressed(Button button)
         return false;
     const ButtonPin *pin = &pins[button];
     if (!pin->port)
-        return !buttons_trigger(pin->bit);
+        return !rtc_port_pr_read(pin->bit);
     return !(pin->port->IN & (1u << pin->bit));
 }
 
@@ -168,12 +167,4 @@ ButtonSample buttons_read(void)
         if (buttons_pressed(key))
             buttons |= 1u << key;
     return (ButtonSample){.mask = buttons, .power = buttons_power()};
-}
-
-int buttons_trigger(unsigned channel)
-{
-    enum { INVALID_CHANNEL = -22 };
-    if (channel > 1)
-        return INVALID_CHANNEL;
-    return (p33_rx_1byte(R3_PR_IN) >> channel) & 1;
 }

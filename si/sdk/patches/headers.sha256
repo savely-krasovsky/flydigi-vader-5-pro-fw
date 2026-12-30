@@ -1,4 +1,5 @@
 7df026e36cb9b6a53c8c0e196f0829b20eb2293dfcacb2d25984a4bedde65a74  ./driver/cpu/br23/asm/adc_api.h
+ec4dc959bc01fcc7a909859fdd6039824be3d18b33e5b92d62c727940acb81c6  ./driver/cpu/br23/asm/rtc.h
 8923f4d43552fad2666fb2bf7bab2e0dd7e4c4ca55c72074dbd9a936f5d0b0a5  ./driver/cpu/br23/asm/usb.h
 ad540690bb0ef80ef1eadc4e1a3f538c901712ac9f5803ec4fef5e442d5f2409  ./driver/device/usb/usb_phy.h
 5bd8c1f0cb82482b929ea56780d562c597ccd5d5f133cedfb1b2bd2d08b8cd5a  ./system/generic/lbuf.h

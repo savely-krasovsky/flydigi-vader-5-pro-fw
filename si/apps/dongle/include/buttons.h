@@ -45,7 +45,6 @@ void buttons_init(void);
 ButtonSample buttons_read(void);
 void buttons_power_init(void);
 void buttons_power_off(void);
-int buttons_trigger(unsigned channel);
 bool buttons_pressed(Button button);
 
 typedef enum { POWER_FIRST = 8, POWER_SECOND = 9 } PowerPin;

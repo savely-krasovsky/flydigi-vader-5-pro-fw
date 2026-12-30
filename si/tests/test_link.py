@@ -77,7 +77,7 @@ def test_buttons(si):
         si.pins, si.trigger = registers[:3], registers[3]
         si.call(si.report)
         assert si.read(at("main_tx", "payload[1]"), "I") == (1 << bit,)
-    assert si.call("buttons_trigger", 2) == (-22) & 0xFFFFFFFF
+    assert si.call("rtc_port_pr_read", 2) == (-22) & 0xFFFFFFFF
 
 
 def test_live_samples(si):
