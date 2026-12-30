@@ -32,7 +32,7 @@ const SwitchReply command_reply = {
     .ack = ACK_PLAIN,
     .command = SHIPMENT_STATE};
 
-const SwitchReply device_reply = {
+static const SwitchReply device_reply = {
     .id = REPLY,
     .timestamp = 0x15,
     .battery = 0x60,

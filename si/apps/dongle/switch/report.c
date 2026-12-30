@@ -23,7 +23,7 @@ typedef struct {
 _Static_assert(sizeof(StandardPacket) == 74 && offsetof(StandardPacket, padding) == 59,
                "USB standard report");
 
-const SwitchReport standard_report = {
+static const SwitchReport standard_report = {
     .id = SWITCH_STANDARD,
     .timestamp = 0xca,
     .battery = 0x60,

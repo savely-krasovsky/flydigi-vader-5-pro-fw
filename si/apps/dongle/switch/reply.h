@@ -70,7 +70,6 @@ void switch_reply_send(SwitchSession *session, SwitchReplyPacket *packet);
 
 extern const SwitchReply pairing_reply;
 extern const SwitchReply command_reply;
-extern const SwitchReply device_reply;
 extern const SwitchReply mcu_reply;
 
 #endif

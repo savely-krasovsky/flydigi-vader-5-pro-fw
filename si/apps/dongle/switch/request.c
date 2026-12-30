@@ -109,14 +109,14 @@ static void continue_write(SwitchSession *session, const McuRequest *request)
      * reaches the next header. Publish the offset after each tag byte. */
     volatile NfcTransfer *section = transfer;
     unsigned page = section->write_page;
-    unsigned length = ((const volatile McuRequest *)request)->length;
-    uint8_t size = transfer->write_size;
+    unsigned length = request->length;
+    uint8_t size = section->write_size;
     for (unsigned i = 0; i < length;) {
         session->tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
         if (++transfer->write_offset != size)
             continue;
         section->write_offset = 0;
-        const volatile uint8_t *header = data + i;
+        const uint8_t *header = data + i;
         page = header[0];
         section->write_page = page;
         section->write_size = header[1];

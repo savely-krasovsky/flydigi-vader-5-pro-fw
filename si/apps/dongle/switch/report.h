@@ -28,8 +28,6 @@ _Static_assert(sizeof(SwitchReport) == 49 && offsetof(SwitchReport, motion) == 1
 void switch_send_input(SwitchSession *session);
 void switch_send_extended(const SwitchSession *session);
 
-extern const SwitchReport standard_report;
-
 /* Ticks a report waits for room in the controller at most. */
 enum { PACING_TIMEOUT = 30 };
 /* The ID of the answers to the USB handshake. */
