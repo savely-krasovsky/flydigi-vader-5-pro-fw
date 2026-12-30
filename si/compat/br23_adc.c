@@ -7,6 +7,9 @@
 #include <asm/efuse.h>
 #include <asm/power_interface.h>
 
+/* The SDK declares get_vbg_trim() without a parameter list. */
+u16 get_vbg_trim(void);
+
 _Static_assert(ADC_MAX_CH == 8 && AD_CH_VBAT == 0x50000f && AD_CH_WVDD == 0x70000f,
                "BR23 ADC queue and mux encoding");
 

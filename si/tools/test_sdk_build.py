@@ -1,4 +1,5 @@
 """Exercise the BR23 archive rules and board checks without a vendor SDK."""
+import hashlib
 import os
 import shutil
 import subprocess
@@ -283,6 +284,33 @@ def check_vendor_inputs(root, env):
         assert str(asm / header) in deps.split() and str(kit) not in deps, deps
 
 
+def check_driver_sources(root, env):
+    # A different release can still accept the patch. Recheck the original
+    # before every application, even if extraction restores the timestamps.
+    source = root / "Soundbox SDK/cpu/driver.c"
+    source.parent.mkdir(parents=True)
+    original = "int version = 1;\nint pin = 8;\n"
+    source.write_text(original)
+    patches = root / "compat/soundbox"
+    patches.mkdir(parents=True)
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    (patches / "SHA256SUMS").write_text(f"{digest}  cpu/driver.c\n")
+    (patches / "series").write_text("pin.patch\n")
+    (patches / "pin.patch").write_text(
+        "--- a/cpu/driver.c\n+++ b/cpu/driver.c\n@@ -2 +2 @@\n-int pin = 8;\n+int pin = 10;\n")
+    # Only the staging rule uses this fixture. check_board exercises the header checks.
+    command = ["make", "-s", "-f", ROOT / "si/compat/soundbox.mk",
+               "--eval=.PHONY: FORCE check-sdk-board", f"SDK_PATH={root}/Soundbox SDK",
+               "OUT=out", "out/tests/soundbox/.patched"]
+    subprocess.run(command, cwd=root, env=env, check=True)
+    staged = root / "out/tests/soundbox/cpu/driver.c"
+    assert source.read_text() == original and staged.read_text() == original.replace("8", "10")
+    source.write_text(original.replace("1", "2"))
+    os.utime(source, (1, 1))
+    result = subprocess.run(command, cwd=root, env=env, capture_output=True)
+    assert result.returncode and b"cpu/driver.c: FAILED" in result.stdout, result
+
+
 def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
@@ -374,6 +402,7 @@ def main():
         check_prebuilt(si, env)
         check_vendor_headers(si.parent, env)
         check_vendor_inputs(si.parent, env)
+        check_driver_sources(si.parent, env)
     check_board(env)
     check_app(env)
 
