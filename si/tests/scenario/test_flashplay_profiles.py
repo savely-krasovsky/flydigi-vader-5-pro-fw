@@ -41,8 +41,10 @@ MORE = {AXES: (874, 1), MOTIONS: (754, 5), BUTTONS: (794, 20)}
 UPLOAD_END = 883
 
 # Bits of Main's buttons that reach the SI as they are, in the order of the
-# sources that the profiles below name.
-BITS = (4, 5, 7, 8, 10)
+# sources that the profiles below name. The last is SELECT, which the SI also
+# passes on as it is for some frames.
+BITS = (4, 5, 7, 8, 10, 6)
+SELECT = 1 << 5
 REST = (0, 0, 0, 0)
 PUSHED = (13000, -21000, 26000, -15000)
 EDGE = (32767, 0, 0, -32767)
@@ -123,10 +125,10 @@ class Phone(Flashplay):
             self.si.load(controller(name), length) for name, length in STATE), digest_size=8).digest())
         return self.outgoing()
 
-    def send(self, command):
+    def send(self, command, *sample):
         """A command, which takes the place of the input of one frame."""
         self.receive(b"\x52\x27\0" + command)
-        return self.frame()
+        return self.frame(*sample)
 
     def long(self, opcode, page=0, block=0, data=bytes(BLOCK), answered=True):
         """A command of 20 bytes. Its answer waits behind the reports that the
@@ -315,6 +317,70 @@ def corners(phone):
     phone.play((1, 1, 0, 0))
 
 
+def raw(x, y):
+    """A stick that the SI reads as x and -(y + 1) off the middle: Main sends
+    the second axis turned over."""
+    return 256*x + 128, 256*y + 128
+
+
+def thresholds(phone):
+    """Input on both sides of the limits that the mapper compares with."""
+    # A stick presses its direction from an activity of 81. This push gives
+    # the left stick 80 and the right one 81.
+    phone.load(axes=((DIRECTION, 100, 130, 45, 35, 2, 2, 3, 60),)*3,
+               buttons=tuple((direction, DIRECT, 20 + 10*i, 30 + 10*i)
+                             for i, direction in enumerate(DIRECTIONS)))
+    phone.play([(0, (21000, 0, 0, 21000))]*3 + [(0, REST)]*2)
+    # A push as far across as along counts as one along.
+    phone.play([(0, raw(90, 89) * 2)]*3 + [(0, REST)]*2)
+    # Pushes with an activity of 114, 115 and 116. Above 115 a delayed
+    # contact starts at once, and from 115 an eased one follows its stick back
+    # at once.
+    for push in (raw(89, 58), raw(90, 57), raw(90, 58)):
+        phone.load(axes=((FOLLOW, 110, 120, 100, 110, 3, 4, 0, 20),)*3)
+        phone.play([(0, push + (0, 0))]*3 + [(0, REST)]*4)
+        phone.load(axes=((EASE, 80, 90, 60, 70, 0, 0, 0, 0),)*3)
+        phone.play([(0, (0, 0, 32767, 0))]*6 + [(0, (0, 0) + push)]*3 + [(0, REST)]*3)
+    # The contact of a button and a stick follows the stick back at once
+    # from a travel of 115. These pushes have 114, 115 and 116.
+    for back in (26500, 26700, 26900):
+        phone.load(motion=((0, LEFT, 120, 120, 10, 5, 0, 0),))
+        phone.play([(1, (0, -32767, 0, 0))]*8 + [(1, (0, -back, 0, 0))]*3 + [0]*3)
+    # When the button lets go in the first frames of a contact, the contact
+    # stays with its stick from a travel of 30. The stick comes back to a
+    # travel of 27, 28, 30, 31 and 32 before the button does.
+    phone.load(motion=((0, LEFT, 120, 120, 10, 5, 0, 0),))
+    for byte in range(25, 30):
+        push = (0, -256*byte - 128, 0, 0)
+        phone.play([(1, (0, -12000, 0, 0))]*2 + [(1, push)] + [(0, push)]*3 + [(0, REST)]*3)
+    # A held contact stays from twelve frames on: 13 presses count as twelve.
+    phone.load(motion=((0, HOLD, 100, 100, 40, 10, 3, 2),))
+    phone.play([1]*13 + [0]*3)
+    # A shorter press leaves it only when the motion took it 200 units away.
+    for far in (199, 200, 201):
+        for x, y in ((far, 0), (-far, 0), (0, far), (0, -far)):
+            phone.load(motion=((0, HOLD, 100, 100, 48, 48, 3, 2),))
+            phone.play([(1, REST, (x, y, 0, 0, 0, 0))] + [(1, REST, (0,)*6)]*2 +
+                       [(0, REST, (0,)*6)]*3)
+    # A pan stops 4096 units past each edge of the screen. From there the way
+    # back to the screen takes as long whatever was pushed on. A contact past
+    # the top or the left edge, or one that stands at its limit, is not
+    # reported, so a command keeps the link from timing out.
+    phone.load(motion=((0, PAN, 100, 100, 127, 127, 0, 0),))
+    for push, frames in (((0, -32767), 52), ((0, 32767), 88), ((32767, 0), 52), ((-32767, 0), 88)):
+        for start in range(0, frames, 30):
+            phone.play([(1, (0, 0) + push)] * min(30, frames - start))
+            phone.send(b"\0", 1, (0, 0) + push)
+    phone.play([(0, REST)]*2)
+    # A drag takes five frames at the least, whatever the profile asks for.
+    for frames in (2, 5):
+        phone.load(motion=((0, DRAG, 100, 130, 45, 35, frames, 7),))
+        phone.play([1]*10 + [0]*3)
+    # SELECT sends the controls as they are for two frames more.
+    phone.load(buttons=((0, DIRECT, 80, 120),))
+    phone.play((SELECT, 0, 0, 0, 0, SELECT | 1, 1, 1, 0, 0))
+
+
 def sequences(phone):
     """A button starts a chain of steps, of each kind of step."""
     follow = (FOLLOW, 110, 120, 100, 110, 0, 0, 0, 0)
@@ -372,7 +438,7 @@ def run(main, source):
     phone.connect()
     # The first 30 touch reports are not sent.
     phone.play(i & 1 for i in range(30))
-    for part in (buttons, sticks, modifiers, corners, sequences, turned, commands):
+    for part in (buttons, sticks, modifiers, corners, thresholds, sequences, turned, commands):
         part(phone)
     phone.complete()
     require(phone.moved, "Motion in a sample of Main")
