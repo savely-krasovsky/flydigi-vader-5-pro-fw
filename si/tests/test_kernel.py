@@ -34,13 +34,13 @@ def test_task_message_argument_limit(si):
 
 def test_scheduler_ram(si, subtests):
     for name in (
-        "delay_current", "interrupt_masked", "mailbox_find", "mass_lock_destroy",
+        "interrupt_masked", "mailbox_find", "mass_lock_destroy",
         "os_current_task", "os_mutex_create", "os_mutex_pend", "os_mutex_post", "os_sem_create",
         "os_sem_pend", "os_sem_post", "os_task_create", "os_task_del", "os_taskq_post_msg",
-        "os_taskq_post_type", "os_time_dly", "prvCopyDataFromQueue",
-        "prvCopyDataToQueue", "prvIsQueueEmpty", "prvUnlockQueue",
-        "xTaskSwitchContext", "xTaskIncrementTick", "xTaskGetHandle", "task_flush",
-        "task_release", "task_wait", "update_deadline", "uxListRemove", "uxQueueMessagesWaiting",
+        "os_taskq_post_type", "os_time_dly", "prvAddCurrentTaskToDelayedList",
+        "prvCopyDataFromQueue", "prvCopyDataToQueue", "prvDeleteTCB", "prvIsQueueEmpty",
+        "prvResetNextTaskUnblockTime", "prvUnlockQueue", "task_flush", "task_wait",
+        "uxListRemove", "uxQueueMessagesWaiting",
         "uxQueueSpacesAvailable", "vListInitialise", "vListInsert", "vListInsertEnd", "vPortYield",
         "vQueueDelete", "vTaskPlaceOnEventList", "vTaskSetTimeOutState",
         "xQueueCreateCountingSemaphoreStatic", "xQueueCreateMutexStatic",
@@ -48,7 +48,8 @@ def test_scheduler_ram(si, subtests):
         "xQueueGenericSend", "xQueueGenericSendFromISR", "xQueueGiveFromISR",
         "xQueueGiveMutexRecursive", "xQueueReceiveFromISR", "xQueueTakeMutexRecursive",
         "xTaskCheckForTimeOut", "xTaskCreate", "xTaskGetCurrentTaskHandle",
-        "xTaskRemoveFromEventList", "xTaskResumeAll",
+        "xTaskGetHandle", "xTaskIncrementTick", "xTaskRemoveFromEventList", "xTaskResumeAll",
+        "xTaskSwitchContext",
     ):
         with subtests.test(name=name):
             address = si.symbols[name]
@@ -99,7 +100,7 @@ def test_wrap(si):
     assert si.read(WRAPS, "I") == (1,)
     assert si.call("xTaskIncrementTick") == 1
     assert si.read(TICKS, "I") == (1,)
-    assert list(members(si, at("ready_lists", "[3]"))) == [task]
+    assert list(members(si, at("pxReadyTasksLists", "[3]"))) == [task]
 
 
 def test_forever_is_an_event_wait_only(si):
@@ -107,7 +108,7 @@ def test_forever_is_an_event_wait_only(si):
         _, task = seed_scheduler(si, now=17)
         si.write(task + field("Task.delay_aborted"), "B", 1)
         si.call("vTaskSuspendAll")
-        si.call("delay_current", MAX, int(allow_forever))
+        si.call("prvAddCurrentTaskToDelayedList", MAX, int(allow_forever))
         assert si.read(task + field("Task.delay_aborted"), "B") == (0,)
         assert si.read(task + field("Task.state"), "I") == (0 if allow_forever else 16,)
         assert list(members(si, destination)) == [task]
@@ -203,10 +204,10 @@ def test_priority_inheritance(elf):
     assert si.tick() == high
     assert si.invoke("os_mutex_pend", QUEUE, 0) == owner
     assert si.read(owner + field("Task.priority"), "I") == (7,)
-    assert list(members(si, at("ready_lists", "[7]"))) == [owner]
+    assert list(members(si, at("pxReadyTasksLists", "[7]"))) == [owner]
     assert list(members(si, QUEUE + RECEIVERS)) == [high]
     assert si.invoke("os_mutex_post", QUEUE) == high
     assert si.read(owner + field("Task.priority"), "I") == (1,)
-    assert list(members(si, at("ready_lists", "[7]"))) == [high]
-    assert list(members(si, at("ready_lists", "[1]"))) == [owner]
+    assert list(members(si, at("pxReadyTasksLists", "[7]"))) == [high]
+    assert list(members(si, at("pxReadyTasksLists", "[1]"))) == [owner]
     assert si.read(QUEUE + field("Queue.holder"), "I") == (high,)

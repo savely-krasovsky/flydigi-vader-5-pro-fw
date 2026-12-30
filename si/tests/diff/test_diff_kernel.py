@@ -254,7 +254,7 @@ def test_scheduler(elf, app):
             running = seed_scheduler(machine, priorities, now=start)[-1]
             machine.write(running + ABORTED, "B", 1)
         pair.call("vTaskSuspendAll")
-        pair.call("delay_current", duration, forever)
+        pair.call("prvAddCurrentTaskToDelayedList", duration, forever)
         require(pair.factory.read(running + ABORTED, "B") == (0,), "Delay abort flag reset")
 
     for start, duration, action in itertools.product(

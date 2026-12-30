@@ -40,7 +40,7 @@ def check_limits(symbols):
 def sleep_window(cpu):
     # Give idle three ticks, keeping the tasks and their queues intact for
     # subsequent requests from user_main.
-    idle, = cpu.read(cpu.symbols["idle_task"], "I")
+    idle, = cpu.read(cpu.symbols["xIdleTaskHandle"], "I")
     now, = cpu.read(TICKS, "I")
     window = {RUNNING: idle, MASK: 1, DEADLINE: now + 3}
     saved = {address: cpu.read(address, "I")[0] for address in window}

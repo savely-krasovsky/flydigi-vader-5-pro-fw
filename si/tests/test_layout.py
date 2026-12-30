@@ -13,10 +13,10 @@ from tools.relocations import LONG_JUMP_23M2, destination
 # Functions in RAM that may call into flash. None of these calls is made while the
 # flash cannot fetch: they start or end something, or a fault stops the system.
 CALLS_FLASH = {
-    "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
+    "adc_timer_irq", "exception_irq_handler", "mailbox_attach", "mailbox_detach",
     "mmu_extend", "vmalloc_", "mmu_trim", "vfree_", "nor_enter", "vQueueDelete",
     "vTaskStartScheduler", "shutdown_power_off", "stack_switch", "xTaskCreate",
-    "os_current_task", "task_release", "prvIdleTask", "prvDeleteTCB",
+    "os_current_task", "prvIdleTask", "prvDeleteTCB",
 }
 
 
@@ -145,15 +145,15 @@ def test_reset_ranges(elf, subtests):
     first, last = symbols["__ram_code_end"], symbols["__ram_size"]
     bss = symbols["__bss_start"]
     assert first < last <= symbols["stack_magic"] < symbols["boot_info"] < bss
-    for name in ("CurrentTCB", "ready_mask", "scheduler_ticks", "highCurrentTCB",
-                 "idle_task", "sniff_window", "board", "firmware_revision", "events",
+    for name in ("CurrentTCB", "uxTopReadyPriority", "xTickCount", "highCurrentTCB",
+                 "xIdleTaskHandle", "sniff_window", "board", "firmware_revision", "events",
                  "bluetooth_settings", "mapping", "patterns", "le_suggested_tx_octets",
                  "le_suggested_tx_time", "le_initial_tx_octets", "le_initial_tx_time",
                  "primary_sniff", "secondary_sniff"):
         with subtests.test(name=name):
             start, size = linked.objects[name]
             assert first <= start < start + size <= last
-    for name in ("delay_bank_a", "delay_bank_b", "pending_ready", "delayed_tasks",
+    for name in ("xDelayedTaskList1", "xDelayedTaskList2", "xPendingReadyList", "pxDelayedTaskList",
                  "page_table", "page_limit", "physics_mem"):
         with subtests.test(name=name):
             start, size = linked.objects[name]

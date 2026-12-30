@@ -3,7 +3,6 @@
 
 #include "kernel/list.h"
 #include "kernel/task.h"
-#include <stdbool.h>
 
 enum { TASK_NAME_SIZE = configMAX_TASK_NAME_LEN, PRIORITIES = configMAX_PRIORITIES };
 
@@ -11,14 +10,14 @@ typedef enum { TASK_DYNAMIC, TASK_STATIC_STACK, TASK_STATIC } TaskAllocation;
 
 /* A blocked task can wait for a queue and for a timeout at the same time. */
 struct Task {
-    StackType_t *stack_pointer;
-    unsigned stack_words;
+    volatile StackType_t *stack_pointer;
+    UBaseType_t stack_words;
     char name[TASK_NAME_SIZE];
     TaskNode state, event;
-    unsigned priority;
+    UBaseType_t priority;
     StackType_t *stack;
-    unsigned sequence, trace_id;
-    unsigned base_priority, mutexes;
+    UBaseType_t sequence, trace_id;
+    UBaseType_t base_priority, mutexes;
     BaseType_t (*tag)(void *);
     uint8_t allocation, delay_aborted;
 };
@@ -36,7 +35,8 @@ extern Task *volatile CurrentTCB[CORE_COUNT];
 extern Task *volatile highCurrentTCB[CORE_COUNT];
 
 typedef struct {
-    uint32_t wraps, start;
+    BaseType_t wraps;
+    TickType_t start;
 } Timeout;
 
 _Static_assert(sizeof(Timeout) == 8 && offsetof(Timeout, start) == 4, "timeout");
@@ -47,19 +47,14 @@ void *pvTaskIncrementMutexHeldCount(void);
 void vTaskMissedYield(void);
 /* Supply a strict prototype for portmacro.h, as for the IRQ primitives. */
 void vPortYield(void); // NOLINT(readability-redundant-declaration)
-void scheduler_add(Task *task);
-void task_release(Task *task);
 void vTaskSuspendAll(void);
 BaseType_t xTaskResumeAll(void);
 BaseType_t xTaskIncrementTick(void);
 int xTaskSwitchContext(void);
-/* Take the time of the next delay to end from the list. */
-void update_deadline(void);
-void delay_current(uint32_t duration, bool allow_forever);
-void vTaskPlaceOnEventList(TaskList *events, uint32_t ticks);
+void vTaskPlaceOnEventList(TaskList *events, TickType_t ticks);
 void vTaskPriorityInherit(void *holder);
 BaseType_t xTaskPriorityDisinherit(void *holder);
 void vTaskSetTimeOutState(Timeout *timer);
-BaseType_t xTaskCheckForTimeOut(Timeout *timer, uint32_t *remaining);
+BaseType_t xTaskCheckForTimeOut(Timeout *timer, TickType_t *remaining);
 
 #endif

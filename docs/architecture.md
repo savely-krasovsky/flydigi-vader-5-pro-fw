@@ -47,7 +47,7 @@ The monitor leaves both pools empty.
 
 Soundbox supplies the application dispatcher, buffer pools, RAM pages,
 task lookup and FreeRTOS queues. `make -C si check-sdk-tasks` substitutes
-Soundbox `tasks.o` for the [SI scheduler](../si/sdk/kernel/scheduler.c) to
+Soundbox `tasks.o` for the [SI scheduler](../si/sdk/kernel/tasks.c) to
 test the same OS calls and interrupt port. Soundbox asserts on a late wake
 or a failed idle task allocation. SI [counts the full sleep interval](../si/tests/diff/test_diff_idle.py)
 and [waits if the idle task cannot start](../si/tests/diff/test_diff_startup.py).

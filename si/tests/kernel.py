@@ -52,37 +52,41 @@ def members(machine, address):
         raise AssertionError("List did not end at sentinel")
 
 
-SCHEDULER = at("task_count")
+SCHEDULER = at("uxCurrentNumberOfTasks")
 RUNNING = at("CurrentTCB")
-MASK = at("ready_mask")
-DEPTH = at("suspend_depth")
-DEADLINE = at("next_deadline")
-TICKS = at("scheduler_ticks")
-YIELD = at("yield_pending")
-WRAPS = at("tick_wraps")
+MASK = at("uxTopReadyPriority")
+DEPTH = at("uxSchedulerSuspended")
+DEADLINE = at("xNextTaskUnblockTime")
+TICKS = at("xTickCount")
+YIELD = at("xYieldPending")
+WRAPS = at("xNumOfOverflows")
 SELECTED = at("highCurrentTCB")
 
-READY = at("ready_lists")
-DELAYS = at("delay_bank_a")
-OVERFLOW = at("delay_bank_b")
-PENDING_READY = at("pending_ready")
-SUSPENDED = at("suspended_tasks")
-DELAYED = at("delayed_tasks")
+READY = at("pxReadyTasksLists")
+DELAYS = at("xDelayedTaskList1")
+OVERFLOW = at("xDelayedTaskList2")
+PENDING_READY = at("xPendingReadyList")
+SUSPENDED = at("xSuspendedTaskList")
+DELAYED = at("pxDelayedTaskList")
 TASKS = 0x18800
 TIMER = 0x18C00
 MAX = 0xFFFFFFFF
 
-READY_LISTS = tuple(READY + offset for offset in range(0, size("ready_lists"), size("TaskList")))
-TASK_LISTS = (*READY_LISTS, DELAYS, OVERFLOW, PENDING_READY, at("terminated_tasks"), SUSPENDED)
+READY_LISTS = tuple(READY + offset for offset in
+                    range(0, size("pxReadyTasksLists"), size("TaskList")))
+TASK_LISTS = (*READY_LISTS, DELAYS, OVERFLOW, PENDING_READY,
+              at("xTasksWaitingTermination"), SUSPENDED)
 
 # A different tasks.o can place each private variable independently.
 SCHEDULER_DATA = tuple((at(name), size(name)) for name in (
-    "task_count", "CurrentTCB", "scheduler_running", "task_sequence", "ready_mask",
-    "deleted_count", "suspend_depth", "next_deadline", "scheduler_ticks", "yield_pending",
-    "deferred_ticks", "tick_wraps", "highCurrentTCB", "idle_task",
+    "uxCurrentNumberOfTasks", "CurrentTCB", "xSchedulerRunning", "uxTaskNumber",
+    "uxTopReadyPriority", "uxDeletedTasksWaitingCleanUp", "uxSchedulerSuspended",
+    "xNextTaskUnblockTime", "xTickCount", "xYieldPending", "uxPendedTicks",
+    "xNumOfOverflows", "highCurrentTCB", "xIdleTaskHandle",
 ))
-LIST_STORAGE = ("ready_lists", "delay_bank_a", "delay_bank_b", "pending_ready",
-                "terminated_tasks", "suspended_tasks", "delayed_tasks", "overflow_tasks")
+LIST_STORAGE = ("pxReadyTasksLists", "xDelayedTaskList1", "xDelayedTaskList2",
+                "xPendingReadyList", "xTasksWaitingTermination", "xSuspendedTaskList",
+                "pxDelayedTaskList", "pxOverflowDelayedTaskList")
 KERNEL_LISTS = ("mailboxes", *LIST_STORAGE)
 LIST_WINDOWS = tuple((at(name), size(name)) for name in LIST_STORAGE)
 SCHEDULER_RAM = SCHEDULER_DATA + LIST_WINDOWS
@@ -108,7 +112,7 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
     for queue in TASK_LISTS:
         empty(machine, queue)
     machine.write(DELAYED, "I", DELAYS)
-    machine.write(at("overflow_tasks"), "I", OVERFLOW)
+    machine.write(at("pxOverflowDelayedTaskList"), "I", OVERFLOW)
     mask = 0
     tasks = []
     for i, priority in enumerate(priorities):
@@ -130,7 +134,7 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
         machine.write(queue, "I", count + 1)
     machine.write(SCHEDULER, "I", len(tasks))
     machine.write(RUNNING, "I", tasks[-1])
-    machine.write(at("scheduler_running"), "I", 1)
+    machine.write(at("xSchedulerRunning"), "I", 1)
     machine.write(MASK, "I", mask)
     machine.write(DEADLINE, "I", MAX)
     machine.write(TICKS, "I", now)

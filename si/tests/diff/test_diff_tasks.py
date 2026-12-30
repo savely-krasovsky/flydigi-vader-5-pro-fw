@@ -101,7 +101,7 @@ def test_tasks(elf, app):
         for machine in pair.both:
             machine.write(task + field("Task.stack"), "I", base)
             machine.write(task + field("Task.allocation"), "B", mode)
-        pair.call("task_release", task)
+        pair.call("prvDeleteTCB", task)
         require(pair.factory.read(at("stacks", "used"), "B") == (used + (mode != 0),),
                 "Stack ownership")
         require((pair.factory.read(at("heap_available"), "I") == (available,)) == (mode != 2),

@@ -109,7 +109,7 @@ ifeq ($(PREBUILT),)
 # Exercise the same OS calls and PI32v2 port with Soundbox's scheduler.
 # SI allows a late wake and a failed idle task allocation. Soundbox asserts on both.
 TASK_PROBE := $(OUT)/tests/sdk-tasks
-TASK_PLATFORM := $(filter-out $(call sdk_objects,$(SCHEDULER_SOURCES)),$(PLATFORM_MEMBERS))
+TASK_PLATFORM := $(filter-out $(call sdk_objects,$(PLATFORM)/kernel/tasks.c),$(PLATFORM_MEMBERS))
 $(TASK_PROBE)/tasks.o: $(SB_LIB)/system.a $(STAGED)
 	@mkdir -p $(@D)
 	$(BIN)ar p $< $(@F) > $@

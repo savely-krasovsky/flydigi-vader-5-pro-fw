@@ -7,7 +7,7 @@ from context import Contexts, TASK_ENTRY
 from kernel import DEADLINE, DEPTH, RUNNING, SCHEDULER, TICKS
 from machine import require
 
-IDLE_HANDLE = at("idle_task")
+IDLE_HANDLE = at("xIdleTaskHandle")
 NAME = 0x7200
 
 

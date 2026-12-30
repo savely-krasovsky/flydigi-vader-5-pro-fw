@@ -35,7 +35,7 @@ def test_idle(elf, app):
             device.write(MASK, "I", ready)
             device.write(READY, "I", count)
             device.write(DEADLINE, "I", 5)
-        expected = pair.call("idle_ticks", result=True)
+        expected = pair.call("prvGetExpectedIdleTime", result=True)
         actual = pair.call("xGetExpectedIdleTime", result=True)
         require(actual == expected, "Power manager and scheduler idle estimates")
 
@@ -125,7 +125,7 @@ def test_wake_at_wrap(elf, app):
         require(device.tick() == device.tasks[0], "Timeout at wrap")
         require(device.read(TICKS, "I") == (0,) and device.read(WRAPS, "I") == (1,),
                 "Tick count did not wrap")
-        require(device.read(at("overflow_tasks"), "I") == (device.at(DELAYS),) and
+        require(device.read(at("pxOverflowDelayedTaskList"), "I") == (device.at(DELAYS),) and
                 list(members(device, DELAYS)) == list(members(device, receivers)) == [reader],
                 "Reader lost across wrap")
     pair.check("reader at tick wrap")
