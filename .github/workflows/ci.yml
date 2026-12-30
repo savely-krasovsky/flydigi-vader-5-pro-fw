@@ -111,30 +111,15 @@ jobs:
           path: work/${{ matrix.part }}-reconstruction-v1.*
           key: reference-${{ matrix.part }}-${{ runner.os }}-${{ steps.reference.outputs.tag }}
       - run: make -j4 diff TARGET=${{ matrix.part }}
-      - name: Fetch the Soundbox 0.0.6 sources and BR23 archives
-        if: matrix.part == 'si'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: luo-developer/hello-world
-          ref: 210421ef34c415cb9301f5787b6ddaf01642e3cd
-          path: work/soundbox
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/**/*.[ch]
-            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/cpu/br23/maskrom_stubs.ld
-            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/btctrler.a
-            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/crypto_toolbox_Ospeed.a
-            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/cpu.a
-            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/system.a
-      - name: Reproduce SI and test the driver patches with the same Soundbox kit
+      - name: Reproduce SI and test the driver patches with the installed Soundbox kit
         if: matrix.part == 'si'
         run: |
+          . tools/toolchain.env
+          . tools/soundbox.sh
           make -j4 -C si image check-sdk-drivers diff-sdk-drivers OUT="$GITHUB_WORKSPACE/out/soundbox/si" \
-            SDK_ROOT="$GITHUB_WORKSPACE/work/soundbox/AC695N_soundbox_sdk_release_0.0.6/cbp_out"
+            SDK_ROOT="$GITHUB_WORKSPACE/work/toolchain/$F5_SOUNDBOX_DIR"
           cmp out/si/si.bin out/soundbox/si/si.bin
-          changes=$(git -C work/soundbox status --porcelain)
-          test -z "$changes"
+          verify_soundbox work/toolchain
 
   lint:
     name: Format and lint

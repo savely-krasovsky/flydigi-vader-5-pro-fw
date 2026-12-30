@@ -2,7 +2,7 @@
 
 The Telink images need the Telink B80 SDK and the TC32 compiler, the main MCU's image
 Arm GCC, ST's peripheral library and EasyFlash, and the SI companion's image JieLi's
-compiler, two libraries of the BR23 SDK and micro-ecc. The setup scripts download pinned
+compiler, the AC695N Soundbox SDK and micro-ecc. The setup scripts download pinned
 versions of all of them into `work/toolchain` and check their hashes. Keep the
 checkout in a path without spaces.
 
@@ -11,7 +11,7 @@ checkout in a path without spaces.
 x86-64 only, WSL included.
 
 ```sh
-sudo apt install build-essential git curl xz-utils python3-venv
+sudo apt install build-essential git curl xz-utils patch python3-venv
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
 cd flydigi-vader-5-pro-fw
 tools/setup.sh
@@ -144,7 +144,7 @@ AC63 adopted the SI channel encoding in 2.0.0 and kept ten slots.
 The boot adapter uses the three-argument `clk_voltage_init` from Soundbox.
 Earphone 0.2.1 and AC63 0.4.0 and 2.4 also require a fourth argument for VDC13.
 
-To pin another pair, update the `F5_BR23_*` entries together in
+To update the SDK, change the `F5_SOUNDBOX_*` and `F5_BR23_*` entries together in
 [toolchain.env](../tools/toolchain.env). Use a separate directory for each
 release. AC63 2.0 moved the archives from `include_lib/liba/br23` to
 `cpu/br23/liba`. The [factory reference](../si/tools/reference.sh) still uses AC63

@@ -83,7 +83,35 @@ else
     mv "$tmp/$jieli" "$tools/$jieli"
 fi
 
-# The libraries it links, single files.
+# Fetch only the original C sources, headers, ROM map and four BR23 archives.
+# Publish a verified tree as a unit. Never patch an installed SDK in place.
+. tools/soundbox.sh
+soundbox=$tools/$F5_SOUNDBOX_DIR
+if [ -e "$soundbox" ] || [ -L "$soundbox" ]; then
+    if ! verify_soundbox "$tools"; then
+        echo "Soundbox SDK changed. Move $soundbox aside and rerun tools/setup.sh." >&2
+        exit 1
+    fi
+    echo "Soundbox SDK: already in $soundbox"
+else
+    echo "Soundbox SDK: downloading"
+    (
+        git init -q "$tmp/soundbox"
+        cd "$tmp/soundbox"
+        git remote add origin "$F5_SOUNDBOX_URL"
+        git fetch -q --depth=1 --no-tags --filter=blob:none origin "$F5_SOUNDBOX_REV"
+        git sparse-checkout set --no-cone "/$F5_SOUNDBOX_DIR/**/*.[ch]" \
+            "/$F5_SOUNDBOX_DIR/cpu/br23/maskrom_stubs.ld" \
+            "/$F5_BR23_DIR/btctrler.a" "/$F5_BR23_DIR/$F5_BR23_TOOLBOX" \
+            "/$F5_BR23_DIR/cpu.a" "/$F5_BR23_DIR/system.a"
+        git -c core.autocrlf=false checkout -q --detach "$F5_SOUNDBOX_REV"
+        verify_soundbox . || { echo "Soundbox SDK checksum failed." >&2; exit 1; }
+    )
+    mkdir -p "${soundbox%/*}"
+    mv -T "$tmp/soundbox/$F5_SOUNDBOX_DIR" "$soundbox"
+fi
+
+# The three micro-ecc files.
 fetch_file() {
     # The name has no version, so an older file is told by its hash.
     if [ -f "$tools/$1" ] && check "$tools/$1" "$3" 2>/dev/null; then
@@ -97,8 +125,6 @@ fetch_file() {
     mv "$tmp/file" "$tools/$1"
 }
 
-fetch_file "$F5_BR23_DIR/$F5_BR23_TOOLBOX" "$F5_BR23_URL" "$F5_BR23_TOOLBOX_SHA256"
-fetch_file "$F5_BR23_DIR/btctrler.a" "$F5_BR23_URL" "$F5_BR23_CONTROLLER_SHA256"
 fetch_file micro-ecc/uECC.c "$F5_UECC_URL" "$F5_UECC_C_SHA256"
 fetch_file micro-ecc/uECC.h "$F5_UECC_URL" "$F5_UECC_H_SHA256"
 fetch_file micro-ecc/LICENSE.txt "$F5_UECC_URL" "$F5_UECC_LICENSE_SHA256"
