@@ -4,11 +4,11 @@
 
 /* The PMU stays accessible while SFC is offline, so the whole bus runs
  * from RAM. */
-#define P33_RAM __attribute__((section(".ram_code.p33")))
+#pragma code_seg(".volatile_ram_code")
 
 enum { BUSY = 1u << 1, START = 1u << 4, READ_CLOCK = 0x5e };
 
-P33_RAM uint8_t p33_transfer(uint8_t value)
+uint8_t p33_buf(uint8_t value)
 {
     P33->data = value;
     P33->control |= START;
@@ -17,54 +17,51 @@ P33_RAM uint8_t p33_transfer(uint8_t value)
     return P33->data;
 }
 
-P33_RAM void p33_and(uint16_t address, uint8_t mask)
+void p33_and_1byte(uint16_t address, uint8_t mask)
 {
     P33_BEGIN(address, P33_MASK);
-    p33_transfer(mask);
+    p33_buf(mask);
     P33_END();
 }
 
-P33_RAM void p33_or(uint16_t address, uint8_t mask)
+void p33_or_1byte(uint16_t address, uint8_t mask)
 {
     P33_BEGIN(address, P33_SET);
-    p33_transfer(mask);
+    p33_buf(mask);
     P33_END();
 }
 
-P33_RAM uint8_t p33_read(uint16_t address)
+void p33_tx_1byte(uint16_t address, uint8_t value)
+{
+    P33_BEGIN(address, P33_WRITE);
+    p33_buf(value);
+    P33_END();
+}
+
+uint8_t p33_rx_1byte(uint16_t address)
 {
     P33_BEGIN(address, P33_READ);
-    uint8_t result = p33_transfer(READ_CLOCK);
+    uint8_t result = p33_buf(READ_CLOCK);
     P33_END();
     return result;
 }
 
-P33_RAM void p33_write(uint16_t address, uint8_t value)
-{
-    P33_BEGIN(address, P33_WRITE);
-    p33_transfer(value);
-    P33_END();
-}
-
-P33_RAM void p33_update(uint16_t address, unsigned shift, unsigned width, uint8_t value)
+void P33_CON_SET(uint16_t address, uint8_t shift, uint8_t width, uint8_t value)
 {
     unsigned bits = ~(~0u << width);
-    uint8_t current = p33_read(address);
-    p33_write(address, (current & ~(bits << shift)) | ((value & bits) << shift));
+    uint8_t current = p33_rx_1byte(address);
+    p33_tx_1byte(address, (current & ~(bits << shift)) | ((value & bits) << shift));
 }
 
-P33_RAM void p33_reset(void)
-{
-    p33_update(P3_PR_PWR, P33_FIELD(PMU_RESET), 1);
-}
+#pragma code_seg()
 
 void adc_pmu_detect_en(uint32_t enable)
 {
-    p33_update(P3_ANA_CON4, 4, 1, 0);
-    p33_update(P3_ANA_CON4, P33_FIELD(PMU_DETECT_ENABLE), enable);
+    P33_CON_SET(P3_ANA_CON4, 4, 1, 0);
+    P33_CON_SET(P3_ANA_CON4, P33_FIELD(PMU_DETECT_ENABLE), enable);
 }
 
 void adc_pmu_ch_select(uint32_t input)
 {
-    p33_update(P3_ANA_CON4, P33_FIELD(PMU_ADC_INPUT), input);
+    P33_CON_SET(P3_ANA_CON4, P33_FIELD(PMU_ADC_INPUT), input);
 }

@@ -40,8 +40,8 @@ static void read_trim(unsigned crystal_hz)
 {
     enum { WORDS = 3, WORD_HZ = 10000, READ_ENABLE = 1u << 1 };
     for (unsigned i = 0; i < WORDS; i++) {
-        p33_write(P3_EFUSE_CON0, 0x40);
-        p33_write(P3_EFUSE_CON1, 0xc0 | READ_ENABLE | i << 2);
+        p33_tx_1byte(P3_EFUSE_CON0, 0x40);
+        p33_tx_1byte(P3_EFUSE_CON1, 0xc0 | READ_ENABLE | i << 2);
         TIMER0->control = TIMER_CLEAR;
         TIMER0->count = 0;
         TIMER0->period = crystal_hz / WORD_HZ;
@@ -49,8 +49,8 @@ static void read_trim(unsigned crystal_hz)
         while (!(TIMER0->control & TIMER_ELAPSED)) {
         }
         TIMER0->control = TIMER_CLEAR;
-        p33_read(P3_EFUSE_RDAT);
-        p33_and(P3_EFUSE_CON1, (uint8_t)~READ_ENABLE);
+        p33_rx_1byte(P3_EFUSE_RDAT);
+        p33_and_1byte(P3_EFUSE_CON1, (uint8_t)~READ_ENABLE);
     }
 }
 

@@ -7,7 +7,7 @@ from machine import RETURN, Machine, require
 # Frame of dongle_transition in the factory image.
 FRAME = 188
 SERVICES = (
-    "clock_set", "radio_set_clock", "p33_or", "board_io_start", "gamepad_sample",
+    "clock_set", "radio_set_clock", "p33_or_1byte", "board_io_start", "gamepad_sample",
     "switch_load_calibration", "records_read", "channels_reset", "os_time_dly",
     "event_register", "controller_launch", "controller_wait_ready", "mapping_validate",
 )

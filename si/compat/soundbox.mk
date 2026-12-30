@@ -37,12 +37,11 @@ $(DRIVER_OUT)/port_wkup.o: $(DRIVER_OUT)/cpu/br23/port_wkup.c
 
 ADC_INCLUDES := -I$(abspath $(DRIVER_OUT))/include_lib/driver/cpu/br23 $(BR23_CPU)
 $(DRIVER_OUT)/adc.o: $(DRIVER_OUT)/cpu/br23/adc_api.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
-	$(BR23_BUILD) $(ADC_INCLUDES) \
-	    -Dp33_and_1byte=p33_and -Dp33_or_1byte=p33_or $(BR23_OBJECT)
+	$(BR23_BUILD) $(ADC_INCLUDES) $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_shared.o: compat/br23_shared.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
 	$(PORT_CC) $(ADC_INCLUDES) -c $< -o $@
 $(DRIVER_OUT)/charge.o: $(DRIVER_OUT)/cpu/br23/charge.c
-	$(BR23_BUILD) $(BR23_CPU) -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write $(BR23_OBJECT)
+	$(BR23_BUILD) $(BR23_CPU) $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_charge.o: compat/br23_charge.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
 
@@ -64,6 +63,11 @@ $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c
 SOUNDBOX_LIB := $(DRIVER_OUT)/include_lib/liba/br23
 SOUNDBOX_RF := $(addprefix $(DRIVER_OUT)/,RF.bc analog.bc)
 $(SOUNDBOX_RF): $(DRIVER_OUT)/%.bc: $(SOUNDBOX_LIB)/btctrler.a
+	$(BIN)ar p $< $*.o > $@
+
+# The unused USB SOF handler would otherwise pull in CPU USB and GPIO drivers.
+SOUNDBOX_CPU := $(addprefix $(DRIVER_OUT)/,p33.bc efuse.bc)
+$(SOUNDBOX_CPU): $(DRIVER_OUT)/%.bc: $(SOUNDBOX_LIB)/cpu.a
 	$(BIN)ar p $< $*.o > $@
 
 SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
@@ -91,8 +95,8 @@ $(DRIVER_OUT)/btctrler.a: $(BT_ROOT)/btctrler.a $(DRIVER_OUT)/.patched
 
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
-                 port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o $(OUT)/sdk/system/version.o
-BR23_REPLACED += $(OUT)/sdk/cpu/br23/hwi.o $(OUT)/sdk/kernel/list.o
+                 efuse.o hwi.o p33.o port_wkup.o setup.o spi.o spi_pins.o)
+BR23_REPLACED += $(addprefix $(OUT)/sdk/,kernel/list.o usb/config.o system/version.o)
 BR23_SYSTEM := $(SOUNDBOX_LIB)/system.a
 BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o \
                 charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o version.o)
@@ -108,9 +112,10 @@ DRIVER_SUPPORT := $(subst $(OUT)/sdk/lib/debug.o,$(DRIVER_OUT)/debug.o,$(SDK_OBJ
 $(DRIVER_OUT)/si.elf: private BT_LIBS := $(BT_ROOT)/btstack.a $(DRIVER_OUT)/btctrler.a
 $(DRIVER_OUT)/si.elf: private PLATFORM_LIB := $(DRIVER_PLATFORM)
 $(DRIVER_OUT)/si.elf: private SUPPORT_LIB := $(DRIVER_SUPPORT)
-$(DRIVER_OUT)/si.elf: private VENDOR_LIBS += $(BR23_SYSTEM)
+$(DRIVER_OUT)/si.elf: private VENDOR_LIBS += $(BR23_SYSTEM) $(SOUNDBOX_CPU)
 $(DRIVER_OUT)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB) $(SUPPORT_LIB),$(LINK_INPUTS)) \
-                       $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) $(BR23_SYSTEM) $(DRIVER_OUT)/btctrler.a compat/soundbox.mk
+                       $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) $(BR23_SYSTEM) $(SOUNDBOX_CPU) \
+                       $(DRIVER_OUT)/btctrler.a compat/soundbox.mk
 	$(call link,$(APP_OBJECTS))
 
 DRIVER_IMAGE := $(addprefix $(DRIVER_OUT)/si.,elf bin layout.json)

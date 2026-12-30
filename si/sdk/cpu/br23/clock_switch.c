@@ -45,7 +45,7 @@ void clock_set(const char *name, unsigned hz)
     for (const struct clock_critical_handler *client = clock_clients;
          (uintptr_t)client < (uintptr_t)clock_clients_end; ++client)
         client->exit();
-    p33_read(P3_ANA_CON9);
-    p33_read(P3_ANA_CON6);
+    p33_rx_1byte(P3_ANA_CON9);
+    p33_rx_1byte(P3_ANA_CON6);
     requested_rate = hz;
 }

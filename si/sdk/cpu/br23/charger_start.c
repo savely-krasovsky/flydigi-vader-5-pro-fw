@@ -41,8 +41,8 @@ static bool detect_input(void)
     enum { SAMPLES = 20, THRESHOLD = 6, SAMPLE_US = 1000 };
     uint8_t present = 0;
     for (uint8_t i = 0; i < SAMPLES; i++) {
-        if ((p33_read(P3_LVCMP_CON) & SUPPLY_DETECTED) ||
-            (p33_read(P3_LDO5V_CON) & SUPPLY_DETECTED))
+        if ((p33_rx_1byte(P3_LVCMP_CON) & SUPPLY_DETECTED) ||
+            (p33_rx_1byte(P3_LDO5V_CON) & SUPPLY_DETECTED))
             present++;
 
         /* Timer 0 supplies the 1 ms interval before the scheduler starts. */
@@ -59,25 +59,26 @@ static bool detect_input(void)
 
 static void write_shadows(void)
 {
-    p33_write(P3_CHG_CON0, chg_con0);
-    p33_write(P3_CHG_CON1, charger_state.control1);
-    p33_write(P3_CHG_CON2, charger_state.control2);
-    p33_write(P3_CHG_WKUP, charger_state.wakeup);
+    p33_tx_1byte(P3_CHG_CON0, chg_con0);
+    p33_tx_1byte(P3_CHG_CON1, charger_state.control1);
+    p33_tx_1byte(P3_CHG_CON2, charger_state.control2);
+    p33_tx_1byte(P3_CHG_WKUP, charger_state.wakeup);
 }
 
 static void start_comparators(void)
 {
-    p33_update(P3_L5V_CON0, P33_FIELD(SUPPLY_LOAD_ENABLE), charger_state.config->ldo5v_pulldown_en);
+    P33_CON_SET(P3_L5V_CON0, P33_FIELD(SUPPLY_LOAD_ENABLE),
+                charger_state.config->ldo5v_pulldown_en);
     /* Clear each pending edge before arming wakeup. */
-    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_ENABLE), 1);
-    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 0);
-    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_CLEAR), 1);
-    p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_EDGE_WAKE), 1);
-    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_ENABLE), 1);
-    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
-    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_CLEAR), 1);
-    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_EDGE_WAKE), 1);
-    p33_update(P3_LVCMP_CON, P33_FIELD(SUPPLY_REFERENCE), 0);
+    P33_CON_SET(P3_LDO5V_CON, P33_FIELD(SUPPLY_ENABLE), 1);
+    P33_CON_SET(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 0);
+    P33_CON_SET(P3_LDO5V_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+    P33_CON_SET(P3_LDO5V_CON, P33_FIELD(SUPPLY_EDGE_WAKE), 1);
+    P33_CON_SET(P3_LVCMP_CON, P33_FIELD(SUPPLY_ENABLE), 1);
+    P33_CON_SET(P3_LVCMP_CON, P33_FIELD(SUPPLY_FALLING), 0);
+    P33_CON_SET(P3_LVCMP_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+    P33_CON_SET(P3_LVCMP_CON, P33_FIELD(SUPPLY_EDGE_WAKE), 1);
+    P33_CON_SET(P3_LVCMP_CON, P33_FIELD(SUPPLY_REFERENCE), 0);
 }
 
 static int charger_start(const DeviceNode *node, const void *config)

@@ -111,7 +111,8 @@ emulator image. SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
 To test the [Soundbox 0.0.6 patches](../si/compat/soundbox/series) together, point
-`SDK_ROOT` at the same release's `cbp_out`, with `btctrler.a` and `system.a` in `include_lib/liba/br23/`.
+`SDK_ROOT` at the same release's `cbp_out`, with `btctrler.a`, `cpu.a` and `system.a`
+in `include_lib/liba/br23/`.
 
 ```sh
 make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
@@ -119,7 +120,8 @@ make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
 
 The build checks and patches copies under `OUT/tests/soundbox`. It links the
 gamepad with Soundbox startup, library version checks, crystal setup, SPI,
-port wake, ADC, charge, USB, logging, FreeRTOS lists and IRQ registration.
+port wake, ADC, charge, P33, eFuse calibration, USB, logging, FreeRTOS lists
+and IRQ registration.
 Soundbox supplies the RF table and the settings for crystal capacitance,
 transmit power, PLL timing and oscillator trim.
 SI keeps its scheduler and timer cancellation. Soundbox cancels matching IDs

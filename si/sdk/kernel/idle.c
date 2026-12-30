@@ -51,7 +51,7 @@ static KERNEL_RAM(idle) void idle_run(void)
 
         /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
         __asm__ volatile("idle" ::: "memory");
-        p33_or(P3_WDT_CON, WATCHDOG_CLEAR);
+        p33_or_1byte(P3_WDT_CON, WATCHDOG_CLEAR);
         /* A tick or wakeup can shorten the idle period before the
          * scheduler is suspended. Only the second check commits to sleep. */
         if (idle_ticks() >= MIN_SLEEP_TICKS) {

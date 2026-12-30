@@ -143,7 +143,7 @@ def test_comparator_dropout(elf, app):
     # POWER_KEEP. The LDO5V edge changes between CLOSE and OFF.
     other = 1 << 2  # An unrelated bit must survive the read-modify-write.
     pair.call("regulator_select", POWER_LDO33)
-    pair.call("p33_or", ANA_KEEP, KEEP_PDIO | other)
+    pair.call("p33_or_1byte", ANA_KEEP, KEEP_PDIO | other)
 
     def power(device):
         mode, = device.read(at("power", "mode"), "B")

@@ -185,14 +185,15 @@ enum {
 /* P3_WDT_CON and P3_PR_PWR */
 enum { WATCHDOG_ENABLE = 1u << 4, WATCHDOG_CLEAR = 1u << 6, PMU_RESET = 1u << 4 };
 
-/* The shift and the width that p33_update() takes, from the mask of a field. */
+/* The shift and the width that P33_CON_SET() takes, from the mask of a field. */
 #define P33_FIELD(mask) (unsigned)__builtin_ctz(mask), (unsigned)__builtin_popcount(mask)
 
-uint8_t p33_read(uint16_t address);
-void p33_write(uint16_t address, uint8_t value);
-void p33_and(uint16_t address, uint8_t mask);
-void p33_or(uint16_t address, uint8_t mask);
-void p33_update(uint16_t address, unsigned shift, unsigned width, uint8_t value);
+uint8_t p33_buf(uint8_t value);
+uint8_t p33_rx_1byte(uint16_t address);
+void p33_tx_1byte(uint16_t address, uint8_t value);
+void p33_and_1byte(uint16_t address, uint8_t mask);
+void p33_or_1byte(uint16_t address, uint8_t mask);
+void P33_CON_SET(uint16_t address, uint8_t shift, uint8_t width, uint8_t value);
 void p33_reset(void);
 
 #endif

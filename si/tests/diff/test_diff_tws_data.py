@@ -307,7 +307,7 @@ def test_receive(elf, app):
 
 
 # Only the isolated transport tests install a queue in the absent peer's
-# user slot. At a null base that slot overlaps p33_read after startup.
+# user slot. At a null base that slot overlaps p33_rx_1byte after startup.
 QUEUE = field("RadioLink.user")
 
 
@@ -321,7 +321,7 @@ def isolated_transfer(elf, app):
     pair.startup_coverage = pair.factory.coverage()
     pair.factory.visited.clear()
     for cpu in pair.both:
-        cpu.hook(cpu.symbols["p33_read"], reject_read)
+        cpu.hook(cpu.symbols["p33_rx_1byte"], reject_read)
         cpu.write(QUEUE, "II", QUEUE, QUEUE)
     pair.windows += ((QUEUE, 8),)
     return pair

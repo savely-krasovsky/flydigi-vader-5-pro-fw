@@ -60,7 +60,7 @@ static inline _Noreturn void board_boot_service(void)
 {
     enum { BOOT_SERVICE = 2 };
     nvram_set_boot_state(BOOT_SERVICE);
-    p33_and(P3_ANA_LAT, 0xff);
+    p33_and_1byte(P3_ANA_LAT, 0xff);
     POWER_CONTROL |= RESET_CPU;
     for (;;) {
     }

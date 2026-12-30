@@ -12,8 +12,3 @@
 
 _Static_assert(ADC_MAX_CH == 8 && AD_CH_VBAT == 0x50000f && AD_CH_WVDD == 0x70000f,
                "BR23 ADC queue and mux encoding");
-
-void P33_CON_SET(u16 address, u8 shift, u8 width, u8 value)
-{
-    p33_update(address, shift, width, value);
-}

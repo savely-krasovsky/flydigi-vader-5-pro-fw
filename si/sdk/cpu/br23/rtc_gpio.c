@@ -8,13 +8,13 @@ static void update(uint16_t reg, unsigned pin, bool enable)
 {
     if (pin > LAST_PIN)
         return;
-    uint8_t value = p33_read(reg);
+    uint8_t value = p33_rx_1byte(reg);
     unsigned mask = 1u << pin;
     if (enable)
         value |= mask;
     else
         value &= ~mask;
-    p33_write(reg, value);
+    p33_tx_1byte(reg, value);
 }
 
 void rtc_digital(unsigned pin, bool enable)
@@ -30,13 +30,13 @@ void rtc_pullup(unsigned pin, bool enable)
 void rtc_pulldown_disable(unsigned pin)
 {
     if (pin <= LAST_PIN)
-        p33_write(R3_PR_PD, p33_read(R3_PR_PD) & ~(1u << pin));
+        p33_tx_1byte(R3_PR_PD, p33_rx_1byte(R3_PR_PD) & ~(1u << pin));
 }
 
 void rtc_input(unsigned pin)
 {
     if (pin <= LAST_PIN)
-        p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) | (1u << pin));
+        p33_tx_1byte(R3_PR_DIR, p33_rx_1byte(R3_PR_DIR) | (1u << pin));
 }
 
 void rtc_output_low(unsigned pin)

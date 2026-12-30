@@ -7,15 +7,15 @@ enum { SECOND_US = 1000000 };
 
 bool sleep_timer_active(unsigned index)
 {
-    return (p33_read(P3_PMU_CON5) & (index ? TIMER_SYSTEM : TIMER_CLIENTS)) != 0;
+    return (p33_rx_1byte(P3_PMU_CON5) & (index ? TIMER_SYSTEM : TIMER_CLIENTS)) != 0;
 }
 
 uint32_t sleep_timer_remaining(void)
 {
     uint32_t elapsed;
     P33_BEGIN(P3_LP_CNTRD0, P33_SET);
-    p33_transfer(TIMER_CLIENTS);
-    p33_transfer(0);
+    p33_buf(TIMER_CLIENTS);
+    p33_buf(0);
     P33_READ_WORD(elapsed);
     P33_END();
 

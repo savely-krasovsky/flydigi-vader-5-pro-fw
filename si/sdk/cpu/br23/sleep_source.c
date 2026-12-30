@@ -19,8 +19,8 @@ enum { SAVE_MARGIN_US = 1150, SLEEP_MARGIN_US = 1500, WAKE_MARGIN_US = 1500 };
 
 static void rc_start(void)
 {
-    p33_write(P3_LRC_CON0, 0x41);
-    p33_write(P3_LRC_CON1, 0x3e);
+    p33_tx_1byte(P3_LRC_CON0, 0x41);
+    p33_tx_1byte(P3_LRC_CON1, 0x3e);
     rc_state.enabled = 1;
     rc_state.source = true;
     rc_state.average = 1;
@@ -33,8 +33,8 @@ static void rc_start(void)
 static void set_clock(uint32_t overhead_us, uint8_t code)
 {
     power.overhead_us = overhead_us;
-    p33_write(P3_PMU_CON1, code);
-    p33_write(P3_LP_TMR0_CLK, code);
+    p33_tx_1byte(P3_PMU_CON1, code);
+    p33_tx_1byte(P3_LP_TMR0_CLK, code);
 }
 
 /* Publish the clock that is in use from now on. Returns its rate in Hz. */
@@ -58,7 +58,7 @@ void select_sleep_clock(const PowerConfig *startup)
         power.shunt = 0;
     }
 
-    p33_write(P3_PMU_CON0, 9);
+    p33_tx_1byte(P3_PMU_CON0, 9);
     if (startup) {
         /* Bits 10 and 15 are KEEP_CLOCKS. */
         PMU_CONTROL &= ~(1u << 8);
@@ -80,15 +80,15 @@ void select_sleep_clock(const PowerConfig *startup)
     }
     if (startup) {
         if (power.source != LOW_SPEED_XTAL)
-            p33_write(P3_OSL_CON, 0);
-        p33_write(R3_PR_DIE, 0);
+            p33_tx_1byte(P3_OSL_CON, 0);
+        p33_tx_1byte(R3_PR_DIE, 0);
     }
-    p33_write(P3_PMU_CON2, 3);
+    p33_tx_1byte(P3_PMU_CON2, 3);
     power.overhead = sleep_timer_cycles(power.overhead_us);
     if (startup) {
         power.preparation = sleep_timer_cycles(1);
-        p33_write(P3_LP_PRP0, power.preparation >> 8);
-        p33_write(P3_LP_PRP1, power.preparation);
+        p33_tx_1byte(P3_LP_PRP0, power.preparation >> 8);
+        p33_tx_1byte(P3_LP_PRP1, power.preparation);
     }
     /* Round up each interval independently, including both margins. */
     power.minimum = power.preparation + power.overhead + sleep_timer_cycles(SAVE_MARGIN_US);

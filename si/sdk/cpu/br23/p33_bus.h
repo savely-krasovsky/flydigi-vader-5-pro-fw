@@ -2,6 +2,7 @@
 #define SI_P33_BUS_H
 
 #include "driver/br23.h"
+#include "driver/p33.h"
 #include "kernel/interrupt.h"
 #include <stdint.h>
 
@@ -14,8 +15,6 @@ enum {
     P33_MASK = 0x40,
     P33_READ = 0x80
 };
-
-uint8_t p33_transfer(uint8_t value);
 
 /* A transaction starts with the operation and ten bits of the register.
  * Bit 15 of the address selects the bank of the RTC. Between P33_BEGIN and
@@ -30,8 +29,8 @@ uint8_t p33_transfer(uint8_t value);
         else                                                                                       \
             P33->control &= ~P33_RTC;                                                              \
         P33->control |= select;                                                                    \
-        p33_transfer((operation) | ((reg_address >> 8) & 3));                                      \
-        p33_transfer(reg_address);                                                                 \
+        p33_buf((operation) | ((reg_address >> 8) & 3));                                           \
+        p33_buf(reg_address);                                                                      \
     } while (0)
 
 #define P33_END()                                                                                  \
@@ -44,19 +43,19 @@ uint8_t p33_transfer(uint8_t value);
  * The entire word belongs to the selected register transaction. */
 #define P33_READ_WORD(word)                                                                        \
     do {                                                                                           \
-        (word) = (uint32_t)p33_transfer(0) << 24;                                                  \
-        (word) |= (uint32_t)p33_transfer(0) << 16;                                                 \
-        (word) |= (uint32_t)p33_transfer(0) << 8;                                                  \
-        (word) |= p33_transfer(0);                                                                 \
+        (word) = (uint32_t)p33_buf(0) << 24;                                                       \
+        (word) |= (uint32_t)p33_buf(0) << 16;                                                      \
+        (word) |= (uint32_t)p33_buf(0) << 8;                                                       \
+        (word) |= p33_buf(0);                                                                      \
     } while (0)
 
 #define P33_WRITE_WORD(word)                                                                       \
     do {                                                                                           \
         uint32_t value = (word);                                                                   \
-        p33_transfer(value >> 24);                                                                 \
-        p33_transfer(value >> 16);                                                                 \
-        p33_transfer(value >> 8);                                                                  \
-        p33_transfer(value);                                                                       \
+        p33_buf(value >> 24);                                                                      \
+        p33_buf(value >> 16);                                                                      \
+        p33_buf(value >> 8);                                                                       \
+        p33_buf(value);                                                                            \
     } while (0)
 
 #endif

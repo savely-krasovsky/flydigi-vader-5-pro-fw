@@ -273,7 +273,7 @@ def test_link(elf, app):
 
     # This board has no sibling link. The local state builder always sends
     # zero offset. For an incoming nonzero offset the controller reads the
-    # frame pointer of a link at address zero, inside the RAM copy of p33_read. Leave it intact
+    # frame pointer of a link at address zero, inside the RAM copy of p33_rx_1byte. Leave it intact
     # and model just the three reads from the resulting unmapped address.
     for offset, delta, phase, adjustment, expected, bit in (
             (0x123456, 1, 624, 0, 0x123457, 624),

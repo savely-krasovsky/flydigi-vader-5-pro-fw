@@ -175,5 +175,5 @@ int buttons_trigger(unsigned channel)
     enum { INVALID_CHANNEL = -22 };
     if (channel > 1)
         return INVALID_CHANNEL;
-    return (p33_read(R3_PR_IN) >> channel) & 1;
+    return (p33_rx_1byte(R3_PR_IN) >> channel) & 1;
 }

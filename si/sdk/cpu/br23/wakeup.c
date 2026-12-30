@@ -37,15 +37,15 @@ static void route_wake(uint8_t index, uint8_t port, uint8_t bit)
         default:
             break;
     }
-    p33_update(reg, P33_FIELD(PORT_SELECT), bank | bit);
+    P33_CON_SET(reg, P33_FIELD(PORT_SELECT), bank | bit);
 }
 
 static void select_edge(unsigned index, bool falling)
 {
     if (falling)
-        p33_or(P3_WKUP_EDGE, 1u << index);
+        p33_or_1byte(P3_WKUP_EDGE, 1u << index);
     else
-        p33_and(P3_WKUP_EDGE, ~(1u << index));
+        p33_and_1byte(P3_WKUP_EDGE, ~(1u << index));
 }
 
 static Gpio *wake_port(uint8_t number)
@@ -82,9 +82,9 @@ static void configure_gpio_wake(uint8_t index, const WakePin *pin)
     select_edge(index, falling);
     wake_clear(index);
     wake_enable_pin(index);
-    p33_or(P3_WKUP_FLEN, 1u << index);
+    p33_or_1byte(P3_WKUP_FLEN, 1u << index);
     route_wake(index, number - bit, bit);
-    p33_update(P3_PORT_FLT, P33_FIELD(PORT_FILTER), PORT_FILTER);
+    P33_CON_SET(P3_PORT_FLT, P33_FIELD(PORT_FILTER), PORT_FILTER);
 }
 
 /* The USB pair uses the high-threshold inputs for wake, as do the GPIO banks. */
@@ -171,25 +171,25 @@ static void acknowledge_rtc(void)
     enum { ALARM_ENABLE = 1u << 0, RESET_CLEAR = 1u << 6 };
     /* R3_TIME_CPND */
     enum { CLEAR_256HZ = 1u << 0, CLEAR_64HZ = 1u << 1, CLEAR_2HZ = 1u << 2, CLEAR_1HZ = 1u << 3 };
-    uint8_t source = p33_read(R3_WKUP_SRC);
+    uint8_t source = p33_rx_1byte(R3_WKUP_SRC);
     if (source & RTC_ALARM)
-        p33_write(R3_ALM_CON, p33_read(R3_ALM_CON) & (uint8_t)~ALARM_ENABLE);
+        p33_tx_1byte(R3_ALM_CON, p33_rx_1byte(R3_ALM_CON) & (uint8_t)~ALARM_ENABLE);
     if (source & RTC_RESET)
-        p33_update(R3_RST_CON, P33_FIELD(RESET_CLEAR), 1);
+        P33_CON_SET(R3_RST_CON, P33_FIELD(RESET_CLEAR), 1);
     if (source & RTC_PAD) {
         /* NOLINTNEXTLINE(clang-analyzer-core.NullDereference): address 0 is RAM */
         uint8_t pin = RTC_WAKE_SELECTOR;
         if (pin < 2)
-            p33_write(P3_WKUP_CPND, p33_read(P3_WKUP_PND) | (1u << pin));
+            p33_tx_1byte(P3_WKUP_CPND, p33_rx_1byte(P3_WKUP_PND) | (1u << pin));
     }
     if (source & RTC_256HZ)
-        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_256HZ), 1);
+        P33_CON_SET(R3_TIME_CPND, P33_FIELD(CLEAR_256HZ), 1);
     if (source & RTC_64HZ)
-        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_64HZ), 1);
+        P33_CON_SET(R3_TIME_CPND, P33_FIELD(CLEAR_64HZ), 1);
     if (source & RTC_2HZ)
-        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_2HZ), 1);
+        P33_CON_SET(R3_TIME_CPND, P33_FIELD(CLEAR_2HZ), 1);
     if (source & RTC_1HZ)
-        p33_update(R3_TIME_CPND, P33_FIELD(CLEAR_1HZ), 1);
+        P33_CON_SET(R3_TIME_CPND, P33_FIELD(CLEAR_1HZ), 1);
 }
 
 static INTERRUPT void wake_irq(void)
@@ -206,9 +206,9 @@ static INTERRUPT void wake_irq(void)
 void wake_configure(const WakeConfig *config)
 {
     active_wake = config;
-    p33_read(P3_WKUP_SRC);
-    p33_read(P3_WKUP_PND);
-    p33_write(P3_ANA_LAT, 0);
+    p33_rx_1byte(P3_WKUP_SRC);
+    p33_rx_1byte(P3_WKUP_PND);
+    p33_tx_1byte(P3_ANA_LAT, 0);
     wake_pins_configure(config);
     input_attributes = *config->input;
     charge_attributes = *config->charge;
@@ -218,19 +218,19 @@ void wake_configure(const WakeConfig *config)
 
 void wake_clear(unsigned index)
 {
-    p33_or(P3_WKUP_CPND, 1u << index);
+    p33_or_1byte(P3_WKUP_CPND, 1u << index);
 }
 
 void wake_enable_pin(unsigned index)
 {
-    p33_or(P3_WKUP_EN, 1u << index);
+    p33_or_1byte(P3_WKUP_EN, 1u << index);
 }
 
 void power_wakeup_index_disable(uint8_t index)
 {
     const uint8_t others = (uint8_t)~(1u << index);
     wake_clear(index);
-    p33_and(P3_WKUP_EN, others);
+    p33_and_1byte(P3_WKUP_EN, others);
     wake_mask &= others;
 }
 

@@ -122,6 +122,7 @@ jobs:
           sparse-checkout: |
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/**/*.[ch]
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/btctrler.a
+            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/cpu.a
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/system.a
       - name: Compare SI with the patched Soundbox drivers against the factory image
         if: matrix.part == 'si'

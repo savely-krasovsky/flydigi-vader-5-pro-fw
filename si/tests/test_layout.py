@@ -215,6 +215,11 @@ def test_ram_code_stays_in_ram(elf):
         functions = [(s["st_value"], s["st_size"], s.name)
                      for s in elf.get_section_by_name(".symtab").iter_symbols()
                      if s["st_info"]["type"] == "STT_FUNC"]
+        # The PMU bus and its IRQ masking must work with flash suspended.
+        ram = {name for start, length, name in functions
+               if base <= start and start + length <= base + len(data)}
+        assert {"p33_buf", "p33_and_1byte", "p33_or_1byte", "p33_rx_1byte", "p33_tx_1byte",
+                "P33_CON_SET", "p33_reset", "local_irq_disable", "local_irq_enable"} <= ram
         callers = set()
         for record in elf.get_section_by_name(".rela.ram_code").iter_relocations():
             pc = record["r_offset"]

@@ -14,8 +14,8 @@ uint32_t sleep_timer_elapsed(uint8_t select)
 {
     uint32_t elapsed;
     P33_BEGIN(P3_LP_CNTRD0, P33_SET);
-    p33_transfer(select);
-    p33_transfer(0);
+    p33_buf(select);
+    p33_buf(0);
     P33_READ_WORD(elapsed);
     P33_END();
     return sleep_timer_usec(elapsed);
@@ -81,45 +81,45 @@ void power_resume_clients(uint32_t usec)
 /* The core supply stays at 1.2 V until the last callback returns. */
 static void wake_clients(void)
 {
-    p33_or(P3_LP_TMR0_CON, LP_TIMER_ACK_WAKE);
-    uint8_t setting = p33_read(P3_ANA_CON9);
-    p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
+    p33_or_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_WAKE);
+    uint8_t setting = p33_rx_1byte(P3_ANA_CON9);
+    P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
     power_resume_clients(power.client_duration);
-    p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), setting & SYSVDD_LEVEL);
+    P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), setting & SYSVDD_LEVEL);
 }
 
 static INTERRUPT void sleep_clients_irq(void)
 {
-    uint8_t status = p33_read(P3_LP_TMR0_CON);
+    uint8_t status = p33_rx_1byte(P3_LP_TMR0_CON);
     if (status & LP_TIMER_PERIOD)
-        p33_or(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD);
+        p33_or_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD);
     if (status & LP_TIMER_WAKE)
         wake_clients();
 }
 
 static INTERRUPT void sleep_system_irq(void)
 {
-    uint8_t status = p33_read(P3_LP_TMR1_CON);
+    uint8_t status = p33_rx_1byte(P3_LP_TMR1_CON);
     if (status & LP_TIMER_PERIOD)
-        p33_or(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD);
+        p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD);
     if (status & LP_TIMER_WAKE)
-        p33_or(P3_LP_TMR1_CON, LP_TIMER_ACK_WAKE);
+        p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_WAKE);
 }
 
 void sleep_timer_start(void)
 {
     power.clients.next = &power.clients;
     power.clients.previous = &power.clients;
-    p33_write(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
-    p33_write(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
+    p33_tx_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
+    p33_tx_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER0, 3, sleep_clients_irq, 0);
     PMU_CONTROL |= PMU_CLIENT_TIMER_IRQ;
 
     power.system.next = &power.system;
     power.system.previous = &power.system;
-    p33_write(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
-    p33_write(P3_LP_TMR1_CON,
-              LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
+    p33_tx_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
+    p33_tx_1byte(P3_LP_TMR1_CON,
+                 LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER1, 3, sleep_system_irq, 0);
     PMU_CONTROL |= PMU_SYSTEM_TIMER_IRQ;
     if (power.flags & SYSTEM_SLEEP)
@@ -141,15 +141,15 @@ void sleep_timer_rearm(void)
         P33_WRITE_WORD(period - power.overhead);
         P33_WRITE_WORD(period);
         P33_END();
-        p33_write(P3_PMU_CON4, TIMER_CLIENTS_START);
+        p33_tx_1byte(P3_PMU_CON4, TIMER_CLIENTS_START);
         power.client_duration = sleep_timer_period(P3_LP_PRD00);
     }
     for (;;) {
-        uint8_t status = p33_read(P3_LP_TMR0_CON);
+        uint8_t status = p33_rx_1byte(P3_LP_TMR0_CON);
         /* A completed period wins even when both flags arrive together.
          * Leave the wake indication for the client interrupt. */
         if (status & LP_TIMER_PERIOD) {
-            p33_or(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD);
+            p33_or_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD);
             break;
         }
         if (status & LP_TIMER_WAKE)

@@ -30,7 +30,7 @@ void power_reset(void)
 
 void watchdog_command(uint8_t mask)
 {
-    p33_or(P3_WDT_CON, mask);
+    p33_or_1byte(P3_WDT_CON, mask);
 }
 
 void watchdog_feed(void)
@@ -40,7 +40,7 @@ void watchdog_feed(void)
 
 void watchdog_set(uint8_t value)
 {
-    p33_write(P3_WDT_CON, value);
+    p33_tx_1byte(P3_WDT_CON, value);
 }
 
 uint32_t power_timeout(ListHead *head)
@@ -98,9 +98,9 @@ static void system_sleep(void)
         return;
 
     bool programmed = sleep_timer_set(P3_LP_RSC10, timeout);
-    p33_or(P3_LP_TMR1_CON, LP_TIMER_ENABLE);
+    p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ENABLE);
     if (timeout != POWER_FOREVER) {
-        p33_write(P3_PMU_CON4, TIMER_SYSTEM);
+        p33_tx_1byte(P3_PMU_CON4, TIMER_SYSTEM);
         PMU_CONTROL |= PMU_POWER_DOWN;
     }
     if (!programmed)
@@ -109,9 +109,9 @@ static void system_sleep(void)
     uint32_t duration = sleep_timer_period(P3_LP_PRD10);
     power.duration = duration;
     power_suspend(&power.system, duration);
-    uint8_t level = p33_read(P3_ANA_CON9) & SYSVDD_LEVEL;
+    uint8_t level = p33_rx_1byte(P3_ANA_CON9) & SYSVDD_LEVEL;
     if (level < SYSVDD_1200_MV)
-        p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
+        P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
     enter_standby(duration);
 
     uint8_t wake = wake_sources();
@@ -120,15 +120,15 @@ static void system_sleep(void)
          * scheduler only advances by the elapsed time. */
         power.duration = sleep_timer_elapsed(TIMER_SYSTEM);
         power_resume(power.duration);
-        p33_and(P3_LP_TMR1_CON, (uint8_t)~LP_TIMER_ENABLE);
-        p33_or(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD);
-        p33_or(P3_LP_TMR1_CON, LP_TIMER_ACK_WAKE);
+        p33_and_1byte(P3_LP_TMR1_CON, (uint8_t)~LP_TIMER_ENABLE);
+        p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD);
+        p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_WAKE);
     } else {
         power_resume(duration);
     }
     if (wake & WAKE_BLUETOOTH)
         sleep_timer_rearm();
-    p33_update(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), level);
+    P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), level);
 }
 
 void power_sleep(void)
@@ -166,7 +166,7 @@ void power_request_sleep(void)
             for (;;) {
             }
         bool programmed = sleep_timer_set(P3_LP_RSC00, timeout);
-        p33_write(P3_PMU_CON4, TIMER_CLIENTS_START);
+        p33_tx_1byte(P3_PMU_CON4, TIMER_CLIENTS_START);
         if (programmed) {
             power.client_duration = sleep_timer_period(P3_LP_PRD00);
             power_suspend(&power.clients, power.client_duration);
@@ -239,23 +239,28 @@ void power_start(const PowerConfig *config)
     power.oscillator_hz = config->oscillator_hz;
     select_sleep_clock(config);
 
-    p33_write(P3_WLDO12_AUTO, 0xa0);
-    p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_FLASH);
-    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOM_LEVEL), config->vddiom);
-    p33_update(P3_ANA_CON5, P33_FIELD(VDDIOW_LEVEL), config->vddiow);
-    p33_read(P3_ANA_CON5);
-    p33_read(P3_ANA_CON5);
-    p33_or(P3_ANA_CON0, RC_250K_ENABLE);
-    p33_update(P3_ANA_KEEP, 0, 6, 0);
-    p33_or(P3_ANA_CON2, VDDOK_DISABLE);
-    p33_and(P3_VLD_KEEP, (uint8_t)~KEEP_SYSVDD);
-    p33_and(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
+    p33_tx_1byte(P3_WLDO12_AUTO, 0xa0);
+    p33_and_1byte(P3_VLD_KEEP, (uint8_t)~KEEP_FLASH);
+    P33_CON_SET(P3_ANA_CON5, P33_FIELD(VDDIOM_LEVEL), config->vddiom);
+    P33_CON_SET(P3_ANA_CON5, P33_FIELD(VDDIOW_LEVEL), config->vddiow);
+    p33_rx_1byte(P3_ANA_CON5);
+    p33_rx_1byte(P3_ANA_CON5);
+    p33_or_1byte(P3_ANA_CON0, RC_250K_ENABLE);
+    P33_CON_SET(P3_ANA_KEEP, 0, 6, 0);
+    p33_or_1byte(P3_ANA_CON2, VDDOK_DISABLE);
+    p33_and_1byte(P3_VLD_KEEP, (uint8_t)~KEEP_SYSVDD);
+    p33_and_1byte(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
     standby_override(false);
     sleep_timer_start();
 }
 
 /* Wake acknowledgements remain callable while flash is suspended. */
 #pragma code_seg(".ram_code.power")
+
+void p33_reset(void)
+{
+    P33_CON_SET(P3_PR_PWR, P33_FIELD(PMU_RESET), 1);
+}
 
 void power_cancel_sleep(void)
 {

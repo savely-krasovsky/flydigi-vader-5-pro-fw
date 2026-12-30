@@ -38,13 +38,13 @@ def test_p33(elf, app):
             device.cpu.set_reg("icfg", 0x100 if depth else 0x300)
             device.p33.latency = latency
             device.p33.control = 0x1C0
-        pair.call("p33_write", addr, 0x55)
-        pair.call("p33_or", addr, 0x38)
-        pair.call("p33_and", addr, 0xFA)
-        pair.call("p33_read", addr, result=True)
+        pair.call("p33_tx_1byte", addr, 0x55)
+        pair.call("p33_or_1byte", addr, 0x38)
+        pair.call("p33_and_1byte", addr, 0xFA)
+        pair.call("p33_rx_1byte", addr, result=True)
         for width in range(1, 9):
             for shift in range(9 - width):
-                pair.call("p33_update", addr, shift, width, 0xB3)
+                pair.call("P33_CON_SET", addr, shift, width, 0xB3)
         pair.call("p33_reset")
         pair.call("power_reset")
     for level in range(256):

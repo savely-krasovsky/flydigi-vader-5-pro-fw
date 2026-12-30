@@ -12,7 +12,7 @@ volatile uint8_t chg_con0 = CHARGE_ENABLE | CHARGE_BANDGAP;
         volatile uint8_t *setting = &(shadow);                                                     \
         unsigned mask = ~(~0u << (width));                                                         \
         *setting = (*setting & ~(mask << (shift))) | (((value) & mask) << (shift));                \
-        p33_write((reg), *setting);                                                                \
+        p33_tx_1byte((reg), *setting);                                                             \
     } while (0)
 
 void chg_reg_set(uint8_t address, uint8_t shift, uint8_t width, uint8_t value)

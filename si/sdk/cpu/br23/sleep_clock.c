@@ -51,10 +51,10 @@ void sleep_clock_set(uint32_t hz)
 
     const uint8_t *delay = power.stabilization;
     P33_BEGIN(P3_LP_STB0_STB1, P33_WRITE);
-    p33_transfer(delay[0] | delay[1] << 4);
-    p33_transfer(delay[2] | delay[3] << 4);
-    p33_transfer(delay[4] | delay[5] << 4);
-    p33_transfer(delay[6]);
+    p33_buf(delay[0] | delay[1] << 4);
+    p33_buf(delay[2] | delay[3] << 4);
+    p33_buf(delay[4] | delay[5] << 4);
+    p33_buf(delay[6]);
     P33_END();
 }
 

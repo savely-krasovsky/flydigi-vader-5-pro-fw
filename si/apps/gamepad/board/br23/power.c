@@ -140,6 +140,6 @@ void board_power_setup(void)
         wake_configure(&wake_profiles[0]);
     else
         wake_configure(&wake_profiles[1]);
-    if ((p33_read(P3_PINR_CON) & PINR_ENABLE) && p33_read(P3_PORT_SEL10) == RESET_PIN)
-        p33_update(P3_PINR_CON, 2, 1, 0);
+    if ((p33_rx_1byte(P3_PINR_CON) & PINR_ENABLE) && p33_rx_1byte(P3_PORT_SEL10) == RESET_PIN)
+        P33_CON_SET(P3_PINR_CON, 2, 1, 0);
 }

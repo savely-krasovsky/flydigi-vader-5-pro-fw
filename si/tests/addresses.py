@@ -44,6 +44,7 @@ UNUSED_SIZE = 0x4000
 
 # si-reconstruction-v1 predates the identification of these JieLi symbols.
 FACTORY_NAMES = {
+    "P33_CON_SET": "p33_update",
     "adc_add_sample_ch": "adc_add",
     "adc_get_next_ch": "adc_next",
     "adc_get_value": "adc_sum",
@@ -64,6 +65,11 @@ FACTORY_NAMES = {
     "local_irq_enable": "interrupt_unlock",
     "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
+    "p33_and_1byte": "p33_and",
+    "p33_buf": "p33_transfer",
+    "p33_or_1byte": "p33_or",
+    "p33_rx_1byte": "p33_read",
+    "p33_tx_1byte": "p33_write",
     "port_wkup_irq_fun": "bus_port_irq",
     "power_wakeup_index_enable": "wake_enable",
     "read_bt_osc_internal": "radio_read_trim",

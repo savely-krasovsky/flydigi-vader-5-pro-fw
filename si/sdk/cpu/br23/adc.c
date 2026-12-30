@@ -124,7 +124,7 @@ static void audio_mux(unsigned gates)
 static void adc_mux(uint32_t channel)
 {
     unsigned input = channel >> MUX_INPUT_SHIFT;
-    p33_update(P3_ANA_CON4, P33_FIELD(PMU_DETECT_ENABLE), 0);
+    P33_CON_SET(P3_ANA_CON4, P33_FIELD(PMU_DETECT_ENABLE), 0);
     audio_mux(AUDIO_GATES_CLOSED);
     PLL_CONTROL1 &= ~PLL_CONTROL1_ADC;
     ADC_FM_MUX &= ~FM_MUX_ADC;
@@ -272,17 +272,17 @@ enum {
 static void calibrate_weak_supply(void)
 {
     adc_state.weak_level = 0;
-    p33_update(P3_WLDO06_AUTO, P33_FIELD(WEAK_LEVEL), 0);
-    p33_or(P3_ANA_CON1, WLDO06_ENABLE);
+    P33_CON_SET(P3_WLDO06_AUTO, P33_FIELD(WEAK_LEVEL), 0);
+    p33_or_1byte(P3_ANA_CON1, WLDO06_ENABLE);
     delay(WEAK_SUPPLY_SETTLE_LOOPS);
     do {
-        p33_update(P3_WLDO06_AUTO, P33_FIELD(WEAK_LEVEL), adc_state.weak_level);
+        P33_CON_SET(P3_WLDO06_AUTO, P33_FIELD(WEAK_LEVEL), adc_state.weak_level);
         delay(WEAK_SUPPLY_SETTLE_LOOPS);
         unsigned mv = weak_supply_mv();
         if (mv > WEAK_SUPPLY_MIN_MV)
             break;
     } while (++adc_state.weak_level < WEAK_LEVELS);
-    p33_and(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
+    p33_and_1byte(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
     power_set_wvdd(adc_state.weak_level);
 }
 

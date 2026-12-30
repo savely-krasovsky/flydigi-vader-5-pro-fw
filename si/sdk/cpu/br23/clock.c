@@ -16,8 +16,8 @@ _Alignas(uint32_t) uint8_t peripheral_divider, pll_source, pll_divider;
 void clock_dump(void)
 {
     (void)CHIP_ID;
-    p33_read(P3_ANA_CON9);
-    p33_read(P3_ANA_CON6);
+    p33_rx_1byte(P3_ANA_CON9);
+    p33_rx_1byte(P3_ANA_CON6);
     (void)SFC->control;
     (void)SFC->queued;
     (void)CACHE_CONTROL;
