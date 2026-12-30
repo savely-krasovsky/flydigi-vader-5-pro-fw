@@ -5,7 +5,7 @@ from collections import deque
 from addresses import field, size
 from context import ELAPSED, JIFFIES, TASK_ENTRY
 from idle import NAME, Startup
-from kernel import DEADLINE, LOCK_DEPTH, MAX, READY, RUNNING, SCHEDULER, STORAGE, TICKS, WRAPS
+from kernel import DEADLINE, LOCK_DEPTH, MAX, RUNNING, SCHEDULER_RAM, STORAGE, TICKS, WRAPS
 from machine import require
 from memory import BASE, PAGE, POOL_WINDOWS
 from test_diff_kernel import KernelPair
@@ -18,7 +18,7 @@ FULL, DELIVERED = 21, 13
 def compare(elf, app):
     # The harness supplies task entry boundaries. The scheduler creates
     # each task's stack, switches it on SWI and resumes its actual calls.
-    pair = KernelPair(elf, app, ((SCHEDULER, 52), (READY, 268), (STORAGE, 64),
+    pair = KernelPair(elf, app, (*SCHEDULER_RAM, (STORAGE, 64),
                                 (ELAPSED, 4), (JIFFIES, 4)), Startup)
     for cpu in pair.both:
         cpu.start_stacks()

@@ -9,7 +9,7 @@ from baseband import register_value, registers
 from board import controller
 from events import DISPATCHER
 from files import entry
-from kernel import READY, RUNNING, SCHEDULER, TASK_LISTS, members
+from kernel import RUNNING, SCHEDULER_RAM, TASK_LISTS, members
 from machine import IDLE, VECTORS, require
 from memory import BASE, MMU_WINDOWS, PAGE, STACKS, TABLE, VALID
 from nor import MAPPED, PARTITION, VM_DATA
@@ -149,8 +149,8 @@ def check_tasks(pair):
 
 
 def test_board_start(elf, app):
-    windows = (*MMU_WINDOWS, (STACKS, size("Stacks")), (READY, 268), (BOOT, size("BootInfo")),
-               (SCHEDULER, 52), (POWER, field("PowerState.enter")),
+    windows = (*MMU_WINDOWS, (STACKS, size("Stacks")), (BOOT, size("BootInfo")),
+               *SCHEDULER_RAM, (POWER, field("PowerState.enter")),
                (at("btif_cfg"), size("btif_cfg")), (DISPATCHER, size("EventDispatcher")),
                (MOUNTS, 8))
     coverage = without_volume(elf, app)

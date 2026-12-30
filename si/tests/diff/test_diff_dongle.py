@@ -12,7 +12,7 @@ from board_io import WAKE_SAMPLES
 from bus import DMA_IRQ, PORT_IRQ, REGISTERS, Bus
 from dongle_start import run_stage
 from files import entry
-from kernel import RUNNING
+from kernel import KERNEL_LISTS, RUNNING
 from loop_io import FrameLoop
 from machine import IDLE, VECTORS, require
 from nor import VM_DATA
@@ -353,10 +353,7 @@ def state_differences(original, rebuilt, pointers):
             "le_current_radio", "scan_turn", "extra_window", "active_sniff_links",
             "primary_sniff", "secondary_sniff", "last_sync_handle", "lmp_calibrating",
             "lmp_update_flags", "page_request", "classic_device", "hci_transport",
-            "controller_pending",
-            "mailboxes", "ready_lists", "delay_bank_a", "delay_bank_b", "pending_ready",
-            "terminated_tasks", "suspended_tasks", "delayed_tasks", "overflow_tasks",
-            "free_list", "stacks")):
+            "controller_pending", *KERNEL_LISTS, "free_list", "stacks")):
         expected = pointers.expected(start, original.load(start, length))
         actual = rebuilt.load(start, length)
         if start == at("le_controller"):

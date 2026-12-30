@@ -6,8 +6,7 @@ from addresses import at, field, size
 from board import CONTROLLER, HCI_SEND, Board, controller
 from context import TASK_ENTRY, Contexts
 from controller_start import GROUP, bind_workers, check_transport, prepare_controller
-from kernel import (DEADLINE, LOCK_DEPTH, READY, RUNNING, SCHEDULER, STORAGE, TICKS,
-                    check_assert_halt)
+from kernel import DEADLINE, LOCK_DEPTH, RUNNING, SCHEDULER_RAM, STORAGE, TICKS, check_assert_halt
 from machine import OK, RETURN, require
 from storage import Storage
 from test_diff_host_init import PEER
@@ -399,7 +398,7 @@ def test_controller_mail(elf, app):
 
 def test_mail_retry(elf, app):
     """Block a producer on a full controller mailbox and resume its real call frame."""
-    pair = KernelPair(elf, app, ((SCHEDULER, 52), (READY, 268), (STORAGE, 64)), Contexts)
+    pair = KernelPair(elf, app, (*SCHEDULER_RAM, (STORAGE, 64)), Contexts)
     entry, link = TASK_ENTRY + 4, 0x18000
     for cpu in pair.both:
         cpu.prepare((0, 7), (5, 10))

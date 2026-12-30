@@ -7,7 +7,7 @@ from pi32v2_emu import IDLE
 
 from addresses import at, field, size
 from idle import IDLE_HANDLE
-from kernel import LOCK_DEPTH, READY, RUNNING, SCHEDULER
+from kernel import LOCK_DEPTH, RUNNING, SCHEDULER, SCHEDULER_DATA, SCHEDULER_RAM
 from machine import DATA, OK, VECTORS, require
 from memory import BASE, MMU, POOL_WINDOWS, STACKS, TABLE, VALID
 from p33 import WRITE
@@ -20,7 +20,7 @@ MMU_ENABLE, TABLE_WRITE = 1, 1 << 4
 PMU_CON1, WDT_CON = 0x31, 0x80
 KEY = 0x101044
 FLASH_END = 0x101070
-WINDOWS = (*POOL_WINDOWS, (STACKS, size("Stacks")), (SCHEDULER, 56), (READY, 268))
+WINDOWS = (*POOL_WINDOWS, (STACKS, size("Stacks")), *SCHEDULER_RAM)
 
 
 def debug_bounds(machine):
@@ -114,7 +114,7 @@ class Startup(ClockPort):
             core.del_breakpoint(pc)
         require(self.read(SCHEDULER, "I") == (2,) and self.read(LOCK_DEPTH, "I") == (0,),
                 "Expected timer and application tasks")
-        original = self.load(SCHEDULER, 56)
+        original = tuple(self.load(*part) for part in SCHEDULER_DATA)
         stacks = self.load(STACKS, size("Stacks"))
 
         stack = allocator == "pvPortVMallocStack"
@@ -134,7 +134,7 @@ class Startup(ClockPort):
         require(self.run(2) == 2 and core.status == IDLE and core.pc == wait,
                 "Kernel must keep waiting")
         require(self.load(STACKS, size("Stacks")) == stacks and
-                self.load(SCHEDULER, 56) == original and
+                tuple(self.load(*part) for part in SCHEDULER_DATA) == original and
                 self.read(IDLE_HANDLE, "I") == (0,), "Published a failed idle task")
         # The factory executes one extra unlock on this failure path.
         require(self.read(LOCK_DEPTH, "I") == (0xFFFFFFFF,), "Kernel fallback lock depth")

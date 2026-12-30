@@ -3,6 +3,7 @@
 from addresses import at, field, size
 from baseband import radio_value
 from controller_start import prepare_controller
+from kernel import KERNEL_LISTS
 from machine import VECTORS, require
 from storage import Storage
 from test_diff_classic_clock import SLOTS, STATE
@@ -44,9 +45,7 @@ CONTROLLER_STATE = tuple((at(name), size(name)) for name in (
     "le_suggested_tx_time", "le_initial_tx_octets", "le_initial_tx_time", "le_info",
     "schedule_flags", "page", "page_scan", "inquiry", "inquiry_scan", "random_page",
     "classic_exchange", "baseband", "connections", "acl_rx_quotas", "acl_tx_ready",
-    "acl_rx_pool", "mailboxes", "ready_lists", "delay_bank_a", "delay_bank_b",
-    "pending_ready", "terminated_tasks", "suspended_tasks", "delayed_tasks", "overflow_tasks",
-    "free_list", "stacks"))
+    "acl_rx_pool", *KERNEL_LISTS, "free_list", "stacks"))
 
 
 def start_layers(cpu):

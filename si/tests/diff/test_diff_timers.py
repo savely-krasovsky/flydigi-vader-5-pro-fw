@@ -4,7 +4,7 @@ from collections import Counter
 
 from addresses import at, field, size
 from context import JIFFIES, Contexts
-from kernel import LOCK_DEPTH, READY as READY_LISTS, RUNNING
+from kernel import LIST_WINDOWS, LOCK_DEPTH, RUNNING
 from machine import STRCMP, require
 from pointers import LinkedAddress
 from test_diff_memory import MemoryPair
@@ -133,7 +133,7 @@ def check_exhaustion(pair):
 
 def test_tasks(elf, app):
     pair = TimerPair(elf, app, (*WINDOWS, (JIFFIES, 4), (READY, size("Queue")),
-                                (at("mailboxes"), 8), (READY_LISTS, 268), (at("free_list"), 8),
+                                (at("mailboxes"), 8), *LIST_WINDOWS, (at("free_list"), 8),
                                 (0x2CC00, 0x2400)), TaskTimers)
     for device in pair.both:
         device.prepare()

@@ -5,7 +5,7 @@ from collections import Counter
 
 from addresses import at, field, size
 from context import ELAPSED, JIFFIES, RATE, Contexts
-from kernel import MAX, QUEUE, READY, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, STORAGE
+from kernel import MAX, QUEUE, RUNNING, SCHEDULER_RAM, SCHEDULER_WINDOWS, STORAGE
 from machine import require
 from mail_pressure import compare as compare_pressure
 from memory import STACKS, SWI_CLEAR
@@ -82,8 +82,8 @@ def test_context(elf, app):
 def test_blocking(elf, app):
     # A suspended C call saves its own PC, locals, and stack depth. Compare
     # the public task state and the result once the call really returns.
-    pair = KernelPair(elf, app, ((QUEUE, size("Queue")), (STORAGE, 20), (SCHEDULER, 52),
-                                 (READY, 268), (ELAPSED, 4), (JIFFIES, 4)), Contexts)
+    pair = KernelPair(elf, app, ((QUEUE, size("Queue")), (STORAGE, 20), *SCHEDULER_RAM,
+                                 (ELAPSED, 4), (JIFFIES, 4)), Contexts)
     factory, rebuilt = pair.both
     source, peek, target = STORAGE + 8, STORAGE + 12, STORAGE + 16
     for machine in (factory, rebuilt):

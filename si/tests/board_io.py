@@ -2,7 +2,7 @@
 
 from addresses import at
 from board import controller
-from kernel import SCHEDULER
+from kernel import clear_scheduler
 from led import Lights
 from machine import VECTORS, require
 from timers import COUNTERS, LINE, start_timer_clock
@@ -22,7 +22,7 @@ class BoardIO(Lights):
             super().p33_access(op, address, value)
 
     def prepare_clock(self):
-        self.store(SCHEDULER, bytes(52))
+        clear_scheduler(self)
         start_timer_clock(self, 24000000)
         self.cpu.irq_setup(VECTORS, 60)
         self.cpu.set_reg("icfg", 0x300)

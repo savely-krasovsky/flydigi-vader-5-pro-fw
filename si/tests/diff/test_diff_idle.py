@@ -4,10 +4,10 @@ import itertools
 
 from addresses import at, field, size
 from context import ELAPSED, JIFFIES, RATE, TASK_ENTRY, TIMER, Contexts
-from idle import IDLE_HANDLE, NAME, Startup
+from idle import NAME, Startup
 from kernel import (DEADLINE, DELAYS, MASK, MAX, PENDING_READY, QUEUE, READY, SCHEDULER,
-                    SCHEDULER_WINDOWS, STORAGE, SUSPENDED, TICKS, WRAPS, YIELD, members,
-                    seed_scheduler)
+                    SCHEDULER_RAM, SCHEDULER_WINDOWS, STORAGE, SUSPENDED, TICKS, WRAPS, YIELD,
+                    members, seed_scheduler)
 from machine import require
 from test_diff_kernel import KernelPair
 from test_diff_memory import MemoryPair
@@ -141,7 +141,7 @@ def test_wake_at_wrap(elf, app):
 
 
 def test_startup(elf, app):
-    windows = ((SCHEDULER, 52), (IDLE_HANDLE, 4), (READY, 268),
+    windows = (*SCHEDULER_RAM,
                (at("stacks"), size("Stacks")), (ELAPSED, 4), (JIFFIES, 4))
     pair = MemoryPair(elf, app, windows, Startup)
     for method in (Startup.boot, Startup.exit_task, Startup.wake_before_deadline, Startup.wake):

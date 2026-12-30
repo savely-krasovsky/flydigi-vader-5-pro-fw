@@ -6,6 +6,7 @@ from struct import pack
 from addresses import at, field
 from context import JIFFIES
 from controller_start import install_transport
+from kernel import KERNEL_LISTS
 from le_callbacks import LinkLayerPair
 from machine import require
 from test_diff_le import (EVENTS, EXCHANGE, PAYLOAD, RADIOS, SLOTS, LePort, le_radio, slot_pair,
@@ -116,8 +117,6 @@ def test_le_adv(elf, app):
     return pair.results()
 
 
-KERNEL_LISTS = ("mailboxes", "ready_lists", "delay_bank_a", "delay_bank_b", "pending_ready",
-                "terminated_tasks", "suspended_tasks", "delayed_tasks", "overflow_tasks")
 STATE = ("advertising", "le_suggested_tx_octets", "le_suggested_tx_time", "le_initial_tx_octets",
          "le_initial_tx_time", "le_info", "bt_address_text", "le_request_rejected",
          "le_accept_count")

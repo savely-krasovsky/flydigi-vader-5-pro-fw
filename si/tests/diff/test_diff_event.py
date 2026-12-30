@@ -8,8 +8,7 @@ from addresses import at, field, size
 from context import JIFFIES, TASK_ENTRY
 from events import CURRENT, DISPATCHER, EVENT_SIZE, HEADER, READ, RING_SIZE
 from idle import Startup
-from kernel import READY as READY_LISTS
-from kernel import RUNNING, SCHEDULER, TICKS
+from kernel import RUNNING, SCHEDULER_RAM, TICKS
 from machine import RETURN, require
 from memory import POOL_WINDOWS
 from p33 import WRITE
@@ -445,7 +444,7 @@ def compare_timeout(elf, app):
             if op == WRITE and address == 0xA0 and value & 16:
                 raise Reset
 
-    pair = RegistryPair(elf, app, ((SCHEDULER, 52), (READY_LISTS, 268),
+    pair = RegistryPair(elf, app, (*SCHEDULER_RAM,
                                  (CURRENT, size("SystemEvent")), (DISPATCHER, size("events")),
                                  (CRC_LOCK, size("Queue"))), ScheduledEvents)
     pair.call("mailbox_init")

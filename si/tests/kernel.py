@@ -75,7 +75,23 @@ MAX = 0xFFFFFFFF
 READY_LISTS = tuple(READY + offset for offset in range(0, size("ready_lists"), size("TaskList")))
 TASK_LISTS = (*READY_LISTS, DELAYS, OVERFLOW, PENDING_READY, at("terminated_tasks"), SUSPENDED)
 
-SCHEDULER_WINDOWS = ((SCHEDULER, 52), (READY, 268), (TASKS, 1024), (TIMER, 32))
+# A different tasks.o can place each private variable independently.
+SCHEDULER_DATA = tuple((at(name), size(name)) for name in (
+    "task_count", "CurrentTCB", "scheduler_running", "task_sequence", "ready_mask",
+    "deleted_count", "suspend_depth", "next_deadline", "scheduler_ticks", "yield_pending",
+    "deferred_ticks", "tick_wraps", "highCurrentTCB", "idle_task",
+))
+LIST_STORAGE = ("ready_lists", "delay_bank_a", "delay_bank_b", "pending_ready",
+                "terminated_tasks", "suspended_tasks", "delayed_tasks", "overflow_tasks")
+KERNEL_LISTS = ("mailboxes", *LIST_STORAGE)
+LIST_WINDOWS = tuple((at(name), size(name)) for name in LIST_STORAGE)
+SCHEDULER_RAM = SCHEDULER_DATA + LIST_WINDOWS
+SCHEDULER_WINDOWS = (*SCHEDULER_RAM, (TASKS, 1024), (TIMER, 32))
+
+
+def clear_scheduler(machine):
+    for address, length in SCHEDULER_DATA:
+        machine.store(address, bytes(length))
 
 
 def empty(machine, address):
@@ -88,7 +104,7 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
     machine.cpu.set_reg("icfg", 0x300)
     machine.cpu.set_reg("swi_pending", 0)
     machine.write(LOCK_DEPTH, "I", 0)
-    machine.store(SCHEDULER, bytes(52))
+    clear_scheduler(machine)
     for queue in TASK_LISTS:
         empty(machine, queue)
     machine.write(DELAYED, "I", DELAYS)
@@ -112,9 +128,12 @@ def seed_scheduler(machine, priorities=(0, 3), *, now=0):
         machine.write(last + field("ListLink.next"), "I", node)
         machine.write(end + field("ListLink.previous"), "I", node)
         machine.write(queue, "I", count + 1)
-    machine.write(SCHEDULER, "3I", len(tasks), tasks[-1], 1)
+    machine.write(SCHEDULER, "I", len(tasks))
+    machine.write(RUNNING, "I", tasks[-1])
+    machine.write(at("scheduler_running"), "I", 1)
     machine.write(MASK, "I", mask)
-    machine.write(DEADLINE, "II", MAX, now)
+    machine.write(DEADLINE, "I", MAX)
+    machine.write(TICKS, "I", now)
     return tasks
 
 

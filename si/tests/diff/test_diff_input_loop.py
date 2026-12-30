@@ -9,7 +9,7 @@ from board import CONTROLLER, CONTROLLER_SIZE, TX, controller, packet
 from bus import ADDRESS, BUS_POINTERS, DIRECTION, DMA_IRQ
 from context import SWITCH, TICK, Contexts
 from idle import IDLE_HANDLE, NAME, Startup
-from kernel import READY, RUNNING, SCHEDULER, TICKS
+from kernel import RUNNING, SCHEDULER_RAM, TICKS
 from led import LED_IRQ, Lights
 from loop_io import TimedFrame
 from machine import IDLE, OK, VECTORS, require
@@ -224,7 +224,7 @@ class TimedInputLoop(TimedFrame, InputLoop):
 
 class InputPair(KernelPair):
     def __init__(self, elf, app, mode, *, configure=True, model=InputLoop):
-        windows = (*InputLoop.windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
+        windows = (*InputLoop.windows, (VECTORS, 256), *SCHEDULER_RAM)
         super().__init__(elf, app, windows, model)
         pointers = (*BUS_POINTERS, (at("board", "animation.complete"), "patterns_upload"),
                     (at("board", "colors.complete"), "led_upload"),
