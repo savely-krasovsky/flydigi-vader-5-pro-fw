@@ -20,7 +20,7 @@ def test_pmu_mux(elf):
 
 
 def test_adc_trim(si):
-    for word in (0, 0xffff, 0xfc0f, 0x0215):
+    for word in (0, 0xffff, 0xfc0f, 0x0215, *(1 << bit for bit in range(16))):
         si.write(at("boot_info", "trim"), "H", word)
         assert si.call("get_vbat_trim") == word & 0x0f
         assert si.call("get_vbg_trim") == (word >> 4) & 0x3f
