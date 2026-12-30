@@ -16,6 +16,9 @@ typedef struct {
     uint32_t start, reserved, size;
 } VmPartition;
 
+/* Application limit in bytes for both VM banks together. */
+extern const int vm_max_size_config;
+
 typedef struct {
     uint32_t physical;
     uintptr_t mapped;

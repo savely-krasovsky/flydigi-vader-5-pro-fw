@@ -2,7 +2,7 @@
 
 import pytest
 
-from addresses import field
+from addresses import at, field
 from board import controller
 from files import entry
 from machine import ELF
@@ -28,6 +28,32 @@ def test_blank(si):
     assert si.read(VM_DATA, "I") == (CURRENT,)
     assert si.read(controller("vm.next"), "IBB") == (PARTITION + 4, 80, 1)
     assert si.call("vm_read", 121, BUFFER, 32) == (-252) & 0xFFFFFFFF
+
+
+def test_gamepad_vm_limit(si):
+    start(si, CURRENT, capacity=32768)
+    assert si.read(controller("vm.banks[0].size"), "I") == (8192,)
+    assert si.read(controller("vm.banks[1].start"), "II") == (PARTITION + 8192, 8192)
+
+
+def test_board_can_limit_vm_to_flash_pages(si):
+    si.prepare(CURRENT, capacity=16384, alignment=1)
+    si.write(at("vm_max_size_config"), "i", 4096)
+    assert si.call("vm_start", budget=500000) == 0
+    assert si.read(controller("vm.banks[1].start"), "II") == (PARTITION + 2048, 2048)
+    assert si.read(controller("vm.open"), "B") == (5,)
+
+
+@pytest.mark.parametrize("limit", [0, -1, 4096, 8193, 2 * 65536 + 1])
+def test_invalid_vm_limit_keeps_flash_intact(si, limit):
+    si.prepare(capacity=32768, alignment=255)
+    si.write(at("vm_max_size_config"), "i", limit)
+    closed = (-250) & 0xFFFFFFFF
+    assert si.call("vm_start", budget=500000) == closed
+    assert si.events == []
+    for operation in ("vm_write", "vm_write_dma"):
+        assert si.call(operation, 1, BUFFER, 1) == closed
+        assert si.events == []
 
 
 def test_vm_key_limit(si):

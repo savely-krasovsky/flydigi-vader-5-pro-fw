@@ -11,7 +11,6 @@
 VmStore vm_volume;
 
 enum {
-    MAX_PARTITION_BYTES = 16384,
     /* A partition of this size is erased by sectors even if pages are possible. */
     SECTOR_PARTITION_BYTES = 8192,
     COLLECT_PERCENT = 80
@@ -141,8 +140,6 @@ static int open_vm(uint32_t start, unsigned size, bool small_pages)
         return 0;
     }
     vm->small_pages = small_pages;
-    if (size >= SECTOR_PARTITION_BYTES)
-        vm->small_pages = 0;
     memset(vm->offsets, 0, sizeof vm->offsets);
     unsigned bank_size = size / 2;
     vm->banks[0].size = bank_size;
@@ -169,10 +166,18 @@ static VmPartition read_partition(void)
 int vm_start(void)
 {
     VmPartition partition = read_partition();
-    unsigned size = partition.size;
-    if (size > MAX_PARTITION_BYTES)
-        size = MAX_PARTITION_BYTES;
-    return open_vm(partition.start, size, partition.alignment == ERASE_BY_PAGE);
+    /* Record offsets are relative to a bank and fit in 16 bits. */
+    unsigned limit = (unsigned)vm_max_size_config;
+    if (!limit || limit > 2 * (UINT16_MAX + 1u))
+        return VM_CLOSED;
+    unsigned size = partition.size < limit ? partition.size : limit;
+    bool pages = partition.alignment == ERASE_BY_PAGE && size < SECTOR_PARTITION_BYTES;
+    /* Keep the loader's original geometry. A board that shortens the partition
+     * must leave a whole number of erase units in each bank. */
+    unsigned unit = pages ? FLASH_PAGE_BYTES : FLASH_SECTOR_BYTES;
+    if (size < partition.size && size % (2 * unit))
+        return VM_CLOSED;
+    return open_vm(partition.start, size, pages);
 }
 
 int vm_accept(uint16_t key)

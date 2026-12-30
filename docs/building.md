@@ -95,7 +95,12 @@ Set `APP` relative to `si/` for a project outside `apps/`. Build the
 [monitor](../si/tests/link/minimal/) with
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 Each application supplies `btif_table` to select its Bluetooth configuration
-slots. Use `{{0, 0}}` if the board reserves none.
+slots. Use `{{0, 0}}` if the board reserves none. Define
+`const int vm_max_size_config` in bytes for both VM banks combined. When
+shortening a partition, align each bank to the flash erase unit. Keep
+SI's 16 KiB limit and 128 keys when updating the SDK. The
+[Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
+selects 64 KiB and 256 keys.
 
 For a standalone build keep `si/` and `tools/toolchain.env` together.
 `make -C si` skips the repository's `local.mk`. For a custom installation,

@@ -14,6 +14,7 @@ APP_CREATE, APP_START = 0, 1
 
 class MonitorBoard(SdBoot, Contexts):
     split_startup = False
+    vm_size = 16384
 
     def mmio(self, address, width, write, value):
         # Plain BR23 registers, with immediate oscillator settling and debug unlock.
@@ -60,6 +61,10 @@ def test_minimal(elf, binary):
     require(board.read(at("readings", "system_hz"), "I") == (96000000,), "Monitor system clock")
     require(board.read(at("readings", "start_status"), "i") == (0,), "Monitor start result")
 
+    require(board.read(at("spi_flash", "state.partition.size"), "I") == (board.vm_size,),
+            "Monitor VM partition")
+    require(board.read(at("vm_volume", "state.banks[0].size"), "I") == (4096,),
+            "Monitor limits VM to two 4 KiB banks")
     require(not any(board.call("btif_eara_check_id", key) for key in range(100, 128)),
             "Monitor reserves no BTIF slots")
 

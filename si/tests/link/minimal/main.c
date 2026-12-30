@@ -1,4 +1,4 @@
-/* A BR23 application with no gamepad, transport or storage policy. */
+/* A BR23 monitor with no gamepad or transport. */
 #include "driver/boot.h"
 #include "driver/charger.h"
 #include "driver/clock.h"
@@ -7,6 +7,7 @@
 #include "system/app_core.h"
 #include "system/syscfg_id.h"
 
+const int vm_max_size_config = 8 * 1024;
 const struct btif_item btif_table[] = {{0, 0}};
 
 const ClockConfig board_clocks = {.crystal_hz = 24000000, .system_hz = 96000000};

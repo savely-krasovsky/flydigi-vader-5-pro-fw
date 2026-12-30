@@ -1,8 +1,10 @@
 #include "user_cfg.h"
+#include "app_config.h"
 #include "records.h"
 #include "base/state.h"
 #include "btctrler/bytes.h"
 #include "btctrler/radio_setup.h"
+#include "driver/boot.h"
 #include "driver/random.h"
 #include <stddef.h>
 #include <string.h>
@@ -18,6 +20,7 @@ _Static_assert(CFG_BT_NAME == 101 && CFG_BT_MAC_ADDR == 102 && CFG_BT_FRE_OFFSET
                    CFG_LRC_ID == 607,
                "SI configuration IDs");
 
+const int vm_max_size_config = VM_MAX_SIZE_CONFIG;
 const struct btif_item btif_table[] = {{CFG_BT_MAC_ADDR, 6}, {CFG_BT_FRE_OFFSET, 6}, {0, 0}};
 
 typedef struct {
