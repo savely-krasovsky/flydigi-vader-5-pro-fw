@@ -66,7 +66,7 @@ static void radio_prepare(void)
     BT_RADIO_CONTROL |= RADIO_SETUP;
     radio_modem_start();
     radio_analog_start();
-    uint8_t bank = radio_scan_banks(CALIBRATION_MHZ);
+    uint8_t bank = bta_pll_bank_scan(CALIBRATION_MHZ);
     WIRELESS_ANALOG[ANALOG_BANK] = 0x6526 | (((unsigned)bank & BANK_MASK) << BANK_SHIFT);
     WIRELESS_ANALOG[ANALOG_TUNE] = 0x019c0377;
     WIRELESS_ANALOG[13] = 0x255555;

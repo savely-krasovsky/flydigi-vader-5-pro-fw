@@ -67,7 +67,8 @@ $(SOUNDBOX_RF): $(DRIVER_OUT)/%.bc: $(SOUNDBOX_LIB)/btctrler.a
 	$(BIN)ar p $< $*.o > $@
 
 SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
-                 get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal
+                 get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal \
+                 bta_pll_bank_scan
 $(DRIVER_OUT)/br23_setup.o: compat/br23_setup.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
 $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SOUNDBOX_RF)
@@ -86,7 +87,7 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SO
 # Leave the installed controller archive intact when substituting the RF and analog drivers.
 $(DRIVER_OUT)/btctrler.a: $(BT_ROOT)/btctrler.a $(DRIVER_OUT)/.patched
 	install -m644 $< $@
-	$(BIN)ar d $@ rf.o analog.o
+	$(BIN)ar d $@ rf.o analog.o radio_scan.o
 
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \

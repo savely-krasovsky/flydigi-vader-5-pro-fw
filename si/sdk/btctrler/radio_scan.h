@@ -3,6 +3,6 @@
 
 #include <stdint.h>
 
-uint8_t radio_scan_banks(unsigned frequency_mhz);
+uint8_t bta_pll_bank_scan(unsigned frequency_mhz);
 
 #endif

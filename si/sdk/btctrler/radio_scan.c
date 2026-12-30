@@ -108,7 +108,7 @@ static void measure_banks(void)
     }
 }
 
-uint8_t radio_scan_banks(unsigned frequency_mhz)
+uint8_t bta_pll_bank_scan(unsigned frequency_mhz)
 {
     WIRELESS_ANALOG[ANALOG_BANK] = 0x0dd527fd;
     WIRELESS_ANALOG[ANALOG_TUNE] = 0xd177;
