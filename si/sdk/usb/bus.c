@@ -42,10 +42,3 @@ void usb_setup_init(uint8_t port, void *storage)
     usb_state.workspace->device.state = USB_DEFAULT;
     usb_configuration(port, usb_state.workspace->data);
 }
-
-void usb_clear_handlers(uint8_t port)
-{
-    unsigned first = port * (USB_ENDPOINTS + 1);
-    memset((void *)(usb_state.rx + first), 0, sizeof usb_state.rx);
-    memset((void *)(usb_state.tx_done + first), 0, sizeof usb_state.tx_done);
-}

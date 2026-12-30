@@ -1,15 +1,58 @@
 --- a/apps/common/usb/usb_config.c
 +++ b/apps/common/usb/usb_config.c
-@@ -184,8 +184,10 @@
-     request_irq(IRQ_USB_SOF_IDX, priority, usb0_sof_isr, cpu_id);
- }
-+/* The SI interrupt dispatcher owns both callback tables. */
-+extern void usb_clear_handlers(usb_dev port);
-+
- u32 usb_config(const usb_dev usb_id)
- {
--    memset(usb_interrupt_rx[usb_id], 0, sizeof(usb_interrupt_rx[usb_id]));
--    memset(usb_interrupt_tx[usb_id], 0, sizeof(usb_interrupt_tx[usb_id]));
-+    usb_clear_handlers(usb_id);
+@@ -5,4 +5,5 @@
+ #include "gpio.h"
+ #include "app_config.h"
++#include "usb/config.h"
+ #define LOG_TAG_CONST       USB
+ #define LOG_TAG             "[USB]"
+@@ -25,6 +26,6 @@
+ #define     MAX_EP_TX   5
+ #define     MAX_EP_RX   5
+-static usb_interrupt usb_interrupt_tx[USB_MAX_HW_NUM][MAX_EP_TX];// SEC(.usb_g_bss);
+-static usb_interrupt usb_interrupt_rx[USB_MAX_HW_NUM][MAX_EP_RX];// SEC(.usb_h_bss);
++static UsbCompletion usb_interrupt_tx[USB_MAX_HW_NUM][MAX_EP_TX];// SEC(.usb_g_bss);
++static UsbCompletion usb_interrupt_rx[USB_MAX_HW_NUM][MAX_EP_RX];// SEC(.usb_h_bss);
+ /* const u32 ENABLE_HID_CLASS          = 1;
+ const u32 ENABLE_MIC_CLASS          = 1;
+@@ -105,31 +106,10 @@
+     usb_read_intr(usb_id, &intr_usb, &intr_tx, &intr_rx);
+     usb_read_intre(usb_id, &intr_usbe, &intr_txe, &intr_rxe);
+-    struct usb_device_t *usb_device = usb_id2device(usb_id);
+-
+     intr_usb &= intr_usbe;
+     intr_tx &= intr_txe;
+     intr_rx &= intr_rxe;
 
-     log_debug("zalloc: usb_config_var[%d] = %x\n", usb_id, usb_config_var[usb_id]);
+-    if (intr_usb & INTRUSB_SUSPEND) {
+-        log_error("usb suspend");
+-        usb_sie_close(usb_id);
+-    }
+-    if (intr_usb & INTRUSB_RESET_BABBLE) {
+-        log_error("usb reset");
+-        usb_reset_interface(usb_device);
+-    }
+-    if (intr_usb & INTRUSB_RESUME) {
+-        log_error("usb resume");
+-    }
+-
+-    if (intr_tx & BIT(0)) {
+-        if (usb_interrupt_rx[usb_id][0]) {
+-            usb_interrupt_rx[usb_id][0](usb_device, 0);
+-        } else {
+-#if TCFG_PC_ENABLE
+-            usb_control_transfer(usb_device);
+-#endif
+-        }
+-    }
++    /* SI handles bus transitions before EP0 and data completions. */
++    struct UsbDevice *usb_device = usb_control_irq(intr_usb, intr_tx);
+
+     for (int i = 1; i < MAX_EP_TX; i++) {
+@@ -167,5 +147,5 @@
+
+ __attribute__((always_inline_when_const_args))
+-u32 usb_g_set_intr_hander(const usb_dev usb_id, u32 ep, usb_interrupt hander)
++u32 usb_set_completion(const usb_dev usb_id, u32 ep, UsbCompletion hander)
+ {
+     if (ep & USB_DIR_IN) {

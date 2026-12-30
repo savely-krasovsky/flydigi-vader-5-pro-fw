@@ -47,7 +47,7 @@ USB_FLAGS := -isystem "$(USB_INC)" -isystem "$(USB_INC)/system/generic" -isystem
              -isystem "$(USB_INC)/driver/device" -isystem "$(SDK_PATH)/apps/common/usb" \
              -DCONFIG_RELEASE_ENABLE -DCONFIG_FREE_RTOS_ENABLE -DTCFG_PC_ENABLE=1
 $(DRIVER_OUT)/usb_config.o: $(DRIVER_OUT)/apps/common/usb/usb_config.c
-	$(BR23_CC) -I$(APP)/include $(USB_FLAGS) -include usb_common_def.h -c $< -o $@
+	$(BR23_CC) -I$(APP)/include $(USB_FLAGS) -idirafter $(PLATFORM) -include usb_common_def.h -c $< -o $@
 $(DRIVER_OUT)/br23_usb.o: compat/br23_usb.c
 	$(PORT_CC) $(USB_FLAGS) -c $< -o $@
 $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c

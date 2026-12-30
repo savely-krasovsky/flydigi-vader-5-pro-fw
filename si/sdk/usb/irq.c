@@ -2,6 +2,7 @@
 #include "driver/p33.h"
 #include "driver/usb.h"
 #include "usb/bus.h"
+#include "usb/config.h"
 #include "usb/control.h"
 #include "usb/request.h"
 #include "usb/usb_state.h"
@@ -123,31 +124,21 @@ static void bus_events(UsbDevice *device, unsigned events)
     }
 }
 
-INTERRUPT void usb_irq(void)
+UsbDevice *usb_control_irq(unsigned events, unsigned tx)
 {
-    /* Drain pending stores before reading the controller status. */
-    __asm__ volatile("ssync;");
-    UsbInterrupts pending = usb_pending_events();
-    UsbInterrupts enabled = usb_enabled_events();
-    unsigned bus = pending.bus & enabled.bus;
-    unsigned tx = pending.tx & enabled.tx;
-    unsigned rx = pending.rx & enabled.rx;
     /* Latched completions retain the device offset even when shutdown
      * has cleared the workspace. EP0 checks the active port separately. */
     UsbWorkspace *workspace = usb_state.workspace;
     UsbDevice *device =
         workspace ? &workspace->device : (UsbDevice *)offsetof(UsbWorkspace, device);
     usb_phy_enable_io();
-    bus_events(device, bus);
+    bus_events(device, events);
     if ((tx & 1) && usb_state.workspace)
         control_irq(device);
-    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
-        if ((tx & (1u << endpoint)) && usb_state.tx_done[endpoint])
-            usb_state.tx_done[endpoint](device, endpoint);
-    }
-    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
-        if ((rx & (1u << endpoint)) && usb_state.rx[endpoint])
-            usb_state.rx[endpoint](device, endpoint);
-    }
-    __builtin_pi32v2_csync();
+    return device;
+}
+
+INTERRUPT void usb_irq(void)
+{
+    usb_isr(0);
 }

@@ -117,9 +117,9 @@ make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
 ```
 
 The build checks and patches copies under `OUT/tests/soundbox`. It runs the
-same gamepad with Soundbox SPI, port wake, ADC, charge, USB allocation, logging
-and crystal setup (including the RF setter). The OS and Bluetooth stack stay
-with SI. Use this image in the emulator only. SI keeps the internal charger
+gamepad with Soundbox SPI, port wake, ADC, charge, USB allocation and interrupts,
+logging and crystal setup (including the RF setter). SI supplies the OS and
+Bluetooth stack. Use this image in the emulator only. SI keeps the internal charger
 off and uses a different ADC channel encoding, so rebuild ADC clients too.
 
 To pin new archives, update `F5_BR23_URL` and both hashes in

@@ -28,10 +28,6 @@ enum { USB_EVENT_SUSPEND = 1, USB_EVENT_RESUME = 2, USB_EVENT_RESET = 4 };
 /* USB_POWER */
 enum { USB_ENABLE_SUSPEND = 1 };
 
-typedef struct {
-    unsigned bus, tx, rx;
-} UsbInterrupts;
-
 void usb_phy_start(void);
 void usb_phy_stop(void);
 void usb_phy_disconnect(void);
@@ -64,8 +60,8 @@ void usb_disable_tx(int endpoint);
 void usb_enable_rx(unsigned endpoint);
 void usb_disable_rx(int endpoint);
 
-UsbInterrupts usb_pending_events(void);
-UsbInterrupts usb_enabled_events(void);
+void usb_read_intr(uint8_t port, unsigned *bus, unsigned *tx, unsigned *rx);
+void usb_read_intre(uint8_t port, unsigned *bus, unsigned *tx, unsigned *rx);
 
 unsigned usb_tx_status(unsigned endpoint);
 unsigned usb_rx_count(unsigned endpoint);

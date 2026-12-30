@@ -251,24 +251,25 @@ void usb_disable_rx(int endpoint)
     update_interrupt(USB_INTRRXE, endpoint, false);
 }
 
-static UsbInterrupts read_events(unsigned bus, unsigned tx, unsigned rx)
+static void read_events(unsigned bus, unsigned tx, unsigned rx, unsigned *bus_flags,
+                        unsigned *tx_flags, unsigned *rx_flags)
 {
-    UsbInterrupts flags;
     critical_enter();
-    flags.bus = usb_read(bus);
-    flags.tx = read_pair(tx);
-    flags.rx = read_pair(rx);
+    *bus_flags = usb_read(bus);
+    *tx_flags = read_pair(tx);
+    *rx_flags = read_pair(rx);
     interrupt_unlock();
-    return flags;
 }
 
 /* Read the latched events before sampling the interrupt enable masks. */
-UsbInterrupts usb_pending_events(void)
+void usb_read_intr(uint8_t port, unsigned *bus, unsigned *tx, unsigned *rx)
 {
-    return read_events(USB_INTRUSB, USB_INTRTX, USB_INTRRX);
+    (void)port;
+    read_events(USB_INTRUSB, USB_INTRTX, USB_INTRRX, bus, tx, rx);
 }
 
-UsbInterrupts usb_enabled_events(void)
+void usb_read_intre(uint8_t port, unsigned *bus, unsigned *tx, unsigned *rx)
 {
-    return read_events(USB_INTRUSBE, USB_INTRTXE, USB_INTRRXE);
+    (void)port;
+    read_events(USB_INTRUSBE, USB_INTRTXE, USB_INTRRXE, bus, tx, rx);
 }
