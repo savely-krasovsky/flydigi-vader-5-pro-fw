@@ -126,12 +126,12 @@ static void read_peer_lengths(LeDataLength *limits, const uint8_t *fields)
 static void receive_offset(LeLink *link, const uint8_t *data)
 {
     int32_t delta = (int32_t)bt_load32(data);
-    if (radio_calibrated())
+    if (get_bt_osc_offset_flag())
         return;
     /* The save flag refers to the existing offset, before this adjustment. */
     if (data[4])
         radio_save_offset();
-    radio_adjust_offset(delta);
+    bt_osc_offset_set(delta);
     le_update_compensation(link->slot);
     le_control_pdu(link, LL_OFFSET_ACK, NULL);
 }
@@ -208,7 +208,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             le_length_changed(link);
             break;
         case LL_CALIBRATION_REQ: {
-            unsigned status = radio_calibrated() == 0 ? 0 : 255;
+            unsigned status = get_bt_osc_offset_flag() == 0 ? 0 : 255;
             hci_event(HCI_EVENT_TEST_CONNECTION, "11", 1, 1);
             le_control_pdu(link, LL_CALIBRATION_RSP, "111", status, status, 6);
             break;

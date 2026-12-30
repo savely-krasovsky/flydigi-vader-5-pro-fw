@@ -59,35 +59,40 @@ $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c
 	cd $(DRIVER_OUT) && $(BOARD_CC) -Werror -flto -fno-common -ffunction-sections -fdata-sections \
 	    -I$(abspath $(APP))/include $(BR23_CPU) $(BR23_OBJECT)
 
-# Keep the BR23 setup, its early oscillator callback and the three RF setters.
-SETUP_EXPORTS := -u __initcall_app_chip_set_osc_cap -u bt_set_osc_cap -u bt_max_pwr_set -u bt_pll_para
+# Linking the entire RF module with the installed controller would pull in
+# another scheduler. Retain only the BR23 setup and the radio API SI uses.
+SOUNDBOX_LIB := $(DRIVER_OUT)/include_lib/liba/br23
+SOUNDBOX_RF := $(addprefix $(DRIVER_OUT)/,RF.bc analog.bc)
+$(SOUNDBOX_RF): $(DRIVER_OUT)/%.bc: $(SOUNDBOX_LIB)/btctrler.a
+	$(BIN)ar p $< $*.o > $@
+
+SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
+                 get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal
 $(DRIVER_OUT)/br23_setup.o: compat/br23_setup.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
-$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
+$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SOUNDBOX_RF)
 	$(BR23_BUILD) -flto -I$(abspath $(APP))/include $(BR23_CPU) \
 	    -include $(abspath $(APP))/board/br23/board_config.h \
 	    -isystem "$(BR23_INC)/btctrler" -isystem "$(SDK_PATH)/apps/common/usb" \
 	    -isystem "$(SDK_PATH)/apps/config/include" -DPOWER_LDO15=PWR_LDO15 \
 	    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard \
 	    $(BR23_SOURCE) -o $(abspath $(@D))/setup.bc
-	$(BIN)ar p "$(SDK_PATH)/include_lib/liba/br23/btctrler.a" RF.o > $(@D)/RF.bc
-	@echo "d248abeeb6eb40f1a6651efb6e7715c57a505d7b2f5625521fd3eef39ba46585  $(@D)/RF.bc" | sha256sum -c -
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf $(SETUP_EXPORTS) -e setup_arch \
-	    -o $(@D)/setup.elf $(@D)/setup.bc $(@D)/RF.bc $(@D)/debug.o \
+	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf $(addprefix -u,$(SETUP_EXPORTS)) -e setup_arch \
+	    -o $(@D)/setup.elf $(@D)/setup.bc $(SOUNDBOX_RF) $(@D)/debug.o \
 	    $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
-	$(BIN)ld -r --gc-sections -u setup_arch $(SETUP_EXPORTS) -o $@ $(@D)/setup.lto.o
+	$(BIN)ld -r --gc-sections -u setup_arch $(addprefix -u,$(SETUP_EXPORTS)) -o $@ $(@D)/setup.lto.o
 
-# Leave the installed controller archive intact when substituting RF.o.
+# Leave the installed controller archive intact when substituting the RF and analog drivers.
 $(DRIVER_OUT)/btctrler.a: $(BT_ROOT)/btctrler.a $(DRIVER_OUT)/.patched
 	install -m644 $< $@
-	$(BIN)ar d $@ rf.o
+	$(BIN)ar d $@ rf.o analog.o
 
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
                  port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o $(OUT)/sdk/system/version.o
 BR23_REPLACED += $(OUT)/sdk/cpu/br23/hwi.o $(OUT)/sdk/kernel/list.o
-BR23_SYSTEM := $(DRIVER_OUT)/include_lib/liba/br23/system.a
+BR23_SYSTEM := $(SOUNDBOX_LIB)/system.a
 BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o \
                 charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o version.o)
 $(BR23_DRIVERS) $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/.patched

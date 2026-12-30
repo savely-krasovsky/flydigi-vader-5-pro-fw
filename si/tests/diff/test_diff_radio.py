@@ -59,7 +59,7 @@ def test_radio(elf, app):
     for cpu in pair.both:
         cpu.store(at("rf", "bank_limit"), bytes(range(0, 248, 8))+b"\x16")
     for n in (*range(256), 0xFFFFFFFF):
-        pair.call("radio_pll_bank", n, result=True)
+        pair.call("get_bta_pll_bank", n, result=True)
         if n <= 11 or n >= 255:
             pair.call("radio_tx_power", n, result=True)
             pair.call("radio_tx_settings", n, result=True)
@@ -95,9 +95,9 @@ def test_radio(elf, app):
                         f"Oscillator restore: {cpu.offset_updates} != {updates}")
             state = factory.read(at("rf", "oscillator_offset"), "hB")
             require(state == (expected, int(valid)), "Offset and flag")
-            pair.call("radio_calibrated", result=True)
-            for delta in (1, -3, 32767, -32768):
-                pair.call("radio_adjust_offset", delta & 0xFFFFFFFF)
+            pair.call("get_bt_osc_offset_flag", result=True)
+            for delta in (1, -3, 32767, -32768, -0x80000000, 0x7fffffff):
+                pair.call("bt_osc_offset_set", delta & 0xFFFFFFFF)
                 pair.call("radio_save_offset")
                 if valid:
                     require(not factory.events, "Stored calibration changed")

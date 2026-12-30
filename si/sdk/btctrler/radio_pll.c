@@ -37,7 +37,7 @@ void radio_pll_start(void)
 {
     BT_PLL_BASE = (uintptr_t)rf.pll;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        unsigned bank = radio_pll_bank(i + RADIO_TUNE_BASE);
+        unsigned bank = get_bta_pll_bank(i + RADIO_TUNE_BASE);
         int32_t fraction = pll_fraction[i];
         unsigned divider = pll_integer[i];
         if (fraction < FRACTION_QUARTER || fraction >= FRACTION_HALF + FRACTION_QUARTER) {
@@ -66,7 +66,7 @@ void radio_pll_carrier(void)
     BT_MODEM->tx_dc |= CARRIER_DC << TX_DC_Q_SHIFT;
     BT_MODEM->modulation = 0;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = radio_pll_bank(i + RADIO_TUNE_BASE)
+        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = get_bta_pll_bank(i + RADIO_TUNE_BASE)
                                                           << PLL_BANK_SHIFT;
         int32_t fraction = pll_fraction[i] - PLL_FRACTION(0);
         rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =

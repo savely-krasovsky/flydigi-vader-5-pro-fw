@@ -56,7 +56,7 @@ def test_exchange(elf, app):
     for value in (0, 1, 0x7fff, 0xFFFF):
         for cpu in pair.both:
             cpu.regs[TRIM] = 0xFFF80000 | value << 13
-        trim = pair.call("radio_read_trim", result=True)
+        trim = pair.call("read_bt_osc_internal", result=True)
         require(trim == value & 63, "Analog trim")
     unused = pair.factory.load(at("classic_exchange", "frequencies[0][79]"), 1)
     for zero_based in range(256):

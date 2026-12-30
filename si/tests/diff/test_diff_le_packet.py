@@ -159,8 +159,8 @@ def test_calibration(elf, app):
                 (-100 if calibrated else -66,), "Offset adjustment")
     for cpu in pair.both:
         cpu.write(at("rf", "oscillator_offset"), "hB", -100, 0)
-        cpu.hook("radio_calibrated", cpu.sample_calibration)
-        cpu.hook("radio_adjust_offset", cpu.record_adjustment)
+        cpu.hook("get_bt_osc_offset_flag", cpu.sample_calibration)
+        cpu.hook("bt_osc_offset_set", cpu.record_adjustment)
     events = receive(pair, link, pack("<BIB", 0x49, 0x89ABCDEF, 0))
     require(events == [("write", 110, record), ("adjust", 0x89ABCDEF)], "Offset snapshot")
     reply(pair, b"\x50")

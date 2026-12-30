@@ -119,7 +119,7 @@ uint8_t radio_scan_banks(unsigned frequency_mhz)
 
     uint8_t code = RADIO_TUNE_BASE + frequency_mhz - RADIO_BAND_START_MHZ;
     PLL_TUNE(code);
-    uint8_t bank = radio_pll_bank(code);
+    uint8_t bank = get_bta_pll_bank(code);
     PLL_SELECT(bank);
     ANALOG_DEBUG("PLL selected %u", bank);
     WIRELESS_ANALOG[ANALOG_SCAN] &= ~SCAN_ENABLE;

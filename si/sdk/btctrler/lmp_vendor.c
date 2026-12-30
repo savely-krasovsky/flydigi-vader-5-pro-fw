@@ -33,7 +33,7 @@ static void offset_result(LmpConnection *connection, const uint8_t *payload)
 {
     if (!payload[0] && connection->capability) {
         connection->capability = 0;
-        lmp_emit_event(HCI_EVENT_RADIO_TRIM, word_field, radio_read_trim());
+        lmp_emit_event(HCI_EVENT_RADIO_TRIM, word_field, read_bt_osc_internal());
     }
     /* Recheck status after the trim notification. A successful
      * save leaves calibration active until a nonzero status. */
@@ -47,7 +47,7 @@ static void offset_result(LmpConnection *connection, const uint8_t *payload)
 static void adjust_offset(LmpConnection *connection, const uint8_t *payload)
 {
     enum { ALREADY_CALIBRATED = 43 };
-    if (radio_calibrated()) {
+    if (get_bt_osc_offset_flag()) {
         lmp_response(connection, "b05", LMP_ESCAPE_VENDOR, LMP_VENDOR_REJECTED,
                      LMP_ESCAPE_VENDOR >> 1, LMP_VENDOR_ADJUST_OFFSET, ALREADY_CALIBRATED);
         return;
@@ -57,7 +57,7 @@ static void adjust_offset(LmpConnection *connection, const uint8_t *payload)
     int32_t delta =
         (int32_t)((uint32_t)payload[3] << 24 | payload[2] << 16 | payload[1] << 8 | payload[0]);
     lmp_calibrating = 1;
-    radio_adjust_offset(delta);
+    bt_osc_offset_set(delta);
     radio_frame_calibrate(connection->link->frame);
     accept(connection, LMP_VENDOR_ADJUST_OFFSET);
 }
@@ -65,7 +65,7 @@ static void adjust_offset(LmpConnection *connection, const uint8_t *payload)
 static void self_test(LmpConnection *connection)
 {
     enum { CALIBRATED = 255, NAME_LENGTH = 6 };
-    unsigned calibrated = radio_calibrated() == 0 ? 0 : CALIBRATED;
+    unsigned calibrated = get_bt_osc_offset_flag() == 0 ? 0 : CALIBRATED;
     lmp_response(connection, self_test_fields, LMP_ESCAPE_VENDOR, LMP_VENDOR_SELF_TEST_RESPONSE,
                  calibrated, calibrated, self_test_name, NAME_LENGTH);
 }

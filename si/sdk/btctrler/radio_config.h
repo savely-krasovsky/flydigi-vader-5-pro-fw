@@ -63,11 +63,11 @@ void bt_pll_para(uint32_t osc, uint32_t sys, uint8_t low_power, uint8_t xosc);
  * in unsigned arithmetic before the signed division. */
 #define RADIO_PLL_CORRECTION(offset) ((int32_t)((0u - (uint16_t)(offset)) << 20) / 24000)
 
-uint8_t radio_pll_bank(uint8_t frequency);
-uint8_t radio_calibrated(void);
-void radio_adjust_offset(int delta);
+uint8_t get_bta_pll_bank(uint8_t frequency);
+uint8_t get_bt_osc_offset_flag(void);
+void bt_osc_offset_set(int32_t delta);
 void radio_save_offset(void);
-unsigned radio_read_trim(void);
+uint32_t read_bt_osc_internal(void);
 unsigned radio_next_slot(void);
 
 #endif
