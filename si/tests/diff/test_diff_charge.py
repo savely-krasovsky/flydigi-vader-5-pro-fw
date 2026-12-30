@@ -258,10 +258,10 @@ def test_restart_during_charge(elf, app):
             cpu.prepare([sample] * 20, 5)
         pair.call("charger_start", 0, BOARD_CHARGER, result=True, budget=30000)
 
-    def poll(count, events=()):
+    def poll(count, events=(), *, sample=3):
         for _ in range(count):
             for cpu in pair.both:
-                cpu.sample(3)  # Both comparators high.
+                cpu.sample(sample)
                 poll_charge(cpu)
                 require(cpu.events == [("charge", code) for code in events], "Charger event order")
             pair.check("charge across restart")
@@ -294,6 +294,22 @@ def test_restart_during_charge(elf, app):
     require(pair.factory.read(indicator, "B") == (0,), "Wait for a stable input")
     poll(1)
     require(pair.factory.read(indicator, "B") == (1,), "Restore indicator")
+
+    # First lose the battery comparator (KEEP), then 5 V (CLOSE, OFF).
+    # Restart one sample before each transition and again at the same
+    # threshold with that state already latched. Only the first posts events.
+    for sample, delay, events in ((1, 50, (3,)), (0, 110, (1, 5))):
+        for expected in (events, ()):
+            poll(1, sample=sample)  # Collect the cancelled input timer.
+            pair.call("sub_wakeup_isr")
+            poll(delay, sample=sample)
+            handle = pair.factory.read(INPUT_TIMER, "I")
+            start(0)
+            require(handle[0] and pair.factory.read(INPUT_TIMER, "I") == handle,
+                    "Preserve input timer across restart")
+            poll(1, expected, sample=sample)
+            require(pair.factory.read(INPUT_TIMER, "I") == (0,), "Stop at the last sample")
+            require(pair.factory.read(ONLINE, "B") == (sample,), "Stable supply after restart")
     return pair.results()
 
 
