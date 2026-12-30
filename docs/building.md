@@ -117,9 +117,10 @@ make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
 ```
 
 The build checks and patches copies under `OUT/tests/soundbox`. It links the
-gamepad with Soundbox startup, crystal setup, SPI, port wake, ADC, charge,
-USB allocation and interrupts, and logging. SI supplies the OS and Bluetooth
-stack. The only controller code taken from Soundbox is the RF crystal setter.
+gamepad with Soundbox startup, library version checks, crystal setup, SPI,
+port wake, ADC, charge, USB allocation and interrupts, and logging. SI supplies
+the OS and Bluetooth stack. The only controller code taken from Soundbox is
+the RF crystal setter.
 
 Use this image in the emulator only. SI keeps the internal charger off.
 Rebuild ADC clients after the channel encoding change. The boot adapter uses

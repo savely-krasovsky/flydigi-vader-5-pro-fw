@@ -77,10 +77,15 @@ class BoardStartup(Startup, BootPort):
 
     def setup_board(self):
         self.boot()
+        startup = []
+        self.observe_call("app_version_check", lambda *_: startup.append("version"))
+        self.observe_call("sdfile_version", lambda flag, *_: startup.append(("sdfile", flag)))
+        self.observe_call("radio_defaults", lambda *_: startup.append("radio"))
         self.call_stack = self.cpu.get_reg("sp")
         end = stage(self, ADC_SETUP)
         self.cpu.add_breakpoint(end)
         require(self.resume(self.cpu.pc, 900000, (end,)) == end, "Board setup")
+        require(startup == ["version", ("sdfile", 1), "radio"], "Check SDFILE before early services")
         check_frame(self, self.call_stack, "Core board frame")
         for line, name in ((34, "sleep_clients_irq"), (35, "sleep_system_irq")):
             require(self.read(VECTORS+4*line, "I") == (self.symbols[name],), name)

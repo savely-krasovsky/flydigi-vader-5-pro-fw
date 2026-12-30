@@ -58,6 +58,8 @@ $(DRIVER_OUT)/usb_config.o: $(DRIVER_OUT)/apps/common/usb/usb_config.c
 	    -include usb_common_def.h $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_usb.o: compat/br23_usb.c
 	$(PORT_CC) $(USB_FLAGS) -c $< -o $@
+$(DRIVER_OUT)/version.o: $(DRIVER_OUT)/apps/soundbox/version.c
+	$(BR23_BUILD) -I$(abspath $(APP))/include $(BR23_CPU) -DCONFIG_RELEASE_ENABLE $(BR23_OBJECT)
 $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c
 	cd $(DRIVER_OUT) && $(BOARD_CC) -Werror -flto -fno-common -ffunction-sections -fdata-sections \
 	    -I$(abspath $(APP))/include $(BR23_CPU) $(BR23_OBJECT)
@@ -86,9 +88,9 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
 
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
-                 port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o
+                 port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o $(OUT)/sdk/system/version.o
 BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o br23_adc.o \
-                charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o)
+                charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o version.o)
 $(BR23_DRIVERS) $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/.patched
 BR23_BASE := $(filter-out $(BR23_REPLACED),$(PLATFORM_OBJECTS))
 DRIVER_PLATFORM := $(subst $(OUT)/sdk/cpu/br23/osc_cap.o,$(DRIVER_OUT)/setup.o,$(BR23_BASE)) \
