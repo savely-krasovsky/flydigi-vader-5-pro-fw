@@ -5,9 +5,8 @@ from files import entry, header
 from machine import require
 from storage import BUFFER, Storage
 from test_diff_storage import StoragePair, WINDOWS
-from vfs import MOUNTS, bind_mounts
+from vfs import IMAGE, MOUNTS, bind_mounts
 
-IMAGE = at("sd_image")
 MAPPED, PHYSICAL = 0x1FC0000, 0xC0000
 RESOURCES = MAPPED+0x4000
 BTIF, CONFIG = MAPPED+0x1000, MAPPED+0x2000
@@ -54,7 +53,7 @@ def setup(elf, app):
                                   (ROOT, 256), (BUFFER, 8192), (MAPPED, 0x8000),
                                   (at("heap_end"), 12), (at("free_list"), 8),
                                   (at("bin_cfg"), size("bin_cfg"))), FilePort)
-    mount = pair.call("file_mount", 0, ROOT, TYPE, 0, 0, result=True, budget=30000)
+    mount = pair.call("mount", 0, ROOT, TYPE, 0, 0, result=True, budget=30000)
     require(mount and pair.factory.read(mount + field("Mount.active"), "BB") == (1, 2),
             "Two volumes")
     require(bind_mounts(pair) == (mount,), "SDFILE mount")
@@ -81,11 +80,11 @@ def test_vfs(elf, app):
     for cpu in pair.both:
         cpu.store(PATH, b"unknown\0")
     head = pair.factory.read(MOUNTS, "II")
-    require(not pair.call("file_mount", 0, ROOT, PATH, 0, 0, result=True,
+    require(not pair.call("mount", 0, ROOT, PATH, 0, 0, result=True,
                           budget=30000), "Unregistered file system")
     require(pair.factory.read(MOUNTS, "II") == head, "Failed mount preserves the volume list")
     available = pair.factory.read(at("heap_available"), "I")
-    require(not pair.call("file_mount", PATH, ROOT, TYPE, 0, 0, result=True),
+    require(not pair.call("mount", PATH, ROOT, TYPE, 0, 0, result=True),
             "Unknown backing device")
     require(pair.factory.read(MOUNTS, "II") == head, "Missing device altered mount list")
 

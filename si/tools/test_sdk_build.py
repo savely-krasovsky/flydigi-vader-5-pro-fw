@@ -186,7 +186,7 @@ def check_vendor_headers(root, env):
         out / "sdk/kernel/tick.o": asm / "clock.h",
         out / "sdk/storage/update_flash.o": asm / "wdt.h",
         out / "sdk/kernel/timer_list.o": kit / "include_lib/system/timer.h",
-        out / "sdk/storage/sd_path.o": asm / "crc16.h",
+        out / "sdk/storage/vm.o": asm / "crc16.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/cpu/br23/wake_source.o": asm / "power/p33.h",
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",
@@ -199,9 +199,14 @@ def check_vendor_headers(root, env):
     }
     copy_headers(kit)
     types = kit / "include_lib/system/generic/typedef.h"
-    backend = out / "sdk/storage/vm_write.o"
+    # AC63 changes the VFS layout. Earphone lacks two VM calls. Keep these
+    # backends on their original headers when comparing public interfaces.
+    backends = {
+        out / "sdk/storage/vm_write.o": "system/syscfg_id.h",
+        out / "sdk/storage/sd_path.o": "system/fs/fs.h",
+    }
     command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", "SDK_HEADERS_ONLY=1",
-               f"OUT={out}", *targets, backend]
+               f"OUT={out}", *targets, *backends]
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
     for obj, header in targets.items():
         deps = obj.with_suffix(".d").read_text().split()
@@ -209,11 +214,10 @@ def check_vendor_headers(root, env):
                     str(kit / "include_lib/system/malloc.h")}
         assert required.issubset(deps), (obj, required.difference(deps))
         assert os.fsencode(kit) not in obj.read_bytes(), f"Vendor path in {obj}"
-    # Earphone's VM registry lacks the DMA writer and pointer reader.
-    # Use the header paired with syscfg_api.o, even when comparing other IDs.
-    deps = backend.with_suffix(".d").read_text().split()
-    assert str(SOUNDBOX / "include_lib/system/syscfg_id.h") in deps
-    assert str(kit / "include_lib/system/syscfg_id.h") not in deps
+    for obj, header in backends.items():
+        deps = obj.with_suffix(".d").read_text().split()
+        assert str(SOUNDBOX / "include_lib" / header) in deps
+        assert str(kit / "include_lib" / header) not in deps
     # Earphone omits bluetooth.h. When it is present, only the command table
     # should see the vendor HCI event macros.
     header = Path("include_lib/btstack/bluetooth.h")

@@ -1,40 +1,38 @@
 #include "storage/vfs.h"
-#include "kernel/heap.h"
+#include "system/device/device.h"
 #include "kernel/interrupt.h"
 #include <string.h>
 
-ListHead mounts = {&mounts, &mounts};
+LIST_HEAD(mounts);
 
-Mount *file_mount(const char *device, const char *path, const char *type, unsigned options,
-                  void *argument)
+struct imount *mount(const char *dev_name, const char *path, const char *fs_type, int cache_num,
+                     void *dev_arg)
 {
     struct device *handle = NULL;
-    if (device) {
-        handle = dev_open(device, argument);
+    if (dev_name) {
+        handle = dev_open(dev_name, dev_arg);
         if (!handle)
             return NULL;
     }
-    Mount *mount = zalloc(sizeof *mount);
-    if (!mount)
+    struct imount *point = zalloc(sizeof *point);
+    if (!point)
         return NULL;
-    mount->device.handle = handle;
-    mount->active = 1;
-    critical_enter();
-    mount->references = 1;
-    local_irq_enable();
-    os_mutex_create(&mount->mutex);
-    for (const FileSystem *fs = vfs_ops_begin; fs < vfs_ops_end; ++fs) {
-        if (!strcmp(fs->name, type) && !fs->mount(mount, options)) {
-            mount->fs = fs;
-            mount->path = path;
+    point->dev.fd = handle;
+    point->avaliable = 1;
+    atomic_set(&point->ref, 1);
+    os_mutex_create(&point->mutex);
+    for (struct vfs_operations *fs = vfs_ops_begin; fs < vfs_ops_end; ++fs) {
+        if (!strcmp(fs->fs_type, fs_type) && !fs->mount(point, cache_num)) {
+            point->ops = fs;
+            point->path = path;
             local_irq_disable();
-            list_insert_tail(&mount->link, &mounts);
+            list_add_tail(&point->entry, &mounts);
             local_irq_enable();
-            return mount;
+            return point;
         }
     }
     if (handle)
         dev_close(handle);
-    free(mount);
+    free(point);
     return NULL;
 }

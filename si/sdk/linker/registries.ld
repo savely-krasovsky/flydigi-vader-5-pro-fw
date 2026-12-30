@@ -25,8 +25,7 @@ sys_event_handler_end = .;
 vfs_ops_begin = .;
 KEEP(*(.vfs_operations))
 vfs_ops_end = .;
-ASSERT(sdfile_ops == vfs_ops_begin && vfs_ops_end == vfs_ops_begin + 100,
-       "SDFILE operations table");
+ASSERT(vfs_ops_end - vfs_ops_begin == 100, "SDFILE operations table");
 
 /* Sort the one- and two-digit channel numbers separately. The BR23
  * linker sorts these sections by name even with SORT_BY_INIT_PRIORITY. */

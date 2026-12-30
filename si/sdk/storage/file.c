@@ -1,17 +1,15 @@
-#include "storage/file.h"
-#include "kernel/heap.h"
-#include "kernel/interrupt.h"
 #include "storage/vfs.h"
+#include "kernel/interrupt.h"
 #include <string.h>
 
 enum { NO_DEVICE = -19, INVALID_FILE = -22 };
 
-static Mount *find_mount(const char *path)
+static struct imount *find_mount(const char *path)
 {
     local_irq_disable();
-    for (ListHead *link = mounts.next; link != &mounts; link = link->next) {
-        Mount *mount = (Mount *)((uintptr_t)link - offsetof(Mount, link));
-        if (mount->active && !memcmp(mount->path, path, strlen(mount->path))) {
+    for (struct list_head *link = mounts.next; link != &mounts; link = link->next) {
+        struct imount *mount = list_entry(link, struct imount, entry);
+        if (mount->avaliable && !memcmp(mount->path, path, strlen(mount->path))) {
             local_irq_enable();
             return mount;
         }
@@ -20,18 +18,13 @@ static Mount *find_mount(const char *path)
     return NULL;
 }
 
-void file_release(StorageFile *file)
-{
-    free(file);
-}
-
-static Volume *find_volume(Mount *mount, const char *relative)
+static struct vfs_partition *find_volume(struct imount *mount, const char *relative)
 {
     /* Skip the separator. A longer name that starts with the volume fits too. */
-    for (Volume *volume = &mount->first; volume; volume = volume->next) {
+    for (struct vfs_partition *volume = &mount->part; volume; volume = volume->next) {
         unsigned i = 0;
-        while (volume->name[i] == relative[i + 1]) {
-            if (!volume->name[++i])
+        while (volume->dir[i] == relative[i + 1]) {
+            if (!volume->dir[++i])
                 return volume;
         }
     }
@@ -39,38 +32,35 @@ static Volume *find_volume(Mount *mount, const char *relative)
 }
 
 /* The caller holds the lock of the mount. */
-static StorageFile *open_locked(Mount *mount, const char *path, const char *mode)
+static FILE *open_locked(struct imount *mount, const char *path, const char *mode)
 {
     const char *relative = path + strlen(mount->path);
-    Volume *volume = find_volume(mount, relative);
+    struct vfs_partition *volume = find_volume(mount, relative);
     if (!volume)
         return NULL;
-    StorageFile *file = malloc(sizeof *file);
+    FILE *file = malloc(sizeof(FILE));
     if (!file)
         return NULL;
-    file->mount = mount;
-    file->volume = volume;
-    file->device = &mount->device;
-    FileOpen open = mount->fs->open;
-    if (open && open(file, relative + strlen(volume->name) + 1, mode)) {
-        file_release(file);
+    file->mt = mount;
+    file->part = volume;
+    file->dev = &mount->dev;
+    if (mount->ops->fopen && mount->ops->fopen(file, relative + strlen(volume->dir) + 1, mode)) {
+        free(file);
         return NULL;
     }
-    critical_enter();
-    ++mount->references;
-    local_irq_enable();
+    atomic_inc(&mount->ref);
     return file;
 }
 
-StorageFile *fopen(const char *path, const char *mode)
+FILE *fopen(const char *path, const char *mode)
 {
-    Mount *mount = find_mount(path);
+    struct imount *mount = find_mount(path);
     if (!mount)
         return NULL;
     int result = os_mutex_pend(&mount->mutex, 0);
-    StorageFile *opened = NULL;
-    if (mount->active) {
-        if (result != WAIT_OK)
+    FILE *opened = NULL;
+    if (mount->avaliable) {
+        if (result != OS_NO_ERR)
             return NULL;
         opened = open_locked(mount, path, mode);
     }
@@ -78,72 +68,69 @@ StorageFile *fopen(const char *path, const char *mode)
     return opened;
 }
 
-int fget_attrs(StorageFile *file, FileAttributes *attributes)
+int fget_attrs(FILE *file, struct vfs_attr *attr)
 {
-    int wait = os_mutex_pend(&file->mount->mutex, 0);
-    if (!file->mount->active) {
-        os_mutex_post(&file->mount->mutex);
+    int wait = os_mutex_pend(&file->mt->mutex, 0);
+    if (!file->mt->avaliable) {
+        os_mutex_post(&file->mt->mutex);
         return NO_DEVICE;
     }
-    if (wait != WAIT_OK)
+    if (wait != OS_NO_ERR)
         return NO_DEVICE;
-    attributes->flags = 0;
-    int result = file->mount->fs->attributes ? file->mount->fs->attributes(file, attributes) : 0;
-    os_mutex_post(&file->mount->mutex);
+    attr->attr = 0;
+    int result = file->mt->ops->fget_attrs ? file->mt->ops->fget_attrs(file, attr) : 0;
+    os_mutex_post(&file->mt->mutex);
     return result;
 }
 
-int fseek(StorageFile *file, int offset, int origin)
+int fseek(FILE *file, int offset, int orig)
 {
-    int wait = os_mutex_pend(&file->mount->mutex, 0);
-    if (!file->mount->active) {
-        os_mutex_post(&file->mount->mutex);
+    int wait = os_mutex_pend(&file->mt->mutex, 0);
+    if (!file->mt->avaliable) {
+        os_mutex_post(&file->mt->mutex);
         return NO_DEVICE;
     }
-    if (wait != WAIT_OK)
+    if (wait != OS_NO_ERR)
         return NO_DEVICE;
-    int result = file->mount->fs->seek ? file->mount->fs->seek(file, offset, origin) : 0;
-    os_mutex_post(&file->mount->mutex);
+    int result = file->mt->ops->fseek ? file->mt->ops->fseek(file, offset, orig) : 0;
+    os_mutex_post(&file->mt->mutex);
     return result;
 }
 
-int fwrite(StorageFile *file, void *data, unsigned length)
+int fwrite(FILE *file, void *buf, unsigned len)
 {
     int result = 0;
-    int wait = os_mutex_pend(&file->mount->mutex, 0);
-    if (file->mount->active) {
-        if (wait != WAIT_OK)
+    int wait = os_mutex_pend(&file->mt->mutex, 0);
+    if (file->mt->avaliable) {
+        if (wait != OS_NO_ERR)
             return 0;
-        if (file->mount->fs->write)
-            result = file->mount->fs->write(file, data, length);
+        if (file->mt->ops->fwrite)
+            result = file->mt->ops->fwrite(file, buf, len);
     }
-    os_mutex_post(&file->mount->mutex);
+    os_mutex_post(&file->mt->mutex);
     return result;
 }
 
-int fclose(StorageFile *file)
+int fclose(FILE *file)
 {
-    int result = os_mutex_pend(&file->mount->mutex, 0);
-    if (!file->mount->active) {
-        os_mutex_post(&file->mount->mutex);
+    int result = os_mutex_pend(&file->mt->mutex, 0);
+    if (!file->mt->avaliable) {
+        os_mutex_post(&file->mt->mutex);
         result = INVALID_FILE;
     }
-    if (file->mount->fs->close)
-        file->mount->fs->close(file);
+    if (file->mt->ops->fclose)
+        file->mt->ops->fclose(file);
     if (!result)
-        os_mutex_post(&file->mount->mutex);
-    Mount *mount = file->mount;
-    critical_enter();
-    unsigned remaining = --mount->references;
-    local_irq_enable();
-    if (!remaining) {
+        os_mutex_post(&file->mt->mutex);
+    struct imount *mount = file->mt;
+    if (atomic_dec_and_test(&mount->ref)) {
         local_irq_disable();
-        list_unlink(&mount->link);
+        list_del(&mount->entry);
         local_irq_enable();
-        if (mount->fs->unmount)
-            mount->fs->unmount(mount);
+        if (mount->ops->unmount)
+            mount->ops->unmount(mount);
         free(mount);
     }
-    file_release(file);
+    free(file);
     return result;
 }

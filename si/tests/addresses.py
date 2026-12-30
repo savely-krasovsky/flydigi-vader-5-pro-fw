@@ -103,6 +103,7 @@ FACTORY_NAMES = {
     "local_irq_enable": "interrupt_unlock",
     "lp_target_begin": "targets",
     "lp_target_end": "idle_targets_end",
+    "mount": "file_mount",
     "musb_read_usb": "usb_read",
     "musb_write_index": "usb_select",
     "musb_write_usb": "usb_write",

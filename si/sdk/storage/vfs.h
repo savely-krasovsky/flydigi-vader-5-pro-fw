@@ -1,94 +1,31 @@
 #ifndef SI_VFS_H
 #define SI_VFS_H
 
-#include "base/list.h"
-#include "system/device/device.h"
-#include "kernel/mutex.h"
-#include "storage/file.h"
-#include <stdbool.h>
+#define VFS_ENABLE     1
+#define USE_SDFILE_NEW 1
+#define SDFILE_STORAGE 0
+#include "base/jieli.h"
+#include <system/os/os_api.h>
+#include <system/fs/fs.h>
 
-typedef struct Mount Mount;
-typedef struct Volume Volume;
-typedef struct DirectoryScan DirectoryScan;
+extern struct vfs_operations vfs_ops_begin[], vfs_ops_end[];
+extern struct list_head mounts;
 
-typedef struct {
-    struct device *handle;
-    unsigned sector_size;
-    void *context;
-} VolumeDevice;
-
-struct Volume {
-    Volume *next;
-    uint32_t offset, cluster_size, size;
-    uint8_t attributes;
-    char name[16];
-    void *context;
-};
-
-struct StorageFile {
-    Mount *mount;
-    VolumeDevice *device;
-    Volume *volume;
-    void *context;
-};
-
-typedef int (*FileOpen)(StorageFile *, const char *, const char *);
-
-typedef struct {
-    const char *name;
-    int (*mount)(Mount *, unsigned);
-    int (*unmount)(Mount *);
-    int (*format)(VolumeDevice *, Volume *);
-    int (*set_label)(Volume *, const char *);
-    int (*free_space)(VolumeDevice *, Volume *, unsigned *);
-    FileOpen open;
-    int (*read)(StorageFile *, void *, unsigned);
-    int (*write)(StorageFile *, const void *, unsigned);
-    int (*seek)(StorageFile *, int, int);
-    unsigned (*length)(StorageFile *);
-    unsigned (*tell)(StorageFile *);
-    int (*copy)(StorageFile *, StorageFile *);
-    int (*get_name)(StorageFile *, char *, int);
-    int (*get_path)(StorageFile *, DirectoryScan *, char *, int, bool);
-    int (*close)(StorageFile *);
-    int (*remove)(StorageFile *);
-    int (*scan)(DirectoryScan *, const char *, unsigned);
-    void (*release)(DirectoryScan *);
-    int (*select)(DirectoryScan *, unsigned, StorageFile *, unsigned);
-    int (*get_flags)(StorageFile *, unsigned *);
-    int (*set_flags)(StorageFile *, unsigned);
-    int (*attributes)(StorageFile *, FileAttributes *);
-    int (*move)(StorageFile *, const char *, StorageFile *, int, int);
-    int (*control)(void *, int, int);
-} FileSystem;
-
-extern const FileSystem vfs_ops_begin[], vfs_ops_end[];
-extern ListHead mounts;
-
-struct Mount {
-    int descriptor;
-    const char *path;
-    const FileSystem *fs;
-    VolumeDevice device;
-    Volume first;
-    ListHead link;
-    unsigned references;
-    Mutex mutex;
-    uint8_t active, volume_count;
-};
-
-_Static_assert(sizeof(StorageFile) == 16 && offsetof(StorageFile, context) == 12, "file handle");
-_Static_assert(sizeof(Volume) == 40 && offsetof(Volume, name) == 17, "volume");
-_Static_assert(sizeof(FileSystem) == 100 && offsetof(FileSystem, open) == 24 &&
-                   offsetof(FileSystem, seek) == 36 && offsetof(FileSystem, close) == 60 &&
-                   offsetof(FileSystem, attributes) == 88,
+_Static_assert(sizeof(struct vfs_attr) == 28 && offsetof(struct vfs_attr, sclust) == 8,
+               "mapped file attributes");
+_Static_assert(sizeof(FILE) == 16 && offsetof(FILE, private_data) == 12, "file handle");
+_Static_assert(sizeof(struct vfs_partition) == 40 && offsetof(struct vfs_partition, dir) == 17,
+               "volume");
+_Static_assert(sizeof(struct vfs_operations) == 100 &&
+                   offsetof(struct vfs_operations, fopen) == 24 &&
+                   offsetof(struct vfs_operations, fseek) == 36 &&
+                   offsetof(struct vfs_operations, fclose) == 60 &&
+                   offsetof(struct vfs_operations, fget_attrs) == 88,
                "filesystem operations");
-_Static_assert(sizeof(Mount) == 160 && offsetof(Mount, first) == 24 &&
-                   offsetof(Mount, link) == 64 && offsetof(Mount, references) == 72 &&
-                   offsetof(Mount, mutex) == 76 && offsetof(Mount, active) == 156,
+_Static_assert(sizeof(struct imount) == 160 && offsetof(struct imount, part) == 24 &&
+                   offsetof(struct imount, entry) == 64 && offsetof(struct imount, ref) == 72 &&
+                   offsetof(struct imount, mutex) == 76 &&
+                   offsetof(struct imount, avaliable) == 156,
                "mount point");
-
-Mount *file_mount(const char *device, const char *path, const char *type, unsigned options,
-                  void *argument);
 
 #endif

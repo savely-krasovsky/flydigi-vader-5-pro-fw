@@ -3,6 +3,7 @@
 from addresses import at, field
 from machine import require
 
+IMAGE = at("sd_image")
 MOUNTS = at("mounts")
 
 

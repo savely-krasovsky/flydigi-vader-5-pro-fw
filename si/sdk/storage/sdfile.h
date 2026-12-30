@@ -2,9 +2,7 @@
 #define SI_SDFILE_H
 
 #include "driver/boot.h"
-#include "storage/vfs.h"
 
-extern const FileSystem sdfile_ops;
 extern const char sdfile_name[];
 
 enum { SD_NAME_SIZE = 16 };

@@ -1,6 +1,5 @@
 #include "storage/sd_path.h"
 #include "driver/cpu/br23/asm/crc16.h"
-#include "kernel/heap.h"
 #include "storage/sdfile.h"
 #include <stdbool.h>
 #include <string.h>
@@ -162,7 +161,7 @@ static int open_resource(SdFile *file, const char *path)
     return result;
 }
 
-int sd_open(StorageFile *file, const char *path, const char *mode)
+int sd_open(FILE *file, const char *path, const char *mode)
 {
     (void)mode;
     if (!path)
@@ -172,7 +171,7 @@ int sd_open(StorageFile *file, const char *path, const char *mode)
         return 0;
     memset(state, 0, sizeof *state);
     /* An unknown volume gives a file without a context, which reads nothing. */
-    const char *volume = file->volume->name;
+    const char *volume = file->part->dir;
     int result = 0;
     bool known = true;
     if (!strcmp(volume, SD_APP))
@@ -182,7 +181,7 @@ int sd_open(StorageFile *file, const char *path, const char *mode)
     else
         known = false;
     if (known && !result)
-        file->context = state;
+        file->private_data = state;
     else
         free(state);
     return result;

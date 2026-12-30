@@ -1,43 +1,45 @@
+#include "storage/sd_path.h"
 #include "storage/sdfile.h"
 #include "driver/flash.h"
-#include "kernel/heap.h"
 #include "kernel/init.h"
 #include "storage/sd_mount.h"
-#include "storage/sd_path.h"
 #include <stdbool.h>
 #include <string.h>
 
-enum { INVALID_WRITE = -250 };
+_Static_assert(sizeof(SDFILE) == sizeof(SdFile) &&
+                   offsetof(SDFILE, head) == offsetof(SdFile, entry),
+               "SDFILE context");
+_Static_assert(sizeof(struct sdfile_file_head) == sizeof(SdEntry) &&
+                   SDFILE_NAME_LEN == SD_NAME_SIZE,
+               "SDFILE records");
 
 SdImage sd_image;
 const char sdfile_name[] = "sdfile";
 
-uint32_t sdfile_cpu_addr2flash_addr(uint32_t address)
+uint32_t sdfile_cpu_addr2flash_addr(uint32_t offset)
 {
-    return address - sd_image.map.mapped + sd_image.map.physical;
+    return offset - sd_image.map.mapped + sd_image.map.physical;
 }
 
-static int sd_mount(Mount *mount, unsigned options)
+static int sd_mount(struct imount *mount, int options)
 {
     (void)options;
-    Volume *app = &mount->first;
-    Volume *res = zalloc(sizeof *res);
-    if (res)
-        app->next = res;
+    struct vfs_partition *app = &mount->part;
+    struct vfs_partition *res = vfs_partition_next(app);
     app->offset = (uintptr_t)sd_image.app;
-    memcpy(app->name, SD_APP, sizeof SD_APP);
+    memcpy(app->dir, SD_APP, sizeof SD_APP);
     /* NOLINTNEXTLINE(clang-analyzer-core.NullDereference): the allocation is not checked */
     res->offset = (uintptr_t)sd_image.resources;
-    memcpy(res->name, SD_RESOURCES, sizeof SD_RESOURCES);
-    mount->volume_count = 2;
+    memcpy(res->dir, SD_RESOURCES, sizeof SD_RESOURCES);
+    mount->part_num = 2;
     return 0;
 }
 
-static int sd_read(StorageFile *file, void *data, unsigned length)
+static int sd_read(FILE *file, void *data, unsigned length)
 {
-    if (!file || !file->context)
+    if (!file || !file->private_data)
         return 0;
-    SdFile *state = file->context;
+    SdFile *state = file->private_data;
     unsigned position = state->position;
     unsigned size = state->entry.size;
     /* The copy comes before the limit, so it can run past the end of the file. */
@@ -58,11 +60,11 @@ static bool can_program(const uint8_t *stored, const uint8_t *input, unsigned si
     return true;
 }
 
-static int sd_write(StorageFile *file, const void *data, unsigned length)
+static int sd_write(FILE *file, void *data, unsigned length)
 {
-    if (!file || !file->context)
+    if (!file || !file->private_data)
         return 0;
-    SdFile *state = file->context;
+    SdFile *state = file->private_data;
     unsigned left = state->entry.size - state->position;
     if (length > left)
         length = left;
@@ -78,7 +80,7 @@ static int sd_write(StorageFile *file, const void *data, unsigned length)
         remaining -= size;
         size = remaining < unit ? remaining : unit;
         if (!can_program((const uint8_t *)sd_mapped_address(at), input, size))
-            return INVALID_WRITE;
+            return SDFILE_WRITE_AREA_NEED_ERASE_ERR;
         at += size;
     } while (at < offset + length);
     unsigned written = flash_write_at(data, length, offset);
@@ -87,15 +89,15 @@ static int sd_write(StorageFile *file, const void *data, unsigned length)
     return (int)written;
 }
 
-static int sd_seek(StorageFile *file, int offset, int origin)
+static int sd_seek(FILE *file, int offset, int origin)
 {
-    if (file && file->context) {
-        SdFile *state = file->context;
+    if (file && file->private_data) {
+        SdFile *state = file->private_data;
         switch (origin) {
-            case SEEK_START:
+            case SEEK_SET:
                 state->position = offset;
                 break;
-            case SEEK_CURRENT:
+            case SEEK_CUR:
                 state->position += offset;
                 break;
             case SEEK_END:
@@ -108,60 +110,60 @@ static int sd_seek(StorageFile *file, int offset, int origin)
     return 0;
 }
 
-static unsigned sd_length(StorageFile *file)
+static int sd_length(FILE *file)
 {
-    SdFile *state = file ? file->context : NULL;
-    return state ? state->entry.size : 0;
+    SdFile *state = file ? file->private_data : NULL;
+    return state ? (int)state->entry.size : 0;
 }
 
-static unsigned sd_tell(StorageFile *file)
+static int sd_tell(FILE *file)
 {
-    SdFile *state = file ? file->context : NULL;
-    return state ? state->position : 0;
+    SdFile *state = file ? file->private_data : NULL;
+    return state ? (int)state->position : 0;
 }
 
-static int sd_get_name(StorageFile *file, char *name, int length)
+static int sd_get_name(FILE *file, uint8_t *name, int length)
 {
-    if (!file || !file->context)
+    if (!file || !file->private_data)
         return 0;
-    SdFile *state = file->context;
+    SdFile *state = file->private_data;
     if (length > SD_NAME_SIZE)
         length = SD_NAME_SIZE;
     memcpy(name, state->entry.name, length);
     return length;
 }
 
-static int sd_close(StorageFile *file)
+static int sd_close(FILE *file)
 {
     if (file)
-        free(file->context);
+        free(file->private_data);
     return 0;
 }
 
-static int sd_attributes(StorageFile *file, FileAttributes *attributes)
+static int sd_attributes(FILE *file, struct vfs_attr *attributes)
 {
-    if (file && file->context) {
-        SdFile *state = file->context;
+    if (file && file->private_data) {
+        SdFile *state = file->private_data;
         if ((state->entry.flags & SD_TYPE_MASK) == SD_DIRECTORY)
-            attributes->flags |= FILE_IS_DIRECTORY;
-        attributes->size = state->entry.size;
-        attributes->start = (const uint8_t *)state->entry.start;
+            attributes->attr |= F_ATTR_DIR;
+        attributes->fsize = state->entry.size;
+        attributes->sclust = state->entry.start;
     }
     return 0;
 }
 
 early_initcall(sd_start);
 
-const FileSystem sdfile_ops __attribute__((section(".vfs_operations"))) = {
-    .name = sdfile_name,
+REGISTER_VFS_OPERATIONS(sdfile_ops) = {
+    .fs_type = sdfile_name,
     .mount = sd_mount,
-    .open = sd_open,
-    .read = sd_read,
-    .write = sd_write,
-    .seek = sd_seek,
-    .length = sd_length,
-    .tell = sd_tell,
-    .get_name = sd_get_name,
-    .close = sd_close,
-    .attributes = sd_attributes,
+    .fopen = sd_open,
+    .fread = sd_read,
+    .fwrite = sd_write,
+    .fseek = sd_seek,
+    .flen = sd_length,
+    .fpos = sd_tell,
+    .fget_name = sd_get_name,
+    .fclose = sd_close,
+    .fget_attrs = sd_attributes,
 };

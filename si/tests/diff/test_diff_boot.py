@@ -15,8 +15,8 @@ from p33 import WRITE
 from sd_boot import BOOT, BTIF, CONFIG, PARAMETERS, PORT_B, ROUTE, SdBoot
 from storage import BUFFER
 from test_diff_storage import StoragePair
-from test_diff_vfs import IMAGE, MOUNTS
 from test_diff_vm import VM_WINDOWS
+from vfs import IMAGE, MOUNTS
 
 FLASH_DEVICE, READY = controller("flash_device"), controller("flash_ready")
 

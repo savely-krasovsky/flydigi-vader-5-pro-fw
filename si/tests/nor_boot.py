@@ -17,8 +17,8 @@ from sleep import CLIENT, SYSTEM
 from test_diff_adc import ADC, LAST, READY, RESULT
 from test_diff_dongle import boot_model, compare_state
 from test_diff_user_config import BT
-from test_diff_vfs import IMAGE
 from timers import HIGH_TICKS, LINE as TIMER1_IRQ
+from vfs import IMAGE
 from vm import CURRENT
 
 # The first SDFILE application directory maps flash offset 0x3000 at
