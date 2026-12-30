@@ -1,5 +1,6 @@
 #include "driver/p33.h"
 #include "cpu/br23/p33_bus.h"
+#include "driver/cpu/br23/asm/adc_api.h"
 
 /* The PMU stays accessible while SFC is offline, so the whole bus runs
  * from RAM. */
@@ -55,4 +56,15 @@ P33_RAM void p33_update(uint16_t address, unsigned shift, unsigned width, uint8_
 P33_RAM void p33_reset(void)
 {
     p33_update(P3_PR_PWR, P33_FIELD(PMU_RESET), 1);
+}
+
+void adc_pmu_detect_en(uint32_t enable)
+{
+    p33_update(P3_ANA_CON4, 4, 1, 0);
+    p33_update(P3_ANA_CON4, P33_FIELD(PMU_DETECT_ENABLE), enable);
+}
+
+void adc_pmu_ch_select(uint32_t input)
+{
+    p33_update(P3_ANA_CON4, P33_FIELD(PMU_ADC_INPUT), input);
 }

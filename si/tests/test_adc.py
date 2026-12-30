@@ -2,6 +2,21 @@
 
 from addresses import at
 from board import controller
+from memory import Memory
+
+
+def test_pmu_mux(elf):
+    si = Memory(elf=elf)
+    control = 4  # P3_ANA_CON4
+    si.p33.regs[control] = 0xFA
+    si.call("adc_pmu_detect_en", 1)
+    assert si.p33.regs[control] == 0xEB
+    # The ADC interrupt passes the upper halfword of AD_CH_WVDD.
+    si.call("adc_pmu_ch_select", 0x70)
+    assert si.p33.regs[control] == 0xE1
+    si.call("adc_pmu_ch_select", 7)
+    si.call("adc_pmu_detect_en", 0)
+    assert si.p33.regs[control] == 0xEE
 
 
 def test_adc_trim(si):

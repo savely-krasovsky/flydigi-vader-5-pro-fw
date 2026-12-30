@@ -1,4 +1,5 @@
 #include "driver/cpu/br23/asm/charge.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/cpu/br23/asm/spi.h"
 #include "driver/cpu/br23/asm/adc_api.h"
@@ -44,3 +45,8 @@ _Static_assert(_Generic(&adc_add_sample_ch, AdcChannelFunction: 1, default: 0),
                "adc_add_sample_ch");
 _Static_assert(_Generic(&adc_get_voltage, AdcChannelFunction: 1, default: 0), "adc_get_voltage");
 _Static_assert(_Generic(&adc_get_value, AdcChannelFunction: 1, default: 0), "adc_get_value");
+_Static_assert(_Generic(&adc_pmu_detect_en, void (*)(uint32_t): 1, default: 0),
+               "adc_pmu_detect_en");
+_Static_assert(_Generic(&adc_pmu_ch_select, void (*)(uint32_t): 1, default: 0),
+               "adc_pmu_ch_select");
+_Static_assert(_Generic(&power_set_wvdd, void (*)(uint8_t): 1, default: 0), "power_set_wvdd");

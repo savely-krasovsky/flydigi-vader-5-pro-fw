@@ -40,9 +40,7 @@ $(DRIVER_OUT)/adc.o: $(DRIVER_OUT)/cpu/br23/adc_api.c $(DRIVER_OUT)/include_lib/
 	$(BR23_BUILD) $(ADC_INCLUDES) \
 	    -Dlocal_irq_disable=interrupt_lock -Dlocal_irq_enable=interrupt_unlock \
 	    -Dp33_and_1byte=p33_and -Dp33_or_1byte=p33_or $(BR23_OBJECT)
-$(DRIVER_OUT)/br23_adc.o: compat/br23_adc.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
-$(DRIVER_OUT)/br23_shared.o: compat/br23_shared.c
-$(DRIVER_OUT)/br23_adc.o $(DRIVER_OUT)/br23_shared.o:
+$(DRIVER_OUT)/br23_shared.o: compat/br23_shared.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
 	$(PORT_CC) $(ADC_INCLUDES) -c $< -o $@
 $(DRIVER_OUT)/charge.o: $(DRIVER_OUT)/cpu/br23/charge.c
 	$(BR23_BUILD) $(BR23_CPU) -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write \
@@ -87,7 +85,7 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
                  port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o $(OUT)/sdk/system/version.o
-BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o br23_adc.o \
+BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o \
                 charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o version.o)
 $(BR23_DRIVERS) $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/.patched
 BR23_BASE := $(filter-out $(BR23_REPLACED),$(PLATFORM_OBJECTS))

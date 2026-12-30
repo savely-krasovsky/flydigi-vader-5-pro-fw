@@ -331,6 +331,11 @@ def check_board(env):
                 assert result.returncode == 0, result.stdout
 
         compare()
+        power = sdk / headers / "power_interface.h"
+        source = power.read_text()
+        power.write_text(source.replace("power_set_wvdd(uint8_t", "power_set_wvdd(uint32_t"))
+        compare("power_set_wvdd")
+        power.write_text(source)
         clock.write_text(original.replace("int clk_get(", "unsigned clk_get("))
         compare("clk_get")
         clock.write_text("struct clock_critical_handler { void (*exit)(void); void (*enter)(void); };\n")

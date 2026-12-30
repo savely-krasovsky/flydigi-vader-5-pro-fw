@@ -12,6 +12,9 @@ enum {
 };
 
 void adc_init(void);
+void adc_pmu_detect_en(uint32_t enable);
+void adc_pmu_ch_select(uint32_t input);
+
 /* Return the slot, or ADC_MAX_CH when the scan queue is full. */
 uint32_t adc_add_sample_ch(uint32_t channel);
 uint32_t adc_get_value(uint32_t channel);

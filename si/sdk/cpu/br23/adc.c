@@ -5,7 +5,7 @@
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
-#include "cpu/br23/power_state.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/arithmetic.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"
@@ -115,17 +115,6 @@ enum { REFERENCE_INTERVAL = 20 };
 
 static uint16_t reference_count = REFERENCE_INTERVAL;
 
-static void adc_enable_pmu(void)
-{
-    p33_update(P3_ANA_CON4, 4, 1, 0);
-    p33_update(P3_ANA_CON4, P33_FIELD(PMU_DETECT_ENABLE), 1);
-}
-
-static void adc_select_pmu(unsigned source)
-{
-    p33_update(P3_ANA_CON4, P33_FIELD(PMU_ADC_INPUT), source);
-}
-
 static void audio_mux(unsigned gates)
 {
     ADC_AUDIO_MUX =
@@ -143,8 +132,8 @@ static void adc_mux(uint32_t channel)
 
     switch (channel & MUX_SOURCE_MASK) {
         case MUX_PMU:
-            adc_enable_pmu();
-            adc_select_pmu(input);
+            adc_pmu_detect_en(1);
+            adc_pmu_ch_select(input);
             break;
         case MUX_AUDIO: {
             unsigned gate = 1u << input;
@@ -185,7 +174,7 @@ uint32_t adc_sample(uint32_t channel)
 static INTERRUPT void adc_isr(void)
 {
     adc_state.result = ADC_RESULT;
-    adc_select_pmu(PMU_IDLE_SOURCE);
+    adc_pmu_ch_select(PMU_IDLE_SOURCE);
     interrupt_lock();
     ADC_CONTROL = ADC_CLEAR;
     ADC_CONTROL = 0;
@@ -264,7 +253,7 @@ static unsigned sample_sum(uint32_t channel)
 
 static unsigned weak_supply_mv(void)
 {
-    adc_enable_pmu();
+    adc_pmu_detect_en(1);
     unsigned bandgap_sum = sample_sum(AD_CH_LDOREF);
     unsigned supply_sum = sample_sum(AD_CH_WVDD);
     return adc_measure_mv(supply_sum / TRIM_SAMPLES, bandgap_sum / TRIM_SAMPLES);
@@ -294,7 +283,7 @@ static void calibrate_weak_supply(void)
             break;
     } while (++adc_state.weak_level < WEAK_LEVELS);
     p33_and(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
-    power.weak_level = adc_state.weak_level;
+    power_set_wvdd(adc_state.weak_level);
 }
 
 /* The scan takes one sample in each period of timer 3. */
@@ -327,7 +316,7 @@ void adc_init(void)
     ADC_CONTROL = 0;
     adc_add_sample_ch(AD_CH_VBAT);
     adc_add_sample_ch(AD_CH_LDOREF);
-    adc_enable_pmu();
+    adc_pmu_detect_en(1);
     adc_sample(AD_CH_VBAT);
     adc_state.result = 1;
     request_irq(IRQ_ADC, 0, adc_isr, 0);

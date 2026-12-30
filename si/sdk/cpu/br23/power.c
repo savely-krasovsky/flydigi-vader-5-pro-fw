@@ -223,12 +223,17 @@ uint8_t power_sleep_clock(void)
     return power.sleep_clock;
 }
 
+void power_set_wvdd(uint8_t level)
+{
+    power.weak_level = level;
+}
+
 void power_start(const PowerConfig *config)
 {
     power.flags = config->flags;
     power.sleep_clock = config->source;
     power.startup_us = config->startup_us;
-    power.weak_level = config->weak_level;
+    power_set_wvdd(config->weak_level);
     power.source = config->source;
     power.active_source = config->source;
     power.oscillator_hz = config->oscillator_hz;

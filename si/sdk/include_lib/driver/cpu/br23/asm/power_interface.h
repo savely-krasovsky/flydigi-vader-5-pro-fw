@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+void power_set_wvdd(uint8_t level);
+
 struct low_power_operation {
     const char *name;
     uint32_t (*get_timeout)(void *context);
