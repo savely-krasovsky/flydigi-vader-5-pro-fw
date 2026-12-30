@@ -10,7 +10,19 @@ import json
 
 import pytest
 
-from machine import Machine
+from machine import FLASH, Machine
+from trace_slots import following_slots
+
+
+def instruction_addresses(machine):
+    """A second slot can have a different DWARF line from the first."""
+    for pc in machine.visited:
+        yield pc
+        limit = machine.flash_code_end if pc >= FLASH else machine.ram_size
+        if pc < limit:
+            kind, size = machine.cpu.decode(pc)
+            for slot, _ in following_slots(machine.cpu, pc, kind, size, limit):
+                yield slot
 
 
 class Record:
@@ -38,7 +50,7 @@ class Record:
         try:
             return (yield)
         finally:
-            visited = set().union(*(machine.visited for machine in self.machines))
+            visited = set().union(*(instruction_addresses(m) for m in self.machines))
             self.machines.clear()
             pyfuncitem.user_properties.append(("lines", sorted(visited)))
 

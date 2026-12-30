@@ -1,12 +1,15 @@
-"""Keep the calls of the TWS queue apart in the report."""
+"""Check the instruction slots and groups included in coverage reports."""
 
 import hashlib
 import json
+from types import SimpleNamespace
 
 import pytest
 
 import execution
 from execution import Comparison, Run
+from line_trace import instruction_addresses
+from machine import FLASH
 
 APP = b"reference"
 ENTRY = Comparison("entry", 1, [[0, 2]])
@@ -33,6 +36,18 @@ def write(comparisons, elf):
     run = Run(elf, APP)
     run.write(comparisons)
     return json.loads(run.report.read_text())
+
+
+def test_line_trace_includes_parallel_slots():
+    # The trace gives just one PC per step. The next source line can start
+    # in either the second or the third halfword, depending on slot one.
+    code = {0x80: ("mov.rr.p", 2), 0x82: ("ld.w", 2), 0x84: ("nop", 2),
+            FLASH: ("rsub.modimm.rri.p", 4), FLASH+4: ("st.w", 2)}
+    cpu = SimpleNamespace(decode=code.__getitem__)
+    machine = SimpleNamespace(cpu=cpu, ram_size=0x86, flash_code_end=FLASH+6,
+                              visited={0x80, FLASH})
+    assert set(instruction_addresses(machine)) == {0x80, 0x82, FLASH, FLASH+4}
+    assert machine.visited == {0x80, FLASH}
 
 
 def test_report(elf):
