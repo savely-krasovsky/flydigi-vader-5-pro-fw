@@ -14,11 +14,11 @@ NAME = 0x7200
 class Startup(Contexts):
     def boot(self):
         self.start_stacks()
-        self.start_event()
+        self.start_task(b"sys_event")
 
-    def start_event(self):
+    def start_task(self, name):
         self.call("mailbox_init")
-        self.write(NAME, "12s", b"sys_event")
+        self.write(NAME, "12s", name)
         self.call("task_create", TASK_ENTRY, 0, NAME)
         task, = self.read(RUNNING, "I")
         self.track_task(TASK_ENTRY, task)

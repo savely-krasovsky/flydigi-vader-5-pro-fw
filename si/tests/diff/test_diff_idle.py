@@ -170,7 +170,7 @@ def test_startup(elf, app):
     for device in pair.both:
         worker, = device.read(handle, "I")
         device.track_task(entry, worker)
-        device.start_event()
+        device.start_task(b"sys_event")
         require(device.invoke("os_time_dly", 3) == worker, "First ready worker")
     pair.check("shared idle priority")
     for device in pair.both:

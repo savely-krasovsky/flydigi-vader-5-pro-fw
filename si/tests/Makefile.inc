@@ -134,7 +134,8 @@ TASK_IMAGE := $(addprefix $(TASK_PROBE)/,si.elf si.bin si.layout.json)
 TASK_RAM := tests/test_layout.py::test_ram_code_stays_in_ram
 .PHONY: check-sdk-tasks diff-sdk-tasks
 check-sdk-tasks: $(TASK_IMAGE) $(REF_LAYOUT) | $(EMU) main-elf
-	SI_ELF=$< $(PYTEST) tests/test_kernel.py::test_scheduler_ram $(TASK_RAM)
+	SI_ELF=$< $(PYTEST) tests/test_kernel.py::test_scheduler_ram $(TASK_RAM) \
+	    tests/test_idle.py::test_preemption_during_task_creation
 	$(COMPARE) tests/image/test_boot.py tests/main/test_exchange.py::test_scheduled_exchange \
 	    tests/scenario/test_arm_switch.py tests/scenario/test_charger_home.py $(PARALLEL)
 

@@ -322,7 +322,7 @@ def test_scheduled(elf, app):
             device.enable_sleep()
             device.regs[PA_INPUT] = PA15
             device.call("sleep_clock_set", hz)
-            device.start_event()
+            device.start_task(b"sys_event")
             require(device.invoke("os_time_dly", delay, allow_idle=True) is None,
                     "Event delay should leave the idle task running")
             require(device.read(DEADLINE, "I") == (delay,), "Event deadline")
