@@ -6,6 +6,7 @@ ENTRY(si_reset)
 rom_copy = memcpy;
 rom_sfc_suspend = sfc_suspend;
 rom_sfc_resume = sfc_resume;
+ISR_BASE = _IRQ_MEM_ADDR;
 
 __ram_code_start = 0;
 
