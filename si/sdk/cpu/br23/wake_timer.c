@@ -5,7 +5,6 @@
 #include "cpu/br23/sleep_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/sleep.h"
-#include "driver/cpu/br23/asm/power_interface.h"
 
 enum { SECOND_US = 1000000 };
 
@@ -110,7 +109,7 @@ void sleep_timer_start(void)
                  LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER1_IDX, 3, sleep_system_irq, 0);
     JL_P33->PMU_CON |= PMU_SYSTEM_TIMER_IRQ;
-    if (power.flags & SYSTEM_SLEEP)
+    if (power.flags & SLEEP_EN)
         sleep_register();
 }
 

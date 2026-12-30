@@ -10,7 +10,6 @@
 #include "driver/devices.h"
 #include "driver/gpio.h"
 #include "driver/power.h"
-#include "driver/regulator.h"
 
 /* The two board callbacks precede the system timer and kernel tick. */
 static void board_clock_stop(void) {}
@@ -42,5 +41,5 @@ void board_init(void)
 
     /* Both supply paths select LDO15, but the board still reads the charger. */
     (void)get_charge_online_flag();
-    regulator_select(TCFG_LOWPOWER_POWER_SEL);
+    power_set_mode(TCFG_LOWPOWER_POWER_SEL);
 }

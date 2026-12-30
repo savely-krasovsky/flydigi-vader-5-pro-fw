@@ -3,7 +3,6 @@
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "cpu/br23/power_state.h"
-#include "driver/regulator.h"
 #include "cpu/br23/sleep_source.h"
 #include "cpu/br23/standby.h"
 #include "cpu/br23/standby_state.h"
@@ -27,7 +26,7 @@ static bool pled_enabled(void)
 
 static void set_shunt(bool sleeping)
 {
-    if (sleeping ? power.source == SYSTEM_XTAL : !power.shunt)
+    if (sleeping ? power.source == OSC_TYPE_BT_OSC : !power.shunt)
         D2SH_EN_SW(1);
     else
         D2SH_EN_SW(0);
@@ -45,7 +44,7 @@ void regulator_suspend(void)
     P33_VLVD_EN(0);
     set_shunt(true);
 
-    bool keep_oscillator = power.source == SYSTEM_XTAL;
+    bool keep_oscillator = power.source == OSC_TYPE_BT_OSC;
     uint32_t setting = WIRELESS_ANALOG[9] & ~0x7fffu;
     if (keep_oscillator) {
         WIRELESS_ANALOG[9] = setting | 0x102;
@@ -54,11 +53,11 @@ void regulator_suspend(void)
         WIRELESS_ANALOG[9] = setting | 0x706;
         WIRELESS_ANALOG[8] = 0x33199ccb;
     }
-    if (power.mode == POWER_DCDC15)
+    if (power.mode == PWR_DCDC15)
         LDO13_EN(1);
     standby_state.vd13_level = GET_VD13_HD_SEL();
 
-    if (power.source == SYSTEM_XTAL) {
+    if (power.source == OSC_TYPE_BT_OSC) {
         JL_P33->PMU_CON &= ~(1u << 12);
         JL_P33->PMU_CON |= KEEP_CLOCKS;
         p33_or_1byte(P3_ANA_KEEP, KEEP_OSCILLATOR);
@@ -80,9 +79,9 @@ void regulator_suspend(void)
 void regulator_resume(void)
 {
     JL_P33->PMU_CON |= KEEP_CLOCKS;
-    if (power.mode == POWER_DCDC15)
+    if (power.mode == PWR_DCDC15)
         LDO13_EN(0);
-    if (power.source != SYSTEM_XTAL) {
+    if (power.source != OSC_TYPE_BT_OSC) {
         /* The core runs from the RC oscillator until the crystal is stable. */
         enum { CRYSTAL_START_CYCLES = 16000 };
         JL_TIMER0->CON = TIMER_CLEAR;

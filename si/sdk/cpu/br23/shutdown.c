@@ -2,7 +2,6 @@
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "cpu/br23/power_state.h"
-#include "driver/regulator.h"
 #include "cpu/br23/sfc.h"
 #include "cpu/br23/wake_source.h"
 #include "driver/wakeup.h"
@@ -81,7 +80,7 @@ uint8_t wake_sources(void)
 uint8_t shutdown_prepare(void)
 {
     critical_enter();
-    regulator_select(POWER_LDO15);
+    power_set_mode(PWR_LDO15);
     if (power.power_off)
         power.power_off();
     wake_pins_configure(active_wake);

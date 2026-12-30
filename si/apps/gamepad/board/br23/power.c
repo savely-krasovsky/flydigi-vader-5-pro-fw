@@ -32,10 +32,10 @@ const PowerConfig board_power = {
 };
 
 static WakePin board_pins[] = {
-    {0, 0, WAKE_BLUETOOTH, PA(15)},
-    {1, 1, WAKE_BLUETOOTH, USB_DP},
+    {0, 0, BLUETOOTH_RESUME, PA(15)},
+    {1, 1, BLUETOOTH_RESUME, USB_DP},
 };
-static const uint8_t wake_policy[] = {WAKE_BLUETOOTH, WAKE_BLUETOOTH};
+static const uint8_t wake_policy[] = {BLUETOOTH_RESUME, BLUETOOTH_RESUME};
 
 /* The two board variants point at the same PA15 and D+ configurations. */
 static const WakeConfig wake_profiles[2] = {

@@ -18,7 +18,7 @@ from wakeup import PIN_TABLE, WAKE_WINDOWS, bind_charger_wake
 
 CONTROL = ((at("chg_con0"), 1), (at("wake_mask"), 1))
 ANA_KEEP, KEEP_PDIO = 0x16, 1 << 6
-POWER_KEEP, POWER_LDO33 = 0, 1
+PWR_NO_CHANGE, PWR_LDO33 = 0, 1
 FALLING = 1 << 1
 
 
@@ -140,9 +140,9 @@ def test_comparator_dropout(elf, app):
     require(pair.factory.read(INPUT_POWER, "B") == (0,), "Clear input power in KEEP")
 
     # At CLOSE the board must already have released PDIO and returned to
-    # POWER_KEEP. The LDO5V edge changes between CLOSE and OFF.
+    # PWR_NO_CHANGE. The LDO5V edge changes between CLOSE and OFF.
     other = 1 << 2  # An unrelated bit must survive the read-modify-write.
-    pair.call("regulator_select", POWER_LDO33)
+    pair.call("power_set_mode", PWR_LDO33)
     pair.call("p33_or_1byte", ANA_KEEP, KEEP_PDIO | other)
 
     def power(device):
@@ -158,12 +158,12 @@ def test_comparator_dropout(elf, app):
     quiet(110)
     require(pair.factory.read(ONLINE, "B") == (1,), "Online through sample 110")
     for cpu in pair.both:
-        require(power(cpu) == (POWER_LDO33, KEEP_PDIO | other, FALLING),
+        require(power(cpu) == (PWR_LDO33, KEEP_PDIO | other, FALLING),
                 "Retain PDIO through debounce")
     pair.poll("input removed")
     require(pair.factory.events == [("charge", 1), ("charge", 5)], "Close before off")
     for states in posted.values():
-        require(states == [(POWER_KEEP, other, FALLING), (POWER_KEEP, other, 0)],
+        require(states == [(PWR_NO_CHANGE, other, FALLING), (PWR_NO_CHANGE, other, 0)],
                 "Power and wake edge at CLOSE and OFF")
     require(pair.factory.read(ONLINE, "B") == (0,), "Offline on sample 111")
     return pair.results()

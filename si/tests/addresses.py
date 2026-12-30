@@ -119,6 +119,7 @@ FACTORY_NAMES = {
     "p33_rx_1byte": "p33_read",
     "p33_tx_1byte": "p33_write",
     "port_wkup_irq_fun": "bus_port_irq",
+    "power_set_mode": "regulator_select",
     "power_wakeup_index_enable": "wake_enable",
     "pvPortMalloc": "heap_allocate",
     "read_bt_osc_internal": "radio_read_trim",

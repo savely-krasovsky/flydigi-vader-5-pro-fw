@@ -6,9 +6,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The attribute of a source that starts the radio timer again. */
-enum { WAKE_BLUETOOTH = 1u << 1 };
-
 /* The channel of the charger input. The other channels are for the board. */
 enum { WAKE_CHARGER = 7 };
 

@@ -1,6 +1,6 @@
 #include "app_charge.h"
 #include "driver/p33.h"
-#include "driver/regulator.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "power/battery.h"
 #include "system/event.h"
 
@@ -47,7 +47,7 @@ void charger_notify(ChargeEvent code)
 {
     if (code == CHARGE_CLOSE) {
         PDIO_KEEP(0);
-        regulator_select(POWER_KEEP);
+        power_set_mode(PWR_NO_CHANGE);
     }
 
     SystemEvent event;

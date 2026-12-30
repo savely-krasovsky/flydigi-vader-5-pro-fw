@@ -13,7 +13,6 @@
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
-#include "driver/cpu/br23/asm/power_interface.h"
 
 _Static_assert(sizeof(PowerOps) == 36 && offsetof(PowerOps, get_timeout) == 4 &&
                    offsetof(PowerOps, suspend_probe) == 8 &&
@@ -124,7 +123,7 @@ static void system_sleep(void)
     } else {
         power_resume(duration);
     }
-    if (wake & WAKE_BLUETOOTH)
+    if (wake & BLUETOOTH_RESUME)
         sleep_timer_rearm();
     SYSVDD_VOL_SEL(level);
 }
@@ -134,7 +133,7 @@ void power_sleep(void)
     critical_enter();
     if (!tick_is_paused()) {
         power.duration = 0;
-        if ((power.flags & SYSTEM_SLEEP) && power.system.next != &power.system) {
+        if ((power.flags & SLEEP_EN) && power.system.next != &power.system) {
             critical_enter();
             system_sleep();
             local_irq_enable();
@@ -149,12 +148,12 @@ void power_request_sleep(void)
         power.suspended = 1;
         return;
     }
-    if (!(power.flags & SYSTEM_SLEEP) || power.clients.next == &power.clients)
+    if (!(power.flags & SLEEP_EN) || power.clients.next == &power.clients)
         return;
 
     critical_enter();
     uint32_t timeout = power_timeout(&power.clients);
-    if (power.source == RC_OSCILLATOR)
+    if (power.source == OSC_TYPE_LRC)
         rc_calibrate();
     if (timeout > power.overhead_us + 1) {
         if (power.active_source != power.source)

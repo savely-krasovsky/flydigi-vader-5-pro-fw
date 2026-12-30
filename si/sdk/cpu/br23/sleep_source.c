@@ -41,9 +41,9 @@ static void set_clock(uint32_t overhead_us, uint8_t code)
 static uint32_t activate_source(uint8_t source)
 {
     power.active_source = source;
-    if (source == SYSTEM_XTAL)
+    if (source == OSC_TYPE_BT_OSC)
         return power.oscillator_hz;
-    return source == RC_OSCILLATOR ? rc_state.frequency : 0;
+    return source == OSC_TYPE_LRC ? rc_state.frequency : 0;
 }
 
 void select_sleep_clock(const PowerConfig *startup)
@@ -51,7 +51,7 @@ void select_sleep_clock(const PowerConfig *startup)
     sleep_clock_set(startup ? power.oscillator_hz : activate_source(power.source));
     if (startup)
         flash_route();
-    if (power.source == SYSTEM_XTAL)
+    if (power.source == OSC_TYPE_BT_OSC)
         power.frequency >>= XTAL_DIVIDER_SHIFT;
     if (startup) {
         power.delay_scale = startup->delay_scale;
@@ -69,17 +69,17 @@ void select_sleep_clock(const PowerConfig *startup)
     }
     /* Live RC selection reuses the running calibration timer. Only
      * boot installs its interrupt and initializes the sample history. */
-    if (power.source == SYSTEM_XTAL) {
+    if (power.source == OSC_TYPE_BT_OSC) {
         set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_SYSTEM_XTAL);
-    } else if (power.source == LOW_SPEED_XTAL) {
+    } else if (power.source == OSC_TYPE_RTC) {
         set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_LOW_SPEED_XTAL);
-    } else if (power.source == RC_OSCILLATOR) {
+    } else if (power.source == OSC_TYPE_LRC) {
         set_clock(power.startup_us + RC_OVERHEAD_US, CLOCK_CODE_RC);
         if (startup)
             rc_start();
     }
     if (startup) {
-        if (power.source != LOW_SPEED_XTAL)
+        if (power.source != OSC_TYPE_RTC)
             p33_tx_1byte(P3_OSL_CON, 0);
         p33_tx_1byte(R3_PR_DIE, 0);
     }

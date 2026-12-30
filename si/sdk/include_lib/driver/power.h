@@ -2,16 +2,11 @@
 #define SI_POWER_H
 
 #include "base/list.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include <stddef.h>
 #include <stdint.h>
 
 #define POWER_FOREVER (UINT32_MAX - 1)
-
-/* Board choices for the PMU and its low-power timers. The two VDDIO
- * supplies use different voltage scales in P3_ANA_CON5. */
-enum { SYSTEM_SLEEP = 1u << 2 };
-enum { RC_OSCILLATOR = 0, LOW_SPEED_XTAL = 1, SYSTEM_XTAL = 2 };
-enum { VDDIOM_3400_MV = 6, VDDIOW_2800_MV = 2 };
 
 typedef struct {
     uint32_t oscillator_hz, startup_us;

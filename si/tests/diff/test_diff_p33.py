@@ -75,7 +75,7 @@ def test_regulator(elf, app):
             cpu.regs[pmu] = 0x1200
             cpu.p33.control = 0xC0
             cpu.p33.regs.update({0: 0x88, 1: 0x82, 7: 0xC0, 0xA0: 0})
-        pair.call("regulator_select", mode, budget=10000)
+        pair.call("power_set_mode", mode, budget=10000)
         for cpu in pair.both:
             require(cpu.read(at("power", "mode"), "B") == (mode,), "Selected regulator")
             dcdc = before != mode and mode == 3

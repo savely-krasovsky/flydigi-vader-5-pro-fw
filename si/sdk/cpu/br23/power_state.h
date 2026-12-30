@@ -7,6 +7,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The clocks that JL_P33->PMU_CON keeps running in standby. */
+enum { KEEP_CLOCKS = 1u << 10 | 1u << 15 };
+
 typedef struct {
     ListHead link;
     void *context;
