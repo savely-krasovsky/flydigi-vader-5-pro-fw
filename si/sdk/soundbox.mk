@@ -32,9 +32,10 @@ $(STAGED): $(PATCHED_SUMS) $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/ser
 
 # Assertions in the stock drivers embed __FILE__ in the image. Compile from
 # the staged SDK so the strings are relative to its root on every machine.
+SB_DEFINES := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE
 SB_CC = $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -std=gnu11 -g \
         $(PI32_HEADERS) -ffunction-sections -fdata-sections -Werror \
-        -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE \
+        $(SB_DEFINES) \
         -Xclang -fdebug-compilation-dir -Xclang soundbox \
         -fdebug-prefix-map=$(SOUNDBOX)/=soundbox/ -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 SB_HEADERS := -I$(SB_CONFIG) $(SB_SYSTEM) -isystem $(SOUNDBOX)/apps/common/usb
@@ -42,15 +43,17 @@ SB_APP := -idirafter $(abspath $(PLATFORM))/include_lib
 SB_ADC := -I$(PATCHED_HEADERS)/driver/cpu/br23
 SB_DRIVERS := $(addprefix $(SB)/,cpu/br23/spi.o cpu/br23/port_wkup.o cpu/br23/adc_api.o \
               cpu/br23/charge.o apps/common/usb/usb_config.o apps/soundbox/version.o)
-$(SB)/cpu/br23/adc_api.o: private SB_FLAGS := $(SB_ADC)
-$(SB)/apps/common/usb/usb_config.o: $(PLATFORM)/usb/config.h
-$(SB)/apps/common/usb/usb_config.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE -idirafter $(abspath $(PLATFORM))
-$(SB)/apps/soundbox/version.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE
-$(SB)/apps/debug.o: private SB_FLAGS := -flto -fno-common
-$(SB)/cpu/br23/setup.o: private SB_FLAGS := -Werror=date-time \
+SB_FLAGS.cpu/br23/adc_api := $(SB_ADC)
+SB_FLAGS.apps/common/usb/usb_config := -DCONFIG_RELEASE_ENABLE -idirafter $(abspath $(PLATFORM))
+SB_FLAGS.apps/soundbox/version := -DCONFIG_RELEASE_ENABLE
+SB_FLAGS.apps/debug := -flto -fno-common
+SB_FLAGS.cpu/br23/setup := -Werror=date-time \
     -isystem $(SB_INC)/btctrler -isystem $(SOUNDBOX)/apps/config/include
-$(SB_DRIVERS) $(SB)/apps/debug.o $(SB)/cpu/br23/setup.o: $(SB)/%.o: $(STAGED)
-	cd $(SB) && $(SB_CC) $(SB_FLAGS) $(SB_HEADERS) $(SB_APP) -c $*.c -o $*.o
+SB_OBJECTS := $(SB_DRIVERS) $(SB)/apps/debug.o $(ARCH_SETUP)
+sb_flags = $(SB_FLAGS.$(1)) $(SB_HEADERS) $(SB_APP)
+$(SB)/apps/common/usb/usb_config.o: $(PLATFORM)/usb/config.h
+$(SB_OBJECTS): $(SB)/%.o: $(STAGED)
+	cd $(SB) && $(SB_CC) $(call sb_flags,$*) -c $*.c -o $*.o
 
 # The SI side of the driver interfaces sees both sets of declarations.
 PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_event.c \

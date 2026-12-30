@@ -135,16 +135,16 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
 SDK_LINTED := $(SDK_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
-TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=gnu11 -ffreestanding \
+tidy_flags = --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=gnu11 -ffreestanding \
               -U__SIZE_TYPE__ -D__SIZE_TYPE__='unsigned long' \
-              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(PUBLIC_INCLUDES) \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(1) \
               -include tools/lint.h -isystem $(abspath $(BIN)../include)
+TIDY_FLAGS := $(call tidy_flags,$(PUBLIC_INCLUDES))
 LINT_TARGETS := $(addprefix lint/,$(SDK_LINTED) $(APP_SOURCES))
 $(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
 $(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
 PORT_LINT := $(addprefix lint/,$(PORT_SOURCES))
-PORT_TIDY_FLAGS := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
-    -DCONFIG_FREE_RTOS_ENABLE $(SB_ADC) $(SB_HEADERS) -DCONFIG_RELEASE_ENABLE
+PORT_TIDY_FLAGS := $(SB_DEFINES) $(SB_ADC) $(SB_HEADERS) -DCONFIG_RELEASE_ENABLE
 $(PORT_LINT): private TIDY_FLAGS += $(PORT_TIDY_FLAGS)
 # The port checks both sets of declarations even when their parameter names differ.
 $(PORT_LINT): private TIDY_CHECKS := --checks=-readability-redundant-declaration,-readability-inconsistent-declaration-parameter-name
@@ -176,6 +176,8 @@ compile-commands:
 	@$(PYTHON) -B ../tools/compile-commands.py si $(filter-out $(PORT_SOURCES),$(SDK_LINTED)) -- \
 	    $(TIDY_FLAGS) -iquote $(PLATFORM) \
 	    $(if $(PORT_SOURCES),--next $(PORT_SOURCES) -- $(TIDY_FLAGS) -iquote $(PLATFORM) $(PORT_TIDY_FLAGS)) \
+	    $(foreach name,$(patsubst $(SB)/%.o,%,$(SB_OBJECTS)),\
+	        --next $(SB)/$(name).c -- $(call tidy_flags) $(SB_DEFINES) $(call sb_flags,$(name))) \
 	    --next $(APP_SOURCES) -- $(TIDY_FLAGS) $(APP_INCLUDES)
 
 # Firmware-only checkouts can omit the comparison and emulator tests.
