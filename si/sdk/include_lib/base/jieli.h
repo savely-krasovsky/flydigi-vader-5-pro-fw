@@ -8,4 +8,7 @@
 #include "system/generic/typedef.h"
 #pragma pop_macro("offsetof")
 
+/* The SI VM index and the configuration ranges in syscfg_id.h share this limit. */
+#define VM_ITEM_MAX_NUM 128
+
 #endif

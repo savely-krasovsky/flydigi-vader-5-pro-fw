@@ -30,6 +30,23 @@ def test_blank(si):
     assert si.call("vm_read", 121, BUFFER, 32) == (-252) & 0xFFFFFFFF
 
 
+def test_vm_key_limit(si):
+    si.start_stacks()
+    start(si)
+    si.store(BUFFER, b"x")
+    assert si.call("syscfg_write", 127, BUFFER, 1, budget=50000) == 1
+    assert si.load(VM_DATA + 4, 5) == entry(127, b"x")
+    next_write = si.read(controller("vm.next"), "I")
+    for key in (128, 255):
+        assert si.call("vm_accept", key) == 0
+        for operation in ("vm_read", "vm_write", "vm_write_dma"):
+            assert si.call(operation, key, BUFFER, 1) == (-256) & 0xFFFFFFFF
+            assert si.events == []
+        assert si.call("syscfg_write", key, BUFFER, 1) == 0
+        assert si.events == []
+    assert si.read(controller("vm.next"), "I") == next_write
+
+
 def test_recursive_access(si):
     start(si, CURRENT, EMPTY, entry(21, b"ready"))
     lock = controller("vm.lock")

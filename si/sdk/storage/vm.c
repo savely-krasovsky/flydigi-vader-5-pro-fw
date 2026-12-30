@@ -177,7 +177,7 @@ int vm_start(void)
 
 int vm_accept(uint16_t key)
 {
-    return key >= 1 && key < VM_KEYS;
+    return key >= 1 && key < VM_ITEM_MAX_NUM;
 }
 
 void vm_enter(void)
@@ -202,7 +202,7 @@ int vm_read(uint16_t key, uint8_t *data, uint16_t size)
     VmState *vm = &vm_volume.state;
     if (!vm->open)
         return VM_CLOSED;
-    if (key >= VM_KEYS)
+    if (key >= VM_ITEM_MAX_NUM)
         return VM_BAD_KEY;
     if (!size)
         return 0;

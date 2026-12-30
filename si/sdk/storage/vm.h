@@ -5,7 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { VM_KEYS = 128 };
 enum {
     VM_CLOSED = -250,
     VM_NO_SPACE = -251,
@@ -21,7 +20,7 @@ typedef struct {
 
 typedef struct {
     VmBank banks[2];
-    uint16_t offsets[VM_KEYS];
+    uint16_t offsets[VM_ITEM_MAX_NUM];
     Mutex lock;
     uint32_t next;
     uint8_t threshold;

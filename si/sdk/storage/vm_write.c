@@ -44,7 +44,7 @@ static int vm_append(uint16_t key, const void *data, uint16_t size, uint8_t dma)
     VmState *vm = &vm_volume.state;
     if (!vm->open)
         return VM_CLOSED;
-    if (key >= VM_KEYS)
+    if (key >= VM_ITEM_MAX_NUM)
         return VM_BAD_KEY;
     if (size > RECORD_FIELD_MAX)
         return VM_TOO_LONG;
@@ -137,7 +137,7 @@ void vm_collect(void)
     vm->next = spare->start + sizeof(uint32_t);
     uint32_t marker = VM_COPYING;
     flash_write(&marker, spare->start, sizeof marker);
-    for (unsigned key = 0; key < VM_KEYS; key++) {
+    for (unsigned key = 0; key < VM_ITEM_MAX_NUM; key++) {
         if (!vm->offsets[key])
             continue;
         flash_read(header, vm->banks[vm->active].start + vm->offsets[key], sizeof header);
