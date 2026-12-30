@@ -114,7 +114,7 @@ def test_sleep(elf, app):
         require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "Watchdog writes")
         if usec:
             pair.call("power_suspend", SYSTEM, usec)
-            pair.call("power_resume", usec)
+            pair.call("__low_power_sys_resume", usec)
     idle_registry(pair)
     failed_registration(pair)
     return pair.results()
@@ -151,7 +151,7 @@ def test_clients(elf, app):
     for device in pair.both:
         device.write(first + size("PowerClient") + field("PowerClient.ops"), "I", 0)
         device.write(at("power", "suspended"), "B", 1)
-    pair.call("power_resume", 653)
+    pair.call("__low_power_sys_resume", 653)
     require(pair.factory.events == pair.rebuilt.events ==
             [(3, i, 653) for i in range(4)], "Resume order")
     return pair.results()

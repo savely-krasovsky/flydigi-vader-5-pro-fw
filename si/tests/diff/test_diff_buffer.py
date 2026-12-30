@@ -166,7 +166,7 @@ def test_bulk(elf, app):
     # Releasing a queued packet must repair both neighbouring links.
     packets = [pair.call("transmit_alloc", 64, result=True) for _ in range(3)]
     for packet in packets:
-        pair.call("radio_queue_add", packet + QUEUE, LIST)
+        pair.call("list_link_tail", packet + QUEUE, LIST, stage="radio_queue_add")
     first, middle, last = packets
     pair.call("transmit_release", middle)
     require(pair.factory.read(first + QUEUE, "II") == (last + QUEUE, LIST), "Next TX packet")

@@ -33,8 +33,19 @@ def test_platform_archive(elf):
         "cfg_btif.o", "circular_buf.o", "crc16.o", "device_api.o",
         "efuse.o", "gpio.o", "hwi.o", "init.o", "lbuf.o", "list.o", "lp_timer_hw.o",
         "main.o", "memory.o", "misc_hw.o",
-        "p33.o", "pmalloc.o", "queue.o", "rtc.o", "sbrk.o", "syscfg_api.o", "task.o", "usb.o", "usb_phy.o", "wdt.o",
+        "p33.o", "pmalloc.o", "power_hw.o", "queue.o", "rtc.o", "sbrk.o", "syscfg_api.o", "task.o",
+        "usb.o", "usb_phy.o", "wdt.o",
     ]
+
+
+def test_power_driver(si):
+    # The SDK regulator drives an external GPIO. SI uses its internal DCDC.
+    assert "br23_set_regulator_mode" in si.symbols
+    assert {"power_set_mode", "power_set_soft_poweroff", "power_set_soft_poweroff_prepare",
+            "sys_voltage_reset"}.isdisjoint(si.symbols)
+    start, size = si.image.objects["low_power_hdl"]
+    bss = si.symbols["__bss_start"]
+    assert size == 372 and bss <= start and start + size <= bss + si.symbols["__bss_size"]
 
 
 def test_driver_sources_in_line_report(elf):

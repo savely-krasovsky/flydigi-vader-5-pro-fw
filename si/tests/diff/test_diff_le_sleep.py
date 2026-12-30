@@ -76,7 +76,7 @@ def test_le_sleep(elf, app):
                     for cpu in pair.both:
                         require(not any(cpu.reads.values()), "Handshake incomplete")
                         cpu.regs[28] |= 0x80
-                    pair.call("power_resume_clients", duration)
+                    pair.call("__low_power_resume", duration)
                     require(pair.factory.regs[WAKE] == 0x82, "Wake request")
 
     # The bit count and elapsed remainder share a 625 us slot. Check the
@@ -86,7 +86,7 @@ def test_le_sleep(elf, app):
         prepare(6, 6, 9, 0xFFFF, None)
         for cpu in pair.both:
             cpu.regs[44] = bits
-        pair.call("power_resume_clients", elapsed)
+        pair.call("__low_power_resume", elapsed)
         anchor = pair.factory.anchors
         require(anchor[0, 3] == 0xFFFF + skipped, "Resumed event count")
         require(anchor[0, 6] == 0x0F00 | ((35 + 15*skipped) % 37), "Resume channel hop")
@@ -99,7 +99,7 @@ def test_le_sleep(elf, app):
                     prepare(clock, period, latency, 65535, None)
                     for cpu in pair.both:
                         cpu.regs[44] = (625 - usec % 625) % 625
-                    pair.call("power_resume_clients", usec)
+                    pair.call("__low_power_resume", usec)
                     require(pair.factory.regs[32] == usec % 625, "Fractional correction")
                     offset = pair.factory.regs[36]
                     high = (offset >> 16) | (0xFFFF0000 if offset & 0x80000000 else 0)
@@ -124,7 +124,7 @@ def test_le_sleep(elf, app):
             for cpu in pair.both:
                 cpu.regs[28] = 0
                 cpu.anchors[0, 0] = 0
-            expect_le_assert(pair, "power_resume_clients", duration)
+            expect_le_assert(pair, "__low_power_resume", duration)
             require(pair.factory.regs[28] == 0, "No restored clock after a zero countdown")
         else:
             for cpu in pair.both:

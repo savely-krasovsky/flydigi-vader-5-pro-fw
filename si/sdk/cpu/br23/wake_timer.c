@@ -6,8 +6,6 @@
 #include "kernel/interrupt.h"
 #include "kernel/sleep.h"
 
-enum { SECOND_US = 1000000 };
-
 void power_suspend(ListHead *head, uint32_t usec)
 {
     /* Every client gets to prepare before any clocks are suspended. */
@@ -23,47 +21,8 @@ void power_suspend(ListHead *head, uint32_t usec)
     }
 }
 
-void power_resume(uint32_t usec)
-{
-    power.suspended = 0;
-    ListHead *link = power.system.next;
-    while (link != &power.system) {
-        PowerClient *client = (PowerClient *)link;
-        link = link->next;
-        if (client->ops)
-            client->ops->resume(client->context, usec);
-    }
-}
-
-uint32_t sleep_timer_cycles(uint32_t usec)
-{
-    uint64_t product = (uint64_t)power.frequency * usec;
-    return product / SECOND_US + (product % SECOND_US != 0);
-}
-
 /* Time for the clients to resume before the next wake. */
 enum { MARGIN_US = 1500 };
-
-void power_resume_clients(uint32_t usec)
-{
-    power.suspended = 0;
-    /* Clients can remove themselves in a callback. Resume all of them
-     * before running any of the second-stage callbacks. */
-    ListHead *link = power.clients.next;
-    while (link != &power.clients) {
-        PowerClient *client = (PowerClient *)link;
-        link = link->next;
-        if (client->ops && client->ops->resume)
-            client->ops->resume(client->context, usec);
-    }
-    link = power.clients.next;
-    while (link != &power.clients) {
-        PowerClient *client = (PowerClient *)link;
-        link = link->next;
-        if (client->ops && client->ops->resume_post)
-            client->ops->resume_post(client->context, usec);
-    }
-}
 
 /* The core supply stays at 1.2 V until the last callback returns. */
 static void wake_clients(void)
@@ -71,7 +30,7 @@ static void wake_clients(void)
     p33_or_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_WAKE);
     uint8_t setting = GET_SYSVDD_VOL_SEL();
     SYSVDD_VOL_SEL(SYSVDD_VOL_SEL_120V);
-    power_resume_clients(power.client_duration);
+    __low_power_resume(low_power_hdl.client_duration);
     SYSVDD_VOL_SEL(setting);
 }
 
@@ -95,21 +54,21 @@ static INTERRUPT void sleep_system_irq(void)
 
 void sleep_timer_start(void)
 {
-    power.clients.next = &power.clients;
-    power.clients.previous = &power.clients;
+    low_power_hdl.clients.next = &low_power_hdl.clients;
+    low_power_hdl.clients.previous = &low_power_hdl.clients;
     p33_tx_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
     p33_tx_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER0_IDX, 3, sleep_clients_irq, 0);
     JL_P33->PMU_CON |= PMU_CLIENT_TIMER_IRQ;
 
-    power.system.next = &power.system;
-    power.system.previous = &power.system;
+    low_power_hdl.system.next = &low_power_hdl.system;
+    low_power_hdl.system.previous = &low_power_hdl.system;
     p33_tx_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE);
     p33_tx_1byte(P3_LP_TMR1_CON,
                  LP_TIMER_ACK_PERIOD | LP_TIMER_ACK_WAKE | LP_TIMER_INTERRUPTS | LP_TIMER_ENABLE);
     request_irq(IRQ_LP_TIMER1_IDX, 3, sleep_system_irq, 0);
     JL_P33->PMU_CON |= PMU_SYSTEM_TIMER_IRQ;
-    if (power.flags & SLEEP_EN)
+    if (low_power_hdl.flags & SLEEP_EN)
         sleep_register();
 }
 
@@ -120,16 +79,16 @@ void sleep_timer_rearm(void)
 
     uint32_t remaining = sleep_timer_remaining();
     uint32_t elapsed = __hw_nv_timer_get_pass_time(TIMER_CLIENTS);
-    uint32_t overhead = power.overhead_us;
+    uint32_t overhead = low_power_hdl.overhead_us;
     uint32_t margin = overhead + MARGIN_US;
     if (margin < __tus_cnt(remaining)) {
-        uint32_t period = sleep_timer_cycles(elapsed + overhead + MARGIN_US);
+        uint32_t period = __tcnt_us(elapsed + overhead + MARGIN_US);
         p33_write_begin(P3_LP_RSC00);
-        P33_WRITE_WORD(period - power.overhead);
+        P33_WRITE_WORD(period - low_power_hdl.overhead);
         P33_WRITE_WORD(period);
         p33_cs_l;
         p33_tx_1byte(P3_PMU_CON4, TIMER_CLIENTS_START);
-        power.client_duration = __hw_nv_timer_get_period(P3_LP_PRD00);
+        low_power_hdl.client_duration = __hw_nv_timer_get_period(P3_LP_PRD00);
     }
     for (;;) {
         uint8_t status = p33_rx_1byte(P3_LP_TMR0_CON);

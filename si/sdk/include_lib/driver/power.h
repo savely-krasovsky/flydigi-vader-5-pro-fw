@@ -22,20 +22,12 @@ typedef struct low_power_operation PowerOps;
 void power_set_board(void (*enter)(unsigned stage), void (*exit)(uint32_t usec),
                      void (*power_off)(void));
 
-/* A client of the radio lets power_request_sleep run the low-power timer. One
- * of the system decides about power_sleep. Without memory both reset. */
-ListHead *power_add_client(void *context, const PowerOps *ops);
-ListHead *power_add_system_client(void *context, const PowerOps *ops);
-
-/* The clock chosen for the next sleep, and the one the board sleeps on. */
-uint8_t power_source(void);
-void power_set_source(uint8_t source);
-uint8_t power_sleep_clock(void);
+/* SI drives the internal DCDC through P33. Soundbox power_set_mode uses a GPIO. */
+void br23_set_regulator_mode(uint8_t mode);
 
 void power_reset(void);
 uint32_t power_timeout(ListHead *head);
 void power_sleep(void);
 void power_request_sleep(void);
-void power_cancel_sleep(void);
 
 #endif

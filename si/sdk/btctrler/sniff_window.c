@@ -10,7 +10,7 @@
 
 static SniffWindow sniff_window = {.normal = {480, 160}, .low_power = {100, 140}};
 
-/* power_sleep_clock() */
+/* low_power_get_default_osc_type() */
 enum { LOW_POWER_CLOCK = 2 };
 
 /* SniffWindow.policy: leave the clock alone, or choose it by the state of the
@@ -59,7 +59,7 @@ static void choose_clock(const SniffWindow *settings, uint8_t source)
                 selected = LOW_POWER_CLOCK;
         }
     }
-    power_set_source(selected);
+    low_power_reset_osc_type(selected);
     FOR_EACH_RADIO_LINK(link)
     {
         if (link->frame)
@@ -91,7 +91,7 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
 {
     link->mode_flags &= ~MODE_AWAKE;
     const SniffWindow *settings = baseband.window;
-    uint8_t source = power_sleep_clock();
+    uint8_t source = low_power_get_default_osc_type();
     choose_clock(settings, source);
     if (!(link->link_flags & LINK_SLAVE))
         return MASTER_LEAD_SLOTS;
@@ -101,7 +101,7 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
     if (link->mode_flags & MODE_EXTEND_WINDOW)
         increment = grow_window(link, settings, source);
     unsigned width = link->extra_window;
-    if (power_source() == LOW_POWER_CLOCK)
+    if (low_power_get_osc_type() == LOW_POWER_CLOCK)
         ++link->window_count;
     unsigned total = BT_RX_WINDOW + width + WINDOW_MARGIN_US;
     int offset = frame->bit_offset & FRAME_BIT_MASK;
@@ -139,8 +139,8 @@ unsigned radio_sniff_window(RadioLink *link, SniffAction action)
         case SNIFF_ADJUST:
             return adjust_window(link, frame);
         case SNIFF_INIT:
-            link->previous_clock = link->current_clock = power_sleep_clock();
-            if (power_sleep_clock() == LOW_POWER_CLOCK)
+            link->previous_clock = link->current_clock = low_power_get_default_osc_type();
+            if (low_power_get_default_osc_type() == LOW_POWER_CLOCK)
                 link->extra_window = baseband.window->low_power.initial;
             else
                 link->extra_window = baseband.window->normal.initial;

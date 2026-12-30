@@ -6,7 +6,7 @@
 
 uint32_t radio_elapsed(uint32_t usec)
 {
-    int32_t correction = power_source() == OSC_TYPE_LRC ? low_power_trace_drift(usec) : 0;
+    int32_t correction = low_power_get_osc_type() == OSC_TYPE_LRC ? low_power_trace_drift(usec) : 0;
     return usec + correction + radio_phase_us();
 }
 
@@ -25,5 +25,5 @@ void radio_rearm_sleep(void)
 ListHead *radio_power_register(void *context, const PowerOps *ops)
 {
     radio_rearm_sleep();
-    return power_add_client(context, ops);
+    return low_power_get(context, ops);
 }

@@ -4,7 +4,7 @@ import itertools
 import random
 from collections import Counter
 
-from addresses import at, field, size
+from addresses import at, field, image, reference_image, size
 from board import BOARD, CONTROLLER, POWER_CONTROL, controller
 from context import ELAPSED, JIFFIES, TASK_ENTRY, TIMER
 from flash import ROUTE, SFC, Flash
@@ -13,6 +13,7 @@ from kernel import DEADLINE, DEPTH, LOCK_DEPTH, RUNNING, SCHEDULER, SCHEDULER_WI
 from machine import require
 from p33 import MASK, READ, SET, WRITE
 from power_cycle import BOARD_CALLBACKS, PowerCycle, ShutdownHardware, SupplyOff
+from sdk.soundbox import POWER as POWER_FIELDS
 from sleep import IRQ_SYSTEM, PMU_CONTROL, POWER, USB_IDLE
 from test_diff_usb import UsbPair
 from timers import TIMER_RAM
@@ -30,6 +31,11 @@ PA15 = 1 << 15
 
 
 def test_power_cycle(elf, app):
+    # The SI sleep code and the Soundbox driver share one power control block.
+    for local, sdk in POWER_FIELDS.items():
+        require(reference_image().field("PowerState." + local) == image(elf).field("power_hdl." + sdk),
+                f"BR23 power field {local}")
+
     windows = (*SCHEDULER_WINDOWS, *TIMER_RAM, SETTINGS,
                (CONTROLLER, field("Controller.usb")), (controller("input_timer"), 8),
                (SLEEP, 9), (JIFFIES, 4), (ELAPSED, 4))

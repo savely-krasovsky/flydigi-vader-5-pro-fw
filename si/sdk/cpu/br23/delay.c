@@ -12,7 +12,7 @@ void delay(unsigned count)
  * Keep this timed delay independent of the suspended system timer. */
 __attribute__((section(".ram_code.standby"))) void standby_delay(unsigned usec)
 {
-    unsigned cycles = power.delay_scale * usec;
+    unsigned cycles = low_power_hdl.delay_scale * usec;
     while (cycles--)
         __builtin_pi32v2_nop();
 }

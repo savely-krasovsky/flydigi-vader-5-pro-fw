@@ -3,7 +3,7 @@
 import itertools
 import random
 
-from addresses import at, field
+from addresses import at, field, size
 from kernel import LOCK_DEPTH
 from machine import require
 from p33 import P33, SET, WRITE
@@ -42,7 +42,7 @@ def test_sleep_timer(elf, app):
         for device in pair.both:
             device.write(at("power", "frequency"), "I", rate)
         pair.call("__tus_cnt", usec, result=True)
-        low = pair.call("sleep_timer_cycles", usec, result=True)
+        low = pair.call("__tcnt_us", usec, result=True)
         rounded = (rate * usec + 999999) // 1000000
         require(low == (rounded & 0xFFFFFFFF), "32-bit timer interval")
         # The high word is visible after the PI32v2 add but is outside
@@ -148,4 +148,22 @@ def test_interrupts(elf, app):
             require(len(device.events) == count_events, "Client wake during timer rearm")
             require(device.p33.regs[9] == 0xC5, "Analog override after polling")
         check("rearm")
+
+    # The first client detaches itself on resume. The second must still
+    # wake, and only that client should be visited again for resume_post.
+    detach_ops = ops + size("PowerOps")
+    for device in pair.both:
+        device.write(first + field("PowerClient.context"), "2I", first, detach_ops)
+        device.write(detach_ops + field("PowerOps.resume"), "2I",
+                     device.symbols["list_detach"], 0x1DF2002)
+        device.status = None
+        device.p33.regs[0x58] = 32
+        device.write(at("power", "client_duration"), "I", 14321)
+        device.write(at("power", "suspended"), "B", 1)
+        device.interrupt(IRQ_CLIENTS)
+        require(device.read(first, "2I") == (first, first), "Client did not detach")
+        require(device.events == [(phase, 1, 14321, 0xCC) for phase in range(2)],
+                "Resume after client removal")
+    pair.check("LP timer detach")
+    check("detach")
     return pair.results()

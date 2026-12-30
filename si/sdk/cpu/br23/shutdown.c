@@ -76,9 +76,9 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
 uint8_t shutdown_prepare(void)
 {
     critical_enter();
-    power_set_mode(PWR_LDO15);
-    if (power.power_off)
-        power.power_off();
+    br23_set_regulator_mode(PWR_LDO15);
+    if (low_power_hdl.power_off)
+        low_power_hdl.power_off();
     wake_pins_configure(active_wake);
     wdt_disable();
     FLASH_KEEP(0);

@@ -32,7 +32,7 @@ static void rc_start(void)
 
 static void set_clock(uint32_t overhead_us, uint8_t code)
 {
-    power.overhead_us = overhead_us;
+    low_power_hdl.overhead_us = overhead_us;
     p33_tx_1byte(P3_PMU_CON1, code);
     p33_tx_1byte(P3_LP_TMR0_CLK, code);
 }
@@ -40,22 +40,22 @@ static void set_clock(uint32_t overhead_us, uint8_t code)
 /* Publish the clock that is in use from now on. Returns its rate in Hz. */
 static uint32_t activate_source(uint8_t source)
 {
-    power.active_source = source;
+    low_power_hdl.active_source = source;
     if (source == OSC_TYPE_BT_OSC)
-        return power.oscillator_hz;
+        return low_power_hdl.oscillator_hz;
     return source == OSC_TYPE_LRC ? rc_state.frequency : 0;
 }
 
 void select_sleep_clock(const PowerConfig *startup)
 {
-    sleep_clock_set(startup ? power.oscillator_hz : activate_source(power.source));
+    sleep_clock_set(startup ? low_power_hdl.oscillator_hz : activate_source(low_power_hdl.source));
     if (startup)
         flash_route();
-    if (power.source == OSC_TYPE_BT_OSC)
-        power.frequency >>= XTAL_DIVIDER_SHIFT;
+    if (low_power_hdl.source == OSC_TYPE_BT_OSC)
+        low_power_hdl.frequency >>= XTAL_DIVIDER_SHIFT;
     if (startup) {
-        power.delay_scale = startup->delay_scale;
-        power.shunt = 0;
+        low_power_hdl.delay_scale = startup->delay_scale;
+        low_power_hdl.shunt = 0;
     }
 
     p33_tx_1byte(P3_PMU_CON0, 9);
@@ -69,29 +69,30 @@ void select_sleep_clock(const PowerConfig *startup)
     }
     /* Live RC selection reuses the running calibration timer. Only
      * boot installs its interrupt and initializes the sample history. */
-    if (power.source == OSC_TYPE_BT_OSC) {
+    if (low_power_hdl.source == OSC_TYPE_BT_OSC) {
         set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_SYSTEM_XTAL);
-    } else if (power.source == OSC_TYPE_RTC) {
+    } else if (low_power_hdl.source == OSC_TYPE_RTC) {
         set_clock(XTAL_OVERHEAD_US, CLOCK_CODE_LOW_SPEED_XTAL);
-    } else if (power.source == OSC_TYPE_LRC) {
-        set_clock(power.startup_us + RC_OVERHEAD_US, CLOCK_CODE_RC);
+    } else if (low_power_hdl.source == OSC_TYPE_LRC) {
+        set_clock(low_power_hdl.startup_us + RC_OVERHEAD_US, CLOCK_CODE_RC);
         if (startup)
             rc_start();
     }
     if (startup) {
-        if (power.source != OSC_TYPE_RTC)
+        if (low_power_hdl.source != OSC_TYPE_RTC)
             p33_tx_1byte(P3_OSL_CON, 0);
         p33_tx_1byte(R3_PR_DIE, 0);
     }
     p33_tx_1byte(P3_PMU_CON2, 3);
-    power.overhead = sleep_timer_cycles(power.overhead_us);
+    low_power_hdl.overhead = __tcnt_us(low_power_hdl.overhead_us);
     if (startup) {
-        power.preparation = sleep_timer_cycles(1);
-        p33_tx_1byte(P3_LP_PRP0, power.preparation >> 8);
-        p33_tx_1byte(P3_LP_PRP1, power.preparation);
+        low_power_hdl.preparation = __tcnt_us(1);
+        p33_tx_1byte(P3_LP_PRP0, low_power_hdl.preparation >> 8);
+        p33_tx_1byte(P3_LP_PRP1, low_power_hdl.preparation);
     }
     /* Round up each interval independently, including both margins. */
-    power.minimum = power.preparation + power.overhead + sleep_timer_cycles(SAVE_MARGIN_US);
-    power.minimum += sleep_timer_cycles(SLEEP_MARGIN_US);
-    power.minimum += sleep_timer_cycles(WAKE_MARGIN_US);
+    low_power_hdl.minimum =
+        low_power_hdl.preparation + low_power_hdl.overhead + __tcnt_us(SAVE_MARGIN_US);
+    low_power_hdl.minimum += __tcnt_us(SLEEP_MARGIN_US);
+    low_power_hdl.minimum += __tcnt_us(WAKE_MARGIN_US);
 }

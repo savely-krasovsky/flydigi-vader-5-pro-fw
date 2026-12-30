@@ -158,7 +158,7 @@ def test_requests(elf, app):
         device.write(POWER, "2I", POWER, POWER)
         device.write(at("power", "defer_sleep"), "B", 1)
     pair.call("power_request_sleep")
-    pair.call("power_cancel_sleep")
+    pair.call("low_power_on")
     for device in pair.both:
         device.write(at("power", "defer_sleep"), "B", 0)
         device.write(at("power", "flags"), "B", 4)

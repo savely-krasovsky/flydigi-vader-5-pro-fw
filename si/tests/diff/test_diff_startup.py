@@ -205,7 +205,7 @@ def boot_order(cpu):
 
 def test_startup(elf, app):
     visited = set()
-    for status in (0, 0x80):
+    for status in (0, 0x35, 0x80, 0xB5):
         factory, rebuilt = Startup(app=app), Startup(elf=elf)
         load_image(rebuilt, elf)
         for cpu in (factory, rebuilt):
@@ -223,4 +223,4 @@ def test_startup(elf, app):
     require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Fallback registers")
     check_startup_ram(factory, rebuilt)
     visited.update(factory.coverage())
-    return Counter(kernel_start=3, exception_irq_handler=2), visited
+    return Counter(kernel_start=5, exception_irq_handler=4), visited

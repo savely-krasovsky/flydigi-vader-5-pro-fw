@@ -68,6 +68,6 @@ _Static_assert(offsetof(PowerState, frequency) == 328 &&
                    sizeof(PowerState) == 372,
                "sleep timing");
 
-extern PowerState power;
+extern PowerState low_power_hdl;
 
 #endif

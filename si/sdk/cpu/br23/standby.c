@@ -48,9 +48,9 @@ void standby_enter(void)
     sfc_sleep();
     p33_tx_1byte(P3_PMU_CON4, 1);
     if (JL_P33->PMU_CON & (1u << 6))
-        power.reset_on_wake = 1;
+        low_power_hdl.reset_on_wake = 1;
     if (JL_P33->PMU_CON & (1u << 7))
-        power.reset_on_wake = 1;
+        low_power_hdl.reset_on_wake = 1;
 
     standby_override(true);
     WLDO06_EN(1);

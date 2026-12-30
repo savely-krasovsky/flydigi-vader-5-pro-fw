@@ -1,10 +1,7 @@
 #ifndef SI_BR23_SETUP_H
 #define SI_BR23_SETUP_H
 
-#include <stdint.h>
-
 void setup_arch(void);
 void reset_source_dump(void);
-uint8_t power_reset_source_dump(void);
 
 #endif

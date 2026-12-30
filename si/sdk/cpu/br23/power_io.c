@@ -18,7 +18,7 @@ static void port_save(PortSettings *settings, const JL_PORT_FLASH_TypeDef *port)
 
 void power_io_save(void)
 {
-    SavedPeripherals *saved = &power.saved;
+    SavedPeripherals *saved = &low_power_hdl.saved;
     for (unsigned i = 0; i < WIRELESS_WORDS; i++)
         saved->wireless[i] = WIRELESS_ANALOG[i];
     for (unsigned i = 0; i < WIRELESS_AUX_WORDS; i++)
@@ -68,7 +68,7 @@ static void port_restore(JL_PORT_FLASH_TypeDef *port, const PortSettings *settin
 
 void power_io_restore(void)
 {
-    const SavedPeripherals *saved = &power.saved;
+    const SavedPeripherals *saved = &low_power_hdl.saved;
     for (unsigned i = 0; i < WIRELESS_WORDS; i++)
         WIRELESS_ANALOG[i] = saved->wireless[i];
     for (unsigned i = 0; i < WIRELESS_AUX_WORDS; i++)

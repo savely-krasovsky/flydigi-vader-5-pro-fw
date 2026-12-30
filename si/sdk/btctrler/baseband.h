@@ -185,7 +185,6 @@ static inline bool radio_queue_empty(const ListHead *head)
 }
 
 RadioLink *radio_allocate_link(void);
-void radio_queue_add(ListHead *entry, ListHead *head);
 void radio_queue_join(ListHead *next, ListHead *previous);
 void radio_queue_detach(ListHead *entry);
 void radio_enqueue(RadioLink *link, TransmitPacket *packet);

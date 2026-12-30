@@ -41,5 +41,5 @@ void board_init(void)
 
     /* Both supply paths select LDO15, but the board still reads the charger. */
     (void)get_charge_online_flag();
-    power_set_mode(TCFG_LOWPOWER_POWER_SEL);
+    br23_set_regulator_mode(TCFG_LOWPOWER_POWER_SEL);
 }

@@ -20,7 +20,7 @@ def test_tick_callbacks(elf):
     assert si.call("power_timeout", SYSTEM) == 30000
     si.call("power_suspend", SYSTEM, 30000)
     assert si.regs[TIMER] == 64
-    si.call("power_resume", 29500)
+    si.call("__low_power_sys_resume", 29500)
     assert si.regs[TIMER] == 65
     assert si.call("power_timeout", SYSTEM) == 10000
     si.write(TIMERS, "I", 0x7000)

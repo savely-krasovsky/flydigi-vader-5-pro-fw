@@ -32,7 +32,7 @@ static uint8_t delay_exponent(uint32_t cycles)
 
 void sleep_clock_set(uint32_t hz)
 {
-    power.frequency = hz;
+    low_power_hdl.frequency = hz;
     /* Only the crystal is faster than 1 MHz. */
     uint32_t rate = hz >> (hz > 1000000 ? XTAL_DIVIDER_SHIFT : 0);
     /* The sleep source can briefly be stopped. The period and all three delays
@@ -43,13 +43,14 @@ void sleep_clock_set(uint32_t hz)
      * the quotient, even at the fastest rates. */
     uint8_t settle = delay_exponent(cycles);
     cycles = divide(LONG_DELAY_NS, period_ns);
-    power.stabilization[0] = power.stabilization[1] = power.stabilization[2] =
-        power.stabilization[3] = power.stabilization[4] = settle;
-    power.stabilization[5] = delay_exponent((uint16_t)cycles);
+    low_power_hdl.stabilization[0] = low_power_hdl.stabilization[1] =
+        low_power_hdl.stabilization[2] = low_power_hdl.stabilization[3] =
+            low_power_hdl.stabilization[4] = settle;
+    low_power_hdl.stabilization[5] = delay_exponent((uint16_t)cycles);
     cycles = divide(LAST_DELAY_NS, period_ns);
-    power.stabilization[6] = delay_exponent((uint16_t)cycles);
+    low_power_hdl.stabilization[6] = delay_exponent((uint16_t)cycles);
 
-    const uint8_t *delay = power.stabilization;
+    const uint8_t *delay = low_power_hdl.stabilization;
     p33_write_begin(P3_LP_STB0_STB1);
     p33_buf(delay[0] | delay[1] << 4);
     p33_buf(delay[2] | delay[3] << 4);

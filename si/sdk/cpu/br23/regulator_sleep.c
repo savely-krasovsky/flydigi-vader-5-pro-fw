@@ -26,7 +26,7 @@ static bool pled_enabled(void)
 
 static void set_shunt(bool sleeping)
 {
-    if (sleeping ? power.source == OSC_TYPE_BT_OSC : !power.shunt)
+    if (sleeping ? low_power_hdl.source == OSC_TYPE_BT_OSC : !low_power_hdl.shunt)
         D2SH_EN_SW(1);
     else
         D2SH_EN_SW(0);
@@ -34,7 +34,7 @@ static void set_shunt(bool sleeping)
 
 void regulator_suspend(void)
 {
-    standby_voltage(power.weak_level);
+    standby_voltage(low_power_hdl.weak_level);
     VCM_DET_EN(0);
     PMU_DET_EN(0);
     if (pled_enabled()) {
@@ -44,7 +44,7 @@ void regulator_suspend(void)
     P33_VLVD_EN(0);
     set_shunt(true);
 
-    bool keep_oscillator = power.source == OSC_TYPE_BT_OSC;
+    bool keep_oscillator = low_power_hdl.source == OSC_TYPE_BT_OSC;
     uint32_t setting = WIRELESS_ANALOG[9] & ~0x7fffu;
     if (keep_oscillator) {
         WIRELESS_ANALOG[9] = setting | 0x102;
@@ -53,11 +53,11 @@ void regulator_suspend(void)
         WIRELESS_ANALOG[9] = setting | 0x706;
         WIRELESS_ANALOG[8] = 0x33199ccb;
     }
-    if (power.mode == PWR_DCDC15)
+    if (low_power_hdl.mode == PWR_DCDC15)
         LDO13_EN(1);
     standby_state.vd13_level = GET_VD13_HD_SEL();
 
-    if (power.source == OSC_TYPE_BT_OSC) {
+    if (low_power_hdl.source == OSC_TYPE_BT_OSC) {
         JL_P33->PMU_CON &= ~(1u << 12);
         JL_P33->PMU_CON |= KEEP_CLOCKS;
         p33_or_1byte(P3_ANA_KEEP, KEEP_OSCILLATOR);
@@ -79,9 +79,9 @@ void regulator_suspend(void)
 void regulator_resume(void)
 {
     JL_P33->PMU_CON |= KEEP_CLOCKS;
-    if (power.mode == PWR_DCDC15)
+    if (low_power_hdl.mode == PWR_DCDC15)
         LDO13_EN(0);
-    if (power.source != OSC_TYPE_BT_OSC) {
+    if (low_power_hdl.source != OSC_TYPE_BT_OSC) {
         /* The core runs from the RC oscillator until the crystal is stable. */
         enum { CRYSTAL_START_CYCLES = 16000 };
         JL_TIMER0->CON = TIMER_CLEAR;

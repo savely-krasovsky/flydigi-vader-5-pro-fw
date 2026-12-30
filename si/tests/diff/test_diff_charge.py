@@ -142,7 +142,7 @@ def test_comparator_dropout(elf, app):
     # At CLOSE the board must already have released PDIO and returned to
     # PWR_NO_CHANGE. The LDO5V edge changes between CLOSE and OFF.
     other = 1 << 2  # An unrelated bit must survive the read-modify-write.
-    pair.call("power_set_mode", PWR_LDO33)
+    pair.call("br23_set_regulator_mode", PWR_LDO33)
     pair.call("p33_or_1byte", ANA_KEEP, KEEP_PDIO | other)
 
     def power(device):

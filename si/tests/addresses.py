@@ -34,7 +34,7 @@ from elftools.dwarf.dwarf_expr import DWARFExprParser
 from elftools.elf.elffile import ELFFile
 
 from factory_state import VARIABLES
-from sdk.soundbox import BOOT, QUEUE, RF, driver_storage
+from sdk.soundbox import BOOT, POWER, QUEUE, RF, driver_storage
 
 SCALARS = {"DW_TAG_base_type", "DW_TAG_enumeration_type"}
 QUALIFIERS = {"DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_restrict_type"}
@@ -57,6 +57,11 @@ FACTORY_NAMES = {
     "__hw_nv_timer_get_period": "sleep_timer_period",
     "__hw_nv_timer_is_runnig": "sleep_timer_active",
     "__start_app": "application_switch",
+    "__tcnt_us": "sleep_timer_cycles",
+    "__low_power_resume": "power_resume_clients",
+    "__low_power_sys_resume": "power_resume",
+    "low_power_hdl": "power",
+    "low_power_on": "power_cancel_sleep",
     "__tus_cnt": "sleep_timer_usec",
     "adc_add_sample_ch": "adc_add",
     "adc_get_next_ch": "adc_next",
@@ -151,7 +156,7 @@ FACTORY_NAMES = {
     "p33_tx_1byte": "p33_write",
     "physics_mem": "page_pool",
     "port_wkup_irq_fun": "bus_port_irq",
-    "power_set_mode": "regulator_select",
+    "br23_set_regulator_mode": "regulator_select",
     "power_wakeup_exit": "wake_sources",
     "power_wakeup_index_enable": "wake_enable",
     "prvIsQueueEmpty": "queue_empty",
@@ -567,6 +572,8 @@ class Image:
 
     def storage(self, symbol, path):
         """The actual variable and field in this build of the SDK."""
+        if symbol == "power":
+            return "low_power_hdl", path if self.is_reference else POWER.get(path, path)
         if symbol == "physics_mem" and path and not self.is_reference:
             return symbol, {"begin": "start", "used": "used_pages"}.get(path, path)
         if path and symbol == "boot_info" and self.layout["variables"][symbol][1] == "_boot_info":
@@ -590,6 +597,8 @@ class Image:
 
     def record_path(self, name):
         record, _, path = name.partition(".")
+        if record == "PowerState" and not self.is_reference:
+            return "power_hdl", POWER.get(path, path)
         if record == "PagePool" and not self.is_reference:
             return "_PHY_MEM", path
         if record == "Queue" and not self.is_reference:

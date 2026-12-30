@@ -24,11 +24,6 @@ struct RandomPage *random_page = NULL;
 
 /* The baseband maintains separate lists for live links and for the
  * packets owned by the radio. Callers hold the controller lock. */
-void radio_queue_add(ListHead *entry, ListHead *head)
-{
-    list_insert_tail(entry, head);
-}
-
 void radio_queue_join(ListHead *next, ListHead *previous)
 {
     list_connect(next, previous);
@@ -53,7 +48,7 @@ RadioLink *radio_allocate_link(void)
     for (int index = 0; index < BR_EDR_LINKS; index++) {
         if (!(used & (1u << index))) {
             link->index = index;
-            radio_queue_add(&link->entry, &baseband.links);
+            list_link_tail(&link->entry, &baseband.links);
             return link;
         }
     }
@@ -76,9 +71,9 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
     } else if (packet) {
         if (packet->llid == ACL_CONTROL) {
             radio_clear_test_data(link);
-            radio_queue_add(&packet->queue, &link->control);
+            list_link_tail(&packet->queue, &link->control);
         } else {
-            radio_queue_add(&packet->queue, &link->user);
+            list_link_tail(&packet->queue, &link->user);
         }
     }
     local_irq_enable();

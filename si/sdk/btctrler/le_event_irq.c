@@ -177,6 +177,6 @@ INTERRUPT void le_event_irq(void)
         /* Only allocated slots have a nonzero entry in the hardware table. */
         for (unsigned i = 0; i < LE_INSTANCES; ++i)
             if (memory->instances[i] && le_slot(i)->power_control)
-                power_cancel_sleep();
+                low_power_on();
     }
 }

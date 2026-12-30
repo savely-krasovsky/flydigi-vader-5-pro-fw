@@ -91,7 +91,7 @@ def test_classic_sleep(elf, app):
             for cpu in pair.both:
                 cpu.reads[STATUS] = [0, 0, 4]
                 cpu.reads[SLEEP] = [0x80000004, 0x8000000c, 0x80000004]
-            pair.call("power_resume_clients", duration)
+            pair.call("__low_power_resume", duration)
             regs = pair.factory.regs
             expected = duration - (duration % 625 in (311, 624))
             require(regs[FRACTION] == expected % 625, "BR/EDR phase boundary")

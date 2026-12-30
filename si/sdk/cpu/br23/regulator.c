@@ -8,11 +8,11 @@ enum { DCDC_START_US = 1000 };
 /* Earphone and AC63 omit DCDC13_EN. */
 enum { DCDC13_ENABLE = BIT(3) };
 
-void power_set_mode(uint8_t mode)
+void br23_set_regulator_mode(uint8_t mode)
 {
-    if (power.mode == mode)
+    if (low_power_hdl.mode == mode)
         return;
-    power.mode = mode;
+    low_power_hdl.mode = mode;
     if (mode == PWR_DCDC15) {
         power_reset();
         p33_or_1byte(P3_ANA_CON0, DCDC13_ENABLE);

@@ -118,12 +118,13 @@ make check diff TARGET=si F5_TOOLS=work/toolchain-next OUT=out/sdk-next REF_TOOL
 
 Preserve these SI settings across upgrades.
 
-- **Storage.** SI uses 16 KiB and 128 VM slots, as in
-  [HID and gamebox](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/apps/app_cfg#L413-L504).
+- **Storage.** Follow the [Dongle profile](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/apps/app_cfg#L268-L300)
+  for 16 KiB, 128 VM slots, VFS and no static file pool. Keep
+  [`SDFILE_STORAGE=0`](../si/sdk/storage/sdfile.h) for 36-byte handles.
+  Soundbox `sdfile_new.o` allocates 40 bytes even with the same version number.
   The [Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
   sets 64 KiB and 256 slots. Above 128 slots Soundbox reserves IDs 117–127
-  for playback positions. SI needs [VFS](../si/sdk/storage/sdfile.h)
-  enabled with no static file pool. Keep the [SI record IDs](../si/apps/dongle/include/records.h).
+  for playback positions. Keep the [SI record IDs](../si/apps/dongle/include/records.h).
   SI stores [20 bytes of radio calibration](../si/sdk/btctrler/radio_trim.h)
   at key 93. Soundbox stores 20 bytes at 94 and AC63 0.4.0 stores 29 at 93.
   Soundbox and Earphone use 93 and 104 for DAC trim and volume. AC63 uses
@@ -137,7 +138,9 @@ Preserve these SI settings across upgrades.
   Rebuild ADC clients for eight slots and VBAT `0x50000f`. Soundbox uses
   ten slots and `0x5000f`. AC63 2.0 adopted SI's channel encoding
   and kept ten slots.
-- **Board.** Soundbox takes three arguments to `clk_voltage_init`. Earphone
+- **Board.** Use [`br23_set_regulator_mode`](../si/sdk/cpu/br23/regulator.c) for the
+  internal DC/DC converter. Soundbox `power_set_mode` drives an external GPIO.
+  Soundbox takes three arguments to `clk_voltage_init`. Earphone
   0.2.1, AC63 0.4.0 and AC63 2.4 require a fourth for VDC13. Test
   the [SPI pin patch](../si/sdk/patches/spi-pins.patch) on Soundbox or Earphone
   with `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.

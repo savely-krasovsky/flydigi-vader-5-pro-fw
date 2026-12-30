@@ -24,7 +24,7 @@ ASSERT(__irq_stack_top - __irq_stack_bottom == 2048, "BR23 interrupt stack")
     *(.bss.acl_rx_pool)
     acl_rx_pool_end = .;
     *(.hci_controller_bss .ble_ll_bss .os_bss .mem_bss .clock_bss)
-    *(.bss .bss.* COMMON)
+    *(.non_volatile_ram .bss .bss.* COMMON)
     . = ALIGN(4);
 }
 ASSERT(acl_rx_pool_end - ADDR(.bss) <= 0x7fff, "BR23 radio DMA offsets")

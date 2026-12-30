@@ -56,7 +56,7 @@ static ListHead *tick_client;
 
 void sleep_register(void)
 {
-    tick_client = power_add_system_client(NULL, &tick_ops);
+    tick_client = low_power_sys_get(NULL, &tick_ops);
 }
 
 REGISTER_LP_TARGET(otg_idle_target) = {"otg", otg_idle};
