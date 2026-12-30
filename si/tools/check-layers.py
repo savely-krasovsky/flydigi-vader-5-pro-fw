@@ -66,6 +66,7 @@ JIELI_HEADERS = {
     "driver/cpu/br23/asm/power_interface.h",
     "driver/cpu/br23/asm/spi.h",
     "system/device/device.h",
+    "system/generic/circular_buf.h",
     "system/init.h",
     "system/syscfg_id.h",
 }

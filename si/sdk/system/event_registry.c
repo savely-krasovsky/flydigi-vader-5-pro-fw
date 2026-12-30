@@ -6,9 +6,8 @@
 #include "kernel/task_config.h"
 #include "system/event.h"
 #include "system/event_dispatch.h"
-#include "system/event_queue.h"
 
-enum { NO_MEMORY = -12, POOL_LISTENERS = 2 };
+enum { NO_MEMORY = -12, POOL_LISTENERS = 2, EVENT_BUFFER_SIZE = 256 };
 
 void append_listener(Listener *listener)
 {
@@ -17,10 +16,10 @@ void append_listener(Listener *listener)
 
 int event_queue_create(void)
 {
-    events.queue = malloc(sizeof(EventQueue) + EVENT_BUFFER_SIZE);
+    events.queue = malloc(sizeof *events.queue + EVENT_BUFFER_SIZE);
     if (!events.queue)
         return NO_MEMORY;
-    event_queue_init(events.queue, (uint8_t *)(events.queue + 1));
+    cbuf_init(events.queue, events.queue + 1, EVENT_BUFFER_SIZE);
     return 0;
 }
 

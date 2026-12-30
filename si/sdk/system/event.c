@@ -12,7 +12,6 @@
 #include "kernel/trace.h"
 #include "system/event_dispatch.h"
 #include "system/event_hooks.h"
-#include "system/event_queue.h"
 #include "system/event_registry.h"
 #include "system/os/os_api.h"
 #include <stdbool.h>
@@ -21,6 +20,7 @@
 enum { KEY_LONG = 1, KEY_UP = 3 };
 
 EventDispatcher events = {.filter_keys = 1, .timeout_ms = 40000};
+static SystemEvent current_event;
 
 /* After a long press, nothing else is posted for the key until it is up. */
 static bool is_suppressed(const SystemEvent *event)
@@ -48,7 +48,7 @@ void event_post(const SystemEvent *event)
     if (event->type == EVENT_KEY && is_suppressed(event))
         return;
     /* A full ring still wakes the consumer. */
-    if (event_enqueue(events.queue, event) != sizeof *event)
+    if (cbuf_write(events.queue, (void *)event, sizeof *event) != sizeof *event)
         trace_caller();
     if (events.ready)
         semaphore_post(events.ready);
@@ -157,7 +157,7 @@ void event_task(void)
     events.ready = ready;
     for (;;) {
         local_irq_disable();
-        if (!event_dequeue(events.queue)) {
+        if (!cbuf_read(events.queue, &current_event, sizeof current_event)) {
             local_irq_enable();
             semaphore_wait(events.ready, 0);
             continue;

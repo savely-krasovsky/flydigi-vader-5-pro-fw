@@ -25,7 +25,8 @@ SECTIONS
     .text __flash_start : AT(__flash_start) {
         KEEP(*(.text.si_reset))
         *(.text .text.* .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
-        *(.gpio_ram .spi_code .bt_rf_code .system.cpu.text .system.ascii.text .system.device.text)
+        *(.gpio_ram .spi_code .bt_rf_code)
+        *(.system.cpu.text .system.cbuf.text .system.ascii.text .system.device.text)
     }
     .registries ALIGN(4) : {
         INCLUDE linker/devices.ld

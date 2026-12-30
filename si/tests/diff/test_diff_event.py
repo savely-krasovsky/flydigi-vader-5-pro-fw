@@ -6,7 +6,7 @@ from struct import pack
 
 from addresses import at, field, size
 from context import JIFFIES, TASK_ENTRY
-from events import CURRENT, DISPATCHER
+from events import CURRENT, DISPATCHER, EVENT_SIZE, HEADER, READ, RING_SIZE
 from idle import Startup
 from kernel import READY as READY_LISTS
 from kernel import RUNNING, SCHEDULER, TICKS
@@ -22,7 +22,7 @@ from test_diff_tasks import NAME, TASK_WINDOWS, boot
 READY = NAME+56
 EVENT = NAME+144
 CALLBACK = 0x1DF1000
-QUEUE_SIZE = size("EventQueue") + 256
+QUEUE_SIZE = HEADER + RING_SIZE
 
 
 def setup(elf, app):
@@ -38,7 +38,7 @@ def post(pair, data):
 
 
 def read(pair, queue, expected):
-    length = pair.call("event_dequeue", queue, result=True)
+    length = pair.call("cbuf_read", queue, CURRENT, EVENT_SIZE, result=True)
     require(length == len(expected), "Event size")
     require(pair.factory.load(CURRENT, 20) == expected.ljust(20, b"\0"), "Delivered event")
 
@@ -61,8 +61,8 @@ def test_event(elf, app):
         require(pair.factory.load(node + field("Listener.context"), 20) == bytes(range(8, 28)),
                 "Listener payload")
         previous = node
-    pair.call("event_dequeue", 0, result=True)
-    pair.call("event_enqueue", 0, EVENT, result=True)
+    pair.call("cbuf_read", 0, CURRENT, EVENT_SIZE, result=True)
+    pair.call("cbuf_write", 0, EVENT, EVENT_SIZE, result=True)
     pair.call("semaphore_create", READY, 0)
     for cpu in pair.both:
         cpu.write(at("events", "ready"), "I", READY)
@@ -90,19 +90,19 @@ def test_event(elf, app):
 
     # A complete record can end exactly at the buffer limit. The producer
     # and consumer keep that one-past pointer until the next operation.
-    begin = queue + size("EventQueue")
+    begin = queue + HEADER
     for offset in range(0, 257, 4):
         event = pack("<5I", 4, 0x43484700, offset, offset + 1, offset + 2)
         for cpu in pair.both:
-            cpu.write(queue + field("EventQueue.read"), "3I", *([begin + offset] * 3))
+            cpu.write(queue + READ, "3I", *([begin + offset] * 3))
             cpu.store(EVENT, event)
-        count = pair.call("event_enqueue", queue, EVENT, result=True)
+        count = pair.call("cbuf_write", queue, EVENT, EVENT_SIZE, result=True)
         require(count == len(event), "Complete event write")
         read(pair, queue, event)
         end = begin + offset + count
         if end > begin + 256:
             end -= 256
-        require(pair.factory.read(queue + field("EventQueue.read"), "5I") == (end, end, end, 0, 0),
+        require(pair.factory.read(queue + READ, "5I") == (end, end, end, 0, 0),
                 "Read, write and pending cursors after draining a single event")
     counts, visited = pair.results()
     extra, coverage = compare_exhaustion(elf, app)

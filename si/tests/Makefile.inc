@@ -234,7 +234,7 @@ HOSTCC ?= cc
 HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-strict-aliasing \
              -fsanitize=address,undefined -fno-sanitize-recover=all
 NATIVE := $(OUT)/native
-NATIVE_SDK := $(addprefix $(NATIVE)/test_,event_queue list smp)
+NATIVE_SDK := $(addprefix $(NATIVE)/test_,list smp)
 NATIVE_TEST_FILES := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
 NATIVE_APP := $(filter-out $(NATIVE_SDK),$(NATIVE_TEST_FILES))
 NATIVE_TESTS := $(NATIVE_APP) $(if $(PREBUILT),,$(NATIVE_SDK))
@@ -242,7 +242,6 @@ $(NATIVE_APP): private HOST_INCLUDES := $(APP_INCLUDES) -iquote $(PATCHED_HEADER
 $(NATIVE_SDK): private HOST_INCLUDES := -iquote $(PLATFORM)
 $(NATIVE)/test_axis: $(APP)/profile/axis.c
 $(NATIVE)/test_battery: $(APP)/power/battery.c | $(STAGED)
-$(NATIVE)/test_event_queue: $(PLATFORM)/system/event_queue.c
 $(NATIVE)/test_frame: $(APP)/link/frame.c
 $(NATIVE)/test_list: $(PLATFORM)/base/list.c
 $(NATIVE)/test_reports: $(APP)/usb/reports.c
@@ -253,7 +252,7 @@ $(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
 	    $(HOST_INCLUDES) $(filter %.c,$^) -o $@
 native: $(NATIVE_TESTS)
 ifneq ($(PREBUILT),)
-	@echo "Binary SDK. The SDK build tests and native event_queue, list and smp tests need sources."
+	@echo "Binary SDK. The SDK build tests and native list and smp tests need sources."
 endif
 	@set -e; for test in $(NATIVE_TESTS); do $$test; done
 

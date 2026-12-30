@@ -61,7 +61,7 @@ make TARGET=si SDK_ROOT="$kit/br23-sdk"
 Make verifies the kit against `sdk.sha256`. It includes the vendor headers
 under `include_lib/jieli/` and keeps the original BR23 libraries separate
 from SI's own `liba/br23/`. Rebuild the kit as a unit.
-SDK build tests and three native tests need the sources.
+The SDK build tests and native list and SMP tests need the sources.
 
 To reuse just the SI Bluetooth pair, run `make -C si libs` and set
 `BT_LIB_DIR=si/out/liba/br23`. Keep `bluetooth.sha256` with the two archives.

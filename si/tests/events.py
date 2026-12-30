@@ -2,24 +2,29 @@
 
 from struct import pack
 
-from addresses import at, field, size
+from addresses import at, default_image, field, size
 from machine import require
 
 DISPATCHER, CURRENT = at("events"), at("current_event")
 QUEUE = 0x18E00
-# The bytes of the queued events, which follow the queue in RAM.
-RING, RING_SIZE = QUEUE + size("EventQueue"), 256
+# The tagged image called the same BR23 ring EventQueue.
+if default_image().is_reference:
+    HEADER, READ, USED = size("EventQueue"), field("EventQueue.read"), field("EventQueue.used")
+else:
+    HEADER, READ, USED = size("cbuffer_t"), field("cbuffer_t.read_ptr"), field("cbuffer_t.data_len")
+RING, RING_SIZE = QUEUE + HEADER, 256
+EVENT_SIZE = size("SystemEvent")
 
 
 def prepare_events(cpu):
-    cpu.call(cpu.symbols["event_queue_init"], QUEUE, RING)
+    cpu.call("cbuf_init", QUEUE, RING, RING_SIZE)
     cpu.write(at("events", "queue"), "I", QUEUE)
 
 
 def take_event(cpu):
-    if not cpu.read(QUEUE + field("EventQueue.used"), "I")[0]:
+    if not cpu.read(QUEUE + USED, "I")[0]:
         return None
-    require(cpu.call(cpu.symbols["event_dequeue"], QUEUE) == 20, "Complete event")
+    require(cpu.call("cbuf_read", QUEUE, CURRENT, EVENT_SIZE) == EVENT_SIZE, "Complete event")
     return cpu.read(CURRENT, "B3xIB3xI")
 
 

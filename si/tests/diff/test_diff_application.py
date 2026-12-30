@@ -5,7 +5,7 @@ from struct import pack
 
 from addresses import at, field, size
 from board import controller
-from events import CURRENT, DISPATCHER, voice_event
+from events import CURRENT, DISPATCHER, EVENT_SIZE, voice_event
 from kernel import RUNNING
 from machine import Machine, require
 from test_diff_adc import Conversions
@@ -145,7 +145,7 @@ def test_application(elf, app):
         expected = statuses[code] if code < len(statuses) else 7
         require(pair.factory.read(CHARGE, "I") == ((expected if handled else initial),),
                 "Charger status")
-        size = pair.call("event_dequeue", pair.queue, result=True)
+        size = pair.call("cbuf_read", pair.queue, CURRENT, EVENT_SIZE, result=True)
         if handled and code in (3, 4):
             require(size == 20, "OTG event")
             for cpu, port in zip(pair.both, pair.otg, strict=True):
