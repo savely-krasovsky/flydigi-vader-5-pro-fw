@@ -9,8 +9,8 @@ from machine import STRCMP, require
 from pointers import LinkedAddress
 from test_diff_memory import MemoryPair
 from timers import (COUNTERS, HANDLER, HIGH, HIGH_TICKS, LINE, MESSAGE, NAME, NORMAL, POOL,
-                    PRESCALER, READY, SEQUENCE, TIMER_RAM, USER, WINDOWS, TaskTimers, Timers,
-                    bind_timers, start_adc_timer, start_timer_clock, timers)
+                    PRESCALER, READY, SEQUENCE, TIMER1, TIMER_RAM, USER, WINDOWS, TaskTimers,
+                    Timers, bind_timers, start_adc_timer, start_timer_clock, timers)
 
 # The cancelled bit is the lowest one above the 24-bit interval.
 CANCELLED = field("Timer.cancelled") + 3
@@ -75,7 +75,11 @@ def test_timers(elf, app):
             if step == 9:
                 for timer_id in (0, second, duplicate):
                     pair.call("usr_timer_del", timer_id)
+            if step == 10:
+                # A stale charger ID must not fall back to the ADC queue.
+                pair.call("usr_timer_del", first)
             if step == 11:
+                require(list(timers(pair.factory, USER)) == [user], "ADC timer lost on retry")
                 pair.call("timer_user_cancel", user_id)
             pair.call("timer_high_dispatch")
             require(pair.factory.events == pair.rebuilt.events, "Timer callback arguments or mask")
@@ -247,6 +251,14 @@ def check_posting(pair):
 
 
 def test_clock(elf, app):
+    def tick(pair):
+        for device in pair.both:
+            device.events.clear()
+            device.interrupt(LINE)
+        require(pair.factory.events == pair.rebuilt.events, "Expired handlers")
+        pair.check("Timer 1 IRQ")
+        return pair.factory.events
+
     # Each attempted prescaler performs a new ROM clock lookup.
     def trace_lookup(device):
         calls = []
@@ -276,14 +288,21 @@ def test_clock(elf, app):
         divisor, = pair.factory.read(PRESCALER, "I")
         require(rebuilt == original and len(original) == 4 * min(divisor + 1, 16),
                 "Timer 1 ROM clock lookup sequence")
-        pair.call("timer_high_add", 7, HANDLER, 12, 0, result=True)
+        periodic = pair.call("timer_high_add", 7, HANDLER, 12, 0, result=True)
         pair.call("timer_high_once", 8, HANDLER, 43, result=True)
         for _ in range(50):
-            for device in pair.both:
-                device.events.clear()
-                device.interrupt(LINE)
-            require(pair.factory.events == pair.rebuilt.events, "Expired handlers")
-            pair.check("Timer 1 IRQ")
+            tick(pair)
+        pair.call("usr_timer_del", periodic)
+
+        # SI rounds a 3 ms period down to one 2 ms tick. Timer 1 keeps
+        # counting after the last callback has been removed.
+        short = pair.call("timer_high_add", 9, HANDLER, 3, 0, result=True)
+        for _ in range(2):
+            require(tick(pair) == [9], "Periodic 3 ms callback")
+        pair.call("usr_timer_del", short)
+        for _ in range(2):
+            require(not tick(pair), "Cancelled timer fired")
+            require(pair.factory.regs[TIMER1] & 1, "Timer 1 stopped with an empty queue")
         cases, visited = pair.results()
         counts.update(cases)
         covered.update(visited)
