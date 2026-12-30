@@ -177,8 +177,9 @@ static bool handle(uint32_t type)
     }
 }
 
-void update_task(void)
+void update_task(void *arg)
 {
+    (void)arg;
     TaskInbox inbox;
     bool done = false;
     while (!done) {

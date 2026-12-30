@@ -263,7 +263,7 @@ def test_stacks(elf, app):
     for i, pages in enumerate((5, 12, 8, 8, 17)):
         base = pair.call("stack_allocate", pages * PAGE, result=True)
         top = base + pages * PAGE - 4
-        sp = pair.call("stack_prepare", top, 0x1E00100 + i * 2, result=True)
+        sp = pair.call("stack_prepare", top, 0x1E00100 + i * 2, 0, result=True)
         task = TASKS + size("Task") * i
         for machine in pair.both:
             machine.write(task, "II", sp, pages * PAGE // 4)
@@ -570,7 +570,7 @@ def test_faults(elf, app):
     check(pair, "norflash_ioctl", (0x40045601, 0), "flash_reset")
 
     # A missing configuration must bypass the scheduler. A configured
-    # worker can also fail in task_spawn. Both paths request a warm reset.
+    # worker can also fail in os_task_create. Both paths request a warm reset.
     name = 0x7200
     for task in (b"missing", b"usb_msd"):
         pair = start((name, 16))
@@ -578,14 +578,16 @@ def test_faults(elf, app):
             cpu.write(name, "16s", task)
             cpu.spawn_requests = []
 
-            def fail(entry, priority, words, capacity, machine=cpu):
-                argument, = machine.read(machine.cpu.get_reg("sp"), "I")
-                machine.spawn_requests.append((entry, priority, words, capacity, argument))
+            def fail(*_, machine=cpu):
+                args = machine.arguments("os_task_create", 5 if machine.factory else 6)
+                if not machine.factory:
+                    require(args[1] == 0, "Unexpected task argument")
+                    args = args[:1] + args[2:]
+                machine.spawn_requests.append(args)
                 return 1
 
-            cpu.hook("task_spawn", fail)
-        check(pair, "task_launch", (0x1DF0080, name),
-              "task_launch_failed")
+            cpu.hook("os_task_create", fail)
+        check(pair, "task_create", (0x1DF0080, 0, name), "p33_soft_reset")
         expected = [(0x1DF0080, 3, 1024, 512, name)] if task == b"usb_msd" else []
         for cpu in pair.both:
             require(cpu.spawn_requests == expected, "Task configuration lookup")
@@ -599,7 +601,7 @@ def test_faults(elf, app):
         for cpu in pair.both:
             cpu.write(name, "12sI", b"app_core", 0x10000001)
         pair.call("mailbox_init")
-        pair.call("task_launch", 0x1DF0080, name, budget=20000)
+        pair.call("task_create", 0x1DF0080, 0, name, budget=20000)
         task = pair.call("task_find", name, result=True)
         queue = pair.call("mailbox_find", task, result=True)
         require(task and queue, "Mailbox missing before flush")

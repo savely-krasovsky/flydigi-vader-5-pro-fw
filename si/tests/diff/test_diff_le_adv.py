@@ -133,7 +133,7 @@ def prepare_advertising(pair):
         install_transport(cpu, TRANSPORT, CAPTURE)
         cpu.hook(CAPTURE, lambda kind, data, length, _, m=cpu:
                  m.events.append((kind, m.load(data, length))))
-    pair.call("task_launch", 0x1DF0700, NAME, budget=30000)
+    pair.call("task_create", 0x1DF0700, 0, NAME, budget=30000)
     return pair
 
 

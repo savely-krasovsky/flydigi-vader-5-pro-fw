@@ -151,7 +151,7 @@ KERNEL_RAM(core) void stack_switch(void)
  * the general registers. The register pattern identifies an unused
  * register in a post-mortem stack trace. */
 typedef struct {
-    void (*entry)(void);
+    TaskEntry entry;
     uint32_t return_address, status;
     uint32_t general[16];
 } Context;
@@ -161,10 +161,10 @@ _Static_assert(sizeof(Context) == 76 && offsetof(Context, general) == 12, "PI32v
 /* A task never returns, so this address is only a mark in a dump. */
 enum { NO_RETURN = 0x5555aaa3 };
 
-uint32_t *stack_prepare(uint32_t *top, void (*entry)(void))
+uint32_t *stack_prepare(uint32_t *top, TaskEntry entry, void *arg)
 {
     Context *frame = (Context *)((uintptr_t)top + sizeof *top - sizeof(Context));
-    frame->general[0] = 0;
+    frame->general[0] = (uintptr_t)arg;
     frame->status = 0;
     frame->entry = entry;
     frame->return_address = NO_RETURN;

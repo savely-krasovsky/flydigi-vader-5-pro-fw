@@ -60,8 +60,9 @@ void host_start(void)
     os_taskq_post_type(stack_name, HOST_START, 0, NULL);
 }
 
-void host_task(void)
+void host_task(void *arg)
 {
+    (void)arg;
     enum { STOP_TICKS = 10000 };
     HostInbox message;
     for (;;) {

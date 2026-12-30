@@ -4,6 +4,7 @@
 #include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/heap.h"
 #include "kernel/task_config.h"
+#include "system/task.h"
 #include "system/event.h"
 #include "system/event_dispatch.h"
 #include "system/init.h"
@@ -44,7 +45,7 @@ int event_start(void)
     }
     if (!events.queue)
         event_queue_create();
-    task_launch(event_task, event_name);
+    task_create(event_task, NULL, event_name);
     return 0;
 }
 

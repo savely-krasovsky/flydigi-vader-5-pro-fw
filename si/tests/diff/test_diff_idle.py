@@ -70,7 +70,7 @@ def test_startup(elf, app):
     for device in pair.both:
         device.start_stacks()
         device.write(NAME, "12s", b"worker")
-    require(pair.call("task_create", entry, NAME, 256, 0, handle, result=True) == 1,
+    require(pair.call("xTaskCreate", entry, NAME, 256, 0, 0, handle, result=True) == 1,
             "Cannot create priority-zero task")
     for device in pair.both:
         worker, = device.read(handle, "I")

@@ -238,8 +238,9 @@ static void classic_tick(void)
         link_post(BT_CLASSIC);
 }
 
-void bluetooth_task(void)
+void bluetooth_task(void *arg)
 {
+    (void)arg;
     /* Eight mailbox words precede the paging and settings buffers. */
     enum { BT_MESSAGE_WORDS = 8 };
     uint32_t message[BT_MESSAGE_WORDS];

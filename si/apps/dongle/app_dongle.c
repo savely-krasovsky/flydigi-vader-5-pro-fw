@@ -16,6 +16,7 @@
 #include "feedback/rumble.h"
 #include "input/gamepad.h"
 #include "kernel/task_config.h"
+#include "system/task.h"
 #include "link/bus.h"
 #include "profile/frame.h"
 #include "profile/mapping.h"
@@ -188,10 +189,10 @@ static int dongle_transition(struct application *app, enum app_state state, stru
     mapping_start(dongle_random);
     flashplay_reset();
     gamepad_sample();
-    task_launch(user_task, user_name);
+    task_create(user_task, NULL, user_name);
     os_taskq_post_type(user_name, USER_START, 0, NULL);
-    task_launch(host_task, stack_name);
-    task_launch(bluetooth_task, bt_main_name);
+    task_create(host_task, NULL, stack_name);
+    task_create(bluetooth_task, NULL, bt_main_name);
     os_taskq_post_type(bt_main_name, BT_START, 0, NULL);
     return 0;
 }

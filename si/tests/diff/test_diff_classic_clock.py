@@ -144,7 +144,7 @@ def test_irq(elf, app):
 def test_supervision(elf, app):
     pair = setup(elf, app)
     pair.call("mailbox_init")
-    pair.call("task_launch", 0x1DF0000, pair.address("controller_name"),
+    pair.call("task_create", 0x1DF0000, 0, pair.address("controller_name"),
               budget=20000)
     pair.call("list_link_tail", LINK, STATE)
     for cpu in pair.both:

@@ -5,7 +5,7 @@
 
 enum { TASK_NAME_SIZE = 12, PRIORITIES = 8 };
 
-typedef void (*TaskEntry)(void);
+typedef void (*TaskEntry)(void *);
 typedef enum { TASK_DYNAMIC, TASK_STATIC_STACK, TASK_STATIC } TaskAllocation;
 
 /* A blocked task can wait for a queue and for a timeout at the same time. */
@@ -30,12 +30,10 @@ _Static_assert(offsetof(Task, base_priority) == 76 && offsetof(Task, mutexes) ==
                    offsetof(Task, delay_aborted) == 89,
                "task wait state");
 
-int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned priority,
+int xTaskCreate(TaskEntry entry, const char *name, uint16_t words, void *arg, unsigned priority,
                 Task **handle);
-int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_bytes,
-               const char *name);
+const char *os_current_task_rom(void);
 void task_release(Task *task);
-int task_delete(const char *name);
 Task *task_current(void);
 /* Defined in scheduler.c, as the search walks its lists. */
 Task *task_find(const char *name);

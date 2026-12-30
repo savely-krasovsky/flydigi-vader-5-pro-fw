@@ -42,8 +42,9 @@ static KERNEL_RAM(idle) void reclaim_tasks(void)
     }
 }
 
-static KERNEL_RAM(idle) void idle_run(void)
+static KERNEL_RAM(idle) void idle_run(void *arg)
 {
+    (void)arg;
     for (;;) {
         reclaim_tasks();
         if (ready_lists[0].count > 1)
@@ -67,7 +68,7 @@ static KERNEL_RAM(idle) void idle_run(void)
 
 KERNEL_RAM(idle) void scheduler_start(void)
 {
-    if (task_create(idle_run, idle_name, IDLE_STACK_WORDS, 0, &idle_task) != 1)
+    if (xTaskCreate(idle_run, idle_name, IDLE_STACK_WORDS, NULL, 0, &idle_task) != 1)
         return;
     next_deadline = UINT32_MAX;
     scheduler_running = 1;

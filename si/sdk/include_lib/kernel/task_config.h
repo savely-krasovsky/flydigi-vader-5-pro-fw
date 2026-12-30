@@ -9,9 +9,4 @@ extern const char timer_name[];
 extern const char usb_msd_name[];
 extern const char update_name[];
 
-const char *task_name(const char *name);
-const char *task_current_name(void);
-void task_launch(void (*entry)(void), const char *name);
-int task_terminate(const char *name);
-
 #endif

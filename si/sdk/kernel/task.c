@@ -7,7 +7,8 @@
 #include "system/os/os_api.h"
 
 KERNEL_RAM(core)
-int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned priority, Task **handle)
+int xTaskCreate(TaskEntry entry, const char *name, uint16_t words, void *arg, unsigned priority,
+                Task **handle)
 {
     uint32_t *stack = stack_allocate(words * sizeof *stack);
     if (!stack)
@@ -41,7 +42,7 @@ int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned prio
     task->event.task = task;
     task->notification = 0;
     task->delay_aborted = 0;
-    task->stack_pointer = stack_prepare((uint32_t *)top, entry);
+    task->stack_pointer = stack_prepare((uint32_t *)top, entry, arg);
     if (handle)
         *handle = task;
     scheduler_add(task);
@@ -49,11 +50,11 @@ int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned prio
 }
 
 KERNEL_RAM(core)
-int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_bytes,
-               const char *name)
+int os_task_create(TaskEntry entry, void *arg, uint8_t priority, uint32_t words, int queue_bytes,
+                   const char *name)
 {
     Task *task;
-    int result = task_create(entry, name, words, priority, &task);
+    int result = xTaskCreate(entry, name, (uint16_t)words, arg, priority, &task);
     if (result != 1)
         return result;
     if (queue_bytes)
@@ -66,6 +67,15 @@ KERNEL_RAM(core) Task *task_current(void)
     Task *task;
     READ_CURRENT(task);
     return task;
+}
+
+KERNEL_RAM(core) const char *os_current_task_rom(void)
+{
+    Task *task = task_current();
+    if (!task)
+        READ_CURRENT(task);
+    /* The empty slot before startup resolves to the string at RAM offset 8. */
+    return (const char *)((uintptr_t)task + offsetof(Task, name));
 }
 
 KERNEL_RAM(core) void os_time_dly(int time_tick)
@@ -95,7 +105,7 @@ KERNEL_RAM(core) void task_release(Task *task)
 }
 
 /* A task that has already exited is no error. */
-KERNEL_RAM(core) int task_delete(const char *name)
+KERNEL_RAM(core) int os_task_del(const char *name)
 {
     Task *task = task_find(name);
     if (!task)

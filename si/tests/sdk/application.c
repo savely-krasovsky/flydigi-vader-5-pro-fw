@@ -4,6 +4,17 @@
 #include "system/task.h"
 #include <stdint.h>
 
+typedef void (*TaskEntry)(void *);
+
+_Static_assert(_Generic(&task_create, int (*)(TaskEntry, void *, const char *): 1, default: 0),
+               "task_create");
+_Static_assert(_Generic(&task_kill, int (*)(const char *): 1, default: 0), "task_kill");
+_Static_assert(_Generic(&os_task_create,
+                   int (*)(TaskEntry, void *, uint8_t, uint32_t, int, const char *): 1,
+                   default: 0),
+               "os_task_create");
+_Static_assert(_Generic(&os_task_del, int (*)(const char *): 1, default: 0), "os_task_del");
+_Static_assert(_Generic(&os_current_task, const char *(*)(void): 1, default: 0), "os_current_task");
 _Static_assert(_Generic(&os_time_dly, void (*)(int): 1, default: 0), "os_time_dly");
 _Static_assert(_Generic(&os_taskq_post_type, int (*)(const char *, int, int, int *): 1, default: 0),
                "os_taskq_post_type");

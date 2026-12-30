@@ -19,7 +19,7 @@ class Startup(Contexts):
     def start_event(self):
         self.call("mailbox_init")
         self.write(NAME, "12s", b"sys_event")
-        self.call("task_launch", TASK_ENTRY, NAME)
+        self.call("task_create", TASK_ENTRY, 0, NAME)
         task, = self.read(RUNNING, "I")
         self.track_task(TASK_ENTRY, task)
         require(self.start(scheduler=True) == task, "Highest priority task")
@@ -36,7 +36,7 @@ class Startup(Contexts):
         c = self.cpu
         c.set_reg("rets", c.pc)
         c.set_reg(0, NAME)
-        c.pc = self.symbols["task_delete"]
+        c.pc = self.symbols["os_task_del"]
         self.resume(c.pc, 50000, self.entries, allow_idle=True)
         require(c.status == IDLE, "Did not idle after self deletion")
         task, = self.read(IDLE_HANDLE, "I")

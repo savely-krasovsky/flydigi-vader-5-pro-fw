@@ -140,7 +140,7 @@ static KERNEL_RAM(core) void dispatch(uint32_t *message, unsigned length)
 
 KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
 {
-    /* A new task can run before task_spawn() has made its queue. */
+    /* A new task can run before os_task_create() has made its queue. */
     enum { ATTACH_POLL_TICKS = 2 };
     uint32_t *message = buffer;
     Task *task = task_current();

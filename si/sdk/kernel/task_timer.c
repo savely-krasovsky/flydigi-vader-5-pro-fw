@@ -71,8 +71,9 @@ static uint32_t dispatch_timers(void)
     return earliest;
 }
 
-void timer_task(void)
+void timer_task(void *arg)
 {
+    (void)arg;
     /* A timer that is still due could not be posted. */
     enum { RETRY_TICKS = 2 };
     for (;;) {
@@ -163,7 +164,7 @@ static void cancel(uint16_t id)
         timer->cancelled = 1;
     }
     local_irq_enable();
-    const char *name = task_current_name();
+    const char *name = os_current_task();
     task_cancel(name ? name : core_name, MESSAGE_CALLBACK | id);
     semaphore_post(&timer_clock.ready);
 }

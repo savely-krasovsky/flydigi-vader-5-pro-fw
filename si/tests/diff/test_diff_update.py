@@ -153,8 +153,8 @@ class Download(UpdatePort):
         self.write(at("boot_info", "chip_id"), "H", CHIP)
         self.store(MAPPED, stored(directory(b"active", 0x12340001, 0x2000)))
         for name, handler in (
-                ("malloc", self.allocate), ("free", self.release), ("task_launch", self.launch),
-                ("task_terminate", self.stop), ("os_taskq_post_type", self.post),
+                ("malloc", self.allocate), ("free", self.release), ("task_create", self.launch),
+                ("task_kill", self.stop), ("os_taskq_post_type", self.post),
                 ("timer_once", self.restart), ("semaphore_wait", self.wait)):
             self.hook(name, handler)
         self.receive = self.symbols["task_wait"]
@@ -188,7 +188,11 @@ class Download(UpdatePort):
         self.events.append(("free",))
         self.allocated = False
 
-    def launch(self, entry, name, *_):
+    def launch(self, entry, arg, name, *_):
+        if self.factory:
+            name = arg
+        else:
+            require(arg == 0, "Update task argument")
         require(entry == self.symbols["update_task"], "Update task entry")
         self.launched = (self.read(SESSION + field("Update.expected_crc"), "HI") +
                          self.read(SESSION + field("Update.capacity"), "H"))

@@ -343,6 +343,10 @@ class Machine:
         c = self.cpu
         start = self.at(function)
         args = [resolve(value, self.image) for value in args]
+        # The tagged functions omit the SDK's always-null task argument.
+        if self.factory and function in ("task_create", "os_task_create", "xTaskCreate"):
+            slot = 3 if function == "xTaskCreate" else 1
+            require(args.pop(slot) == 0, "Factory tasks have no argument")
         if not self.factory:
             args[:0] = (self.at(value) for value in STATE_ARGUMENTS.get(function, ()))
         c.pc = start

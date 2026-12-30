@@ -20,4 +20,7 @@ _Static_assert(sizeof(struct task_info) == 12 && offsetof(struct task_info, name
 /* Each application ends its task table with a null name. */
 extern const struct task_info task_info_table[];
 
+int task_create(void (*entry)(void *), void *arg, const char *name);
+int task_kill(const char *name);
+
 #endif

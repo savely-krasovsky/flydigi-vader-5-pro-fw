@@ -2,6 +2,7 @@
 #include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/heap.h"
 #include "kernel/task_config.h"
+#include "system/task.h"
 #include "kernel/task_timer.h"
 #include "storage/update_flash.h"
 #include "storage/update_task.h"
@@ -85,7 +86,7 @@ void update_cancel(void)
     if (updater.session) {
         free(updater.session);
         updater.session = NULL;
-        task_terminate(update_name);
+        task_kill(update_name);
     }
 }
 
@@ -160,7 +161,7 @@ bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
     session->written = 0;
     session->chunk_size = 0;
     semaphore_create(&session->ready, 0);
-    task_launch(update_task, update_name);
+    task_create(update_task, NULL, update_name);
     return true;
 }
 

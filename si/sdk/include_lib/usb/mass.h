@@ -15,7 +15,7 @@ void mass_wake(UsbDevice *device);
 bool mass_launch(void);
 void mass_stop_worker(void);
 int mass_shutdown(void);
-void mass_task(void);
+void mass_task(void *arg);
 unsigned mass_notify(MassNotify notify);
 unsigned mass_configure(unsigned port, uint8_t *output, unsigned *interface);
 unsigned mass_setup(UsbDevice *device, UsbRequest *request);

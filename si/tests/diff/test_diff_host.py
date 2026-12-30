@@ -523,7 +523,7 @@ def test_full_inbox(elf, app):
     packet = bytes(range(256))
     pair.windows += ((HOST, HOST_SIZE), (POOL, 512), (PACKET, len(packet)))
     name = pair.address("stack_name")
-    pair.call("task_launch", 0x1DF0000, name)
+    pair.call("task_create", 0x1DF0000, 0, name)
     pair.call("lbuf_init", POOL, 512, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", HOST)
@@ -569,7 +569,7 @@ def test_inbox(elf, app):
     pair.windows += InboxMachine.windows
     name = at("stack_name")
     expected = bytearray(b"\xa5"*32)
-    pair.call("task_launch", 0x1DF0000, name)
+    pair.call("task_create", 0x1DF0000, 0, name)
     pair.call("lbuf_init", POOL, 512, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", HOST)

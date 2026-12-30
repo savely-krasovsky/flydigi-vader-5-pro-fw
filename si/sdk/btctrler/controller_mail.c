@@ -105,7 +105,7 @@ MessageResult controller_post_link(RadioLink *link, int count, ...)
     MessageResult result;
     while ((result = os_taskq_post_type(controller_name, CONTROLLER_LINK_EVENT, count + 1,
                                         event.words)) == MESSAGE_FULL) {
-        if (interrupt_active() || !strcmp(task_current_name(), controller_name))
+        if (interrupt_active() || !strcmp(os_current_task(), controller_name))
             break;
         os_time_dly(CONTROLLER_RETRY_TICKS);
     }

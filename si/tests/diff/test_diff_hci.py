@@ -144,7 +144,7 @@ def launch_hci_task(pair, *, controller=False):
         symbol, name = "stack_name", b"btstack\0"
     require(pair.factory.load(at(symbol), len(name)) ==
             pair.rebuilt.load(at(symbol), len(name)) == name, "HCI task name")
-    pair.call("task_launch", 0x1DF0000, pair.address(symbol))
+    pair.call("task_create", 0x1DF0000, 0, pair.address(symbol))
 
 
 def test_transport(elf, app):
@@ -407,7 +407,7 @@ def test_mail_retry(elf, app):
         cpu.write(CONNECTION+LINK_HANDLE, "H", 0x2A)
         cpu.write(CONNECTION+LINK, "I", link)
     pair.call("mailbox_init")
-    pair.call("task_launch", entry, NAME)
+    pair.call("task_create", entry, 0, NAME)
     worker = pair.call("task_find", NAME, result=True)
     queue = pair.call("mailbox_find", worker, result=True)
     producer = pair.factory.tasks[1]

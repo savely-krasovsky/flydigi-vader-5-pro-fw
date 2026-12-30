@@ -148,8 +148,9 @@ static void dispatch_event(Semaphore *completion)
     local_irq_enable();
 }
 
-void event_task(void)
+void event_task(void *arg)
 {
+    (void)arg;
     Semaphore *ready = malloc(sizeof *ready);
     if (!ready)
         event_abort();
@@ -203,7 +204,7 @@ void event_register(uint8_t priority, EventHandler callback)
     listener->callback = callback;
     listener->mask = UINT8_MAX;
     listener->priority = priority;
-    listener->task = task_current_name();
+    listener->task = os_current_task();
     if (!listener->task)
         event_abort();
     listener->available = listener->posting = 0;

@@ -19,7 +19,7 @@ def si(elf):
 
 def launch(si, name):
     si.write(NAME, "12s", name)
-    si.call("task_launch", 0x1DF0000, NAME)
+    si.call("task_create", 0x1DF0000, 0, NAME)
     task = si.call("task_find", NAME)
     assert task
     return task
@@ -29,7 +29,7 @@ def test_config(si):
     bt = launch(si, b"btmainstack")
     assert si.read(bt + field("Task.stack_words"), "I") == (1280,)
     assert si.read(bt + field("Task.priority"), "I") == (5,)
-    assert si.call("task_current_name") == si.symbols["bt_main_name"]
+    assert si.call("os_current_task") == si.symbols["bt_main_name"]
     queue = si.call("mailbox_find", bt)
     assert si.read(queue + field("Queue.capacity"), "II") == (192, 4)
     assert si.read(queue + field("Queue.type"), "B") == (5,)
@@ -38,11 +38,19 @@ def test_config(si):
     assert si.call("mailbox_find", timer) == 0
 
 
+def test_task_argument(si):
+    si.write(NAME, "12s", b"sys_event")
+    assert si.call("task_create", 0x1DF0000, 0x12345678, NAME) == 0
+    task, = si.read(RUNNING, "I")
+    stack, = si.read(task + field("Task.stack_pointer"), "I")
+    assert si.read(stack + field("Context.general"), "I") == (0x12345678,)
+
+
 def test_delete_and_reuse(si):
     launch(si, b"sys_event")
     old = launch(si, b"app_core")
     assert si.read(at("stacks", "used"), "B") == (2,)
-    si.call("task_delete", NAME)
+    si.call("os_task_del", NAME)
     assert si.call("task_find", NAME) == 0
     assert si.read(SCHEDULER, "I") == (1,)
     assert si.read(at("stacks", "used"), "B") == (1,)

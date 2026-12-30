@@ -354,7 +354,7 @@ def test_service(elf, app):
         cpu.write(NAME, "12s", b"app_core")
         cpu.write(NAME+12, "12s", b"app_core")
         cpu.write(NAME+24, "8s", b"btstack")
-    pair.call("task_launch", 0x1DF0000, NAME, budget=40000)
+    pair.call("task_create", 0x1DF0000, 0, NAME, budget=40000)
     owner = pair.call("task_find", NAME, result=True)
     queue = pair.call("mailbox_find", owner, result=True)
     post(pair, pack("<B3xIIII", 4, 0x43484700, 3, 4, 0))
@@ -427,7 +427,7 @@ def compare_timeout(elf, app):
     for cpu in pair.both:
         cpu.write(NAME, "12s", b"app_core")
         cpu.write(EVENT, "B3xIIII", 4, 0x43484700, 5, 0, 0)
-    pair.call("task_launch", TASK_ENTRY, NAME)
+    pair.call("task_create", TASK_ENTRY, 0, NAME)
     owner = pair.call("task_find", NAME, result=True)
     queue = pair.call("mailbox_find", owner, result=True)
     # A task that gives up the processor keeps the stack pages below its frames.

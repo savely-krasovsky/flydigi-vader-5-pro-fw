@@ -2,6 +2,7 @@
 #include "driver/cpu/br23/asm/wdt.h"
 #include "driver/usb.h"
 #include "kernel/task_config.h"
+#include "system/os/os_api.h"
 #include "usb/mass_state.h"
 #include "usb/media.h"
 #include "usb/endpoint.h"
@@ -27,7 +28,7 @@ void mass_read(uint32_t sector, uint16_t remaining)
     transfer->flags &= ~MASS_READY;
     transfer->transferred = 0;
     transfer->flags &= ~MASS_WRITE;
-    transfer->task = task_current_name();
+    transfer->task = os_current_task();
     uint16_t count = BANK_COUNT(remaining);
     if (mass_ready(mass_state.storage->media) != 1) {
         mass_error(false, MASS_IO_ERROR);
@@ -75,7 +76,7 @@ void mass_write(uint32_t sector, uint16_t remaining)
     transfer->flags &= ~MASS_READY;
     transfer->transferred = 0;
     transfer->flags |= MASS_WRITE;
-    transfer->task = task_current_name();
+    transfer->task = os_current_task();
     mass_stage(sector, BANK_COUNT(remaining), mass_state.storage->buffer);
     while (remaining) {
         wdt_clear();

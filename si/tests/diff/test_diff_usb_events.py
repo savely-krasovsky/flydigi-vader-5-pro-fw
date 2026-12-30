@@ -103,7 +103,7 @@ def test_usb_events(elf, app):
             c.events.append(("clock", c.load(name, c.strlen(name)), rate))
         cpu.hook("clock_set", set_clock)
     pair.call("mailbox_init")
-    pair.call("task_launch", 0x1DF0800, EVENT_NAME, budget=40000)
+    pair.call("task_create", 0x1DF0800, 0, EVENT_NAME, budget=40000)
     owner = pair.call("task_find", EVENT_NAME, result=True)
     require(owner, "System event dispatcher")
     for cpu in pair.both:

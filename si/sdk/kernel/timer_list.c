@@ -5,6 +5,8 @@
 #include "kernel/interrupt.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "system/os/os_api.h"
+#include "system/task.h"
 #include "kernel/task_timer.h"
 #include "kernel/timer.h"
 #include "kernel/timer_clock.h"
@@ -53,7 +55,7 @@ Timer *timer_new(void *argument, TimerCallback callback, uint32_t ms, unsigned o
 
 void timer_assign_owner(Timer *timer)
 {
-    timer->task = task_current_name();
+    timer->task = os_current_task();
     if (!timer->task)
         timer->task = core_name;
     /* Zero means no timer. On a wrap, start from the address of the callback. */
@@ -176,7 +178,7 @@ void timer_high_dispatch(void)
 void sys_timer_init(void)
 {
     semaphore_create(&timer_clock.ready, 0);
-    task_launch(timer_task, timer_name);
+    task_create(timer_task, NULL, timer_name);
     unsigned control = timer_setup();
     request_irq(IRQ_TIME1_IDX, 3, timer_clock_irq, 0);
     JL_TIMER1->CON = control;

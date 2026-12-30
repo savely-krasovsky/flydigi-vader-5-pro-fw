@@ -11,12 +11,13 @@
 #include "kernel/heap.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "system/task.h"
 #include "system/os/os_api.h"
 
 void controller_launch(void)
 {
     hci_transport = &h4_controller;
-    task_launch(controller_task, controller_name);
+    task_create(controller_task, NULL, controller_name);
 }
 
 bool controller_wait_ready(void)
@@ -77,8 +78,9 @@ static void process(const ControllerMessage *message)
     }
 }
 
-void controller_task(void)
+void controller_task(void *arg)
 {
+    (void)arg;
     radio_start();
     controller_start_layers();
     for (;;) {

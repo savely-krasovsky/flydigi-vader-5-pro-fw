@@ -4,7 +4,7 @@
 #include "kernel/timer.h"
 #include <stdint.h>
 
-void timer_task(void);
+void timer_task(void *arg);
 uint16_t timer_add(void *argument, TimerCallback callback, uint32_t ms);
 uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms);
 void timer_modify(uint16_t id, uint32_t ms);

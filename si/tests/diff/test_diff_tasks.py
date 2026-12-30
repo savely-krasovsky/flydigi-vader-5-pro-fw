@@ -48,39 +48,48 @@ def test_tasks(elf, app):
         for cpu in pair.both:
             require(cpu.read(RUNNING, "I") == (0,) and cpu.load(8, 1) == b"\0",
                     "Task already active before launch")
-        require(pair.call("task_current_name", result=True) == 8,
+        require(pair.call("os_current_task", result=True) == 8,
                 "Early task name address")
         if nested:
             require(pair.factory.read(LOCK_DEPTH, "I") == (1,), "Lost caller's interrupt lock")
             pair.call("local_irq_enable")
+
+    def lookup(expected):
+        # The SDK resolves the name directly from the running task's TCB.
+        saved, = pair.factory.read(RUNNING, "I")
+        for machine in pair.both:
+            machine.write(RUNNING, "I", NAME - field("Task.name"))
+        pair.call("os_current_task", result=expected)
+        for machine in pair.both:
+            machine.write(RUNNING, "I", saved)
+
     names = {}
     for i, (name, _, symbol) in enumerate(TASK_NAMES):
         for machine in pair.both:
             machine.write(NAME, "16s", name)
         canonical = pair.address(symbol)
-        pair.call("task_name", NAME, result=canonical)
+        lookup(canonical)
         for machine, pointer in zip(pair.both, canonical, strict=True):
             require(machine.load(pointer, len(name) + 1) == name + b"\0", "Canonical task name")
-        # The private SI wrapper leaves the successful scheduler result in r0.
-        require(not pair.call("task_launch", 0x1DF0000 + 2 * i, NAME,
+        require(not pair.call("task_create", 0x1DF0000 + 2 * i, 0, NAME,
                               result=True), "Task launch status")
         task = pair.call("task_find", NAME, result=True)
         queue = pair.call("mailbox_find", task, result=True)
         require(bool(queue) == (name not in (b"sys_event", b"systimer")), "Task mailbox")
         names[task] = canonical
         active, = pair.factory.read(RUNNING, "I")
-        pair.call("task_current_name", result=names[active])
+        pair.call("os_current_task", result=names[active])
     for machine in pair.both:
         machine.write(NAME, "16s", b"another-thread")
-    require(pair.call("task_name", NAME, result=True) == NAME, "Unknown task name")
-    pair.call("task_create", 0x1DF0400, NAME, 512, 255, HANDLE, result=True)
+    lookup(pair.address(NAME))
+    pair.call("xTaskCreate", 0x1DF0400, NAME, 512, 0, 255, HANDLE, result=True)
     task, = pair.factory.read(HANDLE, "I")
     require(pair.factory.load(task + field("Task.name"), 12) == b"another-thr\0", "Task truncation")
     require(pair.factory.read(task + field("Task.priority"), "I") == (7,), "Priority cap")
     for name in (b"not-alive", *reversed(NAMES), b"another-thr"):
         for machine in pair.both:
             machine.write(NAME, "16s", name)
-        pair.call("task_delete", NAME, budget=20000)
+        pair.call("os_task_del", NAME, budget=20000)
 
     # Each ownership mode controls which allocations the idle task reclaims.
     # Allocate both resources so we can check that borrowed storage survives.
@@ -124,32 +133,32 @@ def test_tasks(elf, app):
         require(pair.factory.read(at("heap_available"), "I") == (available,),
                 "Queue storage reclaimed")
 
-    # Both task_terminate callers discard the SDK status. Check the
+    # Both task_kill callers discard the SDK status. Check the
     # task registry after deletion, including a repeated stop request.
     counts, coverage = pair.results()
     pair = boot(elf, app)
     for index, name in enumerate((b"sys_event", b"usb_msd", b"dw_update")):
         for machine in pair.both:
             machine.write(NAME, "16s", name)
-        pair.call("task_launch", 0x1DF0000 + 2 * index, NAME)
+        pair.call("task_create", 0x1DF0000 + 2 * index, 0, NAME)
         if name == b"sys_event":
             continue
         require(pair.call("task_find", NAME, result=True), "Worker missing")
         for _ in range(2):
-            pair.call("task_terminate", NAME, budget=20000)
+            pair.call("task_kill", NAME, budget=20000)
             require(not pair.call("task_find", NAME, result=True), "Worker still active")
-    # Call the five-argument spawn API directly. The name travels on the
-    # caller's stack and a zero capacity suppresses mailbox creation.
+    # The name travels on the caller's stack. A zero capacity suppresses
+    # mailbox creation even when bypassing the task table.
     for capacity in (0, 96):
         for machine in pair.both:
             machine.write(NAME, "16s", b"test_worker")
-        require(not pair.call("task_spawn", 0x1DF0080, 4, 256, capacity, NAME,
+        require(not pair.call("os_task_create", 0x1DF0080, 0, 4, 256, capacity, NAME,
                               result=True, budget=20000), "Spawn status")
         task = pair.call("task_find", NAME, result=True)
         require(task, "Worker name")
         queue = pair.call("mailbox_find", task, result=True)
         require(bool(queue) == bool(capacity), "Spawn mailbox")
-        pair.call("task_terminate", NAME, budget=20000)
+        pair.call("task_kill", NAME, budget=20000)
     extra, visited = pair.results()
     counts.update(extra)
     coverage.update(visited)
@@ -161,7 +170,7 @@ def test_tasks(elf, app):
     for name in (b"sys_event", b"app_core"):
         for machine in pair.both:
             machine.write(NAME, "16s", name)
-        pair.call("task_launch", 0x1DF0200, NAME)
+        pair.call("task_create", 0x1DF0200, 0, NAME)
     owner, = pair.factory.read(RUNNING, "I")
     task = pair.call("task_find", NAME, result=True)
     queue = pair.call("mailbox_find", task, result=True)
@@ -174,7 +183,7 @@ def test_tasks(elf, app):
             cpu.events.append(owner)
 
         machine.observe_call("queue_destroy", reassign)
-    pair.call("task_delete", NAME, budget=20000)
+    pair.call("os_task_del", NAME, budget=20000)
     for machine in pair.both:
         require(machine.events == [owner] and machine.read(LOCK_DEPTH, "I") == (0,),
                 "Stale mailbox interrupt depth")
@@ -202,7 +211,7 @@ def test_tasks(elf, app):
         machine.hook("pvPortMalloc", deny)
         machine.write(NAME, "16s", b"test_worker")
         machine.write(HANDLE, "I", 0xA5A5A5A5)
-    status = pair.call("task_create", 0x1DF0080, NAME, 128, 4, HANDLE, result=True)
+    status = pair.call("xTaskCreate", 0x1DF0080, NAME, 128, 0, 4, HANDLE, result=True)
     require(status == 0xFFFFFFFF, "TCB failure status")
     for machine in pair.both:
         tag, = machine.events
@@ -248,7 +257,7 @@ def test_messages(elf, app):
         return pair.call("os_taskq_post_type", NAME, kind, len(words), address, result=True)
 
     name(b"app_core")
-    pair.call("task_launch", 0x1DF0100, NAME)
+    pair.call("task_create", 0x1DF0100, 0, NAME)
     # Each word is copied from the caller's byte buffer, even when it
     # begins partway through a naturally aligned word.
     for offset in range(4):
@@ -325,7 +334,7 @@ def test_messages(elf, app):
             and pair.factory.read(message, "I") == (0x400004,), "Receive after cancellation")
 
     name(b"sys_event")
-    pair.call("task_launch", 0x1DF0200, NAME)
+    pair.call("task_create", 0x1DF0200, 0, NAME)
     require(send(0x400000) == 4, "No queue")
     name(b"not-alive")
     require(send(0x400000) == 14, "No task")

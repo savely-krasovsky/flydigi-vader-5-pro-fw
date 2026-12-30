@@ -83,7 +83,7 @@ class TaskTimers(Stacks):
 
     def launch(self, name):
         self.write(NAME, "16s", name)
-        self.call("task_launch", 0x1DF0700, NAME)
+        self.call("task_create", 0x1DF0700, 0, NAME)
 
     def process(self):
         # Observe one full pass at the blocking boundary of the timer task.

@@ -287,8 +287,9 @@ static void service_inputs(uint8_t *page_address)
     render_tick();
 }
 
-void user_task(void)
+void user_task(void *arg)
 {
+    (void)arg;
     /* The eight-byte workspace follows the inbox on the task stack.
      * Only the first six bytes hold the address passed to the radio. */
     uint8_t page_address[PAGE_WORKSPACE_BYTES];

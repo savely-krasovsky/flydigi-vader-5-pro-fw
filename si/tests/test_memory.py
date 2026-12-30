@@ -85,7 +85,7 @@ def test_top_page_and_entry(stacks):
     assert stacks.cpu.peek(TABLE, 14) == bytes(14)
     entry = 0x1E00122
     top = base + 8 * PAGE
-    pointer = stacks.call("stack_prepare", top - 4, entry)
+    pointer = stacks.call("stack_prepare", top - 4, entry, 0)
     assert pointer == top - 76
     frame = stacks.read(stacks.physical(pointer), "19I")
     assert frame[:4] == (entry, 0x5555AAA3, 0, 0)
@@ -109,7 +109,7 @@ def test_first_fit_across_bitmap_words(stacks):
 def test_spare_pages_follow_running_task(stacks):
     for i, pages in enumerate((6, 10)):
         base = stacks.call("stack_allocate", pages * PAGE)
-        pointer = stacks.call("stack_prepare", base + pages * PAGE - 4, 0x1E00200)
+        pointer = stacks.call("stack_prepare", base + pages * PAGE - 4, 0x1E00200, 0)
         task = TASKS + size("Task") * i
         stacks.write(task, "I", pointer)
         stacks.write(task + field("Task.stack"), "I", base)

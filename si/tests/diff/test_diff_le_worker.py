@@ -317,8 +317,8 @@ def test_messages(elf, app):
     for cpu in pair.both:
         name = at("controller_name")
         require(cpu.load(name, 9) == b"btctrler\0", "Controller task name")
-        cpu.call("task_launch", 0x1DF0000, name, budget=30000)
-    pair.check("task_launch")
+        cpu.call("task_create", 0x1DF0000, 0, name, budget=30000)
+    pair.check("task_create")
     # The hold wrapper always posts a full 16-bit count. Only dispatch
     # the last message, which names the live link established above.
     for value in (0, 0x100, 0xfff, 0x1000, 0xffff, 0x50):

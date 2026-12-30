@@ -42,7 +42,7 @@ class Contexts(Stacks):
             self.entries[entry] = task
             self.cpu.add_breakpoint(entry)
             top = self.tops[task] = base + pages * PAGE
-            sp = self.call(self.symbols["stack_prepare"], top - 4, entry)
+            sp = self.call("stack_prepare", top - 4, entry, 0)
             self.write(task, "II", sp, pages * PAGE // 4)
             self.write(task + field("Task.stack"), "I", base)
 

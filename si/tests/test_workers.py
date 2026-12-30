@@ -14,7 +14,7 @@ def test_registration(elf):
     si = Storage(elf=elf, seed=False)
     si.start_stacks()
     si.call("mailbox_init")
-    si.call("task_launch", 0x1DF0000, si.symbols["controller_name"])
+    si.call("task_create", 0x1DF0000, 0, si.symbols["controller_name"])
     si.write(GROUP, "II", GROUP, GROUP)
     name = b"hci_controller"
     si.store(NAME, name+b"\0")

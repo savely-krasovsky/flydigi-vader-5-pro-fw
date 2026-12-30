@@ -6,6 +6,7 @@
 #include "kernel/mutex.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "system/task.h"
 #include "usb/control.h"
 #include "usb/config.h"
 #include "usb/interface.h"
@@ -93,7 +94,7 @@ bool mass_launch(void)
     unsigned notified = mass_notify(mass_wake);
     mass_state.running = 1;
     os_mutex_create(&mass_state.lock);
-    task_launch(mass_task, usb_msd_name);
+    task_create(mass_task, NULL, usb_msd_name);
 
     /* HID-only mode still starts the worker. Report whether the storage
      * interface accepted its wake callback. */
@@ -117,7 +118,7 @@ int mass_shutdown(void)
     task_post_user(usb_msd_name, 2, (uint32_t)MASS_STOP, (uintptr_t)stopped);
     semaphore_wait(stopped, 0);
     free(stopped);
-    return task_terminate(usb_msd_name);
+    return task_kill(usb_msd_name);
 }
 
 KERNEL_RAM(core) void mass_lock_destroy(void)
@@ -195,8 +196,9 @@ _Static_assert(sizeof(MassInbox) == 64 && offsetof(MassInbox, command) == 4 &&
                    offsetof(MassInbox, payload) == 8,
                "USB mass-storage task message");
 
-void mass_task(void)
+void mass_task(void *arg)
 {
+    (void)arg;
     MassInbox message;
     for (;;) {
         if (application_wait(message.words) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)

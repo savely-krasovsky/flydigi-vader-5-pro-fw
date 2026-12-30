@@ -15,8 +15,8 @@ from tools.relocations import LONG_JUMP_23M2, destination
 CALLS_FLASH = {
     "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
     "mmu_extend", "mmu_map", "mmu_trim", "mmu_unmap", "nor_enter", "queue_destroy",
-    "scheduler_start", "shutdown_power_off", "stack_switch", "task_create",
-    "task_current_name", "task_release",
+    "scheduler_start", "shutdown_power_off", "stack_switch", "xTaskCreate",
+    "os_current_task", "task_release",
 }
 
 

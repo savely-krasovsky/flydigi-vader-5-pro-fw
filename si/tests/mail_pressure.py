@@ -29,7 +29,7 @@ def compare(elf, app):
         entry = TASK_ENTRY+2*i
         for cpu in pair.both:
             cpu.write(argument, "12s", name)
-        pair.call("task_launch", entry, argument)
+        pair.call("task_create", entry, 0, argument)
         task = pair.call("task_find", argument, result=True)
         require(task, "Missing scheduled mailbox task")
         for cpu in pair.both:
@@ -198,7 +198,7 @@ def compare(elf, app):
     require(original.read(queue + field("Queue.receivers.count"), "I") == (1,),
             "Missing mailbox waiter")
     for machine in pair.both:
-        require(machine.invoke("task_delete", NAME) == first,
+        require(machine.invoke("os_task_del", NAME) == first,
                 "Delete waiting controller")
     pair.check("Delete waiting controller")
     for machine in pair.both:

@@ -44,7 +44,7 @@ class InputLoop(Lights, UsbPort, Startup):
         self.call("mailbox_init")
         self.write(NAME, "12s", b"user_main")
         self.entry = self.symbols["user_task"]
-        self.call("task_launch", self.entry, NAME)
+        self.call("task_create", self.entry, 0, NAME)
         self.task, = self.read(RUNNING, "I")
         self.track_task(self.entry, self.task)
         self.mailbox = self.call("mailbox_find", self.task)

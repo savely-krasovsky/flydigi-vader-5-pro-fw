@@ -7,6 +7,7 @@
 #include "kernel/mmu.h"
 #include "kernel/stack.h"
 #include "kernel/task_config.h"
+#include "system/task.h"
 #include <string.h>
 
 static void init_stack_arena(void)
@@ -35,7 +36,7 @@ _Noreturn void kernel_start(void)
 {
     mailbox_init();
     setup_arch();
-    task_launch(app_core, core_name);
+    task_create(app_core, NULL, core_name);
     scheduler_start();
 
     /* scheduler_start() returns only if it cannot create the idle task. */

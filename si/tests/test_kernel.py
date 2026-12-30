@@ -35,10 +35,10 @@ def test_scheduler_ram(si, subtests):
                  "os_time_dly", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
                  "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
                  "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
-                 "application_wait", "interrupt_masked", "os_mutex_pend", "task_current_name",
-                 "os_mutex_post", "vListInitialise", "queue_init", "os_mutex_create", "task_create",
-                 "task_spawn", "queue_destroy", "mass_lock_destroy", "semaphore_create",
-                 "semaphore_wait", "task_release", "task_delete", "os_taskq_post_type", "task_flush",
+                 "application_wait", "interrupt_masked", "os_mutex_pend", "os_current_task",
+                 "os_mutex_post", "vListInitialise", "queue_init", "os_mutex_create", "xTaskCreate",
+                 "os_task_create", "queue_destroy", "mass_lock_destroy", "semaphore_create",
+                 "semaphore_wait", "task_release", "os_task_del", "os_taskq_post_type", "task_flush",
                  "task_wait"):
         with subtests.test(name=name):
             address = si.symbols[name]

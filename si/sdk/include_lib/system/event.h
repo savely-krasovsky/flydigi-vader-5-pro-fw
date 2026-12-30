@@ -50,7 +50,7 @@ _Static_assert(offsetof(SystemEvent, key.origin) == 8 && offsetof(SystemEvent, k
 typedef void (*EventHandler)(SystemEvent *, void *);
 
 void event_register(uint8_t priority, EventHandler callback);
-void event_task(void);
+void event_task(void *arg);
 void event_post(const SystemEvent *event);
 
 #endif

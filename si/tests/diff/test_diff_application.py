@@ -106,7 +106,7 @@ class AppPair(EventPair):
         self.call("mailbox_init")
         for cpu in self.both:
             cpu.write(NAME, "12s", b"app_core")
-        self.call("task_launch", 0x1DF0000, NAME, budget=40000)
+        self.call("task_create", 0x1DF0000, 0, NAME, budget=40000)
         owner = self.call("task_find", NAME, result=True)
         self.call("event_start", result=True, budget=30000)
         for cpu in self.both:
@@ -214,7 +214,7 @@ class RemoteStart(Machine):
         services = (
             ("os_mutex_create", lambda *_: 0),
             ("event_register", lambda *_: 1),
-            ("task_current_name", lambda *_: self.symbols["idle_app_name"]),
+            ("os_current_task", lambda *_: self.symbols["idle_app_name"]),
             ("malloc", lambda size, *_: SEM if size == 80 else 0),
             ("semaphore_create", lambda *_: 0),
             ("os_taskq_post_type", self.post),

@@ -148,7 +148,7 @@ void application_message(const Message *message)
 int start_app(struct intent *intent)
 {
     int result = -MESSAGE_NO_TASK;
-    if (!strcmp(task_current_name(), core_name))
+    if (!strcmp(os_current_task(), core_name))
         return application_switch(intent);
     Semaphore *done = malloc(sizeof *done);
     if (!done)

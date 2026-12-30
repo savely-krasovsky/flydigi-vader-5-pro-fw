@@ -353,8 +353,8 @@ def check(main, component):
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
     require(si.requests[-1] == packet(0x20, b"\x01\x01"), "SELECT sends only group and action")
     require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
-    si.call("task_launch", 0x1DF0210, at("stack_name"))
-    si.call("task_launch", 0x1DF0200, at("controller_name"))
+    si.call("task_create", 0x1DF0210, 0, at("stack_name"))
+    si.call("task_create", 0x1DF0200, 0, at("controller_name"))
     host, event_pool = 0x18600, 0x18700
     si.call("lbuf_init", event_pool, 512, 4, 0)
     si.write(controller("host"), "I", host)

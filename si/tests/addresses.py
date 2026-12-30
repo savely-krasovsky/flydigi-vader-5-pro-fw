@@ -121,10 +121,13 @@ FACTORY_NAMES = {
     "musb_write_usb": "usb_write",
     "mutex": "crc_lock",
     "norflash_ioctl": "flash_control",
+    "os_current_task": "task_current_name",
     "os_mutex_create": "mutex_create",
     "os_mutex_pend": "mutex_lock",
     "os_mutex_post": "mutex_unlock",
     "os_taskq_post_type": "task_post",
+    "os_task_create": "task_spawn",
+    "os_task_del": "task_delete",
     "os_time_dly": "task_delay",
     "p33_and_1byte": "p33_and",
     "p33_buf": "p33_transfer",
@@ -184,6 +187,8 @@ FACTORY_NAMES = {
     "usb_set_intr_txe": "usb_enable_tx",
     "usb_write_csr0": "usb_control_write",
     "usb_write_intr_usbe": "usb_enable_events",
+    "task_create": "task_launch",
+    "task_kill": "task_terminate",
     "usr_timer_del": "timer_high_cancel",
     "uxListRemove": "list_remove",
     "vListInitialise": "list_init",
@@ -191,6 +196,7 @@ FACTORY_NAMES = {
     "vListInsertEnd": "list_append",
     "vPortFree": "heap_release",
     "wdt_clear": "watchdog_feed",
+    "xTaskCreate": "task_create",
     "zalloc": "heap_zero",
 }
 
@@ -303,8 +309,9 @@ class Image:
                     objects[symbol.name] = ((start, symbol["st_size"])
                                             if symbol.name not in objects else None)
         if self.is_reference:
+            # Translate simultaneously. The tag calls xTaskCreate task_create.
+            symbols.update({name: symbols[old] for name, old in FACTORY_NAMES.items()})
             for current, original in FACTORY_NAMES.items():
-                symbols[current] = symbols[original]
                 # RAM comparisons walk objects by name. Give each range one
                 # name so the loader checks its size and initial bytes once.
                 if original in objects:

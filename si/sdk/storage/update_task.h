@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-void update_task(void);
+void update_task(void *arg);
 
 extern const uint32_t directory_offsets[2];
 extern const char primary_image[13];
