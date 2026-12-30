@@ -43,21 +43,23 @@ _Static_assert(sizeof(FlashState) == 36 && offsetof(FlashState, partition) == 12
 
 const uint8_t *flash_address(uint32_t offset);
 uint32_t flash_offset(const void *address);
-int flash_open(struct device **device);
 void flash_reset(void);
 /* Convert the JEDEC capacity exponent after subtracting log2(block size). */
 unsigned flash_capacity_blocks(int exponent);
-int norflash_ioctl(struct device *device, unsigned command, uintptr_t argument);
-unsigned flash_read_at(void *data, unsigned size, uint32_t offset);
-unsigned flash_read(void *data, uint32_t offset, unsigned size);
 void flash_whiten(uint16_t seed, void *data, unsigned size);
-
 void flash_cache_drop(const void *address, unsigned length);
 
-/* Provided by storage/, which guards its records in these. */
+int norflash_open(const char *name, struct device **device, void *arg);
+int norflash_read(struct device *device, void *data, unsigned size, uint32_t offset);
+int norflash_write(struct device *device, void *data, unsigned size, uint32_t offset);
+int norflash_dma_write(struct device *device, void *data, unsigned size, uint32_t offset);
+int norflash_ioctl(struct device *device, unsigned command, uintptr_t argument);
+
+/* The VM and updater use the SFC argument order (address before length). */
 typedef enum { FLASH_BLOCK = 1, FLASH_SECTOR, FLASH_PAGE } EraseUnit;
-int flash_erase(EraseUnit unit, uint32_t offset);
-unsigned flash_write_at(const void *data, unsigned size, uint32_t offset);
-unsigned flash_write(const void *data, uint32_t offset, unsigned size);
+uint8_t sfc_erase(EraseUnit unit, uint32_t offset);
+unsigned sfc_read(void *data, uint32_t offset, unsigned size);
+unsigned sfc_write(const void *data, uint32_t offset, unsigned size);
+unsigned sfc_dma_write(const void *data, uint32_t offset, unsigned size);
 
 #endif

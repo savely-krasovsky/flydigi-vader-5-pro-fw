@@ -1,10 +1,9 @@
-#include "driver/flash_program.h"
 #include "driver/flash.h"
 #include "cpu/br23/flash_state.h"
 #include "cpu/br23/nor_spi.h"
 #include "system/os/os_api.h"
 
-unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma)
+static int program_pages(const void *data, unsigned size, uint32_t offset, bool dma)
 {
     if (offset + size > spi_flash.state.limit)
         return 0;
@@ -30,5 +29,17 @@ unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dm
         bytes += length;
     }
     os_mutex_post(&spi_flash.lock);
-    return size;
+    return (int)size;
+}
+
+int norflash_write(struct device *device, void *data, unsigned size, uint32_t offset)
+{
+    (void)device;
+    return program_pages(data, size, offset, false);
+}
+
+int norflash_dma_write(struct device *device, void *data, unsigned size, uint32_t offset)
+{
+    (void)device;
+    return program_pages(data, size, offset, true);
 }

@@ -76,10 +76,10 @@ static int sd_write(FILE *file, void *data, unsigned length)
             return SDFILE_WRITE_AREA_NEED_ERASE_ERR;
         at += size;
     } while (at < offset + length);
-    unsigned written = flash_write_at(data, length, offset);
-    if (written == length)
+    int written = norflash_write(NULL, data, length, offset);
+    if (written == (int)length)
         state->fptr += length;
-    return (int)written;
+    return written;
 }
 
 static int sd_seek(FILE *file, int offset, int origin)

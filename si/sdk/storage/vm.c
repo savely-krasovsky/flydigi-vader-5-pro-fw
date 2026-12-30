@@ -22,14 +22,14 @@ void vm_erase_bank(VmBank *bank)
     if (vm_volume.state.small_pages) {
         uint16_t count = bank->size / FLASH_PAGE_BYTES;
         for (uint16_t i = 0; i < count; i++) {
-            if (!flash_erase(FLASH_PAGE, address))
+            if (!sfc_erase(FLASH_PAGE, address))
                 return;
             address += FLASH_PAGE_BYTES;
         }
     } else {
         uint16_t count = bank->size / FLASH_SECTOR_BYTES;
         for (uint16_t i = 0; i < count; i++) {
-            if (!flash_erase(FLASH_SECTOR, address))
+            if (!sfc_erase(FLASH_SECTOR, address))
                 return;
             address += FLASH_SECTOR_BYTES;
         }
@@ -44,7 +44,7 @@ void vm_format(void)
     vm_erase_bank(&vm->banks[0]);
     vm_erase_bank(&vm->banks[1]);
     vm->active = 0;
-    flash_write(&marker, vm->banks[0].start, sizeof marker);
+    sfc_write(&marker, vm->banks[0].start, sizeof marker);
     vm->next = vm->banks[vm->active].start + sizeof marker;
     memset(vm->offsets, 0, sizeof vm->offsets);
 }
@@ -62,7 +62,7 @@ static void recover_current(VmState *vm, uint32_t second, uint32_t *marker)
 {
     if (second == VM_COPIED) {
         *marker = vm->active;
-        flash_write(marker, vm->banks[1].start, sizeof *marker);
+        sfc_write(marker, vm->banks[1].start, sizeof *marker);
         vm->active = 1;
     } else {
         vm->active = 0;
@@ -75,15 +75,15 @@ static void select_bank(VmState *vm)
      * with the number of the bank that was active. */
     uint32_t marker;
     uint32_t first, second;
-    flash_read(&first, vm->banks[0].start, sizeof first);
-    flash_read(&second, vm->banks[1].start, sizeof second);
+    sfc_read(&first, vm->banks[0].start, sizeof first);
+    sfc_read(&second, vm->banks[1].start, sizeof second);
     switch (first) {
         case VM_CURRENT:
             recover_current(vm, second, &marker);
             break;
         case VM_COPIED:
             marker = vm->active;
-            flash_write(&marker, vm->banks[0].start, sizeof marker);
+            sfc_write(&marker, vm->banks[0].start, sizeof marker);
             vm->active = 0;
             break;
         case 0:
@@ -108,7 +108,7 @@ static void rebuild_index(VmState *vm)
     uint32_t offset = start + sizeof(uint32_t);
     uint32_t end = offset + bank->size;
     do {
-        flash_read(header, offset, sizeof header);
+        sfc_read(header, offset, sizeof header);
         unsigned size = vm_header_length(header);
         uint16_t key = vm_header_key(header);
         uint8_t crc = header[VM_HEADER_CRC];
@@ -217,14 +217,14 @@ int vm_read(uint16_t key, uint8_t *data, uint16_t size)
     int result = VM_NO_RECORD;
     if (*slot) {
         /* The CRC covers the whole record, also if the caller wants a part. */
-        flash_read(header, vm->banks[vm->active].start + *slot, sizeof header);
+        sfc_read(header, vm->banks[vm->active].start + *slot, sizeof header);
         uint16_t length = vm_header_length(header);
         if (header[VM_HEADER_CRC] ==
             (uint8_t)CRC16(flash_address(vm->banks[vm->active].start + *slot + sizeof header),
                            length)) {
             if (length > size)
                 length = size;
-            flash_read(data, vm->banks[vm->active].start + *slot + sizeof header, length);
+            sfc_read(data, vm->banks[vm->active].start + *slot + sizeof header, length);
             result = length;
         }
     }

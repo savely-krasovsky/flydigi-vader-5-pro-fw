@@ -1,22 +1,28 @@
 #include "driver/flash.h"
-#include "driver/flash_program.h"
 
-unsigned flash_write_at(const void *data, unsigned size, uint32_t offset)
+/* SFC reports the requested length even when the NOR driver rejects a write. */
+unsigned sfc_read(void *data, uint32_t offset, unsigned size)
 {
-    return flash_program(data, size, offset, false);
+    norflash_read(NULL, data, size, offset);
+    return size;
 }
 
-unsigned flash_write(const void *data, uint32_t offset, unsigned size)
+unsigned sfc_write(const void *data, uint32_t offset, unsigned size)
 {
-    /* A write that fails is reported as done. */
-    flash_write_at(data, size, offset);
+    norflash_write(NULL, (void *)data, size, offset);
+    return size;
+}
+
+unsigned sfc_dma_write(const void *data, uint32_t offset, unsigned size)
+{
+    norflash_dma_write(NULL, (void *)data, size, offset);
     return size;
 }
 
 static const uint32_t erase_masks[] = {0xffff0000, 0xfffff000, 0xffffff00};
 static const unsigned erase_commands[] = {ERASE_BLOCK, ERASE_SECTOR, ERASE_PAGE};
 
-int flash_erase(EraseUnit unit, uint32_t offset)
+uint8_t sfc_erase(EraseUnit unit, uint32_t offset)
 {
     if (unit < FLASH_BLOCK || unit > FLASH_PAGE)
         return 0;

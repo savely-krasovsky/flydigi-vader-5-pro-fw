@@ -47,8 +47,8 @@ def test_flash(elf, app):
         for cpu in pair.both:
             cpu.write(READY, "B", 0)
             cpu.regs.update({ROUTE: route, PINS+8: 0, PORT_B: 0})
-        pair.call("flash_open", 0, result=True)
-        pair.call("flash_open", BUFFER, result=True)
+        pair.call("norflash_open", 0, 0, 0, result=True)
+        pair.call("norflash_open", 0, BUFFER, 0, result=True)
         require(pair.factory.read(BUFFER, "I") == (FLASH_DEVICE,), "Device handle")
         require(pair.factory.read(controller("flash_device.driver"), "I") == (READY,),
                 "Flash readiness latch")

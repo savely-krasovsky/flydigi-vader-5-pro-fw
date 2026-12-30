@@ -40,13 +40,13 @@ def test_nor(elf, app):
         pair.call("flash_offset", MAPPED + offset - BASE, result=True)
     for length in (0, 1, 2, 4, 255, 256, 257, 600):
         for offset in (BASE, BASE+1, BASE+254, BASE+255, LIMIT-1):
-            pair.call("flash_write_at", BUFFER, length, offset, result=True)
-            pair.call("flash_write", BUFFER, offset, length, result=True)
+            pair.call("norflash_write", BUFFER, length, offset, result=True)
+            pair.call("sfc_write", BUFFER, offset, length, result=True)
         for offset in (BASE, BASE + 254, 0x200):
             if length or offset >= BASE:
-                pair.call("flash_read_at", BUFFER, length, offset,
+                pair.call("norflash_read", BUFFER, length, offset,
                           result=True, budget=50000)
-                pair.call("flash_read", BUFFER, offset, length,
+                pair.call("sfc_read", BUFFER, offset, length,
                           result=True, budget=50000)
     return pair.results()
 

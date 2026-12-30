@@ -347,6 +347,10 @@ class Machine:
         if self.factory and function in ("task_create", "os_task_create", "xTaskCreate"):
             slot = 3 if function == "xTaskCreate" else 1
             require(args.pop(slot) == 0, "Factory tasks have no argument")
+        if self.factory and function == "norflash_open":
+            name, device, arg = args
+            require(name == 0 and arg == 0, "Factory NOR open has no name or context")
+            args = [device]
         # The original event service always registered every type with no context.
         if self.factory and function == "register_sys_event_handler":
             mask, priority, context, callback = args

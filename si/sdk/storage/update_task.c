@@ -70,7 +70,7 @@ static int write_chunk(void)
         uint32_t address = session->base + session->written;
         if (session->erased_until < address + session->chunk_size)
             erase_for_chunk(session);
-        flash_write_at(updater.session->buffer, updater.session->chunk_size, address);
+        norflash_write(NULL, updater.session->buffer, updater.session->chunk_size, address);
         updater.session->written += updater.session->chunk_size;
     }
     os_sem_post(&updater.session->ready);
@@ -145,7 +145,7 @@ static int commit_image(void)
     target->length = updater.session->length;
     target->header_crc = update_header_crc(&target->reserved);
     update_transform(UINT16_MAX, target, 0);
-    flash_write(target, updater.session->base - sizeof *target, sizeof *target);
+    sfc_write(target, updater.session->base - sizeof *target, sizeof *target);
     erase_marked_files();
     return 0;
 }

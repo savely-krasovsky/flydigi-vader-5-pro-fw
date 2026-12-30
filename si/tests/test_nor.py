@@ -3,8 +3,9 @@
 import pytest
 
 from files import entry
-from flash_port import ACTIVE, CACHE, CLOCK, HZ, SFC, SPI, TAGS, FlashPort, SpiFlash
+from flash_port import ACTIVE, CACHE, CLOCK, HZ, PINS, SFC, SPI, TAGS, FlashPort, SpiFlash
 from nor import BASE, LIMIT, MAPPED, PARTITION, VM_DATA, Nor
+from sd_boot import PORT_B, ROUTE, SECONDARY
 from storage import BUFFER
 from vm import CURRENT, EMPTY, Vm
 
@@ -16,7 +17,7 @@ def si(elf):
 
 def test_flash_placement(si, subtests):
     symbols = si.symbols
-    assert symbols["flash_open"] >= 0x1E00000
+    assert symbols["norflash_open"] >= 0x1E00000
     for name in ("flash_address", "flash_offset", "nor_invalidate", "nor_read_id", "nor_busy",
                  "nor_erase", "nor_sleep", "nor_wake", "nor_suspend", "nor_resume",
                  "nor_program", "nor_select", "nor_select_delay", "nor_cache_prime",
@@ -42,22 +43,42 @@ def test_direct_transfer_whitening(si):
         assert si.load(BUFFER, len(body)) == expected
 
 
+@pytest.mark.parametrize("write,event", [("norflash_write", "program"),
+                                         ("norflash_dma_write", "program DMA")])
+def test_nor_device_operations(si, write, event):
+    # Call the SDK device callbacks directly, including their device argument.
+    si.regs.update({ROUTE: 0, SECONDARY: 3, PORT_B: 0, SPI: 0xc09, PINS+8: 0})
+    name, output, context = BUFFER + 16, BUFFER + 32, BUFFER + 48
+    si.store(name, b"norflash\0")
+    si.write(output, "I", 0)
+    assert si.call(si.symbols["norflash_open"], name, output, context) == 0
+    device, = si.read(output, "I")
+    assert device != 0
+    si.store(BUFFER, b"abc")
+    assert si.call(si.symbols[write], device, BUFFER, 3, BASE + 254) == 3
+    assert si.events == [(event, BASE + 254, b"ab"), (event, BASE + 256, b"c")]
+    assert si.call(si.symbols["norflash_read"], device, BUFFER + 8, 3, BASE + 254) == 3
+    assert si.load(BUFFER + 8, 3) == b"abc"
+    assert si.call(si.symbols[write], device, BUFFER, 2, LIMIT - 1) == 0
+    assert si.events == []
+
+
 def test_boundary(si):
     body = bytes(range(256)) + b"abcd"
     si.store(BUFFER, body)
-    assert si.call("flash_write", BUFFER, BASE + 254, len(body)) == len(body)
+    assert si.call("sfc_write", BUFFER, BASE + 254, len(body)) == len(body)
     assert si.events == [("program", BASE + 254, body[:2]),
                          ("program", BASE + 256, body[2:258]),
                          ("program", BASE + 512, body[258:])]
     assert si.load(MAPPED + 254, len(body)) == body
-    assert si.call("flash_read", BUFFER, BASE + 256, 4) == 4
+    assert si.call("sfc_read", BUFFER, BASE + 256, 4) == 4
     assert si.load(BUFFER, 4) == body[2:6]
 
 
 def test_capacity(si):
-    assert si.call("flash_write_at", BUFFER, 2, LIMIT - 1) == 0
-    assert si.call("flash_write", BUFFER, LIMIT - 1, 2) == 2
-    assert si.events == []
+    for function in ("sfc_write", "sfc_dma_write"):
+        assert si.call(function, BUFFER, LIMIT - 1, 2) == 2
+        assert si.events == []
 
 
 def test_id_cache(si):

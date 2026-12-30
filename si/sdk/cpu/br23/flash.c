@@ -18,8 +18,10 @@ MODULE_STATE struct {
 enum { CACHE_SETS = 128, CACHE_WAYS = 4, CACHE_LINE = 32 };
 #define CACHE_TAGS ((volatile uint32_t *)0xfc000)
 
-int flash_open(struct device **device)
+int norflash_open(const char *name, struct device **device, void *arg)
 {
+    (void)name;
+    (void)arg;
     if (!nor_state.ready) {
         /* The data input of SPI0 is PB4 or PD2. */
         if (JL_IOMAP->CON0 & (1u << 5))
@@ -147,8 +149,9 @@ void flash_whiten(uint16_t seed, void *data, unsigned size)
     }
 }
 
-unsigned flash_read_at(void *data, unsigned size, uint32_t offset)
+int norflash_read(struct device *device, void *data, unsigned size, uint32_t offset)
 {
+    (void)device;
     if (offset < spi_flash.state.map.physical) {
         os_mutex_pend(&spi_flash.lock, -1);
         nor_read(data, offset, size);
@@ -157,13 +160,7 @@ unsigned flash_read_at(void *data, unsigned size, uint32_t offset)
     } else {
         memcpy(data, flash_address(offset), size);
     }
-    return size;
-}
-
-unsigned flash_read(void *data, uint32_t offset, unsigned size)
-{
-    flash_read_at(data, size, offset);
-    return size;
+    return (int)size;
 }
 
 /* The rest runs from RAM: the NOR driver calls it with the flash off. */

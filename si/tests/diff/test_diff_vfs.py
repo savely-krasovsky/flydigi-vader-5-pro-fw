@@ -32,7 +32,7 @@ class FilePort(Storage):
         self.store(RESOURCES+32, header(b"one.bmp", 64, 8, 0, True))
         self.store(RESOURCES+64, b"abcdefgh01234567")
         self.store(RESOURCES+96, header(b"hello", 0, 40, 0, True)+b"greeting")
-        self.hook("flash_write_at", self.program)
+        self.hook("norflash_write", self.program)
         self.short = False
 
     def unmount(self, owner, *_):

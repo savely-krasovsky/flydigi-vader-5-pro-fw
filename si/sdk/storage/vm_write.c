@@ -3,7 +3,6 @@
 #include <system/syscfg_id.h>
 #include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
-#include "driver/flash_program.h"
 #include "system/malloc.h"
 #include "storage/header.h"
 #include "storage/vm.h"
@@ -75,13 +74,13 @@ static int vm_append(uint16_t key, const void *data, uint16_t size, uint8_t dma)
     int result = VM_NO_SPACE;
     active = &vm->banks[vm->active];
     if (length <= active->start + active->size - vm->next) {
-        flash_write(header, vm->next, sizeof header);
+        sfc_write(header, vm->next, sizeof header);
         if (size) {
             uint32_t offset = vm->next + sizeof header;
             if (dma)
-                flash_program(data, size, offset, true);
+                sfc_dma_write(data, offset, size);
             else
-                flash_write(data, offset, size);
+                sfc_write(data, offset, size);
         }
         vm->offsets[key] = vm->next - vm->banks[vm->active].start;
         vm->next += length;
@@ -120,8 +119,8 @@ static void copy_record(uint32_t to, uint32_t from, unsigned length)
             chunk = sizeof buffer;
         if (!chunk)
             return;
-        flash_read(buffer, from, chunk);
-        flash_write(buffer, to, chunk);
+        sfc_read(buffer, from, chunk);
+        sfc_write(buffer, to, chunk);
         length -= chunk;
         to += chunk;
         from += chunk;
@@ -138,11 +137,11 @@ void vm_collect(void)
 
     vm->next = spare->start + sizeof(uint32_t);
     uint32_t marker = VM_COPYING;
-    flash_write(&marker, spare->start, sizeof marker);
+    sfc_write(&marker, spare->start, sizeof marker);
     for (unsigned key = 0; key < VM_ITEM_MAX_NUM; key++) {
         if (!vm->offsets[key])
             continue;
-        flash_read(header, vm->banks[vm->active].start + vm->offsets[key], sizeof header);
+        sfc_read(header, vm->banks[vm->active].start + vm->offsets[key], sizeof header);
         unsigned body_size = vm_header_length(header);
         spare = &vm->banks[!vm->active];
         if (vm->next + sizeof header + body_size > spare->start + spare->size) {
@@ -158,11 +157,11 @@ void vm_collect(void)
     /* Finish copying before erasing the source. Recovery uses these
      * markers to tell an interrupted erase from an incomplete copy. */
     marker = VM_COPIED;
-    flash_write(&marker, vm->banks[!vm->active].start, sizeof marker);
+    sfc_write(&marker, vm->banks[!vm->active].start, sizeof marker);
     vm_erase_bank(&vm->banks[vm->active]);
     vm->active ^= 1;
     marker = VM_CURRENT;
-    flash_write(&marker, vm->banks[vm->active].start, sizeof marker);
+    sfc_write(&marker, vm->banks[vm->active].start, sizeof marker);
 }
 
 int vm_needs_collection(void)

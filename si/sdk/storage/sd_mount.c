@@ -33,7 +33,7 @@ int sd_start(void)
     }
 
     boot_set_records(volume->addr, volume->len);
-    flash_open(NULL);
+    norflash_open(NULL, NULL, NULL);
     norflash_ioctl(NULL, FLASH_CONFIGURE, (uintptr_t)boot_state());
     unsigned capacity = 0;
     norflash_ioctl(NULL, FLASH_CAPACITY, (uintptr_t)&capacity);

@@ -22,7 +22,7 @@ def test_vm(elf, app):
     pair = StoragePair(elf, app, VM_WINDOWS, Vm)
     pair.call("vm_read", 5, BUFFER, 10, result=True)
     for unit in range(5):
-        pair.call("flash_erase", unit, BASE + 0x1C300, result=True)
+        pair.call("sfc_erase", unit, BASE + 0x1C300, result=True)
     # Alternate bank states include interrupted copying and interrupted erasure.
     body = entry(121, b"first") + entry(21, b"model") + entry(121, b"second")
     other = entry(121, b"alternate")

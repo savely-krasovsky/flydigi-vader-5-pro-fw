@@ -39,7 +39,7 @@ static void erase_blocks(uint32_t address, unsigned blocks)
         UPDATE_INFO("Erase blocks at %x, size %x", address, blocks * FLASH_BLOCK_BYTES);
     for (unsigned i = 0; i < blocks; i++) {
         wdt_clear();
-        flash_erase(FLASH_BLOCK, address);
+        sfc_erase(FLASH_BLOCK, address);
         address += FLASH_BLOCK_BYTES;
         if (i + 1 < blocks)
             os_time_dly(1);
@@ -52,7 +52,7 @@ static void erase_sectors(uint32_t address, unsigned sectors)
         UPDATE_INFO("Erase sectors at %x, size %x", address, sectors * FLASH_SECTOR_BYTES);
     for (unsigned i = 0; i < sectors; i++) {
         wdt_clear();
-        flash_erase(FLASH_SECTOR, address);
+        sfc_erase(FLASH_SECTOR, address);
         address += FLASH_SECTOR_BYTES;
         if (i + 1 < sectors)
             os_time_dly(1);
@@ -65,7 +65,7 @@ static void erase_pages(uint32_t address, unsigned pages)
         UPDATE_INFO("Erase pages at %x, size %x", address, pages * FLASH_PAGE_BYTES);
     for (unsigned i = 0; i < pages; i++) {
         wdt_clear();
-        flash_erase(FLASH_PAGE, address);
+        sfc_erase(FLASH_PAGE, address);
         address += FLASH_PAGE_BYTES;
     }
 }
@@ -84,7 +84,7 @@ void update_erase(uint32_t start, unsigned length)
         UPDATE_INFO("Align pages at %x, size %x", address, bytes < length ? bytes : length);
         for (unsigned i = 0; i < remaining; i++) {
             wdt_clear();
-            flash_erase(FLASH_PAGE, address);
+            sfc_erase(FLASH_PAGE, address);
             address += FLASH_PAGE_BYTES;
             length = length >= FLASH_PAGE_BYTES ? length - FLASH_PAGE_BYTES : 0;
             if (length < FLASH_PAGE_BYTES)
@@ -97,7 +97,7 @@ void update_erase(uint32_t start, unsigned length)
         unsigned remaining = FLASH_BLOCK_BYTES / FLASH_SECTOR_BYTES - sector;
         for (unsigned i = 0; i < remaining; i++) {
             wdt_clear();
-            flash_erase(FLASH_SECTOR, address);
+            sfc_erase(FLASH_SECTOR, address);
             address += FLASH_SECTOR_BYTES;
             length -= FLASH_SECTOR_BYTES;
             if (length < FLASH_SECTOR_BYTES)
@@ -198,7 +198,7 @@ void update_find_directory(void)
 void update_read_alignment(void)
 {
     struct sdfile_file_head root;
-    flash_read_at(&root, sizeof root, updater.directory);
+    norflash_read(NULL, &root, sizeof root, updater.directory);
     if (!update_validate(&root))
         updater.alignment = root.res;
 }
