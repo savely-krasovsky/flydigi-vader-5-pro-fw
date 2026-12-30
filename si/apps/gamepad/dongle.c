@@ -173,7 +173,7 @@ static int dongle_transition(struct application *app, enum app_state state, stru
 
     clock_set("sys", SYSTEM_HZ);
     radio_set_clock(clk_get("sys"));
-    p33_or_1byte(P3_ANA_CON2, VCM_DETECT);
+    VCM_DET_EN(1);
     board_io_start();
     dongle_identify();
     dongle_restore();

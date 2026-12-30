@@ -1,8 +1,8 @@
 #include "cpu/br23/clock_plan.h"
 #include "driver/p33.h"
 
-const uint8_t system_voltage[CLOCK_PROFILES] = {SYSVDD_1050_MV, SYSVDD_1080_MV, SYSVDD_1140_MV,
-                                                SYSVDD_1200_MV};
+const uint8_t system_voltage[CLOCK_PROFILES] = {SYSVDD_VOL_SEL_105V, SYSVDD_VOL_SEL_108V,
+                                                SYSVDD_VOL_SEL_114V, SYSVDD_VOL_SEL_120V};
 
 #pragma data_seg(".clock_data")
 ClockLimits clock_limits[CLOCK_PROFILES] = {

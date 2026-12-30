@@ -46,7 +46,7 @@ static void post_otg(unsigned code)
 void charger_notify(ChargeEvent code)
 {
     if (code == CHARGE_CLOSE) {
-        p33_and_1byte(P3_ANA_KEEP, (uint8_t)~KEEP_PDIO);
+        PDIO_KEEP(0);
         regulator_select(POWER_KEEP);
     }
 

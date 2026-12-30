@@ -1,5 +1,6 @@
 #include "btctrler/hci_transport.h"
 #include "driver/cpu/br23/asm/charge.h"
+#include "driver/cpu/br23/asm/power/p33.h"
 #include "driver/cpu/br23/asm/power_interface.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/cpu/br23/asm/spi.h"
@@ -38,6 +39,12 @@ FIELD(clock_critical_handler, exit, void (*)(void), 4);
 
 _Static_assert(_Generic(&get_vbat_trim, uint16_t (*)(void): 1, default: 0), "get_vbat_trim");
 _Static_assert(_Generic(&get_vbg_trim, uint16_t (*)(void): 1, default: 0), "get_vbg_trim");
+
+typedef void (*P33Field)(uint16_t, uint8_t, uint8_t, uint8_t);
+typedef void (*ChargeField)(uint8_t, uint8_t, uint8_t, uint8_t);
+_Static_assert(_Generic(&P33_CON_SET, P33Field: 1, default: 0), "P33_CON_SET");
+_Static_assert(_Generic(&chg_reg_set, ChargeField: 1, default: 0), "chg_reg_set");
+_Static_assert(_Generic(&p33_buf, uint8_t (*)(uint8_t): 1, default: 0), "p33_buf");
 
 typedef void (*IrqRequest)(uint8_t, uint8_t, void (*)(void), uint8_t);
 _Static_assert(_Generic(&request_irq, IrqRequest: 1, default: 0), "request_irq");

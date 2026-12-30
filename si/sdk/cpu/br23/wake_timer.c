@@ -1,6 +1,5 @@
 #include "driver/wake_timer.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
 #include "cpu/br23/p33_bus.h"
 #include "cpu/br23/power_state.h"
 #include "cpu/br23/sleep_timer.h"
@@ -71,10 +70,10 @@ void power_resume_clients(uint32_t usec)
 static void wake_clients(void)
 {
     p33_or_1byte(P3_LP_TMR0_CON, LP_TIMER_ACK_WAKE);
-    uint8_t setting = p33_rx_1byte(P3_ANA_CON9);
-    P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
+    uint8_t setting = GET_SYSVDD_VOL_SEL();
+    SYSVDD_VOL_SEL(SYSVDD_VOL_SEL_120V);
     power_resume_clients(power.client_duration);
-    P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), setting & SYSVDD_LEVEL);
+    SYSVDD_VOL_SEL(setting);
 }
 
 static INTERRUPT void sleep_clients_irq(void)
@@ -126,10 +125,10 @@ void sleep_timer_rearm(void)
     uint32_t margin = overhead + MARGIN_US;
     if (margin < __tus_cnt(remaining)) {
         uint32_t period = sleep_timer_cycles(elapsed + overhead + MARGIN_US);
-        P33_BEGIN(P3_LP_RSC00, P33_WRITE);
+        p33_write_begin(P3_LP_RSC00);
         P33_WRITE_WORD(period - power.overhead);
         P33_WRITE_WORD(period);
-        P33_END();
+        p33_cs_l;
         p33_tx_1byte(P3_PMU_CON4, TIMER_CLIENTS_START);
         power.client_duration = __hw_nv_timer_get_period(P3_LP_PRD00);
     }

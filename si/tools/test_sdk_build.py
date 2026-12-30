@@ -172,6 +172,7 @@ def check_vendor_headers(root, env):
         out / "apps/gamepad/board/br23/charge.o": asm / "charge.h",
         out / "sdk/kernel/tick.o": asm / "clock.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
+        out / "sdk/cpu/br23/wake_source.o": asm / "power/p33.h",
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",
         out / "sdk/system/event.o": kit / "include_lib/system/generic/circular_buf.h",
         out / "sdk/usb/transfer.o": staged / "usb.h",
@@ -451,6 +452,11 @@ def check_board(env):
         efuse.write_text(source.replace("u16 get_vbat_trim(", "u32 get_vbat_trim("))
         compare("get_vbat_trim")
         efuse.write_text(source)
+        p33 = sdk / headers / "power/p33.h"
+        source = p33.read_text()
+        p33.write_text(source.replace("P33_CON_SET(u16", "P33_CON_SET(u8"))
+        compare("P33_CON_SET")
+        p33.write_text(source)
         irq = sdk / headers / "hwi.h"
         source = irq.read_text()
         irq.write_text(source.replace("void request_irq(u8 index", "void request_irq(u16 index"))

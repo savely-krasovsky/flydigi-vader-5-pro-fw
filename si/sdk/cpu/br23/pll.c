@@ -14,10 +14,10 @@ enum {
 void pll_voltage(void)
 {
     if (scale_voltage)
-        P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), system_voltage[clock_profile]);
+        SYSVDD_VOL_SEL(system_voltage[clock_profile]);
     else
-        P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_840_MV);
-    P33_CON_SET(P3_ANA_CON6, P33_FIELD(VDC13_LEVEL), VDC13_1300_MV);
+        SYSVDD_VOL_SEL(SYSVDD_VOL_SEL_084V);
+    VDC13_VOL_SEL(VDC13_VOL_SEL_130V);
 }
 
 void pll_select(void)

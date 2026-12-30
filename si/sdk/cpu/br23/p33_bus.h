@@ -1,35 +1,18 @@
 #ifndef SI_P33_BUS_H
 #define SI_P33_BUS_H
 
-#include "driver/br23.h"
 #include "driver/p33.h"
 #include "kernel/interrupt.h"
 #include <stdint.h>
 
-enum { P33_RTC_ADDRESS = 1u << 15, P33_SELECT = 1u << 0, P33_RTC = 1u << 8, P33_WRITE = 0 };
-
-/* A transaction starts with the operation and ten bits of the register.
- * Bit 15 of the address selects the bank of the RTC. Between P33_BEGIN and
- * P33_END the caller owns one level of the IRQ mask. */
-#define P33_BEGIN(address, operation)                                                              \
-    do {                                                                                           \
-        uint16_t reg_address = (address);                                                          \
-        local_irq_disable();                                                                       \
-        unsigned select = P33_SELECT;                                                              \
-        if (reg_address & P33_RTC_ADDRESS)                                                         \
-            select |= P33_RTC;                                                                     \
-        else                                                                                       \
-            JL_P33->SPI_CON &= ~P33_RTC;                                                           \
-        JL_P33->SPI_CON |= select;                                                                 \
-        p33_buf((operation) | ((reg_address >> 8) & 3));                                           \
-        p33_buf(reg_address);                                                                      \
-    } while (0)
-
-#define P33_END()                                                                                  \
-    do {                                                                                           \
-        JL_P33->SPI_CON &= ~(P33_SELECT | P33_RTC);                                                \
-        local_irq_enable();                                                                        \
-    } while (0)
+/* Start a burst write. p33_cs_h selects the RTC or PMU bank and locks IRQs
+ * until p33_cs_l. The first two bytes carry the ten-bit register address. */
+static inline void p33_write_begin(uint16_t address)
+{
+    p33_cs_h(address);
+    p33_buf((address >> 8) & 3);
+    p33_buf(address);
+}
 
 /* PMU timer words are shifted most significant byte first.
  * The entire word belongs to the selected register transaction. */

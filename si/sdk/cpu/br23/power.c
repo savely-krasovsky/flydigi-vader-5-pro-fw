@@ -109,9 +109,9 @@ static void system_sleep(void)
     uint32_t duration = __hw_nv_timer_get_period(P3_LP_PRD10);
     power.duration = duration;
     power_suspend(&power.system, duration);
-    uint8_t level = p33_rx_1byte(P3_ANA_CON9) & SYSVDD_LEVEL;
-    if (level < SYSVDD_1200_MV)
-        P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), SYSVDD_1200_MV);
+    uint8_t level = GET_SYSVDD_VOL_SEL();
+    if (level < SYSVDD_VOL_SEL_120V)
+        SYSVDD_VOL_SEL(SYSVDD_VOL_SEL_120V);
     enter_standby(duration);
 
     uint8_t wake = wake_sources();
@@ -126,7 +126,7 @@ static void system_sleep(void)
     }
     if (wake & WAKE_BLUETOOTH)
         sleep_timer_rearm();
-    P33_CON_SET(P3_ANA_CON9, P33_FIELD(SYSVDD_LEVEL), level);
+    SYSVDD_VOL_SEL(level);
 }
 
 void power_sleep(void)
@@ -238,16 +238,16 @@ void power_start(const PowerConfig *config)
     select_sleep_clock(config);
 
     p33_tx_1byte(P3_WLDO12_AUTO, 0xa0);
-    p33_and_1byte(P3_VLD_KEEP, (uint8_t)~KEEP_FLASH);
-    P33_CON_SET(P3_ANA_CON5, P33_FIELD(VDDIOM_LEVEL), config->vddiom);
-    P33_CON_SET(P3_ANA_CON5, P33_FIELD(VDDIOW_LEVEL), config->vddiow);
+    FLASH_KEEP(0);
+    VDDIOM_VOL_SEL(config->vddiom);
+    VDDIOW_VOL_SEL(config->vddiow);
     p33_rx_1byte(P3_ANA_CON5);
     p33_rx_1byte(P3_ANA_CON5);
-    p33_or_1byte(P3_ANA_CON0, RC_250K_ENABLE);
+    RC_250k_EN(1);
     P33_CON_SET(P3_ANA_KEEP, 0, 6, 0);
-    p33_or_1byte(P3_ANA_CON2, VDDOK_DISABLE);
-    p33_and_1byte(P3_VLD_KEEP, (uint8_t)~KEEP_SYSVDD);
-    p33_and_1byte(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
+    VDDOK_DIS(1);
+    SYS_VDD_KEEP(0);
+    WLDO06_EN(0);
     standby_override(false);
     sleep_timer_start();
 }

@@ -10,6 +10,7 @@
 
 /* charge.c keeps a shadow of CHG_CON0 while the P33 bus is asleep. */
 extern volatile uint8_t chg_con0;
+enum { CHARGE_ENABLE = BIT(0) };
 
 MODULE_STATE uint32_t saved_divider;
 
@@ -27,21 +28,21 @@ static bool pled_enabled(void)
 static void set_shunt(bool sleeping)
 {
     if (sleeping ? power.source == SYSTEM_XTAL : !power.shunt)
-        p33_or_1byte(P3_ANA_CON2, D2SH_ENABLE);
+        D2SH_EN_SW(1);
     else
-        p33_and_1byte(P3_ANA_CON2, (uint8_t)~D2SH_ENABLE);
+        D2SH_EN_SW(0);
 }
 
 void regulator_suspend(void)
 {
     standby_voltage(power.weak_level);
-    p33_and_1byte(P3_ANA_CON2, (uint8_t)~VCM_DETECT);
-    p33_and_1byte(P3_ANA_CON4, (uint8_t)~PMU_DETECT_ENABLE);
+    VCM_DET_EN(0);
+    PMU_DET_EN(0);
     if (pled_enabled()) {
         standby_voltage(PLED_LEVEL);
-        p33_or_1byte(P3_VLD_KEEP, KEEP_PWM_LED);
+        PWM_LED_KEEP(1);
     }
-    p33_and_1byte(P3_VLVD_CON, (uint8_t)~LOW_VOLTAGE_DETECT);
+    P33_VLVD_EN(0);
     set_shunt(true);
 
     bool keep_oscillator = power.source == SYSTEM_XTAL;
@@ -54,14 +55,14 @@ void regulator_suspend(void)
         WIRELESS_ANALOG[8] = 0x33199ccb;
     }
     if (power.mode == POWER_DCDC15)
-        p33_or_1byte(P3_ANA_CON0, LDO13_ENABLE);
-    standby_state.vd13_level = p33_rx_1byte(P3_ANA_CON6) & VDC13_LEVEL;
+        LDO13_EN(1);
+    standby_state.vd13_level = GET_VD13_HD_SEL();
 
     if (power.source == SYSTEM_XTAL) {
         JL_P33->PMU_CON &= ~(1u << 12);
         JL_P33->PMU_CON |= KEEP_CLOCKS;
         p33_or_1byte(P3_ANA_KEEP, KEEP_OSCILLATOR);
-        p33_and_1byte(P3_ANA_CON1, (uint8_t)~SYSVDD_BYPASS);
+        SYSVDD_BYPASS_EN(0);
     } else {
         JL_P33->PMU_CON &= ~KEEP_CLOCKS;
         p33_and_1byte(P3_ANA_KEEP, (uint8_t)~KEEP_OSCILLATOR);
@@ -80,7 +81,7 @@ void regulator_resume(void)
 {
     JL_P33->PMU_CON |= KEEP_CLOCKS;
     if (power.mode == POWER_DCDC15)
-        p33_and_1byte(P3_ANA_CON0, (uint8_t)~LDO13_ENABLE);
+        LDO13_EN(0);
     if (power.source != SYSTEM_XTAL) {
         /* The core runs from the RC oscillator until the crystal is stable. */
         enum { CRYSTAL_START_CYCLES = 16000 };
@@ -94,12 +95,12 @@ void regulator_resume(void)
         JL_CLOCK->SYS_DIV = saved_divider;
         JL_CLOCK->CLK_CON0 |= CLOCK_MAIN_OSCILLATOR;
     }
-    p33_and_1byte(P3_ANA_CON1, (uint8_t)~WLDO06_ENABLE);
+    WLDO06_EN(0);
     standby_override(false);
-    p33_or_1byte(P3_ANA_CON2, VCM_DETECT);
-    p33_or_1byte(P3_ANA_CON4, PMU_DETECT_ENABLE);
-    p33_or_1byte(P3_VLVD_CON, LOW_VOLTAGE_DETECT);
+    VCM_DET_EN(1);
+    PMU_DET_EN(1);
+    P33_VLVD_EN(1);
     set_shunt(false);
     if (pled_enabled())
-        p33_and_1byte(P3_VLD_KEEP, (uint8_t)~KEEP_PWM_LED);
+        PWM_LED_KEEP(0);
 }

@@ -1,6 +1,5 @@
 #include "cpu/br23/sleep_clock.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
 #include "cpu/br23/p33_bus.h"
 #include "cpu/br23/power_state.h"
 #include "cpu/br23/rc_state.h"
@@ -50,12 +49,12 @@ void sleep_clock_set(uint32_t hz)
     power.stabilization[6] = delay_exponent((uint16_t)cycles);
 
     const uint8_t *delay = power.stabilization;
-    P33_BEGIN(P3_LP_STB0_STB1, P33_WRITE);
+    p33_write_begin(P3_LP_STB0_STB1);
     p33_buf(delay[0] | delay[1] << 4);
     p33_buf(delay[2] | delay[3] << 4);
     p33_buf(delay[4] | delay[5] << 4);
     p33_buf(delay[6]);
-    P33_END();
+    p33_cs_l;
 }
 
 void rc_calibrate(void)

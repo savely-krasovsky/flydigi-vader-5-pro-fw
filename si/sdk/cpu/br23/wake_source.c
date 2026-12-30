@@ -1,5 +1,4 @@
 #include "cpu/br23/wake_source.h"
-#include "driver/charger.h"
 #include "driver/p33.h"
 #include "cpu/br23/wakeup_state.h"
 #include "kernel/trace.h"
@@ -39,11 +38,11 @@ unsigned collect_sources(void)
         attributes |= acknowledge_pins();
     if (source & WAKE_BY_SUPPLY) {
         if (p33_rx_1byte(P3_WKUP_SUB) & WAKE_BY_LVCMP)
-            P33_CON_SET(P3_LVCMP_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+            LVCMP_PND_CLR();
         if (p33_rx_1byte(P3_WKUP_SUB) & WAKE_BY_LDO5V)
-            P33_CON_SET(P3_LDO5V_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+            LDO5V_PND_CLR();
         if (p33_rx_1byte(P3_WKUP_SUB) & WAKE_BY_L5DEM)
-            P33_CON_SET(P3_L5DEM_CON, P33_FIELD(SUPPLY_CLEAR), 1);
+            L5DEM_PND_CLR();
         /* The registered addresses only tell that the charger is ready.
          * Each event has a fixed callback. */
         if (wake_handlers.input)
@@ -51,9 +50,9 @@ unsigned collect_sources(void)
         attributes |= input_attributes;
     }
     if (source & WAKE_BY_FULL) {
-        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_WAKE_CLEAR), 1);
-        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_EDGE_DETECT), 0);
-        chg_reg_set(P3_CHG_WKUP, P33_FIELD(CHARGE_LEVEL_DETECT), 0);
+        CHARGE_WKUP_PND_CLR();
+        CHARGE_EDGE_DETECT_EN(0);
+        CHARGE_LEVEL_DETECT_EN(0);
         if (wake_handlers.full)
             charge_wakeup_isr();
         attributes |= charge_attributes;

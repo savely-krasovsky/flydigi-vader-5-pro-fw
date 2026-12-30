@@ -14,7 +14,6 @@ typedef enum {
     CHARGE_OFF
 } ChargeEvent;
 
-void chg_reg_set(uint8_t address, uint8_t shift, uint8_t width, uint8_t value);
 /* Board policy and event delivery, supplied by the application. */
 void charge_input_init(void);
 void charge_input_power(uint8_t present);

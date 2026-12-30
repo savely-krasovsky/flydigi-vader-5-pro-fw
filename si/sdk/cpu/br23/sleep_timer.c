@@ -1,5 +1,4 @@
 #include "cpu/br23/sleep_timer.h"
-#include "driver/p33.h"
 #include "cpu/br23/p33_bus.h"
 #include "cpu/br23/power_state.h"
 
@@ -20,14 +19,14 @@ bool sleep_timer_set(uint8_t address, uint32_t usec)
 
     /* Start clock recovery before the deadline. The three stabilization
      * delays are encoded as exponents in the board power configuration. */
-    P33_BEGIN(address, P33_WRITE);
+    p33_write_begin(address);
     uint32_t wake = period - power.overhead;
     wake -= 1u << power.stabilization[4];
     wake -= 1u << power.stabilization[5];
     wake -= 1u << power.stabilization[6];
     P33_WRITE_WORD(wake);
     P33_WRITE_WORD(period);
-    P33_END();
+    p33_cs_l;
     return true;
 }
 

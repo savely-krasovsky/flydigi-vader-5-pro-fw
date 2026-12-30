@@ -53,7 +53,7 @@ void standby_enter(void)
         power.reset_on_wake = 1;
 
     standby_override(true);
-    p33_or_1byte(P3_ANA_CON1, WLDO06_ENABLE);
+    WLDO06_EN(1);
     JL_P33->PMU_CON |= PMU_POWER_DOWN;
     while (p33_rx_1byte(P3_PMU_CON5) & 1) {
     }
@@ -61,7 +61,7 @@ void standby_enter(void)
     __builtin_pi32v2_nop();
     __builtin_pi32v2_nop();
     __builtin_pi32v2_nop();
-    P33_CON_SET(P3_ANA_CON6, P33_FIELD(VDC13_LEVEL), standby_state.vd13_level);
+    VDC13_VOL_SEL(standby_state.vd13_level);
     standby_delay(VDC13_SETTLE_US);
     sfc_wake();
 }
