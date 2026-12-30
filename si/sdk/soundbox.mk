@@ -47,8 +47,8 @@ $(OUT)/sdk/cpu/br23/clock_init.o: private PORT_FLAGS := -flto
 $(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := $(SB_USB)
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(SB)/.patched
 	@mkdir -p $(@D)
-	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS) -iquote $(PLATFORM) \
-	    -iquote $(PLATFORM)/include_lib $(SB_HEADERS) -MD -MP -MT $@ -c $< -o $@
+	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS) $(SDK_FLAGS) \
+	    -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS) -MD -MP -MT $@ -c ./$*.c -o $(abspath $@)
 
 # Pull the four library members used by the SI FreeRTOS port and power
 # drivers. Importing all of cpu.a would also pull in unused USB handlers.
@@ -69,7 +69,7 @@ $(BR23_SELECTED): $(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS)
 # Keep just the oscillator, PLL and modem entry points from the controller.
 # Resolve startup against SI services without bundling a second scheduler.
 $(SB)/hwi-symbols.o: $(SB)/hwi.o
-	$(PI32_CLANG) $(TARGET_FLAGS) -Oz -c -x ir $< -o $@
+	cd $(@D) && $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -Oz -c -x ir $(<F) -o $(@F)
 SETUP_SERVICES := $(addprefix $(OUT)/sdk/cpu/br23/,clock.o clock_boot.o crc.o debug.o delay.o reset.o) \
                   $(addprefix $(OUT)/sdk/kernel/,kernel.o tick.o timer_list.o) \
                   $(LIB_DIR)/switch.o $(SB)/hwi-symbols.o
