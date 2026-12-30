@@ -1,5 +1,6 @@
 #include "system/event_registry.h"
 #include "base/list.h"
+#include "base/system_config.h"
 #include "driver/p33.h"
 #include "kernel/heap.h"
 #include "kernel/init.h"
@@ -7,7 +8,7 @@
 #include "system/event.h"
 #include "system/event_dispatch.h"
 
-enum { NO_MEMORY = -12, POOL_LISTENERS = 2, EVENT_BUFFER_SIZE = 256 };
+enum { NO_MEMORY = -12 };
 
 void append_listener(Listener *listener)
 {
@@ -16,10 +17,10 @@ void append_listener(Listener *listener)
 
 int event_queue_create(void)
 {
-    events.queue = malloc(sizeof *events.queue + EVENT_BUFFER_SIZE);
+    events.queue = malloc(sizeof *events.queue + EVENT_POOL_SIZE_CONFIG);
     if (!events.queue)
         return NO_MEMORY;
-    cbuf_init(events.queue, events.queue + 1, EVENT_BUFFER_SIZE);
+    cbuf_init(events.queue, events.queue + 1, EVENT_POOL_SIZE_CONFIG);
     return 0;
 }
 
@@ -33,10 +34,10 @@ int event_start(void)
     events.sequence = 0;
     ListHead *head = &events.handlers;
     head->previous = head->next = head;
-    Listener *pool = malloc(POOL_LISTENERS * sizeof *pool);
+    Listener *pool = malloc(EVENT_HANDLER_NUM_CONFIG * sizeof *pool);
     if (!pool)
         return NO_MEMORY;
-    for (unsigned i = 0; i < POOL_LISTENERS; ++i) {
+    for (unsigned i = 0; i < EVENT_HANDLER_NUM_CONFIG; ++i) {
         pool[i].available = 1;
         pool[i].callback = NULL;
         append_listener(&pool[i]);

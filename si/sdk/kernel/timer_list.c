@@ -1,4 +1,5 @@
 #include "kernel/timer_list.h"
+#include "base/system_config.h"
 #include "driver/br23.h"
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
@@ -9,15 +10,13 @@
 #include "kernel/timer_clock.h"
 #include "kernel/timer_state.h"
 
-enum { POOL_TIMERS = 2 };
-
-Timer timer_pool[POOL_TIMERS];
+Timer timer_pool[TIMER_POOL_NUM_CONFIG];
 
 /* A callback in an interrupt can create a timer too. */
 static bool reserve_slot(Timer **result)
 {
     local_irq_disable();
-    for (unsigned i = 0; i < POOL_TIMERS; i++) {
+    for (unsigned i = 0; i < TIMER_POOL_NUM_CONFIG; i++) {
         if (!timer_pool[i].allocated) {
             timer_pool[i].allocated = 1;
             local_irq_enable();
