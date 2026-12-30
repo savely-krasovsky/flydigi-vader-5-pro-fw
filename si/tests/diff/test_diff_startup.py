@@ -1,6 +1,7 @@
 """Boot from the loader, enter the kernel and dispatch real task frames."""
 
 from collections import Counter
+from functools import partial
 
 from pi32v2_emu import IDLE
 
@@ -8,13 +9,15 @@ from addresses import at, field, size
 from idle import IDLE_HANDLE
 from kernel import LOCK_DEPTH, READY, RUNNING, SCHEDULER
 from machine import DATA, OK, VECTORS, require
-from memory import BASE, POOL_WINDOWS, STACKS, TABLE, VALID
+from memory import BASE, MMU, POOL_WINDOWS, STACKS, TABLE, VALID
 from p33 import WRITE
 from pointers import moved_pointers
 from sd_boot import PARAMETERS
 from test_diff_clock import ClockPort
 from test_diff_reset import load_image, reset
 
+MMU_ENABLE, TABLE_WRITE = 1, 1 << 4
+PMU_CON1 = 0x31
 KEY = 0x101044
 FLASH_END = 0x101070
 WINDOWS = (*POOL_WINDOWS, (STACKS, size("Stacks")), (SCHEDULER, 56), (READY, 268))
@@ -68,6 +71,10 @@ class Startup(ClockPort):
         kernel = self.symbols["kernel_start"]
         reset(self, kernel)
         self.cpu.del_breakpoint(kernel)
+        # reset() pre-fills the RAM around the IRQ stack with the guard value.
+        # Start with different bytes so both fills must actually run.
+        for guard in (at("__irq_stack_guard"), self.irq_stack_top):
+            self.store(guard, b"\xa5"*16)
         for name, task in (("timer_task", b"systimer"), ("app_core", b"app_core")):
             target = self.symbols[name]
             self.cpu.add_breakpoint(target)
@@ -154,14 +161,48 @@ def check_startup_ram(factory, rebuilt, *extra):
                 f"Startup RAM {start:#x}")
 
 
+def boot_order(cpu):
+    """Observe the live boundaries between memory, clocks and interrupt setup."""
+    calls = []
+    # Count only input arguments. Unused registers can differ between images.
+    arguments = {"watchdog_set": 1, "watchdog_command": 1, "clock_enable_scaling": 0,
+                 "clock_start": 0, "clock_read_status": 0, "interrupt_register": 2,
+                 "timer_clock_start": 0, "tick_timer_init": 0}
+
+    def observe(name, *args):
+        if name == "watchdog_set" and not args[0]:
+            require(cpu.read(at("memory_ready"), "B") == (1,) and
+                    cpu.regs[MMU] & (MMU_ENABLE | TABLE_WRITE) == MMU_ENABLE,
+                    "MMU ready before watchdog")
+            for guard in (at("__irq_stack_guard"), cpu.irq_stack_top):
+                require(cpu.load(guard, 16) == b"\x5a"*16, "Stack guard before watchdog")
+        if name == "timer_clock_start":
+            require(cpu.read(VECTORS+4, "I") == (cpu.symbols["fault_entry"],) and
+                    cpu.load(0, 64) == b"\xff"*64, "Exception and null guards before timers")
+        calls.append((name, args[:arguments[name]], cpu.p33.regs[PMU_CON1]))
+
+    for name in arguments:
+        cpu.observe_call(name, partial(observe, name))
+    # The factory inlines setup_arch into kernel_start.
+    entry_state = []
+    if not cpu.factory:
+        cpu.observe_call("setup_arch",
+                         lambda *_: entry_state.append(cpu.read(at("memory_ready"), "B")[0]))
+    cpu.boot()
+    if not cpu.factory:
+        require(entry_state == [0], "Enter setup_arch once before memory initialization")
+    return calls
+
+
 def test_startup(elf, app):
     visited = set()
     for status in (0, 0x80):
         factory, rebuilt = Startup(app=app), Startup(elf=elf)
         load_image(rebuilt, elf)
         for cpu in (factory, rebuilt):
-            cpu.p33.regs[0x31] = status
-            cpu.boot()
+            cpu.p33.regs[PMU_CON1] = status
+        require(boot_order(factory) == boot_order(rebuilt), "Watchdog, clock and IRQ sequence")
+        for cpu in (factory, rebuilt):
             cpu.exception()
         check_startup_ram(factory, rebuilt, (at("crc_lock"), size("Queue")))
         require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Startup registers")

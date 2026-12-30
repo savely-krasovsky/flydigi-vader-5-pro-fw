@@ -1,12 +1,11 @@
 #include "cpu/br23/debug.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "kernel/interrupt.h"
 #include <string.h>
 
 /* BR23 locks the debug registers on each write of the same key.
  * Read the lock state first: writing the key twice undoes the change. */
-enum { DEBUG_KEY = 0xe7, GUARD_FILL = 0x5a };
+enum { DEBUG_KEY = 0xe7 };
 
 typedef struct {
     volatile uint32_t control, key;
@@ -30,15 +29,7 @@ _Static_assert(offsetof(CoreDebug, stack_high) == 8, "PI32v2 stack bounds");
 #define DEBUG_ENABLE (*(volatile uint32_t *)0x10f1c0)
 
 static uint32_t irq_stack[512] __attribute__((used, section(".stack")));
-uint32_t __irq_stack_guard[4] __attribute__((used, section(".stack_magic")));
-uint32_t __irq_stack_upper_guard[4] __attribute__((used, section(".stack_magic0")));
 uint32_t __data_guard[16] __attribute__((used, section(".data_magic")));
-
-void debug_stack_init(void)
-{
-    memset(__irq_stack_guard, GUARD_FILL, sizeof __irq_stack_guard);
-    memset(__irq_stack_upper_guard, GUARD_FILL, sizeof __irq_stack_upper_guard);
-}
 
 static void debug_unlock(void)
 {
@@ -135,9 +126,8 @@ static void set_bounds(void)
     debug_lock();
 }
 
-void debug_start(void)
+void debug_init(void)
 {
-    interrupt_register(IRQ_EXCEPTION, 2, fault_entry);
     enable_traps();
     set_bounds();
 }

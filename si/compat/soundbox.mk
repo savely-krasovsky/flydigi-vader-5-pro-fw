@@ -62,30 +62,40 @@ $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c
 	cd $(DRIVER_OUT) && $(BOARD_CC) -Werror -flto -fno-common -ffunction-sections -fdata-sections \
 	    -I$(abspath $(APP))/include $(BR23_CPU) $(BR23_OBJECT)
 
-# Only the early oscillator callback and RF setter belong to this comparison.
-# Run LTO first so the rest of RF.o's shared .bt_rf_code section can be dropped.
+# Keep setup_arch as well as the early RF callback. LTO with the release
+# logger removes the build date and leaves only the RF setter from RF.o.
 CAP_REGISTRATION := __initcall_app_chip_set_osc_cap
-$(DRIVER_OUT)/osc_cap.o: $(DRIVER_OUT)/cpu/br23/setup.c
-	$(BR23_BUILD) -flto -Dapp_chip_set_osc_cap=radio_defaults $(BR23_CPU) \
-	    -I"$(SDK_PATH)/include_lib/btctrler" -I"$(SDK_PATH)/apps/soundbox/include" \
-	    -I"$(SDK_PATH)/apps/soundbox/board/br23" -I"$(SDK_PATH)/apps/common/usb" \
-	    -I"$(SDK_PATH)/apps/config/include" $(BR23_SOURCE) -o $(abspath $(@D))/setup.bc
+$(DRIVER_OUT)/br23_setup.o: compat/br23_setup.c
+	$(PORT_CC) $(BR23_CPU) -c $< -o $@
+$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
+	$(BR23_BUILD) -flto -I$(abspath $(APP))/include $(BR23_CPU) \
+	    -include $(abspath $(APP))/board/br23/board_config.h \
+	    -isystem "$(BR23_INC)/btctrler" -isystem "$(SDK_PATH)/apps/common/usb" \
+	    -isystem "$(SDK_PATH)/apps/config/include" -DPOWER_LDO15=PWR_LDO15 \
+	    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard \
+	    -Dclock_dump=clock_read_status -Dsys_timer_init=timer_clock_start \
+	    -Dexception_irq_handler=fault_entry -Dapp_chip_set_osc_cap=radio_defaults \
+	    $(BR23_SOURCE) -o $(abspath $(@D))/setup.bc
 	$(BIN)ar p "$(SDK_PATH)/include_lib/liba/br23/btctrler.a" RF.o > $(@D)/RF.bc
 	@echo "d248abeeb6eb40f1a6651efb6e7715c57a505d7b2f5625521fd3eef39ba46585  $(@D)/RF.bc" | sha256sum -c -
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-	    --plugin-opt=obj-path=$(@D)/osc.o -u rf -u $(CAP_REGISTRATION) -e radio_defaults \
-	    -o $(@D)/osc.elf $(@D)/setup.bc $(@D)/RF.bc
-	$(BIN)ld -r -S --gc-sections -u $(CAP_REGISTRATION) -o $@ $(@D)/osc.o
+	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf -u $(CAP_REGISTRATION) -u setup_arch -e radio_defaults \
+	    -o $(@D)/setup.elf $(@D)/setup.bc $(@D)/RF.bc $(@D)/debug.o \
+	    $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
+	$(BIN)ld -r -S --gc-sections -u setup_arch -u $(CAP_REGISTRATION) -o $@ $(@D)/setup.lto.o
 
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
-                 port_wkup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o
-BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o br23_adc.o charge.o br23_charge.o \
-                usb_config.o br23_usb.o osc_cap.o)
+                 port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o
+BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o br23_adc.o \
+                charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o)
 $(BR23_DRIVERS) $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/.patched
-DRIVER_PLATFORM := $(filter-out $(BR23_REPLACED),$(subst $(OUT)/sdk/cpu/br23/osc_cap.o,\
-                   $(DRIVER_OUT)/osc_cap.o,$(PLATFORM_OBJECTS))) $(filter-out %/osc_cap.o,$(BR23_DRIVERS)) \
-                   $(SPI_PROBE)/port.o
+BR23_BASE := $(filter-out $(BR23_REPLACED),$(PLATFORM_OBJECTS))
+DRIVER_PLATFORM := $(subst $(OUT)/sdk/cpu/br23/osc_cap.o,$(DRIVER_OUT)/setup.o,$(BR23_BASE)) \
+                   $(BR23_DRIVERS) $(SPI_PROBE)/port.o
+# Resolve the services by name. No platform code enters the LTO object.
+SETUP_SERVICES := $(filter-out $(DRIVER_OUT)/setup.o,$(DRIVER_PLATFORM)) $(STARTUP)
+$(DRIVER_OUT)/setup.o: $(SETUP_SERVICES)
 DRIVER_SUPPORT := $(subst $(OUT)/sdk/lib/debug.o,$(DRIVER_OUT)/debug.o,$(SDK_OBJECTS)) \
                   $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 $(DRIVER_OUT)/si.elf: private PLATFORM_LIB := $(DRIVER_PLATFORM)
@@ -101,6 +111,7 @@ DRIVER_TEST := SI_ELF=$(DRIVER_OUT)/si.elf F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST)
 .PHONY: check-sdk-drivers diff-sdk-drivers
 check-sdk-drivers diff-sdk-drivers: $(DRIVER_IMAGE) | $(EMU) main-elf
 check-sdk-drivers:
-	$(DRIVER_TEST) tests/test_*.py tests/main tests/image/test_boot.py $(PARALLEL)
+	$(DRIVER_TEST) tests/test_*.py tests/main tests/image/test_boot.py \
+	    tests/image/test_soundbox.py $(PARALLEL)
 diff-sdk-drivers: $(REF_LAYOUT)
 	SI_REFERENCE_ELF="$(REF_ELF)" $(DRIVER_TEST) tests/diff tests/scenario $(if $(K),,--execution) $(PARALLEL)

@@ -1,39 +1,32 @@
 #include "cpu/br23/setup.h"
-#include "driver/br23.h"
 #include "cpu/br23/clock_boot.h"
 #include "driver/crc.h"
 #include "cpu/br23/debug.h"
-#include "driver/p33.h"
-#include "driver/power.h"
+#include "kernel/kernel.h"
+#include "kernel/interrupt.h"
 #include "kernel/tick.h"
 #include "kernel/timer_clock.h"
+#include <string.h>
 
-static void check_reset(void)
-{
-    (void)RESET_SOURCE;
-    /* The PMU reset path sets bit 6 before reading the cause. Its
-     * other effects are unknown. Keep the low-power clock bits intact. */
-    if (p33_read(P3_PMU_CON1) & (1u << 7)) {
-        p33_or(P3_PMU_CON1, 1u << 6);
-        p33_read(P3_RST_SRC);
-    }
-}
+uint32_t __irq_stack_guard[4] __attribute__((used, section(".stack_magic")));
+uint32_t __irq_stack_upper_guard[4] __attribute__((used, section(".stack_magic0")));
 
 /* The code of the timeout for P3_WDT_CON. */
-enum { WDT_4S = 12 };
+enum { WDT_4S = 12, GUARD_FILL = 0x5a };
 
 void setup_arch(void)
 {
-    debug_stack_init();
-    p33_and(P3_WDT_CON, (uint8_t)~WATCHDOG_ENABLE);
-    watchdog_set(0);
-    watchdog_set(WDT_4S);
-    watchdog_command(WATCHDOG_ENABLE);
+    memory_init();
+    memset(__irq_stack_guard, GUARD_FILL, sizeof __irq_stack_guard);
+    memset(__irq_stack_upper_guard, GUARD_FILL, sizeof __irq_stack_upper_guard);
+    wdt_init(WDT_4S);
     clock_enable_scaling();
     clock_start();
     clock_read_status();
-    check_reset();
-    debug_start();
+    reset_source_dump();
+    power_reset_source_dump();
+    interrupt_register(IRQ_EXCEPTION, 2, fault_entry);
+    debug_init();
     timer_clock_start();
     tick_timer_init();
     crc_start();

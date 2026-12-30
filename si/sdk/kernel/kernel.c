@@ -22,15 +22,18 @@ static void init_stack_arena(void)
         stacks.available[i / PAGES_PER_WORD] |= 1u << (i % PAGES_PER_WORD);
 }
 
-_Noreturn void kernel_start(void)
+void memory_init(void)
 {
-    mailbox_init();
     if (!memory_ready) {
         memory_ready = true;
         mmu_init();
         init_stack_arena();
     }
+}
 
+_Noreturn void kernel_start(void)
+{
+    mailbox_init();
     setup_arch();
     task_launch(app_core, core_name);
     scheduler_start();

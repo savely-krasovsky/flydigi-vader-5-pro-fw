@@ -116,11 +116,15 @@ To test the [Soundbox 0.0.6 patches](../si/compat/soundbox/series) together, poi
 make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
 ```
 
-The build checks and patches copies under `OUT/tests/soundbox`. It runs the
-gamepad with Soundbox SPI, port wake, ADC, charge, USB allocation and interrupts,
-logging and crystal setup (including the RF setter). SI supplies the OS and
-Bluetooth stack. Use this image in the emulator only. SI keeps the internal charger
-off and uses a different ADC channel encoding, so rebuild ADC clients too.
+The build checks and patches copies under `OUT/tests/soundbox`. It links the
+gamepad with Soundbox startup, crystal setup, SPI, port wake, ADC, charge,
+USB allocation and interrupts, and logging. SI supplies the OS and Bluetooth
+stack. The only controller code taken from Soundbox is the RF crystal setter.
+
+Use this image in the emulator only. SI keeps the internal charger off.
+Rebuild ADC clients after the channel encoding change. The boot adapter uses
+the three-argument `clk_voltage_init` from Soundbox. Earphone 0.2.1 and AC63
+0.4.0 and 2.4 also require a fourth argument for VDC13.
 
 To pin new archives, update `F5_BR23_URL` and both hashes in
 [toolchain.env](../tools/toolchain.env). AC63 2.0 moved the archives from
