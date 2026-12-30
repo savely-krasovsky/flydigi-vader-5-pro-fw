@@ -127,7 +127,8 @@ jobs:
         run: |
           make -j4 -C si check-sdk-drivers diff-sdk-drivers OUT="$GITHUB_WORKSPACE/out/si" \
             SDK_ROOT="$GITHUB_WORKSPACE/work/soundbox/AC695N_soundbox_sdk_release_0.0.6/cbp_out"
-          test -z "$(git -C work/soundbox status --porcelain)"
+          changes=$(git -C work/soundbox status --porcelain)
+          test -z "$changes"
 
   lint:
     name: Format and lint
