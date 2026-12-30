@@ -3,12 +3,13 @@
 
 #include "btstack/bluetooth.h"
 
-_Static_assert(sizeof(hci_cmd_t) == 8 && _Alignof(hci_cmd_t) == 4 &&
-                   __builtin_offsetof(hci_cmd_t, opcode) == 0 &&
-                   __builtin_offsetof(hci_cmd_t, format) == 4 &&
-                   _Generic(((hci_cmd_t *)0)->opcode, uint16_t: 1, default: 0) &&
+_Static_assert(sizeof(hci_cmd_t) == 8 && _Alignof(hci_cmd_t) == 4, "HCI command");
+_Static_assert(__builtin_offsetof(hci_cmd_t, opcode) == 0 &&
+                   _Generic(((hci_cmd_t *)0)->opcode, uint16_t: 1, default: 0),
+               "HCI command opcode");
+_Static_assert(__builtin_offsetof(hci_cmd_t, format) == 4 &&
                    _Generic(((hci_cmd_t *)0)->format, const char *: 1, default: 0),
-               "HCI command");
+               "HCI command format");
 _Static_assert(HCI_COMMAND_DATA_PACKET == 1 && HCI_ACL_DATA_PACKET == 2 && HCI_EVENT_PACKET == 4,
                "H4 packet types");
 
