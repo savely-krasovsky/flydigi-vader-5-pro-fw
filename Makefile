@@ -72,7 +72,10 @@ TELINK_MAKE = $(call PART_MAKE,telink) OUT="$(abspath $(OUT))" F5_SDK="$(abspath
 SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si" \
           $(if $(SDK_ROOT),SDK_ROOT="$(abspath $(SDK_ROOT))") \
           $(if $(ROM_SCRIPT),ROM_SCRIPT="$(abspath $(ROM_SCRIPT))") \
-          $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))")
+          $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))") \
+          $(if $(REF_TOOLS),REF_TOOLS="$(abspath $(REF_TOOLS))") \
+          $(if $(SDK_HEADERS_ONLY),SDK_HEADERS_ONLY="$(SDK_HEADERS_ONLY)") \
+          $(if $(APP_CASE),APP_CASE="$(APP_CASE)") $(if $(APP),APP="$(APP)")
 
 each = $(addprefix $(1)-,$(CHOSEN))
 STEPS := build verify check lint

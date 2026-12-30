@@ -26,7 +26,7 @@ PLATFORM := $(KIT)
 KIT_INPUTS := $(KIT)
 else
 ifneq ($(and $(filter 0,$(SDK_HEADERS_ONLY)),$(wildcard $(KIT)/apps/soundbox/version.c)),)
-SOUNDBOX := $(KIT)
+override SOUNDBOX := $(KIT)
 BR23_DIRS := $(KIT)/include_lib/liba/br23
 else
 JIELI := $(KIT)

@@ -16,6 +16,19 @@ def copy_headers(kit):
                     ignore=shutil.ignore_patterns("liba", "*.a"))
 
 
+def check_local_settings(root, env):
+    if not (ROOT / "Makefile").is_file():
+        return  # Standalone SI checkout.
+    shutil.copyfile(ROOT / "Makefile", root / "Makefile")
+    (root / "local.mk").write_text("SDK_ROOT := kit\nSDK_HEADERS_ONLY := 1\nREF_TOOLS := reference\n"
+                                   "APP_CASE := sample\nAPP := apps/demo\n")
+    # Print what the top-level Makefile passes to SI without compiling a second image.
+    command = subprocess.check_output(["make", "-s", "TARGET=si", "MAKE=echo"], cwd=root, env=env, text=True)
+    expected = {f"SDK_ROOT={root}/kit", "SDK_HEADERS_ONLY=1", f"REF_TOOLS={root}/reference",
+                "APP_CASE=sample", "APP=apps/demo"}
+    assert expected.issubset(command.split()), command
+
+
 def check_archives(si, env):
     subprocess.run(["make", "-s", "libs"], cwd=si, check=True, env=env)
     ar = Path(env["PI32_CLANG"]).with_name("ar")
@@ -363,9 +376,11 @@ def check_vendor_inputs(root, env):
     shutil.copytree(SOUNDBOX, kit, copy_function=os.symlink)
     libs = kit / "include_lib/liba/br23"
     (libs / speed).rename(libs / size)
-    result = subprocess.run([*local, f"SDK_ROOT={kit}", out / "soundbox/.patched"],
-                            cwd=ROOT / "si", env=env, text=True, capture_output=True)
-    assert result.returncode and f"{speed}: FAILED" in result.stdout, result
+    # An explicit SDK_ROOT must supply both the checked sources and the linked archives.
+    for extra in ([], [f"SOUNDBOX={SOUNDBOX}"]):
+        result = subprocess.run([*local, f"SDK_ROOT={kit}", *extra, out / "soundbox/.patched"],
+                                cwd=ROOT / "si", env=env, text=True, capture_output=True)
+        assert result.returncode and f"{speed}: FAILED" in result.stdout, result
 
 
 def prepare_driver(root):
@@ -539,6 +554,7 @@ def main():
             path = si / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(f"int {path.stem};\n")
+        check_local_settings(si.parent, env)
         source, original = prepare_driver(si.parent)
         check_archives(si, env)
         check_tool_changes(si, env)

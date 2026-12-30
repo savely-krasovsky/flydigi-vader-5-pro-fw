@@ -90,13 +90,13 @@ observes heap use in place of SI's receive pool. For AC63 2.1 and later add
 `sfc_suspend`, which SI still calls.
 
 `APP_CASE=name` selects `si/apps/name/` and defaults to `gamepad`.
-For a project outside `apps/`, pass its path in `APP`. Build the
+Set `APP` relative to `si/` for a project outside `apps/`. Build the
 [monitor](../si/tests/link/minimal/) with
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 
-For a standalone build keep `si/` and `tools/toolchain.env` together. Set
-`F5_TOOLS` and `PYTHON` to the absolute paths of the installed toolchain
-and venv interpreter.
+For a standalone build keep `si/` and `tools/toolchain.env` together.
+`make -C si` skips the repository's `local.mk`. For a custom installation,
+pass absolute paths in `F5_TOOLS` and `PYTHON`.
 
 `check-sdk-app` compares the [task table](../si/apps/gamepad/app_main.c),
 [idle app registration](../si/apps/gamepad/idle.c) and HCI command table.
