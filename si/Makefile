@@ -18,121 +18,8 @@ ifeq ($(wildcard $(PI32_CLANG)),)
 $(error No JieLi compiler $(F5_JIELI_VERSION) in "$(F5_TOOLS)". Run tools/setup.sh; "make doctor" lists what is missing)
 endif
 OUT ?= out
-
-# Interface comparisons need just the candidate headers. Building an image
-# takes the complete platform, including its reset code and linker scripts.
-PLATFORM := sdk
-SOUNDBOX ?= $(abspath $(F5_TOOLS)/$(F5_SOUNDBOX_DIR))
 DEPFLAGS := -MD -MP
-SDK_HEADERS_ONLY ?= 0
-ifneq ($(SDK_HEADERS_ONLY),0)
-ifneq ($(SDK_HEADERS_ONLY),1)
-$(error Set SDK_HEADERS_ONLY to 0 or 1)
-endif
-ifeq ($(strip $(SDK_ROOT)),)
-$(error SDK_HEADERS_ONLY=1 needs SDK_ROOT pointing to a JieLi release)
-endif
-endif
-SDK_PROBES := check-sdk-app check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
-SDK_PROBES += check-sdk-spi-driver
-ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(SDK_PROBES),$(or $(MAKECMDGOALS),all))),)
-KIT := $(abspath $(SDK_ROOT))
-ifneq ($(words $(KIT)),1)
-$(error Use a path without spaces for SDK_ROOT)
-endif
-ifneq ($(wildcard $(KIT)/linker/image.ld),)
-ifeq ($(SDK_HEADERS_ONLY),1)
-$(error SDK_HEADERS_ONLY=1 is only for a JieLi release)
-endif
-PLATFORM := $(KIT)
-KIT_INPUTS := $(KIT)
-else
-ifneq ($(and $(filter 0,$(SDK_HEADERS_ONLY)),$(wildcard $(KIT)/apps/soundbox/version.c)),)
-SOUNDBOX := $(KIT)
-BR23_DIRS := $(KIT)/include_lib/liba/br23
-else
-JIELI := $(KIT)
-include tests/sdk/jieli.mk
-endif
-endif
-endif
 
-# A binary SDK keeps the original vendor archives alongside the SI libraries.
-PREBUILT := $(wildcard $(PLATFORM)/liba/br23)
-ifneq ($(PREBUILT),)
-ifneq ($(wildcard $(PLATFORM)/kernel/reset.S),)
-$(error Mixed SI sources and binary SDK in $(PLATFORM). Unpack br23-sdk into a separate directory)
-endif
-BR23_DIRS := $(PLATFORM)/include_lib/liba/br23
-KIT_INPUTS := $(PLATFORM)
-endif
-
-# A kit must supply one complete pair. Soundbox ships the speed build,
-# AC63 the size build. Neither may be left over from a previous unpack.
-ifneq ($(BR23_DIRS),)
-BR23_FILES := btctrler.a crypto_toolbox_Osize.a crypto_toolbox_Ospeed.a
-BR23_ARCHIVES := $(foreach d,$(BR23_DIRS),$(wildcard $(addprefix $(d)/,$(BR23_FILES))))
-BR23_LIB := $(sort $(patsubst %/,%,$(dir $(BR23_ARCHIVES))))
-BR23_TOOLBOX := $(notdir $(filter-out %/btctrler.a,$(BR23_ARCHIVES)))
-ifneq ($(or $(word 2,$(BR23_LIB)),$(word 2,$(BR23_TOOLBOX))),)
-$(error Mixed BR23 archives in $(BR23_LIB). Unpack one release into an empty directory)
-endif
-ifneq ($(words $(BR23_ARCHIVES)),2)
-$(error Missing BR23 archives under $(KIT)$(if $(JIELI),. Set SDK_HEADERS_ONLY=1 to keep the installed pair))
-endif
-else
-BR23_LIB := $(F5_TOOLS)/$(F5_BR23_DIR)
-BR23_TOOLBOX := $(F5_BR23_TOOLBOX)
-endif
-VENDOR_LIBS := $(addprefix $(BR23_LIB)/,btctrler.a $(BR23_TOOLBOX))
-ifeq ($(PREBUILT),)
-# A source build can use installed libraries even with external headers.
-KIT_INPUTS += $(abspath $(wildcard $(VENDOR_LIBS) $(SOUNDBOX) $(PLATFORM)/patches $(PLATFORM)/include))
-ROM_SCRIPT := $(or $(JIELI_ROM),$(SOUNDBOX)/cpu/br23/maskrom_stubs.ld)
-else
-ROM_SCRIPT := $(PLATFORM)/linker/rom.ld
-endif
-
-JIELI_HEADERS := $(if $(PREBUILT),$(abspath $(PLATFORM))/include_lib/jieli,$(or $(JIELI),$(SOUNDBOX))/include_lib)
-ifeq ($(wildcard $(JIELI_HEADERS)/system/generic/typedef.h),)
-$(error Missing $(JIELI_HEADERS)/system/generic/typedef.h. Run tools/setup.sh or use a complete BR23 SDK)
-endif
-PATCHED_HEADERS := $(if $(PREBUILT),,$(abspath $(OUT))/soundbox/include_lib)
-PATCHED_SUMS := $(if $(PREBUILT),,$(PLATFORM)/patches/headers.sha256)
-BOARD_ABI := $(if $(wildcard tests/sdk/board.c),$(OUT)/tests/sdk/board.o)
-
-# An archive unpacked over the same path may restore old modification times.
-# The inode change time still records the replacement. A nested output
-# directory must not make the build depend on its own stamp.
-input_id = $(if $(1),$(firstword $(shell find -L $(1) -path "$(abspath $(OUT))" -prune -o \
-           -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum)))
-KIT_ID := $(call input_id,$(KIT_INPUTS))
-# A shared struct can change while the names of all its accessors stay the
-# same. Rebuild both sides of the interface, even after restoring old dates.
-# Hash local and vendor paths separately so a relocated kit has the same ID.
-header_files = find -L . -path ./jieli -prune -o -name '*.h'
-header_sums = (cd "$(1)" && $(header_files) -print0 | LC_ALL=C sort -z | xargs -0r sha256sum)
-# The first entry for a path wins, as in the compiler's include search.
-# The exported kit already has the Soundbox headers in place.
-public_id = { $(call header_sums,$(1)); { $(if $(3),cat "$(3)";) $(call header_sums,$(2)); } | LC_ALL=C sort -su -k2; } | sha256sum
-PUBLIC_ID := $(firstword $(shell $(call public_id,$(PLATFORM)/include_lib,$(JIELI_HEADERS),$(PATCHED_SUMS))))
-TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI_HEADERS) $(BR23_LIB)) \
-                     $(KIT_ID) $(PUBLIC_ID))
-TOOLS_FILE := $(OUT)/.toolchain
-ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
-.PHONY: $(TOOLS_FILE)
-else
-# An older SDK may no longer exist. Its dependency files name its sources.
-READ_DEPS := yes
-endif
-$(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
-	@mkdir -p $(@D)
-	@$(RM) $(OUT)/sdk/*/*.d $(OUT)/sdk/*/*/*.d
-	@$(RM) $(OUT)/liba/br23/switch.d $(OUT)/liba/br23/reset.d
-	@printf '%s\n' $(TOOL_PATHS) > $@
-
-COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),tests/sdk/jieli.mk) $(TOOLS_FILE)
-SOURCE_LIST := $(OUT)/.sources
 include sdk.mk
 
 # JieLi selects a project in apps/ with APP_CASE. A standalone example
@@ -187,10 +74,9 @@ $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.
 $(APP_OBJECTS): CFLAGS += $(APP_INCLUDES)
 # The vendor archives read the application's constants during LTO.
 $(APP_CONFIG): CFLAGS += -flto
-$(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
+$(APP_OBJECTS): $(OUT)/%.o: %.c $(COMPILE_RULES) $(APP_RULES)
 	$(compile)
-$(APP_OBJECTS): $(APP_RULES)
-$(APP_OBJECTS) $(BOARD_ABI) $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): | $(STAGED)
+$(APP_OBJECTS) $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): | $(STAGED)
 
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
@@ -205,7 +91,7 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
 LINK = $(BIN)lto-wrapper -L$(OUT) -L$(PLATFORM) --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=obj-path=$@.lto.o \
        --gc-sections --dont-complain-call-overflow --emit-relocs --nmagic
-LINK_INPUTS := $(SOURCE_LIST) $(BOARD_ABI) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py flash.ld \
+LINK_INPUTS := $(SOURCE_LIST) $(SDK_LIBS) $(VENDOR_LIBS) $(RUNTIME) tools/relocations.py flash.ld \
                $(ROM_SCRIPT) $(wildcard $(PLATFORM)/linker/*.ld)
 
 # The linker emits all LTO code at the first LLVM IR input. Group the
@@ -294,7 +180,7 @@ compile-commands:
 include $(wildcard tests/Makefile.inc)
 
 ifdef READ_DEPS
--include $(APP_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d) $(BOARD_ABI:.o=.d)
+-include $(APP_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d)
 ifeq ($(PREBUILT),)
 -include $(PORT_OBJECTS:.o=.d) $(PLATFORM_OBJECTS:.o=.d) $(STARTUP:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d
 endif

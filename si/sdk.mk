@@ -1,3 +1,142 @@
+# Interface comparisons need just the candidate headers. Building an image
+# takes the complete platform, including its reset code and linker scripts.
+PLATFORM := sdk
+SOUNDBOX ?= $(abspath $(F5_TOOLS)/$(F5_SOUNDBOX_DIR))
+SDK_HEADERS_ONLY ?= 0
+ifneq ($(SDK_HEADERS_ONLY),0)
+ifneq ($(SDK_HEADERS_ONLY),1)
+$(error Set SDK_HEADERS_ONLY to 0 or 1)
+endif
+ifeq ($(strip $(SDK_ROOT)),)
+$(error SDK_HEADERS_ONLY=1 needs SDK_ROOT pointing to a JieLi release)
+endif
+endif
+SDK_PROBES := check-sdk-app check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
+SDK_PROBES += check-sdk-spi-driver
+ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(SDK_PROBES),$(or $(MAKECMDGOALS),all))),)
+KIT := $(abspath $(SDK_ROOT))
+ifneq ($(words $(KIT)),1)
+$(error Use a path without spaces for SDK_ROOT)
+endif
+ifneq ($(wildcard $(KIT)/linker/image.ld),)
+ifeq ($(SDK_HEADERS_ONLY),1)
+$(error SDK_HEADERS_ONLY=1 is only for a JieLi release)
+endif
+PLATFORM := $(KIT)
+KIT_INPUTS := $(KIT)
+else
+ifneq ($(and $(filter 0,$(SDK_HEADERS_ONLY)),$(wildcard $(KIT)/apps/soundbox/version.c)),)
+SOUNDBOX := $(KIT)
+BR23_DIRS := $(KIT)/include_lib/liba/br23
+else
+JIELI := $(KIT)
+endif
+endif
+endif
+
+# A binary SDK keeps the original vendor archives alongside the SI libraries.
+PREBUILT := $(wildcard $(PLATFORM)/liba/br23)
+ifneq ($(PREBUILT),)
+ifneq ($(wildcard $(PLATFORM)/kernel/reset.S),)
+$(error Mixed SI sources and binary SDK in $(PLATFORM). Unpack br23-sdk into a separate directory)
+endif
+BR23_DIRS := $(PLATFORM)/include_lib/liba/br23
+KIT_INPUTS := $(PLATFORM)
+endif
+
+JIELI_HEADERS := $(if $(PREBUILT),$(abspath $(PLATFORM))/include_lib/jieli,$(or $(JIELI),$(SOUNDBOX))/include_lib)
+ifeq ($(wildcard $(JIELI_HEADERS)/system/generic/typedef.h),)
+$(error Missing $(JIELI_HEADERS)/system/generic/typedef.h. Run tools/setup.sh or use a complete BR23 SDK)
+endif
+ifneq ($(JIELI),)
+KIT_INPUTS := $(JIELI_HEADERS)
+BR23_HEADERS := $(JIELI_HEADERS)/driver/cpu/br23
+REQUIRED := $(addprefix $(BR23_HEADERS)/asm/,gpio.h spi.h charge.h clock.h power_interface.h efuse.h) \
+            $(JIELI_HEADERS)/btctrler/hci_transport.h $(JIELI_HEADERS)/system/init.h \
+            $(JIELI_HEADERS)/system/generic/circular_buf.h $(JIELI_HEADERS)/system/syscfg_id.h
+MISSING := $(filter-out $(wildcard $(REQUIRED)),$(REQUIRED))
+ifneq ($(MISSING),)
+$(error Expected the SI source tree or a BR23 SDK at SDK_ROOT=$(JIELI). Missing $(firstword $(MISSING)))
+endif
+ifeq ($(wildcard $(PLATFORM)/kernel/reset.S),)
+$(error A JieLi distribution needs the reconstructed SI platform in $(PLATFORM))
+endif
+
+ifneq ($(SDK_HEADERS_ONLY),1)
+# AC63 moved the BR23 archives to cpu/br23 in 2.0. After an upgrade in
+# place either directory can contain files from the previous release.
+BR23_DIRS := $(JIELI_HEADERS)/liba/br23 $(JIELI)/cpu/br23/liba
+# AC63 2.1 moved sfc_suspend into cpu.a. The SI flash driver still uses the
+# mask ROM entry, so a board can supply its own map with the new libraries.
+JIELI_ROM := $(abspath $(or $(ROM_SCRIPT),$(JIELI)/cpu/br23/maskrom_stubs.ld))
+ifeq ($(wildcard $(JIELI_ROM)),)
+$(error Missing $(JIELI_ROM). Set ROM_SCRIPT to the board map or SDK_HEADERS_ONLY=1 for headers alone)
+endif
+endif
+endif
+
+# A kit must supply one complete pair. Soundbox ships the speed build,
+# AC63 the size build. Neither may be left over from a previous unpack.
+ifneq ($(BR23_DIRS),)
+BR23_FILES := btctrler.a crypto_toolbox_Osize.a crypto_toolbox_Ospeed.a
+BR23_ARCHIVES := $(foreach d,$(BR23_DIRS),$(wildcard $(addprefix $(d)/,$(BR23_FILES))))
+BR23_LIB := $(sort $(patsubst %/,%,$(dir $(BR23_ARCHIVES))))
+BR23_TOOLBOX := $(notdir $(filter-out %/btctrler.a,$(BR23_ARCHIVES)))
+ifneq ($(or $(word 2,$(BR23_LIB)),$(word 2,$(BR23_TOOLBOX))),)
+$(error Mixed BR23 archives in $(BR23_LIB). Unpack one release into an empty directory)
+endif
+ifneq ($(words $(BR23_ARCHIVES)),2)
+$(error Missing BR23 archives under $(KIT)$(if $(JIELI),. Set SDK_HEADERS_ONLY=1 to keep the installed pair))
+endif
+else
+BR23_LIB := $(F5_TOOLS)/$(F5_BR23_DIR)
+BR23_TOOLBOX := $(F5_BR23_TOOLBOX)
+endif
+VENDOR_LIBS := $(addprefix $(BR23_LIB)/,btctrler.a $(BR23_TOOLBOX))
+ifeq ($(PREBUILT),)
+# A source build can use installed libraries even with external headers.
+KIT_INPUTS += $(abspath $(wildcard $(VENDOR_LIBS) $(SOUNDBOX) $(PLATFORM)/patches $(PLATFORM)/include))
+ROM_SCRIPT := $(or $(JIELI_ROM),$(SOUNDBOX)/cpu/br23/maskrom_stubs.ld)
+else
+ROM_SCRIPT := $(PLATFORM)/linker/rom.ld
+endif
+
+PATCHED_HEADERS := $(if $(PREBUILT),,$(abspath $(OUT))/soundbox/include_lib)
+PATCHED_SUMS := $(if $(PREBUILT),,$(PLATFORM)/patches/headers.sha256)
+
+# An archive unpacked over the same path may restore old modification times.
+# The inode change time still records the replacement. A nested output
+# directory must not make the build depend on its own stamp.
+input_id = $(if $(1),$(firstword $(shell find -L $(1) -path "$(abspath $(OUT))" -prune -o \
+           -type f -printf '%p %i %C@ %s\n' | LC_ALL=C sort | sha256sum)))
+KIT_ID := $(call input_id,$(KIT_INPUTS))
+# A shared struct can change while the names of all its accessors stay the
+# same. Rebuild both sides of the interface, even after restoring old dates.
+# Hash local and vendor paths separately so a relocated kit has the same ID.
+header_files = find -L . -path ./jieli -prune -o -name '*.h'
+header_sums = (cd "$(1)" && $(header_files) -print0 | LC_ALL=C sort -z | xargs -0r sha256sum)
+# The first entry for a path wins, as in the compiler's include search.
+# The exported kit already has the Soundbox headers in place.
+public_id = { $(call header_sums,$(1)); { $(if $(3),cat "$(3)";) $(call header_sums,$(2)); } | LC_ALL=C sort -su -k2; } | sha256sum
+PUBLIC_ID := $(firstword $(shell $(call public_id,$(PLATFORM)/include_lib,$(JIELI_HEADERS),$(PATCHED_SUMS))))
+TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI_HEADERS) $(BR23_LIB)) \
+                     $(KIT_ID) $(PUBLIC_ID))
+TOOLS_FILE := $(OUT)/.toolchain
+ifneq ($(TOOL_PATHS),$(strip $(file <$(TOOLS_FILE))))
+.PHONY: $(TOOLS_FILE)
+else
+# An older SDK may no longer exist. Its dependency files name its sources.
+READ_DEPS := yes
+endif
+$(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
+	@mkdir -p $(@D)
+	@$(RM) $(OUT)/sdk/*/*.d $(OUT)/sdk/*/*/*.d
+	@$(RM) $(OUT)/liba/br23/switch.d $(OUT)/liba/br23/reset.d
+	@printf '%s\n' $(TOOL_PATHS) > $@
+
+COMPILE_RULES := Makefile sdk.mk $(TOOLS_FILE)
+SOURCE_LIST := $(OUT)/.sources
+
 # A source build and a packaged SDK supply the same files to the linker.
 LIB_DIR := $(or $(PREBUILT),$(OUT)/liba/br23)
 PLATFORM_LIB := $(LIB_DIR)/platform.a
@@ -140,7 +279,7 @@ endif
 copy_headers = (mkdir -p "$(2)" && cd "$(1)" && $(header_files) -exec cp --parents -t "$(2)" {} +)
 SDK_PACKAGE := $(OUT)/br23-sdk.tar.gz
 .PHONY: sdk
-sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
+sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT)
 	@mkdir -p $(OUT)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23"; \

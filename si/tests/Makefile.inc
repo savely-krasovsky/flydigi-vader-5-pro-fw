@@ -57,14 +57,20 @@ SDK_INCLUDES = -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
                -I"$(SDK_PATH)/include_lib/system/generic" -I"$(SDK_PATH)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
-check-board-abi: tests/sdk/board.c tests/sdk/clock.c tests/sdk/application.c | $(STAGED)
-	$(BOARD_CC) -I. $(PUBLIC_INCLUDES) -fsyntax-only $^
+# Validate an external kit before it is used or exported. A stock build
+# needs no test sources and checks the same declarations during CI.
+BOARD_ABI := $(OUT)/tests/board-abi
+ifneq ($(KIT),)
+$(OUT)/si.elf sdk: | $(BOARD_ABI)
+endif
+check-board-abi check check-sdk verify check-package: $(BOARD_ABI)
+$(BOARD_ABI): tests/sdk/board.c tests/sdk/clock.c tests/sdk/application.c tests/sdk/field.h \
+              $(COMPILE_RULES) tests/Makefile.inc $(STAGED)
+	@mkdir -p $(@D)
+	$(BOARD_CC) $(PUBLIC_INCLUDES) -fsyntax-only $(filter %.c,$^)
+	@touch $@
 check-sdk-headers: tests/sdk/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
-	@for header in spi charge clock adc_api efuse power_interface; do \
-	    test -f "$(SDK_ROOT)/include_lib/driver/cpu/br23/asm/$$header.h" || \
-	        { echo "No BR23 $$header.h under $(SDK_ROOT)/include_lib" >&2; exit 1; }; \
-	done
 	$(BOARD_CC) $(SDK_INCLUDES) -fsyntax-only $<
 check-sdk-board: $(BOARD_CHECKS)
 check-sdk-spi: $(APP)/board/br23/spi.c
@@ -218,7 +224,7 @@ check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools" "$$root/si"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
-	    cp -R --parents Makefile sdk.mk flash.ld tools tests/link/minimal $(if $(JIELI),tests/sdk) "$$root/si/"; \
+	    cp -R --parents Makefile sdk.mk flash.ld tools tests/link/minimal "$$root/si/"; \
 	    cp -R "$(PLATFORM)" "$$root/$(if $(JIELI),si/sdk,kit)"; \
 	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image $(if $(PREBUILT),,sdk) \
 	        SDK_ROOT="$(or $(JIELI),$$root/kit)" SOUNDBOX="$(SOUNDBOX)" \
