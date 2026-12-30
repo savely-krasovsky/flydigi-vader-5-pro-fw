@@ -86,6 +86,8 @@ $(SPI_PROBE)/spi.o: $(PLATFORM)/patches/spi-pins.patch FORCE | check-sdk-spi
 	cd $(@D) && $(PROBE_CC) -std=gnu11 -g -ffunction-sections -fdata-sections \
 	    -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ $(SDK_INCLUDES) -c spi.c -o $(@F)
 SPI_PLATFORM := $(filter-out $(SB)/cpu/br23/spi.o,$(PLATFORM_MEMBERS)) $(SPI_PROBE)/spi.o
+# The gamepad never releases SPI2. Keep spi_close for the pin ownership test.
+$(SPI_PROBE)/si.elf: private LIBCALLS += spi_close
 $(SPI_PROBE)/si.elf: private PLATFORM_LIB := $(SPI_PLATFORM)
 $(SPI_PROBE)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB),$(LINK_INPUTS)) $(SPI_PLATFORM) tests/Makefile.inc
 	$(call link,$(APP_OBJECTS))

@@ -107,6 +107,31 @@ def test_clock_and_route(bus):
     assert bus.regs[SPI + 4] == 7
 
 
+@pytest.mark.parametrize("output_only", [True, False])
+def test_spi2_board_pins(bus, output_only):
+    # SPI2 A normally leaves PB8 and PB9 for M6 and Y. A board with no
+    # reservation gets all three pins, including the input and clock.
+    if not output_only:
+        bus.write(bus.symbols["spi_output_only_group"] + 2, "B", 0)
+    direction, digital, pull_up, pull_down = (PORTS[1] + i for i in (4, 8, 12, 16))
+    miso, clock, mosi = 1 << 8, 1 << 9, 1 << 10
+    bus.regs[direction] = clock | mosi
+    bus.regs[digital] = 0
+    bus.regs[pull_up] = bus.regs[pull_down] = miso | clock | mosi
+    assert bus.call("spi_open", 2) == 0
+    reserved = (miso | clock) if output_only else 0
+    assert bus.regs[direction] == (clock if output_only else miso)
+    assert bus.regs[digital] == (mosi if output_only else miso | clock | mosi)
+    assert bus.regs[pull_up] == bus.regs[pull_down] == reserved
+
+    # The driver probe also links the otherwise unused shutdown path.
+    if "spi_close" in bus.symbols:
+        bus.call("spi_close", 2)
+        assert bus.regs[direction] == (clock | mosi if output_only else miso | clock | mosi)
+        assert bus.regs[digital] == 0
+        assert bus.regs[pull_up] == bus.regs[pull_down] == reserved
+
+
 def test_spi_divider(bus, subtests):
     # SPI uses the peripheral clock and truncates a fractional divider.
     # An invalid rate must leave the last programmed divider untouched.

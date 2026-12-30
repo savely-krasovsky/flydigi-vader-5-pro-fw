@@ -1,10 +1,27 @@
 --- a/cpu/br23/spi.c
 +++ b/cpu/br23/spi.c
-@@ -92,5 +92,5 @@
-             .cs_pin = -1,
--            .di_pin = IO_PORTB_08,
-+            .di_pin = -1,
-             .do_pin = IO_PORTB_10,
--            .clk_pin = IO_PORTB_09,
-+            .clk_pin = -1,
-             .d2_pin = -1,
+@@ -109,4 +109,6 @@
+ };
+
++extern const u8 spi_output_only_group[SPI_MAX_HW_NUM];
++
+ static JL_SPI_TypeDef *const spi_regs[SPI_MAX_HW_NUM] = {
+     JL_SPI0,
+@@ -443,5 +445,7 @@
+
+     port -= 'A';
+-    if (id == SPI2 && port + 'A' == 'B') {
++    if (spi_output_only_group[id] == port + 'A') {
++        spi_io_port_init(spi_io_map[id].io[port].do_pin, 0);
++    } else if (id == SPI2 && port + 'A' == 'B') {
+         JL_USB_IO->CON0 |= BIT(11);  //IO MODE
+         spi_io_port_init(spi_io_map[id].io[port].di_pin, 1);
+@@ -624,5 +628,7 @@
+
+     port -= 'A';
+-    if (id == SPI2 && port + 'A' == 'B') {
++    if (spi_output_only_group[id] == port + 'A') {
++        spi_io_port_uninit(spi_io_map[id].io[port].do_pin);
++    } else if (id == SPI2 && port + 'A' == 'B') {
+         spi_io_port_uninit(spi_io_map[id].io[port].di_pin);
+         JL_USB_IO->CON0 |= BIT(2);  //DP DIR IN
