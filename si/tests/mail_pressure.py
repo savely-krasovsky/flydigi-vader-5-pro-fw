@@ -168,7 +168,7 @@ def compare(elf, app):
         cpu.del_breakpoint(after)
     run(first, "Preempt after peek")
     messages.popleft()
-    run(first, "task_cancel", NAME, LINK_EVENT, status=0)
+    run(first, "os_taskq_del_type", NAME, LINK_EVENT, status=0)
     for machine in pair.both:
         require(machine.invoke("os_time_dly", 1, allow_idle=True) is None,
                 "Receiver must wait again after cancellation")

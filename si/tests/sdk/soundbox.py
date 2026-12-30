@@ -67,6 +67,8 @@ RF = {
 
 def driver_storage(symbol, path, objects):
     """Translate SI state names only for drivers replaced in this image."""
+    if symbol == "app_state" and path == "sequence":
+        return "start_app.app_msg_type", ""
     if symbol == "adc_state" and "adc_queue" in objects:
         member = path.split(".", 1)[0].split("[", 1)[0]
         rest = path[len(member):]

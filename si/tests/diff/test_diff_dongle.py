@@ -155,11 +155,16 @@ def test_usb_registration(elf, app):
     port = controller("usb_port")
     pair = MemoryPair(elf, app, ((port, 1),), Bus)
     for cpu in pair.both:
-        def register(priority, callback, *_, c=cpu):
+        def register(*args, c=cpu):
+            if c.factory:
+                priority, callback = args[:2]
+            else:
+                mask, priority, context, callback = args[:4]
+                require(mask == 255 and context == 0, "USB receives every event")
             c.events.append((priority, callback, c.read(port, "B")[0]))
 
         cpu.write(port, "B", 1)
-        cpu.hook("event_register", register)
+        cpu.hook("register_sys_event_handler", register)
         run_stage(cpu, cpu.startup_image, "os_time_dly", "controller_launch")
         require(cpu.events == [(2, cpu.symbols["usb_device_dispatch"], 1)],
                 "Register USB before clearing the previous port")

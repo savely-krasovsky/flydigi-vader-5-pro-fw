@@ -30,7 +30,7 @@ DEBUG, PSRAM = 0x100100, 0x1F0500
 
 def listener_input(machine, events):
     """Name the list head, callback and task in the CRC input of each listener."""
-    symbols = ("application_event", "usb_device_dispatch", "core_name", "user_name")
+    symbols = ("app_core_event_handler", "usb_device_dispatch", "core_name", "user_name")
     names = {machine.symbols[name]: name for name in symbols}
     head = machine.at(at("events", "handlers"))
     callback, length = field("Listener.callback"), size("Listener")

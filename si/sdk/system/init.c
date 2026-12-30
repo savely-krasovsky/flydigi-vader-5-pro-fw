@@ -1,5 +1,5 @@
 #include "kernel/kernel.h"
-#include "system/application.h"
+#include "kernel/message.h"
 
 void app_core(void *arg)
 {
@@ -8,6 +8,6 @@ void app_core(void *arg)
 
     TaskInbox inbox;
     for (;;)
-        if (application_wait(&inbox.message) == MESSAGE_RECEIVED)
-            application_message(&inbox.message);
+        if (application_wait(inbox.words) == MESSAGE_RECEIVED)
+            app_core_msg_handler(inbox.words);
 }

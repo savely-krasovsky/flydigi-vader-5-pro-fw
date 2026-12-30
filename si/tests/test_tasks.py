@@ -88,8 +88,8 @@ def test_cancel_keeps_fifo_order(si):
     for index, kind in enumerate((0x400004, 0x400007, 0x400004, 0x400008)):
         si.write(args, "I", index)
         assert si.call("os_taskq_post_type", NAME, kind, 1, args) == 0
-    assert si.call("task_cancel", NAME, 0x400004) == 0
+    assert si.call("os_taskq_del_type", NAME, 0x400004) == 0
     for kind, index in ((0x400007, 1), (0x400008, 3)):
         assert si.call("task_wait", message) == 13
         assert si.read(message, "II") == (kind, index)
-    assert si.call("task_cancel", NAME, 0x400004) == 23
+    assert si.call("os_taskq_del_type", NAME, 0x400004) == 23

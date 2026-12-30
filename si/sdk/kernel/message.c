@@ -55,7 +55,7 @@ KERNEL_RAM(core) void task_flush(void)
     local_irq_enable();
 }
 
-KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
+KERNEL_RAM(core) int os_taskq_del_type(const char *name, int type)
 {
     uint32_t words[MESSAGE_ARGUMENTS];
     MessageHeader header;
@@ -73,7 +73,7 @@ KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
     while (remaining) {
         take_message(queue, &header, words);
         remaining -= 1 + header.count;
-        if (header.type != type) {
+        if (header.type != (uint32_t)type) {
             xQueueSendToBack(queue, &header, 0);
             for (int i = 0; i < header.count; i++)
                 xQueueSendToBack(queue, &words[i], 0);

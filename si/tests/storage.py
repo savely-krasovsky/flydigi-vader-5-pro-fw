@@ -7,7 +7,7 @@ from kernel import seed_scheduler
 from memory import Stacks
 
 CRC = 0x1E3500
-CRC_LOCK = at("mutex")
+CRC_LOCK = at("crc_lock")
 ADDRESS = at("boot_info", "address")
 BUFFER = 0x1D000
 

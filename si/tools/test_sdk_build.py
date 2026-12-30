@@ -573,7 +573,8 @@ def check_app(env):
         # Catch an incompatible OS declaration even if the entry point never calls it.
         api = sdk / "include_lib/system/os/os_api.h"
         original = api.read_text()
-        for name in ("os_time_dly", "os_taskq_post_type", "os_sem_post", "os_mutex_pend"):
+        for name in ("os_time_dly", "os_taskq_post_type", "os_taskq_del_type",
+                     "os_sem_post", "os_mutex_pend"):
             api.write_text(original.replace(name + "(", name + "(int extra, "))
             result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
             assert result.returncode and name.encode() in result.stderr, result.stderr

@@ -5,6 +5,7 @@ import random
 from collections import Counter
 
 from addresses import at, field, size
+from app_stages import isolate_app_core
 from baseband import register_value, registers
 from events import CURRENT, DISPATCHER, QUEUE, prepare_events
 from kernel import (LOCK_DEPTH, RUNNING, SCHEDULER_WINDOWS, SELECTED, TASKS,
@@ -540,10 +541,11 @@ def test_faults(elf, app):
     # even when the event registration has succeeded.
     pair = start()
     for cpu in pair.both:
-        cpu.hook("event_register", lambda *_: 1)
+        isolate_app_core(cpu)
+        cpu.hook("register_sys_event_handler", lambda *_: 1)
         cpu.hook("malloc",
                  lambda length, *_, m=cpu: m.events.append(length) or 0)
-    check(pair, "app_core_init", (), "p33_soft_reset")
+    check(pair, "app_task_init", (), "p33_soft_reset")
     for cpu in pair.both:
         require(cpu.events == [size("Queue")], "Completion semaphore allocation")
 

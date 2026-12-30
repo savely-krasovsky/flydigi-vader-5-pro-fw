@@ -191,17 +191,18 @@ static Listener *take_listener(void)
     return (Listener *)link;
 }
 
-void event_register(uint8_t priority, EventHandler callback)
+uint16_t register_sys_event_handler(int type, uint8_t priority, void *context,
+                                    EventHandler callback)
 {
     if (!events.initialized && event_start())
-        return;
+        return 0;
     ListHead *head = &events.handlers;
     Listener *listener = take_listener();
     if (!listener)
-        return;
-    listener->context = NULL;
+        return (uint16_t)NO_MEMORY;
+    listener->context = context;
     listener->callback = callback;
-    listener->mask = UINT8_MAX;
+    listener->mask = type;
     listener->priority = priority;
     listener->task = os_current_task();
     if (!listener->task)
@@ -225,4 +226,5 @@ void event_register(uint8_t priority, EventHandler callback)
         previous->next = &listener->link;
     }
     local_irq_enable();
+    return listener->id;
 }

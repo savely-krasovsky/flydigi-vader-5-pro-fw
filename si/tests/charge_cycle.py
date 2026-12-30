@@ -59,7 +59,7 @@ def watch_charge(cpu):
             delivered.append((cpu.read(HIGH_TICKS, "I")[0]-start, source, code))
 
     cpu.observe_call("charger_notify", notify)
-    cpu.observe_call("application_event", dispatch)
+    cpu.observe_call("app_core_event_handler", dispatch)
     return notifications, delivered
 
 

@@ -9,7 +9,7 @@ FRAME = 188
 SERVICES = (
     "clock_set", "radio_set_clock", "p33_or_1byte", "board_io_start", "gamepad_sample",
     "switch_load_calibration", "syscfg_read", "channels_reset", "os_time_dly",
-    "event_register", "controller_launch", "controller_wait_ready", "mapping_validate",
+    "register_sys_event_handler", "controller_launch", "controller_wait_ready", "mapping_validate",
 )
 
 

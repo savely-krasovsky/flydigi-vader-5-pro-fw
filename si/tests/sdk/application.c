@@ -18,6 +18,8 @@ _Static_assert(_Generic(&os_current_task, const char *(*)(void): 1, default: 0),
 _Static_assert(_Generic(&os_time_dly, void (*)(int): 1, default: 0), "os_time_dly");
 _Static_assert(_Generic(&os_taskq_post_type, int (*)(const char *, int, int, int *): 1, default: 0),
                "os_taskq_post_type");
+_Static_assert(_Generic(&os_taskq_del_type, int (*)(const char *, int): 1, default: 0),
+               "os_taskq_del_type");
 
 _Static_assert(sizeof(OS_SEM) == 80 && _Alignof(OS_SEM) == 4, "static semaphore");
 _Static_assert(sizeof(OS_QUEUE) == 80 && _Alignof(OS_QUEUE) == 4, "static queue");

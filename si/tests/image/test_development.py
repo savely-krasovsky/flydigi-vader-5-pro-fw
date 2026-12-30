@@ -4,7 +4,7 @@ from struct import pack
 
 import pytest
 
-from addresses import field, size
+from addresses import at, size
 from boot_contract import check_geometry
 from image_boot import load_flat
 from kernel import DEADLINE, MASK, RUNNING, TICKS
@@ -63,7 +63,7 @@ def test_development_image(elf, binary):
     image, symbols = load_flat(elf, binary)
     require(symbols["__relocate_cfg"] == 1, "Development profile")
     check_limits(symbols)
-    link = symbols["sample_app"] + field("application.entry")
+    link = at("sample_app", "entry")
     timer = symbols["static_hi_timer_begin"]
     require(symbols["static_hi_timer_end"] == timer + size("static_sys_timer") ==
             symbols["app_begin"], "One high timer before the application registry")
@@ -90,7 +90,7 @@ def test_development_image(elf, binary):
         require(result == (-22 & 0xFFFFFFFF), "Missing application status from app_core")
         require(select_sample(cpu, 1) == 0, "Start sample application")
         require(cpu.read(symbols["heap_available"], "I")[0] < available, "History allocated")
-        require(cpu.read(symbols["active_apps"], "I") == (link,), "Sample application selected")
+        require(cpu.read(symbols["head"], "I") == (link,), "Sample application selected")
 
     # The first active tick runs the callback. Its period is three 2 ms ticks.
     for count in (1, 1, 1, 2):
@@ -120,8 +120,8 @@ def test_development_image(elf, binary):
     require(select_sample(cpu, 0) == 0, "Leave inactive sample application")
     require(cpu.read(symbols["heap_available"], "I") == (available,), "History freed")
     require(cpu.read(link, "3I") == (link, link, 0), "Sample list and context after exit")
-    require(cpu.read(symbols["active_apps"], "I") ==
-            (symbols["dongle_app"] + field("application.entry"),) and
+    require(cpu.read(symbols["head"], "I") ==
+            (at("dongle_app", "entry"),) and
             cpu.call("sample_report", 0) == 0, "Return to dongle")
     require(sleep_window(cpu) == 30000, "Released history allows sleep")
     require(select_sample(cpu, 1) == 0 and cpu.call("sample_report", 0) == (1 << 16 | 7),

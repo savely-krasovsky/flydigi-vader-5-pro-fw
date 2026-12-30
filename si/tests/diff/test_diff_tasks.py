@@ -267,8 +267,8 @@ def test_messages(elf, app):
         require(send(0x400007, 7, 0, 8, 9, offset=offset) == 21, "No room for header")
         require(send(0x400007, 7, 0, 8, offset=offset) == 0, "Exact fit")
         require(send(0x400008) == 21, "Queue full")
-        pair.call("task_cancel", NAME, 0x400003, result=True, budget=50000)
-        pair.call("task_cancel", NAME, 0x400003, result=True, budget=50000)
+        pair.call("os_taskq_del_type", NAME, 0x400003, result=True, budget=50000)
+        pair.call("os_taskq_del_type", NAME, 0x400003, result=True, budget=50000)
         for i in (0, 1, 2, 4, 5, 6, 7):
             pair.call("task_wait", message, result=True)
             require(pair.factory.read(message, "4I") == (0x400000 + i, i, 0, 8), "Retained message")
@@ -306,7 +306,7 @@ def test_messages(elf, app):
         if flush:
             pair.call("task_flush")
         else:
-            pair.call("task_cancel", NAME, 0x300001, result=True)
+            pair.call("os_taskq_del_type", NAME, 0x300001, result=True)
         require(pair.factory.read(result, "i") == (-14,), "Cancelled result")
         require(pair.factory.read(sem + field("Queue.count"), "I") == (1,), "Cancelled notify")
 
@@ -341,7 +341,7 @@ def test_messages(elf, app):
     require(send(0x400000) == 4, "No queue")
     name(b"not-alive")
     require(send(0x400000) == 14, "No task")
-    pair.call("task_cancel", NAME, 0x400000, result=True)
+    pair.call("os_taskq_del_type", NAME, 0x400000, result=True)
     return pair.results()
 
 

@@ -127,7 +127,8 @@ def compare_exhaustion(elf, app):
     status = pair.call("event_start", result=True)
     require(status == 0xfffffff4 and all(cpu.events == [2*size("Listener")] for cpu in pair.both),
             "Listener pool allocation status")
-    pair.call("event_register", 1, CALLBACK)
+    pair.call("register_sys_event_handler", 255, 1, 0, CALLBACK)
+    require(pair.rebuilt.cpu.r[0] == 0xFFF4, "Listener allocation status as u16")
     for cpu in pair.both:
         require(cpu.events == [size("Listener")], "Single listener allocation")
         require(cpu.read(DISPATCHER, "B4xB") == (1, 255) and
@@ -175,6 +176,7 @@ class Registry(Storage):
 
 
 class EventPort(Registry):
+    listener_context = 0
     # The producer and the callback share the dispatch record.
     windows = ((DISPATCHER, size("events")), (CURRENT, size("SystemEvent")), (NAME, 256))
 
@@ -186,7 +188,7 @@ class EventPort(Registry):
             self.hook(CALLBACK+2*i, lambda event, arg, *_, slot=i: self.handle(event, arg, slot))
 
     def handle(self, event, argument, slot):
-        require((event, argument) == (self.at(CURRENT), 0), "Event callback ABI")
+        require((event, argument) == (self.at(CURRENT), self.listener_context), "Event callback ABI")
         kind, = self.read(event, "B")
         require(self.read(at("events", "key_busy"), "B") == (int(kind == 1),), "Key dispatch guard")
         self.delivery.append((kind, slot))
@@ -271,7 +273,8 @@ class EventPort(Registry):
             start = frame.index(0x202) - 1
             callback, *args = frame[start:start+5]
             require(callback in callbacks, "Registered event handler")
-            require(args == [0x202, self.at(CURRENT), 0, semaphore], "Five callback words")
+            require(args == [0x202, self.at(CURRENT), self.listener_context, semaphore],
+                    "Five callback words")
             self.run_listener(task)
             require(self.read(semaphore + field("Queue.count"), "I") == (1,),
                     "Mailbox posted completion")
@@ -305,7 +308,7 @@ class RegistryPair(MemoryPair):
         require(len(listeners) == 1, "One new listener")
         self.idents.append(idents)
         # A listener can lie across two pages that are apart in memory.
-        for name, *targets in (("callback", "application_event", "usb_device_dispatch"),
+        for name, *targets in (("callback", "app_core_event_handler", "usb_device_dispatch"),
                                ("task", "core_name"), ("id", idents)):
             address = self.factory.physical(listeners[0] + field(f"Listener.{name}"))
             for target in targets:
@@ -346,7 +349,28 @@ class EventPair(RegistryPair):
         super().check(name)
 
 
+def check_subscription(elf):
+    """Only the SDK interface exposes a subscription mask and caller context."""
+    cpu = EventPort(elf=elf)
+    cpu.call("mailbox_init")
+    cpu.write(NAME, "12s", b"app_core")
+    cpu.call("task_create", TASK_ENTRY, 0, NAME, budget=40000)
+    owner = cpu.call("task_find", NAME)
+    cpu.call("event_start", budget=30000)
+    cpu.write(RUNNING, "I", owner)
+    cpu.listener_context = NAME + 12
+    cpu.call("register_sys_event_handler", 4, 2, cpu.listener_context, CALLBACK, budget=30000)
+    for kind in (16, 4, 1):
+        cpu.write(EVENT, "B19x", kind)
+        cpu.call("event_post", EVENT, budget=30000)
+    dispatcher = cpu.call("task_find", cpu.symbols["event_name"])
+    cpu.write(RUNNING, "I", dispatcher)
+    cpu.dispatch(owner)
+    require(cpu.delivery == [(4, 0)], "Device subscription filters unrelated events")
+
+
 def test_service(elf, app):
+    check_subscription(elf)
     pair = EventPair(elf, app, (*TASK_WINDOWS, *EventPort.windows,
                                (CRC_LOCK, size("Queue"))))
     pair.call("mailbox_init")
@@ -372,7 +396,8 @@ def test_service(elf, app):
         tick = (0x12340000, 0xFFFF, 0x10001)[index]
         for cpu in pair.both:
             cpu.write(JIFFIES, "I", tick)
-        pair.call("event_register", priority, CALLBACK+2*index, budget=30000)
+        pair.call("register_sys_event_handler", 255, priority, 0, CALLBACK+2*index, budget=30000)
+        require(pair.rebuilt.cpu.r[0] == pair.idents[-1].linked, "Returned listener ID")
         record = pair.registration
         if index < 2:
             require(record[:8] == links, "Pooled listener retains its previous links")
@@ -437,7 +462,8 @@ def compare_timeout(elf, app):
     for cpu in pair.both:
         cpu.track_task(TASK_ENTRY, owner)
         require(cpu.start(scheduler=True) == owner, "Initial event owner")
-        require(cpu.invoke("event_register", 2, CALLBACK) == owner,
+        args = (2, CALLBACK) if cpu.factory else (255, 2, 0, CALLBACK)
+        require(cpu.invoke("register_sys_event_handler", *args) == owner,
                 "First registration launches sys_event")
     pair.check("Register before event startup")
 

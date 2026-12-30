@@ -314,7 +314,7 @@ CONTROLLER = variable(0x7310, 6712, "state", {
     "mass_lock": (2044, 80, "mass_state.lock"),
     "led_ready": (2124, 80, "led_strip.ready"),
     "flash_lock": (2204, 80, "spi_flash.lock"),
-    "app_lock": (2284, 80, "app_state.lock"),
+    "app_lock": (2284, 80, "app_lock"),
     "timer_ready": (2364, 80, "timer_clock.ready"),
     "peers": (2444, 88, "peer_values.classic"),
     "flashplay_mailbox": (2532, 100, "flashplay_state.mailbox"),

@@ -191,24 +191,24 @@ def test_clock_word_slots(elf, subtests):
 def test_moved_state(elf, subtests):
     """The tests find each field of the factory structs in one variable of the
     modules, which has the size of that field."""
-    with elf.open("rb") as stream:
-        symbols = ELFFile(stream).get_section_by_name(".symtab")
-        linked = image(elf)
-        for name, variable in VARIABLES.items():
-            for field, (_, size, place) in variable.fields.items():
-                if place is None:
+    linked = image(elf)
+    for name, variable in VARIABLES.items():
+        for field, (_, size, place) in variable.fields.items():
+            if place is None:
+                continue
+            with subtests.test(variable=name, field=field):
+                symbol, path = linked.storage(*place)
+                # Image keeps only unambiguous RAM objects and resolves names
+                # shared by several translation units using their debug information.
+                assert symbol in linked.objects
+                # A function-local counter has an ELF size but no file-scope DIE.
+                if not path and symbol not in linked.layout["variables"]:
+                    assert linked.objects[symbol][1] == size
                     continue
-                with subtests.test(variable=name, field=field):
-                    symbol, path = linked.storage(*place)
-                    assert len(symbols.get_symbol_by_name(symbol) or ()) == 1
-                    # A function-local counter has an ELF size but no file-scope DIE.
-                    if not path and symbol not in linked.layout["variables"]:
-                        assert linked.objects[symbol][1] == size
-                        continue
-                    _, kind = linked.follow(linked.layout["variables"][symbol], path)
-                    # This table has its last slot to itself here.
-                    if symbol != "usb_parts":
-                        assert kind[0] == size
+                _, kind = linked.follow(linked.layout["variables"][symbol], path)
+                # This table has its last slot to itself here.
+                if symbol != "usb_parts":
+                    assert kind[0] == size
 
 
 def test_ram_code_stays_in_ram(elf):

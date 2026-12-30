@@ -164,7 +164,7 @@ static void cancel(uint16_t id)
     }
     local_irq_enable();
     const char *name = os_current_task();
-    task_cancel(name ? name : core_name, MESSAGE_CALLBACK | id);
+    os_taskq_del_type(name ? name : core_name, MESSAGE_CALLBACK | id);
     os_sem_post(&timer_clock.ready);
 }
 

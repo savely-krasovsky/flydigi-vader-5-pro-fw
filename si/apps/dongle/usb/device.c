@@ -105,6 +105,6 @@ static void usb_device_dispatch(SystemEvent *event, void *context)
 
 void usbstack_init(void)
 {
-    event_register(USB_EVENT_PRIORITY, usb_device_dispatch);
+    register_sys_event_handler(SYS_ALL_EVENT, USB_EVENT_PRIORITY, NULL, usb_device_dispatch);
     connected_port = 0;
 }

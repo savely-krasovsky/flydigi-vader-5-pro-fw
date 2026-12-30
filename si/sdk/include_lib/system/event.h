@@ -8,6 +8,7 @@ enum {
     EVENT_KEY = 1,
     EVENT_DEVICE = 4,
     EVENT_BLUETOOTH = 16,
+    SYS_ALL_EVENT = 0xff,
     SOURCE_SD0 = 0x53443000,
     SOURCE_SD1 = 0x53443100,
     SOURCE_OTG = 0x4f544700,
@@ -49,7 +50,8 @@ _Static_assert(offsetof(SystemEvent, key.origin) == 8 && offsetof(SystemEvent, k
 
 typedef void (*EventHandler)(SystemEvent *, void *);
 
-void event_register(uint8_t priority, EventHandler callback);
+uint16_t register_sys_event_handler(int type, uint8_t priority, void *context,
+                                    EventHandler callback);
 void event_task(void *arg);
 void event_post(const SystemEvent *event);
 

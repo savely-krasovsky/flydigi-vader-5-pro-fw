@@ -213,7 +213,7 @@ def test_startup(elf, app):
         require(boot_order(factory) == boot_order(rebuilt), "Watchdog, clock and IRQ sequence")
         for cpu in (factory, rebuilt):
             cpu.exception()
-        check_startup_ram(factory, rebuilt, (at("mutex"), size("Queue")))
+        check_startup_ram(factory, rebuilt, (at("crc_lock"), size("Queue")))
         require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Startup registers")
         visited.update(factory.coverage())
     factory, rebuilt = Startup(app=app), Startup(elf=elf)

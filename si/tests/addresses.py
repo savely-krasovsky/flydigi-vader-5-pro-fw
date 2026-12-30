@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from zlib import crc32
 
+from elftools.dwarf.dwarf_expr import DWARFExprParser
 from elftools.elf.elffile import ELFFile
 
 from factory_state import VARIABLES
@@ -54,6 +55,7 @@ FACTORY_NAMES = {
     "__hw_nv_timer_get_pass_time": "sleep_timer_elapsed",
     "__hw_nv_timer_get_period": "sleep_timer_period",
     "__hw_nv_timer_is_runnig": "sleep_timer_active",
+    "__start_app": "application_switch",
     "__tus_cnt": "sleep_timer_usec",
     "adc_add_sample_ch": "adc_add",
     "adc_get_next_ch": "adc_next",
@@ -62,7 +64,9 @@ FACTORY_NAMES = {
     "adc_isr": "adc_irq",
     "app_begin": "applications",
     "app_chip_set_osc_cap": "radio_defaults",
-    "app_core_init": "application_start",
+    "app_core_event_handler": "application_event",
+    "app_core_msg_handler": "application_message",
+    "app_task_init": "application_start",
     "bin_cfg": "config_regions",
     "boot_info_init": "boot_accept",
     "bt_osc_offset_set": "radio_adjust_offset",
@@ -100,6 +104,7 @@ FACTORY_NAMES = {
     "gpio_set_die": "gpio_digital",
     "gpio_set_pull_down": "gpio_pulldown",
     "gpio_set_pull_up": "gpio_pullup",
+    "head": "active_apps",
     "lbuf_alloc": "buffer_alloc",
     "lbuf_dump": "buffer_inspect",
     "lbuf_free": "buffer_release",
@@ -122,7 +127,6 @@ FACTORY_NAMES = {
     "musb_read_usb": "usb_read",
     "musb_write_index": "usb_select",
     "musb_write_usb": "usb_write",
-    "mutex": "crc_lock",
     "norflash_ioctl": "flash_control",
     "os_current_task": "task_current_name",
     "os_mutex_create": "mutex_create",
@@ -133,6 +137,7 @@ FACTORY_NAMES = {
     "os_sem_post": "semaphore_post",
     "os_task_create": "task_spawn",
     "os_task_del": "task_delete",
+    "os_taskq_del_type": "task_cancel",
     "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
     "p33_and_1byte": "p33_and",
@@ -149,6 +154,7 @@ FACTORY_NAMES = {
     "prvUnlockQueue": "queue_unlock",
     "pvPortMalloc": "heap_allocate",
     "read_bt_osc_internal": "radio_read_trim",
+    "register_sys_event_handler": "event_register",
     "request_irq": "interrupt_register",
     "rf": "radio_config",
     "rtc_port_pr_die": "rtc_digital",
@@ -233,6 +239,7 @@ class Types:
     def __init__(self, elf):
         self.records = {}
         self.variables = {}
+        self.locks = {}
         self.seen = {}
         # The linker has already applied the relocations it keeps.
         for unit in elf.get_dwarf_info(relocate_dwarf_sections=False).iter_CUs():
@@ -241,6 +248,18 @@ class Types:
                 if name is None:
                     continue
                 if entry.tag == "DW_TAG_variable" and "DW_AT_type" in entry.attributes:
+                    # Both SDK files call their private lock mutex. Its ELF
+                    # suffix depends on link order, its source file does not.
+                    if name == "mutex" and "DW_AT_location" in entry.attributes:
+                        source = Path(self.name(unit.get_top_DIE())).name
+                        owner = {"app_core.c": "app_lock", "crc16.c": "crc_lock"}.get(source)
+                        if owner:
+                            expr = entry.attributes["DW_AT_location"].value
+                            op, = DWARFExprParser(unit.structs).parse_expr(expr)
+                            if op.op_name != "DW_OP_addr":
+                                raise ValueError(f"Expected a static lock in {source}")
+                            self.locks[owner] = op.args[0]
+                            name = owner
                     self.variables.setdefault(name, self.type_of(entry))
                 elif entry.tag == "DW_TAG_typedef" or entry.tag in RECORDS:
                     self.describe(entry)
@@ -342,6 +361,11 @@ class Image:
                 # name so the loader checks its size and initial bytes once.
                 if original in objects:
                     objects[current] = objects.pop(original)
+        elif "mutex" in objects:
+            for label, address in self.layout["locks"].items():
+                original, = (k for k, obj in objects.items() if obj and obj[0] == address)
+                objects[label] = objects.pop(original)
+                symbols[label] = symbols.pop(original)
         return symbols, {k: v for k, v in objects.items() if v}
 
     @property
@@ -647,7 +671,8 @@ if __name__ == "__main__":
         checksum = sha256(source.read()).hexdigest()
         source.seek(0)
         types = Types(ELFFile(source))
-    layout = dict(elf_sha256=checksum, records=types.records, variables=types.variables)
+    layout = dict(elf_sha256=checksum, records=types.records, variables=types.variables,
+                  locks=types.locks)
     if len(sys.argv) > 3:
         layout["toolbox"] = sys.argv[3]
     Path(sys.argv[2]).write_text(json.dumps(layout, separators=(",", ":")))

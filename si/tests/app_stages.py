@@ -50,3 +50,11 @@ def call_stage(machine, start, end):
     finally:
         machine.cpu.del_breakpoint(stop)
         del machine.hooks[stop]
+
+
+def isolate_app_core(cpu):
+    """Run the inlined app_core_init after the board and services are ready."""
+    if not cpu.factory:
+        for name in ("board_init", "app_chip_set_osc_cap", "event_start",
+                     "sd_start", "syscfg_tools_init"):
+            cpu.hook(name, lambda *_: 0)

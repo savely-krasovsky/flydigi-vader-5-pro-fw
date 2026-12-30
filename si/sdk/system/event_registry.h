@@ -3,6 +3,8 @@
 
 #include "system/event_dispatch.h"
 
+enum { NO_MEMORY = -12 };
+
 void event_abort(void);
 void append_listener(Listener *listener);
 int event_start(void);

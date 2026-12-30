@@ -9,8 +9,6 @@
 #include "system/event_dispatch.h"
 #include "system/init.h"
 
-enum { NO_MEMORY = -12 };
-
 void append_listener(Listener *listener)
 {
     list_insert_tail(&listener->link, &events.handlers);

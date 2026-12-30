@@ -4,6 +4,7 @@ from collections import Counter
 from struct import pack
 
 from addresses import at, field, size
+from app_stages import isolate_app_core
 from board import controller
 from events import CURRENT, DISPATCHER, EVENT_SIZE, voice_event
 from kernel import RUNNING
@@ -16,7 +17,7 @@ from test_diff_reset import load_image
 from test_diff_tasks import NAME
 from test_diff_user_config import RANDOM, check
 
-APPS, ACTIVE, LOCK = at("app_begin"), at("active_apps"), controller("app_lock")
+APPS, ACTIVE, LOCK = at("app_begin"), at("head"), controller("app_lock")
 IDLE = at("idle_app_name")
 INTENT, SEM, RESULT = 0x18080, 0x180A0, 0x18100
 CHARGE = controller("charge_status")
@@ -111,7 +112,8 @@ class AppPair(EventPair):
         self.call("event_start", result=True, budget=30000)
         for cpu in self.both:
             cpu.write(RUNNING, "I", owner)
-        self.call("app_core_init", budget=50000)
+            isolate_app_core(cpu)
+        self.call("app_task_init", budget=50000)
         require(self.factory.events == [(0, None), (1, 1)], "Initial dongle transition")
         self.owner = owner
         self.queue, = self.factory.read(at("events", "queue"), "I")
@@ -124,7 +126,7 @@ class AppPair(EventPair):
         for cpu, address in zip(self.both, name or (0, 0), strict=True):
             cpu.write(INTENT, "4I", address, action, 0, 0)
             cpu.fail = fail
-        result = self.call("application_switch", INTENT, result=True, budget=30000)
+        result = self.call("__start_app", INTENT, result=True, budget=30000)
         require(result == (expected & 0xFFFFFFFF), f"Switch result {result:#x}")
 
 
@@ -141,7 +143,7 @@ def test_application(elf, app):
             cpu.store(EVENT, data)
             cpu.write(CHARGE, "I", initial)
             cpu.watch_charge = handled and code in (3, 4)
-        pair.call("application_event", EVENT, 0, budget=30000)
+        pair.call("app_core_event_handler", EVENT, 0, budget=30000)
         expected = statuses[code] if code < len(statuses) else 7
         require(pair.factory.read(CHARGE, "I") == ((expected if handled else initial),),
                 "Charger status")
@@ -180,7 +182,7 @@ def test_application(elf, app):
     pair.call("os_sem_create", SEM, 0)
     for cpu in pair.both:
         cpu.write(EVENT, "5I", 0x400001, 32, INTENT, SEM, RESULT)
-    pair.call("application_message", EVENT)
+    pair.call("app_core_msg_handler", EVENT)
     for cpu in pair.both:
         require(cpu.read(SEM + field("Queue.count"), "I") == (1,), "Completion")
         require(cpu.read(RESULT, "I") == (0,), "Completion result")
@@ -188,7 +190,7 @@ def test_application(elf, app):
     for cpu in pair.both:
         cpu.write(RESULT, "II", 5, 7)
         cpu.redirect = True
-    pair.call("application_message", EVENT)
+    pair.call("app_core_msg_handler", EVENT)
     for cpu in pair.both:
         require(cpu.read(RESULT, "II") == (5, 0), "Completion after transition")
     counts, visited = pair.results()
@@ -205,7 +207,7 @@ def test_application(elf, app):
 
 
 class RemoteStart(Machine):
-    """Run app_core_init outside app_core with scripted scheduler replies."""
+    """Submit the startup intent outside app_core with scripted scheduler replies."""
 
     SEQUENCE = controller("app_sequence")
 
@@ -213,14 +215,14 @@ class RemoteStart(Machine):
         super().__init__(**options)
         services = (
             ("os_mutex_create", lambda *_: 0),
-            ("event_register", lambda *_: 1),
+            ("register_sys_event_handler", lambda *_: 1),
             ("os_current_task", lambda *_: self.symbols["idle_app_name"]),
             ("malloc", lambda size, *_: SEM if size == 80 else 0),
             ("os_sem_create", lambda *_: 0),
             ("os_taskq_post_type", self.post),
             ("os_time_dly", self.delay),
             ("os_sem_pend", self.wait),
-            ("task_cancel", self.cancel),
+            ("os_taskq_del_type", self.cancel),
             ("free", self.release),
         )
         for name, callback in services:
@@ -230,7 +232,7 @@ class RemoteStart(Machine):
         self.steps = list(steps)
         self.sequence = 0xFFFE
         self.write(self.SEQUENCE, "H", self.sequence)
-        self.call("app_core_init")
+        self.call("app_task_init" if self.factory else "app_main")
         require(not self.steps, "Incomplete submission")
         require(self.read(self.SEQUENCE, "H") == ((self.sequence+1) & 0xFFFF,), "Final sequence")
         require(("free" in self.events) == (len(steps) > 1), "Semaphore lifetime")
@@ -323,9 +325,9 @@ def dispatch_voice(cpu, dispatcher, owner, callbacks, records):
 
 def run_controller_events(pair, idle):
     usb = pair.address("usb_device_dispatch")
-    application = pair.address("application_event")
+    application = pair.address("app_core_event_handler")
     # AppPair stops the dongle transition before its USB registration.
-    pair.call("event_register", 2, usb, budget=30000)
+    pair.call("register_sys_event_handler", 255, 2, 0, usb, budget=30000)
     if idle:
         pair.switch(pair.idle, 2)
     event_name = pair.address("event_name")

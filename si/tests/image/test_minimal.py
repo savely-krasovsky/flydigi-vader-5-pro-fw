@@ -63,7 +63,7 @@ def test_minimal(elf, binary):
     require(board.read(at("btif_cfg"), "I") == (BTIF,), "Address volume loaded")
     require(calls == [*startup, (monitor, APP_CREATE), (monitor, APP_START)], f"Monitor startup {calls}")
     require(board.read(at("monitor", "state"), "B") == (APP_START,), "Monitor started")
-    require(board.read(at("active_apps"), "I") == (at("monitor", "entry"),), "Monitor active")
+    require(board.read(at("head"), "I") == (at("monitor", "entry"),), "Monitor active")
     require(board.read(at("readings", "early_hz"), "I") == (96000000,), "Clock at early init")
     require(board.read(at("readings", "system_hz"), "I") == (96000000,), "Monitor system clock")
     require(board.read(at("readings", "start_status"), "i") == (0,), "Monitor start result")
