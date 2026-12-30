@@ -3,7 +3,7 @@
 
 #include "kernel/fault.h"
 #include "kernel/mmu.h"
-#include "kernel/stack.h"
+#include <stddef.h>
 
 /* The link occupies the first word of the payload while a block is free.
  * Keep one mapped header at each end of the virtual heap. */
@@ -40,27 +40,7 @@ static inline uintptr_t end_of(const Block *block)
     return (uintptr_t)block + block->size;
 }
 
-/* The kernel grows the heap in pages. Zero requests the first page above
- * the stack arena. The upper sentinel requests the page below the limit
- * and returns its start address. Negative increments release whole pages. */
-static inline uintptr_t heap_adjust(uintptr_t base, ptrdiff_t increment)
-{
-    const bool top = base == UINTPTR_MAX;
-    if (increment % PAGE_SIZE)
-        memory_layout_fault();
-    if (!top && base % PAGE_SIZE)
-        memory_layout_fault();
-    if (increment > 0) {
-        if ((intptr_t)base > 0)
-            return mmu_map(base, increment);
-        if (!base)
-            return mmu_map(mmu_origin() + STACK_PAGES * PAGE_SIZE, increment);
-        if (top)
-            return mmu_map(mmu_limit() - PAGE_SIZE, increment);
-        return MAP_FAILED;
-    }
-    mmu_unmap(base, -increment);
-    return 0;
-}
+/* JieLi sbrk grows or releases whole pages at a specific virtual address. */
+void *sbrk(void *base, int increment);
 
 #endif

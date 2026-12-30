@@ -7,11 +7,6 @@ void wake_pin_fault(void)
     p33_soft_reset();
 }
 
-void memory_layout_fault(void)
-{
-    p33_soft_reset();
-}
-
 void page_map_fault(void)
 {
     p33_soft_reset();

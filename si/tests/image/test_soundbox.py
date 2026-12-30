@@ -33,7 +33,7 @@ def test_platform_archive(elf):
         "circular_buf.o", "crc16.o", "device_api.o",
         "efuse.o", "gpio.o", "hwi.o", "init.o", "lbuf.o", "list.o", "lp_timer_hw.o",
         "main.o", "memory.o", "misc_hw.o",
-        "p33.o", "pmalloc.o", "queue.o", "rtc.o", "syscfg_api.o", "task.o", "usb.o", "usb_phy.o", "wdt.o",
+        "p33.o", "pmalloc.o", "queue.o", "rtc.o", "sbrk.o", "syscfg_api.o", "task.o", "usb.o", "usb_phy.o", "wdt.o",
     ]
 
 

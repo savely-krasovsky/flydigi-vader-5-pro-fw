@@ -53,9 +53,9 @@ def check_flat(elf, symbols, image):
             and symbols["__irq_stack_top"] == symbols["stack_magic0"] == top
             and symbols["boot_info"] == handoff, "IRQ stack and loader handoff")
     require(symbols["__bss_start"] == bss and usb % 4 == 0 and
-            usb + USB_BYTES <= symbols["__heap_start"], "BSS and USB DMA boundaries")
-    require(symbols["__heap_end"] - symbols["__heap_start"] == 838 * PAGE and
-            symbols["__heap_high_end"] - symbols["__heap_high_start"] == 103 * PAGE,
+            usb + USB_BYTES <= symbols["HEAP_BEGIN"], "BSS and USB DMA boundaries")
+    require(symbols["HEAP_END"] - symbols["HEAP_BEGIN"] == 838 * PAGE and
+            symbols["HEAP1_END"] - symbols["HEAP1_BEGIN"] == 103 * PAGE,
             "Low and high page pools")
     uninitialized = []
     for section in elf.iter_sections():

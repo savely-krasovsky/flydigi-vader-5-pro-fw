@@ -30,6 +30,5 @@ _Static_assert(sizeof(Stacks) == 204 && offsetof(Stacks, first) == 72 &&
 _Static_assert(STACK_PAGES *PAGE_SIZE <= UINT16_MAX, "stack arena byte offsets");
 
 extern Stacks stacks;
-extern bool memory_ready;
 
 #endif

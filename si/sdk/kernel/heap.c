@@ -2,20 +2,12 @@
 #include "kernel/heap_internal.h"
 #include "kernel/interrupt.h"
 
-/* The high sentinel maps the last heap page. The allocator needs the
- * exclusive end of that page when it builds the terminal free node. */
-static inline uintptr_t heap_request(uintptr_t base, unsigned bytes)
-{
-    if (base == UINTPTR_MAX)
-        return (uintptr_t)((uint8_t *)heap_adjust(UINTPTR_MAX, (ptrdiff_t)bytes) + PAGE_SIZE);
-    return heap_adjust(base, (ptrdiff_t)bytes);
-}
-
 static void heap_init(void)
 {
-    uintptr_t start = heap_request(0, PAGE_SIZE);
-    uintptr_t end = heap_request(UINTPTR_MAX, PAGE_SIZE);
-    Block *first = (Block *)start;
+    /* The two sentinels return the start and exclusive end of the heap. */
+    Block *first = sbrk(NULL, PAGE_SIZE);
+    uintptr_t end = (uintptr_t)sbrk((void *)UINTPTR_MAX, PAGE_SIZE);
+    uintptr_t start = (uintptr_t)first;
     free_list.next = first;
     free_list.size = 0;
     uintptr_t size = page_align(end - start);
@@ -46,8 +38,8 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
         if (boundary == page_start(end_of(block)))
             limit = boundary;
     }
-    ptrdiff_t needed = (ptrdiff_t)(limit - first);
-    if (needed > 0 && heap_request(first, needed) == MAP_FAILED)
+    int needed = (int)(limit - first);
+    if (needed > 0 && sbrk((void *)first, needed) == (void *)MAP_FAILED)
         allocation_fault();
 
     previous->next = block->next;
@@ -55,7 +47,7 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
         Block *unused = (Block *)((uint8_t *)block + bytes);
         split = (uintptr_t)unused;
         if (!(split % PAGE_SIZE) && split != page_start(end_of(block)) &&
-            heap_request(split, PAGE_SIZE) == MAP_FAILED)
+            sbrk((void *)split, PAGE_SIZE) == (void *)MAP_FAILED)
             allocation_fault();
         unused->size = block->size - bytes;
         block->size = bytes;
@@ -151,9 +143,9 @@ void vPortFree(void *pv)
         limit = join_next(block, next, bytes, limit);
     else
         block->next = next;
-    ptrdiff_t spare = (ptrdiff_t)(page_start(limit) - first);
+    int spare = (int)(page_start(limit) - first);
     if (spare > 0)
-        heap_adjust(first, -spare);
+        sbrk((void *)first, -spare);
     if (previous != block)
         previous->next = block;
     local_irq_enable();

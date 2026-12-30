@@ -8,10 +8,6 @@
 #include "system/init.h"
 #include "system/syscfg_id.h"
 
-const char log_tag_const_i_CHARGE = 0;
-const int config_asser = 0;
-const char log_tag_const_i_P_MEM = 0;
-const char log_tag_const_e_P_MEM = 0;
 const int vm_max_size_config = 8 * 1024;
 const struct btif_item btif_table[] = {{0, 0}};
 

@@ -31,8 +31,20 @@ def test_pool_excludes_vectors_and_table(si):
     assert si.cpu.peek(TABLE, 3072) == bytes(3072)
 
 
+def test_heap_boundaries(si):
+    # The first 480 pages belong to task stacks. At the other end sbrk
+    # returns the byte past the last page.
+    first = si.call("sbrk", 0, PAGE)
+    end = si.call("sbrk", 0xFFFFFFFF, PAGE)
+    assert (first, end) == (BASE + 480 * PAGE, BASE + 1536 * PAGE)
+    assert si.read(at("physics_mem", "used"), "H") == (2,)
+    for address in (end - PAGE, first):
+        assert si.call("sbrk", address, -PAGE) == 0
+    assert si.read(at("physics_mem", "used"), "H") == (0,)
+
+
 def test_startup_preserves_active_pages(si):
-    si.call("mmu_map", BASE, PAGE)
+    si.call("vmalloc_", BASE, PAGE)
     mapped, = si.read(TABLE, "H")
     assert mapped & VALID
     si.writes.clear()
@@ -44,9 +56,9 @@ def test_startup_preserves_active_pages(si):
 
 def test_tag_updates_and_stack_prefix(si):
     si.write(TABLE, "H", 0xC123)
-    si.call("mmu_map", BASE, PAGE)
+    si.call("vmalloc_", BASE, PAGE)
     assert si.read(TABLE, "H") == (0xC000 | VALID | 1534,)
-    si.call("mmu_unmap", BASE, PAGE)
+    si.call("vfree_", BASE, PAGE)
     assert si.read(TABLE, "H") == (0xC000 | 1534,)
 
     # An invalid tag stops the stack cursor even when more pages follow.
@@ -61,12 +73,12 @@ def test_tag_updates_and_stack_prefix(si):
 
 
 def test_lowest_group_and_reuse(si):
-    assert si.call("mmu_map", BASE, 0) == 0xFFFFFFFF
-    si.call("mmu_map", BASE, 941 * PAGE, budget=200000)
+    assert si.call("vmalloc_", BASE, 0) == 0xFFFFFFFF
+    si.call("vmalloc_", BASE, 941 * PAGE, budget=200000)
     assert si.read(at("physics_mem", "used"), "H") == (941,)
     assert si.read(TABLE, "H") == (VALID | 1534,)
     assert si.read(TABLE + 940 * 2, "H") == (VALID | 568,)
-    si.call("mmu_unmap", BASE, 941 * PAGE, budget=200000)
+    si.call("vfree_", BASE, 941 * PAGE, budget=200000)
     assert si.read(at("physics_mem", "used"), "H") == (0,)
     assert si.read(TABLE, "H") == (1534,)
     si.call("mmu_extend", BASE + PAGE, PAGE + 1)

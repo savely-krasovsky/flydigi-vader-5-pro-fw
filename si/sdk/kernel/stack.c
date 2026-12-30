@@ -7,6 +7,19 @@
 #include "kernel/mmu.h"
 #include <string.h>
 
+void vStackMemoryInit(void)
+{
+    stacks.begin = VIRTUAL_BASE;
+    stacks.end = stacks.begin + STACK_PAGES * PAGE_SIZE;
+    stacks.bytes = stacks.end - stacks.begin;
+    stacks.first = 0;
+    stacks.capacity = stacks.limit = STACK_PAGES;
+    stacks.used = 0;
+    memset(stacks.slots, 0, sizeof stacks.slots);
+    for (unsigned i = stacks.first; i < stacks.limit; i++)
+        stacks.available[i / PAGES_PER_WORD] |= 1u << (i % PAGES_PER_WORD);
+}
+
 enum { GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 
 /* The first page stays unmapped. The running task owns the whole pages from
@@ -69,7 +82,7 @@ uint32_t *stack_allocate(unsigned bytes)
     }
     reserve_stack(first, bytes);
     uint8_t *base = (uint8_t *)(stacks.begin + first * PAGE_SIZE);
-    mmu_map((uintptr_t)(base + bytes - PAGE_SIZE), PAGE_SIZE);
+    vmalloc_(base + bytes - PAGE_SIZE, PAGE_SIZE);
     return (uint32_t *)base;
 }
 
@@ -90,7 +103,7 @@ void stack_release(uint32_t *base)
             allocation_fault();
         stacks.available[i / PAGES_PER_WORD] |= page_bit(i);
     }
-    mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
+    vfree_(base, pages * PAGE_SIZE);
 }
 
 static KERNEL_RAM(core) void transfer_stack(Task *running, Task *next)
@@ -189,7 +202,7 @@ uint32_t *stack_prepare(uint32_t *top, TaskEntry entry, void *arg)
 void stack_activate(Task *task)
 {
     uintptr_t begin = spare_begin(stack_base(task));
-    mmu_map(begin, spare_size(task, begin));
+    vmalloc_((void *)begin, spare_size(task, begin));
     memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
 }
 

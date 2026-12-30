@@ -3,12 +3,12 @@
 #include "driver/br23.h"
 #include "kernel/context.h"
 #include "kernel/fault.h"
+#include "kernel/stack.h"
 #include <string.h>
 
 enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };
 
 /* The Soundbox physical allocator manages both BR23 RAM banks. */
-void pmalloc_init(uint32_t low, uint32_t low_end, uint32_t high, uint32_t high_end);
 uint32_t pmalloc_get_unused_pages(void);
 uint16_t pmalloc(void);
 void pfree(uint16_t page);
@@ -23,54 +23,54 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(PageTag) == sizeof(uint16_t) && _Alignof(PageTag) == 1, "BR23 page tag");
 
-static PageTag mmu_table[PAGE_COUNT] __attribute__((section(".mmu_tlb_segment")));
-
-bool mmu_enabled;
+static bool mmu_enabled;
 
 MODULE_STATE PageTag *page_table;
-uintptr_t page_limit;
+static uintptr_t page_limit;
 
 /* Startup installs one virtual window. Until then page numbers are physical. */
-#define PAGE_INDEX(address) (((address) - (mmu_enabled ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
+#define PAGE_INDEX(address) (((uintptr_t)(address) - (mmu_enabled ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
 
 static KERNEL_RAM(mmu) unsigned page_count(unsigned bytes)
 {
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
 }
 
-void mmu_init(void)
+void vmm_init_(uint8_t *table, unsigned bytes)
 {
-    uintptr_t low = (uintptr_t)__heap_start;
-    uintptr_t low_end = (uintptr_t)__heap_end;
-    uintptr_t high = (uintptr_t)__heap_high_start;
-    uintptr_t high_end = (uintptr_t)__heap_high_end;
-    int pages = (int)((low_end - low) / PAGE_SIZE);
-    if (pages > PAGE_COUNT)
-        memory_layout_fault();
-    pmalloc_init(low, low_end, high, high_end);
-
+    /* SI enables translation before installing and clearing the table. */
     JL_MMU->CON |= MMU_ENABLE;
-    JL_MMU->TLB1_BEG = (uintptr_t)mmu_table;
-    JL_MMU->TLB1_END = (uintptr_t)mmu_table + sizeof mmu_table - 1;
+    JL_MMU->TLB1_BEG = (uintptr_t)table;
+    JL_MMU->TLB1_END = (uintptr_t)table + bytes - 1;
     JL_MMU->CON |= TABLE_WRITE;
-    memset(mmu_table, 0, sizeof mmu_table);
+    memset(table, 0, bytes);
     JL_MMU->CON &= ~TABLE_WRITE;
-    page_table = mmu_table;
+    page_table = (PageTag *)table;
     mmu_enabled = true;
-    page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
+    page_limit = VIRTUAL_BASE + bytes / sizeof(PageTag) * PAGE_SIZE;
+}
+
+void *vmem_start(void)
+{
+    return (void *)((mmu_enabled ? VIRTUAL_BASE : 0u) + STACK_PAGES * PAGE_SIZE);
+}
+
+void *vmem_end(void)
+{
+    return (void *)page_limit;
 }
 
 #pragma code_seg(".ram_code.os.mmu")
 
-uintptr_t mmu_map(uintptr_t base, unsigned size)
+void *vmalloc_(void *base, unsigned size)
 {
     unsigned count = page_count(size);
     if (!count)
-        return MAP_FAILED;
+        return (void *)MAP_FAILED;
     unsigned free_pages = pmalloc_get_unused_pages();
     if (free_pages < count) {
         page_map_fault();
-        return MAP_FAILED;
+        return (void *)MAP_FAILED;
     }
     unsigned index = PAGE_INDEX(base);
     for (unsigned i = 0; i < count; i++) {
@@ -87,7 +87,7 @@ uintptr_t mmu_map(uintptr_t base, unsigned size)
     return base;
 }
 
-void mmu_unmap(uintptr_t base, unsigned size)
+void vfree_(void *base, unsigned size)
 {
     unsigned index = PAGE_INDEX(base);
     for (unsigned i = 0; i < page_count(size); i++, index++) {

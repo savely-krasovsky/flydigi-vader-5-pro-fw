@@ -173,7 +173,7 @@ def boot_order(cpu):
         if name.startswith("p33_") and args[0] != WDT_CON:
             return
         if name == "p33_tx_1byte" and not args[1]:
-            require(cpu.read(at("memory_ready"), "B") == (1,) and
+            require(cpu.read(at("memory_init.init"), "B") == (1,) and
                     cpu.regs[MMU] & (MMU_ENABLE | TABLE_WRITE) == MMU_ENABLE,
                     "MMU ready before watchdog")
             for guard in (at("stack_magic"), cpu.irq_stack_top):
@@ -196,7 +196,7 @@ def boot_order(cpu):
     entry_state = []
     if not cpu.factory:
         cpu.observe_call("setup_arch",
-                         lambda *_: entry_state.append(cpu.read(at("memory_ready"), "B")[0]))
+                         lambda *_: entry_state.append(cpu.read(at("memory_init.init"), "B")[0]))
     cpu.boot()
     if not cpu.factory:
         require(entry_state == [0], "Enter setup_arch once before memory initialization")

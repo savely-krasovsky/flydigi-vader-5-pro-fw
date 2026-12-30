@@ -38,17 +38,17 @@ __bss_size = SIZEOF(.bss);
 
 /* Use all remaining whole pages unless the board specifies a pool size. */
 PROVIDE(__heap_low_pages = 0);
-__heap_start = __heap_low_pages ? __heap_end - __heap_low_pages * 128 : ALIGN(128);
-ASSERT(. <= __heap_start, "BR23 static data overlaps the page pool")
+HEAP_BEGIN = __heap_low_pages ? HEAP_END - __heap_low_pages * 128 : ALIGN(128);
+ASSERT(. <= HEAP_BEGIN, "BR23 static data overlaps the page pool")
 
 /* The interrupt vectors occupy the last 256 bytes of low RAM.
  * The TLB starts on a 16 KiB boundary in the second bank.
  * The bootloader reserves the last 128 bytes for update state. */
 .mmu_tlb 0x2c000 (NOLOAD) : { *(.mmu_tlb_segment) }
-__heap_end = ADDR(.mmu_tlb) - 0x100;
-__heap_high_start = ALIGN(32);
-__heap_high_end = 0x30000 - 0x80;
-ASSERT(__heap_end == _IRQ_MEM_ADDR, "BR23 interrupt vectors")
+HEAP_END = ADDR(.mmu_tlb) - 0x100;
+HEAP1_BEGIN = ALIGN(32);
+HEAP1_END = 0x30000 - 0x80;
+ASSERT(HEAP_END == _IRQ_MEM_ADDR, "BR23 interrupt vectors")
 ASSERT((ADDR(.mmu_tlb) & 0x3fff) == 0, "BR23 MMU table alignment")
-ASSERT(__heap_start <= __heap_end, "BR23 buffers overlap interrupt vectors")
-ASSERT(__heap_high_start <= __heap_high_end, "BR23 MMU table overlaps update state")
+ASSERT(HEAP_BEGIN <= HEAP_END, "BR23 buffers overlap interrupt vectors")
+ASSERT(HEAP1_BEGIN <= HEAP1_END, "BR23 MMU table overlaps update state")

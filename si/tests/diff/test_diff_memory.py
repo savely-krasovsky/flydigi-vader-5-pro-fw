@@ -108,9 +108,9 @@ def empty_before_startup(elf, app):
         cpu.store(TABLE, b"\xff"*3072)
     windows = (*POOL_WINDOWS, (0, PAGE))
     snapshots = [tuple(cpu.load(a, n) for a, n in windows) for cpu in pair.both]
-    for name in ("mmu_map", "mmu_extend", "mmu_unmap", "mmu_trim", "mmu_move"):
+    for name in ("vmalloc_", "mmu_extend", "vfree_", "mmu_trim", "mmu_move"):
         args = (0, 0, 0) if name == "mmu_move" else (0, 0)
-        mapping = name in ("mmu_map", "mmu_extend")
+        mapping = name in ("vmalloc_", "mmu_extend")
         result = pair.call(name, *args, result=mapping)
         if mapping:
             require(result == 0xffffffff, "Zero-length mapping returns MAP_FAILED")
@@ -125,9 +125,9 @@ def empty_before_startup(elf, app):
     for cpu in pair.both:
         cpu.start_mmu()
     pair.check("MMU startup after empty ranges")
-    require(pair.call("mmu_map", BASE, PAGE, result=True) == BASE, "Map first virtual page")
+    require(pair.call("vmalloc_", BASE, PAGE, result=True) == BASE, "Map first virtual page")
     require(pair.factory.read(TABLE, "H")[0] & VALID, "First virtual tag")
-    pair.call("mmu_unmap", BASE, PAGE)
+    pair.call("vfree_", BASE, PAGE)
     require(not (pair.factory.read(TABLE, "H")[0] & VALID), "Release first virtual page")
     return pair.results()
 
@@ -138,27 +138,27 @@ def test_memory(elf, app):
         machine.cpu.poke(TABLE, bytes([0xFF]) * 3072)
         machine.start_mmu()
     pair.check("MMU setup")
-    pair.call("mmu_map", BASE, PAGE, result=True)
+    pair.call("vmalloc_", BASE, PAGE, result=True)
     for machine in pair.both:
         machine.start_mmu()
         require(not machine.writes, "Second startup reset the page table")
         require(machine.read(TABLE, "H")[0] & VALID, "Second startup discarded a mapping")
     pair.check("MMU already initialized")
-    pair.call("mmu_unmap", BASE, PAGE)
+    pair.call("vfree_", BASE, PAGE)
 
     rng = random.Random(0xD86)
     for word in (0, *(1 << n for n in range(32)), 0xFFFFFFFF):
         pair.call("ucPortCountLeadingZeros", word, result=True)
     for length in (0, 1, 127, 128, 129, 4096, 8192):
-        pair.call("mmu_map", BASE + 1, length, result=True)
-        pair.call("mmu_unmap", BASE + 1, length)
-        pair.call("mmu_unmap", BASE + 1, length)
+        pair.call("vmalloc_", BASE + 1, length, result=True)
+        pair.call("vfree_", BASE + 1, length)
+        pair.call("vfree_", BASE + 1, length)
     # Heap operations preserve the two reserved bits, while a stack
     # extension installs an entirely new tag.
     for machine in pair.both:
         machine.write(TABLE, "2H", 0xC123, 0x8004)
-    pair.call("mmu_map", BASE, 2 * PAGE, result=True)
-    pair.call("mmu_unmap", BASE, 2 * PAGE)
+    pair.call("vmalloc_", BASE, 2 * PAGE, result=True)
+    pair.call("vfree_", BASE, 2 * PAGE)
     pair.call("mmu_extend", BASE + PAGE, PAGE, result=True)
     pair.call("mmu_trim", BASE, 2 * PAGE)
     pair.call("mmu_trim", BASE + PAGE, PAGE)
@@ -197,8 +197,8 @@ def test_memory(elf, app):
             interrupt_move(machine, dest, nested)
         pair.check("mmu_move")
         pair.call("mmu_trim", dest, 2 * PAGE)
-    pair.call("mmu_map", BASE, 941 * PAGE, result=True, budget=200000)
-    pair.call("mmu_unmap", BASE, 941 * PAGE, budget=200000)
+    pair.call("vmalloc_", BASE, 941 * PAGE, result=True, budget=200000)
+    pair.call("vfree_", BASE, 941 * PAGE, budget=200000)
     counts, covered = pair.results()
     calls, reached = empty_before_startup(elf, app)
     return counts + calls, covered | reached
@@ -396,11 +396,12 @@ def test_faults(elf, app):
     counts = Counter()
     reached = set()
     cases = (
-        ("memory_layout_fault", (), "memory_layout_fault"),
-        ("mmu_map", (BASE, 942 * PAGE), "page_map_fault"),
+        ("sbrk", (BASE, 1), "memory_layout_fault"),
+        ("sbrk", (BASE + 1, PAGE), "memory_layout_fault"),
+        ("vmalloc_", (BASE, 942 * PAGE), "page_map_fault"),
         ("mmu_extend", (BASE, 942 * PAGE), "page_map_fault"),
-        ("mmu_map", (BASE, PAGE), "page_map_fault"),
-        ("mmu_unmap", (BASE, PAGE), "page_release_fault"),
+        ("vmalloc_", (BASE, PAGE), "page_map_fault"),
+        ("vfree_", (BASE, PAGE), "page_release_fault"),
         ("mmu_trim", (BASE, PAGE), "page_release_fault"),
         ("pvPortMalloc", (960 * PAGE,), "page_map_fault"),
         ("stack_allocate", (481 * PAGE,), "allocation_fault"),
@@ -415,6 +416,8 @@ def test_faults(elf, app):
         return pair
 
     def fault_path(pair, cpu, fault):
+        if fault == "memory_layout_fault" and cpu is pair.rebuilt:
+            return cpu.symbols["sbrk"] in cpu.visited and cpu.symbols["p33_soft_reset"] in cpu.visited
         if fault == "page_release_fault" and cpu is pair.rebuilt:
             return cpu.symbols["pfree"] in cpu.visited and cpu.symbols["p33_soft_reset"] in cpu.visited
         return cpu.symbols[fault] in cpu.visited
@@ -424,7 +427,11 @@ def test_faults(elf, app):
             cpu.tracing = True
             cpu.visited.clear()
             try:
-                cpu.call(name, *args, budget=budget)
+                if name == "sbrk" and cpu is pair.factory:
+                    # The factory inlines both alignment checks. Compare their reset hook.
+                    cpu.call(fault)
+                else:
+                    cpu.call(name, *args, budget=budget)
             except Reset:
                 require(fault_path(pair, cpu, fault), f"Wrong reset path for {name}")
             else:
@@ -469,16 +476,16 @@ def test_faults(elf, app):
     # Damage only the usage count on a real mapping. A delayed reset
     # lets the release finish. The 16-bit count wraps and heap unmapping
     # retains the page number, whereas stack trimming clears the whole tag.
-    for name in ("mmu_unmap", "mmu_trim"):
+    for name in ("vfree_", "mmu_trim"):
         pair = start()
-        pair.call("mmu_map", BASE, PAGE, result=True)
+        pair.call("vmalloc_", BASE, PAGE, result=True)
         tag, = pair.factory.read(TABLE, "H")
         require(tag & VALID and pair.factory.read(at("physics_mem", "used"), "H") == (1,),
                 "Mapped page")
         for cpu in pair.both:
             cpu.write(at("physics_mem", "used"), "H", 0)
         delayed(pair, name, (BASE, PAGE), "page_release_fault")
-        expected = tag & ~VALID if name == "mmu_unmap" else 0
+        expected = tag & ~VALID if name == "vfree_" else 0
         for cpu in pair.both:
             require(cpu.read(at("physics_mem", "used"), "H") == (0xFFFF,),
                     "Page release count after reset")
@@ -487,7 +494,7 @@ def test_faults(elf, app):
 
     # If reset is delayed, exhaustion returns MAP_FAILED without installing
     # any part of the requested range. The pool has 941 physical pages.
-    for name in ("mmu_map", "mmu_extend"):
+    for name in ("vmalloc_", "mmu_extend"):
         pair = start()
         for cpu in pair.both:
             cpu.reset_at = 2

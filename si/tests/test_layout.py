@@ -14,7 +14,7 @@ from tools.relocations import LONG_JUMP_23M2, destination
 # flash cannot fetch: they start or end something, or a fault stops the system.
 CALLS_FLASH = {
     "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
-    "mmu_extend", "mmu_map", "mmu_trim", "mmu_unmap", "nor_enter", "vQueueDelete",
+    "mmu_extend", "vmalloc_", "mmu_trim", "vfree_", "nor_enter", "vQueueDelete",
     "scheduler_start", "shutdown_power_off", "stack_switch", "xTaskCreate",
     "os_current_task", "task_release",
 }
@@ -62,7 +62,7 @@ def test_boot_registries(si):
     assert symbols["dongle_app"] == symbols["app_begin"]
     assert symbols["idle_app"] == symbols["dongle_app"] + 32
     assert symbols["app_end"] == symbols["idle_app"] + 32
-    assert symbols["memory_ready"] == symbols["app_end"]
+    assert symbols["heap_end"] == symbols["app_end"]
     assert symbols["device_node_end"] - symbols["device_node_begin"] == 12
     for table, *callbacks in (("early_initcall", "app_chip_set_osc_cap", "event_start", "sd_start"),
                               ("platform_initcall", "syscfg_tools_init")):
@@ -110,7 +110,7 @@ def test_ram_records_have_storage(elf, subtests):
                 ("command_memory", ".bss", 2560), ("le_layer", ".bss", 44),
                 ("le_event_memory", ".bss", 512), ("le_controller", ".bss", 0x2144),
                 ("free_list", ".bss", 8), ("stacks", ".bss", 204),
-                ("mmu_table", ".mmu_tlb", 3072)):
+                ("mmu_tlb", ".mmu_tlb", 3072)):
             with subtests.test(name=name):
                 symbol, = symbols.get_symbol_by_name(name)
                 assert symbol["st_info"]["type"] == "STT_OBJECT"
@@ -169,11 +169,10 @@ def test_flat_ram_trace(elf, binary):
 
 def test_allocator_reset_data(elf):
     _, loaded, symbols = load_elf(elf.read_bytes())
-    start = symbols["memory_ready"]
-    assert start == symbols["app_end"] and start % 4 == 0
-    assert symbols["heap_end"] == start + 4
-    assert symbols["heap_minimum"] == start + 8
-    assert symbols["heap_available"] == start + 12
+    start = symbols["app_end"]
+    assert start % 4 == 0
+    fields = ("heap_end", "heap_minimum", "heap_available", "memory_init.init")
+    assert [symbols[name] for name in fields] == list(range(start, start + 16, 4))
     assert (start, bytes(16)) in loaded
 
 
