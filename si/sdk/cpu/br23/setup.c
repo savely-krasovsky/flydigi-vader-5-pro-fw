@@ -1,5 +1,6 @@
 #include "cpu/br23/setup.h"
 #include "cpu/br23/clock_boot.h"
+#include "driver/cpu/br23/asm/clock.h"
 #include "driver/crc.h"
 #include "cpu/br23/debug.h"
 #include "kernel/kernel.h"
@@ -22,12 +23,12 @@ void setup_arch(void)
     wdt_init(WDT_4S);
     clock_enable_scaling();
     clock_start();
-    clock_read_status();
+    clock_dump();
     reset_source_dump();
     power_reset_source_dump();
-    request_irq(IRQ_EXCEPTION, 2, fault_entry, 0);
+    request_irq(IRQ_EXCEPTION, 2, exception_irq_handler, 0);
     debug_init();
-    timer_clock_start();
+    sys_timer_init();
     tick_timer_init();
     crc_start();
 }

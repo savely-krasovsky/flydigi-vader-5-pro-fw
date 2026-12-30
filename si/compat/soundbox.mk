@@ -75,13 +75,11 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
 	    -isystem "$(BR23_INC)/btctrler" -isystem "$(SDK_PATH)/apps/common/usb" \
 	    -isystem "$(SDK_PATH)/apps/config/include" -DPOWER_LDO15=PWR_LDO15 \
 	    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard \
-	    -Dclock_dump=clock_read_status -Dsys_timer_init=timer_clock_start \
-	    -Dexception_irq_handler=fault_entry -Dapp_chip_set_osc_cap=radio_defaults \
 	    $(BR23_SOURCE) -o $(abspath $(@D))/setup.bc
 	$(BIN)ar p "$(SDK_PATH)/include_lib/liba/br23/btctrler.a" RF.o > $(@D)/RF.bc
 	@echo "d248abeeb6eb40f1a6651efb6e7715c57a505d7b2f5625521fd3eef39ba46585  $(@D)/RF.bc" | sha256sum -c -
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf -u $(CAP_REGISTRATION) -u setup_arch -e radio_defaults \
+	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf -u $(CAP_REGISTRATION) -e setup_arch \
 	    -o $(@D)/setup.elf $(@D)/setup.bc $(@D)/RF.bc $(@D)/debug.o \
 	    $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
 	$(BIN)ld -r -S --gc-sections -u setup_arch -u $(CAP_REGISTRATION) -o $@ $(@D)/setup.lto.o

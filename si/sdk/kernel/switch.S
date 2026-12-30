@@ -41,13 +41,13 @@ context_irq:
 /* An exception can interrupt either stack. Save all processor state
  * before calling the board's reset handler. Never return into the fault. */
     .section .ram_code.fault,"ax",@progbits
-    .globl fault_entry
-    .type fault_entry,@function
-fault_entry:
+    .globl exception_irq_handler
+    .type exception_irq_handler,@function
+exception_irq_handler:
     [--sp] = {ssp, usp, icfg, psr, rets, retx, rete, reti}
     [--sp] = {r15-r0}
     r0 = sp
     call fault_reset
 .Lreset_wait:
     goto .Lreset_wait
-    .size fault_entry, .-fault_entry
+    .size exception_irq_handler, .-exception_irq_handler

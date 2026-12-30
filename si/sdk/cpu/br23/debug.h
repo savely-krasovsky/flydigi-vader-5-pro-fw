@@ -11,7 +11,7 @@ extern uint8_t __flash_start[], __flash_end[];
 extern uint32_t __irq_stack_guard[4];
 
 void debug_init(void);
-void fault_entry(void);
+void exception_irq_handler(void);
 void fault_reset(void);
 
 #endif

@@ -128,7 +128,7 @@ def check_board(cpu, *, usb=False):
     vectors = [UNUSED]*64
     controls = [0]*8
     for line, priority, name in (
-            (1, 2, "fault_entry"), (3, 1, "tick_irq"), (5, 3, "timer_clock_irq"),
+            (1, 2, "exception_irq_handler"), (3, 1, "tick_irq"), (5, 3, "timer_clock_irq"),
             (7, 3, "adc_timer_irq"), (9, 3, "usb0_g_isr"), (10, 1, "wake_irq"),
             (13, 3, "port_wkup_irq_fun"), (15, 3, "bus_dma_irq"), (23, 0, "adc_isr"),
             (27, 2, "classic_rx_irq"), (28, 2, "classic_clock_irq"), (34, 3, "sleep_clients_irq"),

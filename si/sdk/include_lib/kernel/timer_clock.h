@@ -6,7 +6,7 @@
 INTERRUPT void timer_clock_irq(void);
 /* Load the period of the timer. Returns the control word that starts it. */
 unsigned timer_setup(void);
-void timer_clock_start(void);
+void sys_timer_init(void);
 void timer_clock_delay(unsigned ticks);
 
 /* Provided by cpu/br23/clock.c, which calls them around a change of the clock. */

@@ -33,14 +33,14 @@ class Calibration(Records, Storage):
         return ran
 
 
-def test_radio_defaults(elf, app):
+def test_app_chip_set_osc_cap(elf, app):
     # Cold boot would hide a stray zero written beside the oscillator settings.
     length = size("RadioConfig")
     pair = KernelPair(elf, app, ((CONFIG, length),))
     pair.check("radio defaults at reset")
     for cpu in pair.both:
         cpu.store(CONFIG, b"\xa5"*length)
-    pair.call("radio_defaults", result=True)
+    pair.call("app_chip_set_osc_cap", result=True)
     # The factory layout has no extra power flag before the two settings.
     require(pair.factory.read(CONFIG + 2, "BB") == (4, 4), "Oscillator load capacitors")
     return pair.results()

@@ -166,7 +166,7 @@ void timer_high_dispatch(void)
     interrupt_unlock();
 }
 
-void timer_clock_start(void)
+void sys_timer_init(void)
 {
     semaphore_create(&timer_clock.ready, 0);
     task_launch(timer_task, timer_name);

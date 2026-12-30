@@ -12,7 +12,8 @@ _Alignas(uint32_t) uint8_t source_divider, flash_divider;
 _Alignas(uint32_t) uint16_t system_divider;
 _Alignas(uint32_t) uint8_t peripheral_divider, pll_source, pll_divider;
 
-void clock_read_status(void)
+/* SI keeps the diagnostic register reads with the logger disabled. */
+void clock_dump(void)
 {
     (void)CHIP_ID;
     p33_read(P3_ANA_CON9);

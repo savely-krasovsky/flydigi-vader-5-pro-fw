@@ -80,7 +80,7 @@ class BoardStartup(Startup, BootPort):
         startup = []
         self.observe_call("app_version_check", lambda *_: startup.append("version"))
         self.observe_call("sdfile_version", lambda flag, *_: startup.append(("sdfile", flag)))
-        self.observe_call("radio_defaults", lambda *_: startup.append("radio"))
+        self.observe_call("app_chip_set_osc_cap", lambda *_: startup.append("radio"))
         self.call_stack = self.cpu.get_reg("sp")
         end = stage(self, ADC_SETUP)
         self.cpu.add_breakpoint(end)

@@ -48,9 +48,12 @@ FACTORY_NAMES = {
     "adc_get_next_ch": "adc_next",
     "adc_get_value": "adc_sum",
     "adc_isr": "adc_irq",
+    "app_chip_set_osc_cap": "radio_defaults",
     "charge_full_detect_pre": "charger_sample_full",
     "charge_wakeup_isr": "charger_full_wake",
     "chg_reg_set": "charger_update",
+    "clock_dump": "clock_read_status",
+    "exception_irq_handler": "fault_entry",
     "ldo5v_detect": "charger_sample_input",
     "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
@@ -67,6 +70,7 @@ FACTORY_NAMES = {
     "spi_set_baud": "spi_set_rate",
     "spi_set_ie": "spi_interrupt",
     "sub_wakeup_isr": "charger_input_wake",
+    "sys_timer_init": "timer_clock_start",
     "usb0_g_isr": "usb_irq",
 }
 

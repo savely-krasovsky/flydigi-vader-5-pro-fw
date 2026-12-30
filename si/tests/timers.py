@@ -109,7 +109,7 @@ def start_timer_clock(device, rate):
     device.start_stacks()
     device.call("mailbox_init")
     device.write(at("timer_rate"), "I", rate)
-    device.call("timer_clock_start", budget=30000)
+    device.call("sys_timer_init", budget=30000)
     task, = device.read(RUNNING, "I")
     frame, = device.read(task, "I")
     require(device.read(frame, "I") == (device.symbols["timer_task"],),

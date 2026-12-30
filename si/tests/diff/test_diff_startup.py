@@ -88,7 +88,7 @@ class Startup(ClockPort):
         require(self.load(0, 64) == b"\xff"*64, "Null page guard")
         for guard in (at("__irq_stack_guard"), self.irq_stack_top):
             require(self.load(guard, 16) == b"\x5a"*16, "Interrupt stack guard")
-        for line, name in ((1, "fault_entry"), (3, "tick_irq"), (5, "timer_clock_irq"),
+        for line, name in ((1, "exception_irq_handler"), (3, "tick_irq"), (5, "timer_clock_irq"),
                            (60, "context_irq")):
             require(self.read(VECTORS+4*line, "I") == (self.symbols[name],), name)
 
@@ -144,7 +144,7 @@ class Startup(ClockPort):
         self.run(1)
         core.irq_line(1, 0)
         require(core.status == OK and core.get_reg("irq_entries") == entries+1, "Exception entry")
-        # The wait loop is the ninth halfword of fault_entry in every build.
+        # The wait loop is the ninth halfword of exception_irq_handler in every build.
         spin = handler+16
         core.add_breakpoint(spin)
         self.resume(handler, 8000, (spin,))
@@ -166,8 +166,8 @@ def boot_order(cpu):
     calls = []
     # Count only input arguments. Unused registers can differ between images.
     arguments = {"watchdog_set": 1, "watchdog_command": 1, "clock_enable_scaling": 0,
-                 "clock_start": 0, "clock_read_status": 0, "request_irq": 2,
-                 "timer_clock_start": 0, "tick_timer_init": 0}
+                 "clock_start": 0, "clock_dump": 0, "request_irq": 2,
+                 "sys_timer_init": 0, "tick_timer_init": 0}
 
     def observe(name, *args):
         if name == "watchdog_set" and not args[0]:
@@ -178,8 +178,8 @@ def boot_order(cpu):
                 require(cpu.load(guard, 16) == b"\x5a"*16, "Stack guard before watchdog")
         if name == "request_irq" and not cpu.factory:
             require(args[3] == 0, "Route startup interrupts to CPU 0")
-        if name == "timer_clock_start":
-            require(cpu.read(VECTORS+4, "I") == (cpu.symbols["fault_entry"],) and
+        if name == "sys_timer_init":
+            require(cpu.read(VECTORS+4, "I") == (cpu.symbols["exception_irq_handler"],) and
                     cpu.load(0, 64) == b"\xff"*64, "Exception and null guards before timers")
         calls.append((name, args[:arguments[name]], cpu.p33.regs[PMU_CON1]))
 
@@ -216,4 +216,4 @@ def test_startup(elf, app):
     require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Fallback registers")
     check_startup_ram(factory, rebuilt)
     visited.update(factory.coverage())
-    return Counter(kernel_start=3, fault_entry=2), visited
+    return Counter(kernel_start=3, exception_irq_handler=2), visited

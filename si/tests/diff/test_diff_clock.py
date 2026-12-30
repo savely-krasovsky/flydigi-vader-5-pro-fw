@@ -156,7 +156,7 @@ def test_switch(elf, app):
         for index in range(4):
             require(pair.factory.read(at("clock_limits", f"[{index}].flash"), "I") ==
                     (expected*MHZ,), f"Flash limit for mode {mode} at profile {index}")
-        pair.call("clock_read_status")
+        pair.call("clock_dump")
     pair.call("clock_set", 0x18704, 24*MHZ)
     for hz in (192, 96, 96, 24, 120, 137, 160, 192, 240, 47, 192):
         pair.call("clock_set", 0x18700, hz*MHZ, budget=30000)

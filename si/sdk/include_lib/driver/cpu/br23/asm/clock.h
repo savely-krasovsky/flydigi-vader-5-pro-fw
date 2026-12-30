@@ -3,6 +3,7 @@
 
 /* The rate in Hz, or a negative value if the name is unknown. */
 int clk_get(const char *name);
+void clock_dump(void);
 
 /* What has to stop while the system clock changes. */
 struct clock_critical_handler {

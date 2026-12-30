@@ -13,7 +13,7 @@ from tools.relocations import LONG_JUMP_23M2, destination
 # Functions in RAM that may call into flash. None of these calls is made while the
 # flash cannot fetch: they start or end something, or a fault stops the system.
 CALLS_FLASH = {
-    "adc_timer_irq", "fault_entry", "idle_run", "mailbox_attach", "mailbox_detach",
+    "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
     "mmu_extend", "mmu_map", "mmu_trim", "mmu_unmap", "nor_enter", "queue_destroy",
     "scheduler_start", "shutdown_power_off", "stack_switch", "task_create",
     "task_current_name", "task_release",
@@ -56,7 +56,7 @@ def test_boot_registries(si):
     assert symbols["applications_end"] == symbols["idle_app"] + 32
     assert symbols["memory_ready"] == symbols["applications_end"]
     assert symbols["devices_end"] - symbols["devices"] == 12
-    for table, *callbacks in (("system_services", "radio_defaults", "event_start", "sd_start"),
+    for table, *callbacks in (("system_services", "app_chip_set_osc_cap", "event_start", "sd_start"),
                               ("storage_services", "records_start")):
         start = symbols[table]
         assert symbols[table + "_end"] - start == 4 * len(callbacks)
