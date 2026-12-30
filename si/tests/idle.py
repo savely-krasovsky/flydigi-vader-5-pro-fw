@@ -61,6 +61,7 @@ class Startup(Contexts):
     def wake(self):
         # The idle task tries to sleep. No power clients are registered yet.
         self.write(at("power", "duration"), "I", 0xFFFFFFFF)
+        self.p33.regs[0x80] = 0
         self.resume(self.cpu.pc, 5000, self.entries, allow_idle=True)
         require(self.cpu.status == IDLE and self.read(DEPTH, "I") == (0,), "Idle resume")
         require(self.read(at("power", "duration"), "I") == (0,), "Missing sleep attempt")
