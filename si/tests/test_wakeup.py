@@ -3,7 +3,7 @@
 from addresses import at
 from charging import FULL_TIMER, INPUT_TIMER
 from p33 import SET
-from wakeup import IRQ, RTC, Wakeup
+from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
 
 
 def test_profile(elf):
@@ -16,6 +16,20 @@ def test_profile(elf):
     assert si.regs[0x1E5008] & (1 << 15)
     assert si.regs[0x1E5100] & 64
     si.p33.regs.update({0x93: 6, 0xA8: 2})
+    assert si.call("wake_sources") == 2
+
+
+def test_wakeup_port(elf):
+    si = Wakeup(elf=elf)
+    # Charger startup uses zeros for all three fields before the pin number.
+    si.store(PIN_TABLE, b"\xa5" * 32)
+    for pull, edge in ((1, 0), (0, 1)):
+        port = bytes((pull, edge, 2, 15))
+        si.store(si.call_stack, port)
+        si.call("power_wakeup_set_wakeup_io", 3, si.call_stack)
+        assert si.load(PIN_TABLE, 32) == b"\xa5" * 12 + port + b"\xa5" * 16
+        assert si.p33.regs[0x91] & 8 == edge << 3
+    si.p33.regs.update({0x93: 8, 0xA8: 2})
     assert si.call("wake_sources") == 2
 
 

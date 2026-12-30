@@ -14,6 +14,7 @@ enum { WAKE_LDO_INPUT = IO_LDOIN_DET, WAKE_AUX_INPUT = IO_LVCMP_DET };
 
 _Static_assert(WAKE_LDO_INPUT == 63 && WAKE_AUX_INPUT == 64, "BR23 P33 wake inputs");
 
+/* AC63 adds a filter byte to port_wakeup. SI stores four bytes per channel. */
 typedef struct {
     uint8_t pull, falling, attributes, pin;
 } WakePin;
