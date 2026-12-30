@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Record 93 holds byte-packed I/Q offsets and compensation terms.
+/* The trim record holds byte-packed I/Q offsets and compensation terms.
  * The driver reads them bytewise even from the in-memory copy. */
 typedef struct {
     uint16_t crc;

@@ -7,6 +7,8 @@
 enum {
     RECORD_USB_MIC_GAIN = 6,
     RECORD_MODEL = 21,
+    /* Soundbox 0.0.6 uses 93 for DAC trim and 94 for Bluetooth. */
+    RECORD_RADIO_TRIM = 93,
     RECORD_LE_PEERS = 104,
     RECORD_LAST_PEER = 116,
     RECORD_INPUT_OPTIONS = 117,

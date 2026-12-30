@@ -1,5 +1,6 @@
 #include "btctrler/radio_start.h"
 #include "btctrler/agc.h"
+#include "btctrler/btcontroller_modules.h"
 #include "btctrler/capabilities.h"
 #include "btctrler/radio_analog.h"
 #include "btctrler/radio_config.h"
@@ -72,12 +73,10 @@ static void radio_prepare(void)
     radio_restore_offset();
 }
 
-/* SI stores its radio trim at 93. Earphone 0.2.1 assigns CFG_BT_TRIM_INFO to 94. */
-enum { RECORD_RADIO_TRIM = 93 };
-
 static bool radio_restore_trim(uint8_t *record)
 {
-    if ((uint8_t)syscfg_read(RECORD_RADIO_TRIM, record, sizeof radio_trim) != sizeof radio_trim)
+    if ((uint8_t)syscfg_read(config_btctler_trim_id, record, sizeof radio_trim) !=
+        sizeof radio_trim)
         return false;
     memcpy(&radio_trim, record, sizeof radio_trim);
     if (radio_trim.crc != CRC16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc))
@@ -112,7 +111,7 @@ static void radio_calibrate(uint8_t *record)
     radio_apply_trim();
     radio_trim.crc = CRC16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc);
     memcpy(record, &radio_trim, sizeof radio_trim);
-    syscfg_write(RECORD_RADIO_TRIM, record, sizeof radio_trim);
+    syscfg_write(config_btctler_trim_id, record, sizeof radio_trim);
 }
 
 void radio_start(void)

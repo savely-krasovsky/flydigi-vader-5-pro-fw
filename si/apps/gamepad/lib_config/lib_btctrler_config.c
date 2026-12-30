@@ -1,9 +1,11 @@
 #include "app_config.h"
+#include "records.h"
 #include "btctrler/btcontroller_modules.h"
 #include <stdint.h>
 
 const int config_btctler_modules = BT_MODULE_CLASSIC | BT_MODULE_LE;
 const int config_btctler_single_carrier_en = 0;
+const uint16_t config_btctler_trim_id = RECORD_RADIO_TRIM;
 
 const uint8_t log_tag_const_d_Analog = 0;
 const uint8_t log_tag_const_i_HCI_LMP = 0;

@@ -112,13 +112,16 @@ make check diff TARGET=si F5_TOOLS=work/toolchain-next OUT=out/sdk-next REF_TOOL
 
 Preserve these SI settings across upgrades.
 
-- **Storage.** SI uses 16 KiB and 128 VM keys, as in
+- **Storage.** SI uses 16 KiB and 128 VM slots, as in
   [HID and gamebox](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/apps/app_cfg#L413-L504).
   The [Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
-  sets 64 KiB and 256 keys. SI also needs [VFS](../si/sdk/storage/sdfile.h)
-  enabled with no static file pool. Keep the [record IDs](../si/apps/gamepad/include/records.h).
-  Earphone uses 93 and 104 for audio settings. AC63 uses 116 for the RTC
-  and, since 0.5.0, 117–127 for BLE.
+  sets 64 KiB and 256 slots. Above 128 slots Soundbox reserves IDs 117–127
+  for playback positions. SI needs [VFS](../si/sdk/storage/sdfile.h)
+  enabled with no static file pool. Keep the [SI record IDs](../si/apps/gamepad/include/records.h).
+  SI stores [20 bytes of radio calibration](../si/sdk/btctrler/radio_trim.h)
+  at key 93. Soundbox stores 20 bytes at 94 and AC63 0.4.0 stores 29 at 93.
+  Soundbox and Earphone use 93 and 104 for DAC trim and volume. AC63 uses
+  116 for the RTC and, since 0.5.0, 117–127 for BLE.
 - **Events.** Equal sizes can hide different [field offsets](../si/sdk/include_lib/system/event.h).
   `consumed`, key action and value are at 1/9/10 in SI, 1/8/9 in Earphone
   and 2/10/11 in Soundbox. All three use 20 bytes. AC63 0.4.0 through
