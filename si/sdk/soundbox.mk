@@ -63,7 +63,7 @@ $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 
 # Pull the library members used by the SI FreeRTOS port, device API and power
 # drivers. Importing all of cpu.a would also pull in unused USB handlers.
-SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o circular_buf.o ASCII_lib.o device_api.o)
+SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o memory.o circular_buf.o ASCII_lib.o device_api.o)
 SB_CPU_OBJECTS := $(addprefix $(SB)/,p33.o efuse.o)
 SB_RADIO := $(addprefix $(SB)/,RF.o analog.o)
 $(SB_SYSTEM_OBJECTS): $(SB_LIB)/system.a

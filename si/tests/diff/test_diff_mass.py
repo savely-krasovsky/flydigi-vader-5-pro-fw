@@ -72,7 +72,7 @@ def test_mass(elf, app):
     require(pair.factory.read(MASS, "I") == (0,), "Storage context release")
     counts, coverage = pair.results()
 
-    for symbol in ("heap_zero", "malloc"):
+    for symbol in ("zalloc", "malloc"):
         pair = create()
         for cpu in pair.both:
             cpu.hook(symbol, lambda *_: 0)

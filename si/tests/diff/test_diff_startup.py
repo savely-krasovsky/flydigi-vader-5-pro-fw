@@ -122,7 +122,7 @@ class Startup(ClockPort):
             self.events.append(length)
             return 0
 
-        self.hook("heap_allocate", deny)
+        self.hook("pvPortMalloc", deny)
         self.resume(core.pc, 100000, allow_idle=True)
         require(core.status == IDLE and self.events == [size("Task")], "Failed idle task startup")
         # Resume after IDLE once to check the back edge in kernel_start.

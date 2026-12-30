@@ -485,7 +485,7 @@ def test_port(elf, app):
     pair.call("usb_mode", 0, 0, budget=60000)
 
     for cpu in pair.both:
-        cpu.hook("heap_zero", lambda *_: 0)
+        cpu.hook("zalloc", lambda *_: 0)
     pair.call("usb_mode", 0, 8, budget=60000)
     require(pair.factory.read(controller("usb"), "I") == (0,), "USB allocation failure")
     pair.call("usb_mode", 0, 0, budget=60000)
@@ -530,7 +530,7 @@ def verify_port_buffers(pair):
             c.events.append(("configure", port, output))
             return 0
 
-        cpu.hook("heap_zero", allocate)
+        cpu.hook("zalloc", allocate)
         cpu.hook("free", release)
         cpu.hook(MEMSET, fill)
         cpu.hook("usb_configuration", configure)

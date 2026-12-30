@@ -53,7 +53,7 @@ static int sample_transition(struct application *app, enum app_state state, stru
 {
     (void)intent;
     if (state == APP_STA_CREATE) {
-        app->private_data = heap_zero(WINDOW * sizeof(uint16_t));
+        app->private_data = zalloc(WINDOW * sizeof(uint16_t));
         if (!app->private_data)
             return -1;
     } else if (state == APP_STA_DESTROY) {

@@ -138,7 +138,7 @@ def test_coalescing_and_zero_fill(stacks):
     blocks = [stacks.call("malloc", length) for length in (44, 512, 122, 127)]
     stacks.store(blocks[1], b"\xFF" * 512)
     stacks.call("free", blocks[1])
-    assert stacks.call("heap_zero", 512) == blocks[1]
+    assert stacks.call("zalloc", 512) == blocks[1]
     assert stacks.load(blocks[1], 512) == bytes(512)
     for index in (0, 2, 3, 1):
         stacks.call("free", blocks[index])

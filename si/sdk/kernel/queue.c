@@ -205,5 +205,5 @@ KERNEL_RAM(core) void queue_destroy(Queue *queue)
 {
     queue->type = QUEUE_DATA;
     if (!queue->is_static)
-        heap_release(queue);
+        vPortFree(queue);
 }

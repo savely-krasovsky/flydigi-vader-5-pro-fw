@@ -308,16 +308,16 @@ def test_heap(elf, app):
     rng = random.Random(0x1E2E342)
     blocks = []
     for length in (0, 1, 4, 8, 16, 120, 124, 127, 128, 129, 255, 4096, 0x5A5A0000, 0xFFFFFFFF):
-        address = pair.call("heap_allocate", length, result=True, budget=30000)
+        address = pair.call("pvPortMalloc", length, result=True, budget=30000)
         if length == 0:
             require(address == BASE + 480 * PAGE + 4, "First zero-length allocation")
             require(pair.factory.read(address - 4, "I") == (0x5A5A0008,), "Minimum heap block")
-        pair.call("heap_release", address, budget=30000)
+        pair.call("vPortFree", address, budget=30000)
     # Bit 17 belongs to the allocation marker. A request with only that
     # bit set fits the virtual arena but must fail before mapping a page.
     end, minimum, available = pair.factory.read(at("heap_end"), "III")
     require(available > 0x20000 and minimum == available - 4104, "Heap low watermark")
-    address = pair.call("heap_allocate", 0x20000, result=True)
+    address = pair.call("pvPortMalloc", 0x20000, result=True)
     require(not address and pair.factory.read(at("heap_end"), "III") == (end, minimum, available),
             "Marked request changed the heap")
     # A first-fit hole can keep an eight-byte free node, but a four-byte
@@ -326,13 +326,13 @@ def test_heap(elf, app):
         left, hole, right = [pair.call("malloc", block, result=True)
                              for block in (8, 40, 8)]
         pair.call("free", hole)
-        replacement = pair.call("heap_allocate", length, result=True)
+        replacement = pair.call("pvPortMalloc", length, result=True)
         require(replacement == hole, "Reuse first fitting hole")
         require(pair.factory.read(hole-4, "I") == (0x5A5A0000 | used,), "Split threshold")
-        small = pair.call("heap_allocate", 0, result=True)
+        small = pair.call("pvPortMalloc", 0, result=True)
         require(small == (hole+40 if used == 40 else right+16), "Reusable free header")
         for address in (replacement, right, small, left):
-            pair.call("heap_release", address)
+            pair.call("vPortFree", address)
         require(pair.factory.read(at("heap_available"), "I") == (available,),
                 "First-fit coalescing")
     # Leave 8, 4 or 0 bytes at the end of the first page. A split header
@@ -362,18 +362,18 @@ def test_heap(elf, app):
             address = blocks.pop(rng.randrange(len(blocks)))
             pair.call("free", address)
         else:
-            name = rng.choice(("malloc", "heap_zero"))
+            name = rng.choice(("malloc", "zalloc"))
             length = rng.randrange(1, 1300)
             address = pair.call(name, length, result=True)
             require(address != 0, "Unexpected exhaustion in heap trace")
-            if name == "heap_zero":
+            if name == "zalloc":
                 require(pair.factory.load(address, length) == bytes(length), "Zeroed allocation")
             data = rng.randbytes(length)
             for machine in pair.both:
                 machine.store(address, data)
             blocks.append(address)
     for address in blocks:
-        pair.call("heap_release", address)
+        pair.call("vPortFree", address)
     require(pair.factory.read(at("heap_available"), "I") == (0x20FF8,), "Heap did not coalesce")
     return pair.results()
 
@@ -402,7 +402,7 @@ def test_faults(elf, app):
         ("mmu_map", (BASE, PAGE), "page_map_fault"),
         ("mmu_unmap", (BASE, PAGE), "page_release_fault"),
         ("mmu_trim", (BASE, PAGE), "page_release_fault"),
-        ("heap_allocate", (960 * PAGE,), "page_map_fault"),
+        ("pvPortMalloc", (960 * PAGE,), "page_map_fault"),
         ("stack_allocate", (481 * PAGE,), "allocation_fault"),
         ("stack_fault", (), "stack_fault"),
         ("update_restart", (0,), "p33_reset"),
@@ -503,7 +503,7 @@ def test_faults(elf, app):
         pair = start((at("heap_end"), 12), (at("free_list"), 8))
         for cpu in pair.both:
             cpu.reset_at = 2
-        check(pair, "heap_allocate", (length,), "allocation_fault",
+        check(pair, "pvPortMalloc", (length,), "allocation_fault",
               budget=200000)
         for cpu in pair.both:
             require(cpu.symbols["page_map_fault"] in cpu.visited,

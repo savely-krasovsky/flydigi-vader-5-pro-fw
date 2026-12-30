@@ -88,7 +88,7 @@ def test_tasks(elf, app):
         available, = pair.factory.read(at("heap_available"), "I")
         used, = pair.factory.read(at("stacks", "used"), "B")
         base = pair.call("stack_allocate", 4 * PAGE, result=True)
-        task = pair.call("heap_allocate", size("Task"), result=True)
+        task = pair.call("pvPortMalloc", size("Task"), result=True)
         for machine in pair.both:
             machine.write(task + field("Task.stack"), "I", base)
             machine.write(task + field("Task.allocation"), "B", mode)
@@ -100,13 +100,13 @@ def test_tasks(elf, app):
         if mode:
             pair.call("stack_release", base)
         if mode == 2:
-            pair.call("heap_release", task)
+            pair.call("vPortFree", task)
     # The board creates caller-owned queues. Exercise both ownership
     # policies of queue_destroy on a real heap-backed semaphore, handing
     # over the allocation explicitly in the dynamic case.
     for dynamic in (False, True):
         available, = pair.factory.read(at("heap_available"), "I")
-        sem = pair.call("heap_allocate", size("Queue"), result=True)
+        sem = pair.call("pvPortMalloc", size("Queue"), result=True)
         require(sem, "Allocate semaphore")
         pair.call("semaphore_create", sem, 2)
         for machine in pair.both:
@@ -120,7 +120,7 @@ def test_tasks(elf, app):
                     "Cleared queue type")
             require(pair.factory.read(at("heap_available"), "I") ==
                     (available - size("Queue") - 8,), "Borrowed storage")
-            pair.call("heap_release", sem)
+            pair.call("vPortFree", sem)
         require(pair.factory.read(at("heap_available"), "I") == (available,),
                 "Queue storage reclaimed")
 
@@ -199,7 +199,7 @@ def test_tasks(elf, app):
             cpu.events.append(tag)
             return 0
 
-        machine.hook("heap_allocate", deny)
+        machine.hook("pvPortMalloc", deny)
         machine.write(NAME, "16s", b"test_worker")
         machine.write(HANDLE, "I", 0xA5A5A5A5)
     status = pair.call("task_create", 0x1DF0080, NAME, 128, 4, HANDLE, result=True)

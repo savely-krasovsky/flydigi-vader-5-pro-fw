@@ -1,8 +1,6 @@
 #include "kernel/heap.h"
 #include "kernel/heap_internal.h"
 #include "kernel/interrupt.h"
-#include "kernel/trace.h"
-#include <string.h>
 
 /* The high sentinel maps the last heap page. The allocator needs the
  * exclusive end of that page when it builds the terminal free node. */
@@ -70,7 +68,7 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
     block->size |= ALLOCATED;
 }
 
-void *heap_allocate(size_t bytes)
+void *pvPortMalloc(size_t bytes)
 {
     critical_enter();
     if (!heap_end)
@@ -100,15 +98,6 @@ void *heap_allocate(size_t bytes)
     return NULL;
 }
 
-void *heap_zero(size_t bytes)
-{
-    trace_caller();
-    void *allocation = heap_allocate(bytes);
-    if (allocation)
-        memset(allocation, 0, bytes);
-    return allocation;
-}
-
 /* Append the next free block to this one of the given size. Returns the end of
  * the memory that no header needs any more, limit if the header of the next
  * block stays or shares its page with the end of that block. */
@@ -131,7 +120,7 @@ static uintptr_t join_next(Block *block, Block *next, unsigned bytes, uintptr_t 
 /* The free list is in the order of the addresses. When adjacent blocks join,
  * one or two headers go away. Their page returns to the MMU if no part of the
  * next allocation or of the header that stays is in it. */
-void heap_release(void *allocation)
+void vPortFree(void *allocation)
 {
     if (!allocation)
         return;
@@ -168,15 +157,4 @@ void heap_release(void *allocation)
     if (previous != block)
         previous->next = block;
     local_irq_enable();
-}
-
-void free(void *mem)
-{
-    heap_release(mem);
-}
-
-void *malloc(size_t size)
-{
-    trace_caller();
-    return heap_allocate(size);
 }

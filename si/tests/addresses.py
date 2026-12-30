@@ -88,6 +88,7 @@ FACTORY_NAMES = {
     "p33_tx_1byte": "p33_write",
     "port_wkup_irq_fun": "bus_port_irq",
     "power_wakeup_index_enable": "wake_enable",
+    "pvPortMalloc": "heap_allocate",
     "read_bt_osc_internal": "radio_read_trim",
     "request_irq": "interrupt_register",
     "rf": "radio_config",
@@ -108,6 +109,8 @@ FACTORY_NAMES = {
     "vListInitialise": "list_init",
     "vListInsert": "list_insert",
     "vListInsertEnd": "list_append",
+    "vPortFree": "heap_release",
+    "zalloc": "heap_zero",
 }
 
 

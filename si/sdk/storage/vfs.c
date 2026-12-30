@@ -14,7 +14,7 @@ Mount *file_mount(const char *device, const char *path, const char *type, unsign
         if (!handle)
             return NULL;
     }
-    Mount *mount = heap_zero(sizeof *mount);
+    Mount *mount = zalloc(sizeof *mount);
     if (!mount)
         return NULL;
     mount->device.handle = handle;

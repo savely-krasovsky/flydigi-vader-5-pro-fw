@@ -4,8 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void *heap_allocate(size_t bytes);
-void heap_release(void *allocation);
-void *heap_zero(size_t bytes);
+void *pvPortMalloc(size_t bytes);
+void vPortFree(void *allocation);
 
 #endif

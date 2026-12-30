@@ -33,7 +33,7 @@ int mass_start(void)
     if (mass_state.storage)
         return 0;
 
-    mass_state.storage = heap_zero(sizeof(MassStorage));
+    mass_state.storage = zalloc(sizeof(MassStorage));
     if (!mass_state.storage)
         return -1;
     mass_state.storage->buffer = malloc(SECTOR_BUFFER);
@@ -113,7 +113,7 @@ void mass_stop_worker(void)
 int mass_shutdown(void)
 {
     mass_lock_destroy();
-    Semaphore *stopped = heap_zero(sizeof *stopped);
+    Semaphore *stopped = zalloc(sizeof *stopped);
     semaphore_create(stopped, 0);
     task_post_user(usb_msd_name, 2, (uint32_t)MASS_STOP, (uintptr_t)stopped);
     semaphore_wait(stopped, 0);

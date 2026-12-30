@@ -12,7 +12,7 @@ int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned prio
     uint32_t *stack = stack_allocate(words * sizeof *stack);
     if (!stack)
         return -1;
-    Task *task = heap_allocate(sizeof *task);
+    Task *task = pvPortMalloc(sizeof *task);
     if (!task) {
         stack_release(stack);
         return -1;
@@ -89,7 +89,7 @@ KERNEL_RAM(core) void task_release(Task *task)
             stack_release(task->stack);
             /* fall through */
         case TASK_STATIC_STACK:
-            heap_release(task);
+            vPortFree(task);
             break;
     }
 }

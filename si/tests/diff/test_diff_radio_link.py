@@ -9,7 +9,7 @@ from test_diff_voice import open_voice
 
 
 def open_link(pair, index, role):
-    link = pair.call("heap_zero", size("RadioLink"), result=True)
+    link = pair.call("zalloc", size("RadioLink"), result=True)
     frame = pair.call("radio_frame_alloc", result=True)
     require(link and frame, "Link and frame")
     for cpu in pair.both:

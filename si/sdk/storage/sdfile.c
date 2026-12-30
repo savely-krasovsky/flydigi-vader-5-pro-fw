@@ -21,7 +21,7 @@ static int sd_mount(Mount *mount, unsigned options)
 {
     (void)options;
     Volume *app = &mount->first;
-    Volume *res = heap_zero(sizeof *res);
+    Volume *res = zalloc(sizeof *res);
     if (res)
         app->next = res;
     app->offset = (uintptr_t)sd_image.app;
