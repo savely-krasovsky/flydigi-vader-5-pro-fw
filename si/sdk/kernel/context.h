@@ -9,7 +9,7 @@
 /* The condition is evaluated, but nothing reports a failure. */
 #define kernel_assert(condition) ((void)(condition))
 
-uint8_t leading_zeros(unsigned value);
+uint32_t ucPortCountLeadingZeros(uint32_t value);
 void context_irq(void);
 _Noreturn void context_start(void);
 

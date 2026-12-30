@@ -22,7 +22,7 @@ def stacks(elf):
 
 
 def test_pool_excludes_vectors_and_table(si):
-    assert si.read(at("page_pool", "begin"), "3I4H") == (
+    assert si.read(at("physics_mem", "begin"), "3I4H") == (
         0x11C00, 0x2FF80, 0x1D680, 568, 1535, 0, 941)
     bits = int.from_bytes(si.load(POOL, 192), "little")
     available = {i for i in range(1536) if bits >> i & 1}
@@ -39,7 +39,7 @@ def test_startup_preserves_active_pages(si):
     si.start_mmu()
     assert si.writes == []
     assert si.read(TABLE, "H") == (mapped,)
-    assert si.read(at("page_pool", "used"), "H") == (1,)
+    assert si.read(at("physics_mem", "used"), "H") == (1,)
 
 
 def test_tag_updates_and_stack_prefix(si):
@@ -57,17 +57,17 @@ def test_tag_updates_and_stack_prefix(si):
     si.call("mmu_extend", BASE, PAGE)
     assert si.read(TABLE, "2H") == (VALID | 1534, 0)
     si.call("mmu_trim", BASE, PAGE)
-    assert si.read(at("page_pool", "used"), "H") == (0,)
+    assert si.read(at("physics_mem", "used"), "H") == (0,)
 
 
 def test_lowest_group_and_reuse(si):
     assert si.call("mmu_map", BASE, 0) == 0xFFFFFFFF
     si.call("mmu_map", BASE, 941 * PAGE, budget=200000)
-    assert si.read(at("page_pool", "used"), "H") == (941,)
+    assert si.read(at("physics_mem", "used"), "H") == (941,)
     assert si.read(TABLE, "H") == (VALID | 1534,)
     assert si.read(TABLE + 940 * 2, "H") == (VALID | 568,)
     si.call("mmu_unmap", BASE, 941 * PAGE, budget=200000)
-    assert si.read(at("page_pool", "used"), "H") == (0,)
+    assert si.read(at("physics_mem", "used"), "H") == (0,)
     assert si.read(TABLE, "H") == (1534,)
     si.call("mmu_extend", BASE + PAGE, PAGE + 1)
     assert si.read(TABLE + 2, "2H") == (VALID | 1534, VALID | 1533)
@@ -75,13 +75,13 @@ def test_lowest_group_and_reuse(si):
     assert si.read(TABLE, "2H") == (VALID | 1534, 0)
     si.call("mmu_trim", BASE, PAGE)
     assert si.read(TABLE, "H") == (0,)
-    assert si.read(at("page_pool", "used"), "H") == (1,)
+    assert si.read(at("physics_mem", "used"), "H") == (1,)
 
 
 def test_top_page_and_entry(stacks):
     base = stacks.call("stack_allocate", 8 * PAGE)
     assert base == BASE
-    assert stacks.read(at("page_pool", "used"), "H") == (1,)
+    assert stacks.read(at("physics_mem", "used"), "H") == (1,)
     assert stacks.cpu.peek(TABLE, 14) == bytes(14)
     entry = 0x1E00122
     top = base + 8 * PAGE
@@ -91,7 +91,7 @@ def test_top_page_and_entry(stacks):
     assert frame[:4] == (entry, 0x5555AAA3, 0, 0)
     assert frame[4:] == tuple(int(f"{i:02}" * 4, 16) for i in range(1, 16))
     stacks.call("stack_release", base)
-    assert stacks.read(at("page_pool", "used"), "H") == (0,)
+    assert stacks.read(at("physics_mem", "used"), "H") == (0,)
 
 
 def test_first_fit_across_bitmap_words(stacks):
@@ -103,7 +103,7 @@ def test_first_fit_across_bitmap_words(stacks):
     assert stacks.call("stack_allocate", PAGE) == BASE
     assert stacks.read(STACKS, "2I") == (0, 0xFFFFFFC0)
     assert stacks.read(at("stacks", "used"), "B") == (4,)
-    assert stacks.read(at("page_pool", "used"), "H") == (4,)
+    assert stacks.read(at("physics_mem", "used"), "H") == (4,)
 
 
 def test_spare_pages_follow_running_task(stacks):
@@ -121,7 +121,7 @@ def test_spare_pages_follow_running_task(stacks):
     stacks.call("stack_switch")
     assert stacks.read(RUNNING, "I") == (TASKS + size("Task"),)
     assert stacks.physical(BASE + 7 * PAGE) == spare
-    assert stacks.read(at("page_pool", "used"), "H") == (10,)
+    assert stacks.read(at("physics_mem", "used"), "H") == (10,)
     assert stacks.cpu.peek(TABLE, 10) == bytes(10)
 
 
@@ -143,5 +143,5 @@ def test_coalescing_and_zero_fill(stacks):
     for index in (0, 2, 3, 1):
         stacks.call("free", blocks[index])
     assert stacks.read(at("heap_available"), "I") == (0x20FF8,)
-    assert stacks.read(at("page_pool", "used"), "H") == (2,)
+    assert stacks.read(at("physics_mem", "used"), "H") == (2,)
     assert stacks.read(0x20F000, "II") == (0x20FF8, 0x22FFF8)

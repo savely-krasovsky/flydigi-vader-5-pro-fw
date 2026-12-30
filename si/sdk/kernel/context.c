@@ -2,7 +2,7 @@
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 
-uint8_t leading_zeros(unsigned value)
+uint32_t ucPortCountLeadingZeros(uint32_t value)
 {
     return __builtin_pi32v2_clz(value);
 }

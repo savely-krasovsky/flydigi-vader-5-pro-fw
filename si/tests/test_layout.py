@@ -154,7 +154,7 @@ def test_reset_ranges(elf, subtests):
             start, size = linked.objects[name]
             assert first <= start < start + size <= last
     for name in ("delay_bank_a", "delay_bank_b", "pending_ready", "delayed_tasks",
-                 "page_table", "page_limit", "page_pool"):
+                 "page_table", "page_limit", "physics_mem"):
         with subtests.test(name=name):
             start, size = linked.objects[name]
             assert bss <= start < start + size <= bss + symbols["__bss_size"]

@@ -3,24 +3,15 @@
 #include "driver/br23.h"
 #include "kernel/context.h"
 #include "kernel/fault.h"
-#include "kernel/kernel_state.h"
 #include <string.h>
 
 enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };
 
-/* Each set bit represents a free page. The second level has a bit for
- * each nonempty word so the allocator can take the highest page first. */
-typedef struct {
-    uint32_t available[PAGE_COUNT / PAGES_PER_WORD];
-    uint32_t groups[2];
-    uintptr_t begin, end;
-    unsigned bytes;
-    uint16_t first, limit, used, capacity;
-} PagePool;
-
-_Static_assert(sizeof(PagePool) == 220 && offsetof(PagePool, groups) == 192 &&
-                   offsetof(PagePool, used) == 216,
-               "physical RAM");
+/* The Soundbox physical allocator manages both BR23 RAM banks. */
+void pmalloc_init(uint32_t low, uint32_t low_end, uint32_t high, uint32_t high_end);
+uint32_t pmalloc_get_unused_pages(void);
+uint16_t pmalloc(void);
+void pfree(uint16_t page);
 
 /* The compiler writes a packed tag by bytes, the page before the valid bit.
  * The context switch writes a whole tag at once. */
@@ -36,7 +27,6 @@ static PageTag mmu_table[PAGE_COUNT] __attribute__((section(".mmu_tlb_segment"))
 
 bool mmu_enabled;
 
-MODULE_STATE PagePool page_pool;
 MODULE_STATE PageTag *page_table;
 uintptr_t page_limit;
 
@@ -48,17 +38,6 @@ static KERNEL_RAM(mmu) unsigned page_count(unsigned bytes)
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
 }
 
-#define MARK_FREE(number)                                                                          \
-    do {                                                                                           \
-        const unsigned page = (number);                                                            \
-        const unsigned word = page / PAGES_PER_WORD;                                               \
-        page_pool.available[word] |= 1u << (page % PAGES_PER_WORD);                                \
-        page_pool.groups[word / PAGES_PER_WORD] |= 1u << (word % PAGES_PER_WORD);                  \
-    } while (0)
-
-#define PAGE_FLOOR(address) ((address) & ~(PAGE_SIZE - 1u))
-#define PAGE_CEIL(address)  PAGE_FLOOR((address) + PAGE_SIZE - 1u)
-
 void mmu_init(void)
 {
     uintptr_t low = (uintptr_t)__heap_start;
@@ -68,18 +47,7 @@ void mmu_init(void)
     int pages = (int)((low_end - low) / PAGE_SIZE);
     if (pages > PAGE_COUNT)
         memory_layout_fault();
-    memset(&page_pool, 0, sizeof page_pool);
-    for (unsigned i = page_count(low); i < low_end / PAGE_SIZE; i++)
-        MARK_FREE(i);
-    for (unsigned i = page_count(high); i < high_end / PAGE_SIZE; i++)
-        MARK_FREE(i);
-    page_pool.begin = PAGE_CEIL(low);
-    page_pool.end = PAGE_FLOOR(high_end);
-    page_pool.bytes = PAGE_FLOOR(low_end) - page_pool.begin - PAGE_CEIL(high) + page_pool.end;
-    page_pool.capacity =
-        low_end / PAGE_SIZE - page_count(low) - page_count(high) + high_end / PAGE_SIZE;
-    page_pool.first = page_count(low);
-    page_pool.limit = high_end / PAGE_SIZE;
+    pmalloc_init(low, low_end, high, high_end);
 
     JL_MMU->CON |= MMU_ENABLE;
     JL_MMU->TLB1_BEG = (uintptr_t)mmu_table;
@@ -92,36 +60,6 @@ void mmu_init(void)
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
 
-/* These are macros, as they are used in code in flash and in RAM. The highest
- * free page goes first. */
-#define ACQUIRE_PAGE(result)                                                                       \
-    do {                                                                                           \
-        const unsigned low = page_pool.groups[0];                                                  \
-        const unsigned high = page_pool.groups[1];                                                 \
-        if (!(low | high)) {                                                                       \
-            (result) = UINT16_MAX;                                                                 \
-        } else {                                                                                   \
-            const unsigned word = high ? 63 - leading_zeros(high) : 31 - leading_zeros(low);       \
-            const unsigned bit = 31 - leading_zeros(page_pool.available[word]);                    \
-            page_pool.available[word] &= ~(1u << bit);                                             \
-            if (!page_pool.available[word])                                                        \
-                page_pool.groups[word / PAGES_PER_WORD] &= ~(1u << (word % PAGES_PER_WORD));       \
-            page_pool.used++;                                                                      \
-            (result) = word * PAGES_PER_WORD + bit;                                                \
-        }                                                                                          \
-    } while (0)
-
-#define RELEASE_PAGE(number)                                                                       \
-    do {                                                                                           \
-        const uint16_t released = (number);                                                        \
-        if (page_pool.available[released / PAGES_PER_WORD] & (1u << (released % PAGES_PER_WORD)))  \
-            page_release_fault();                                                                  \
-        MARK_FREE(released);                                                                       \
-        if (!page_pool.used)                                                                       \
-            page_release_fault();                                                                  \
-        page_pool.used--;                                                                          \
-    } while (0)
-
 #pragma code_seg(".ram_code.os.mmu")
 
 uintptr_t mmu_map(uintptr_t base, unsigned size)
@@ -129,7 +67,7 @@ uintptr_t mmu_map(uintptr_t base, unsigned size)
     unsigned count = page_count(size);
     if (!count)
         return MAP_FAILED;
-    unsigned free_pages = page_pool.capacity - page_pool.used;
+    unsigned free_pages = pmalloc_get_unused_pages();
     if (free_pages < count) {
         page_map_fault();
         return MAP_FAILED;
@@ -139,8 +77,7 @@ uintptr_t mmu_map(uintptr_t base, unsigned size)
         if (page_table[index].valid)
             page_map_fault();
         JL_MMU->CON |= TABLE_WRITE;
-        uint16_t page;
-        ACQUIRE_PAGE(page);
+        uint16_t page = pmalloc();
         PageTag *tag = &page_table[index];
         tag->page = page;
         tag->valid = 1;
@@ -156,7 +93,7 @@ void mmu_unmap(uintptr_t base, unsigned size)
     for (unsigned i = 0; i < page_count(size); i++, index++) {
         if (!page_table[index].valid)
             continue;
-        RELEASE_PAGE(page_table[index].page);
+        pfree(page_table[index].page);
         JL_MMU->CON |= TABLE_WRITE;
         page_table[index].valid = 0;
         JL_MMU->CON &= ~TABLE_WRITE;
@@ -169,7 +106,7 @@ uintptr_t mmu_extend(uintptr_t base, unsigned size)
     unsigned index = PAGE_INDEX(base);
     if (!count)
         return MAP_FAILED;
-    unsigned free_pages = page_pool.capacity - page_pool.used;
+    unsigned free_pages = pmalloc_get_unused_pages();
     if (free_pages < count) {
         page_map_fault();
         return MAP_FAILED;
@@ -177,8 +114,7 @@ uintptr_t mmu_extend(uintptr_t base, unsigned size)
     JL_MMU->CON |= TABLE_WRITE;
     uint16_t *entry = (uint16_t *)(page_table + index);
     for (unsigned i = 0; i < count; i++) {
-        uint16_t page;
-        ACQUIRE_PAGE(page);
+        uint16_t page = pmalloc();
         *entry++ = page | VALID;
     }
     JL_MMU->CON &= ~TABLE_WRITE;
@@ -193,7 +129,7 @@ void mmu_trim(uintptr_t base, unsigned size)
     /* The pages below a saved context have no gap. */
     for (unsigned i = 0; i < page_count(size); i++) {
         if (*entry & VALID) {
-            RELEASE_PAGE(*entry & PAGE_MASK);
+            pfree(*entry & PAGE_MASK);
             *entry++ = 0;
         }
     }

@@ -139,6 +139,7 @@ FACTORY_NAMES = {
     "p33_rx_1byte": "p33_read",
     "p33_soft_reset": "p33_reset",
     "p33_tx_1byte": "p33_write",
+    "physics_mem": "page_pool",
     "port_wkup_irq_fun": "bus_port_irq",
     "power_set_mode": "regulator_select",
     "power_wakeup_index_enable": "wake_enable",
@@ -178,6 +179,7 @@ FACTORY_NAMES = {
     "task_create": "task_launch",
     "task_kill": "task_terminate",
     "tws_sync_channel_begin": "tws_channels",
+    "ucPortCountLeadingZeros": "leading_zeros",
     "usb0_g_isr": "usb_irq",
     "usb_clr_intr_rxe": "usb_disable_rx",
     "usb_clr_intr_txe": "usb_disable_tx",
@@ -522,6 +524,8 @@ class Image:
 
     def storage(self, symbol, path):
         """The actual variable and field in this build of the SDK."""
+        if symbol == "physics_mem" and path and not self.is_reference:
+            return symbol, {"begin": "start", "used": "used_pages"}.get(path, path)
         if path and symbol == "boot_info" and self.layout["variables"][symbol][1] == "_boot_info":
             return symbol, BOOT.get(path, path)
         if path and symbol == "rf" and self.layout["variables"][symbol][1].startswith("common_rf_param"):
@@ -543,6 +547,8 @@ class Image:
 
     def record_path(self, name):
         record, _, path = name.partition(".")
+        if record == "PagePool" and not self.is_reference:
+            return "_PHY_MEM", path
         if record == "Queue" and not self.is_reference:
             return "QueueDefinition", QUEUE[path] if path else ""
         return record, path

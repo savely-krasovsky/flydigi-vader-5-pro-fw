@@ -57,7 +57,7 @@ def test_minimal(elf, binary):
     board.terminated = False
     board.resume(FLASH, 200000, allow_idle=True)
     require(cpu.status == IDLE, "Kernel reached idle")
-    require(board.read(at("page_pool", "begin"), "I") == (symbols["__heap_start"],),
+    require(board.read(at("physics_mem", "begin"), "I") == (symbols["__heap_start"],),
             "Monitor uses the page pool reserved by its linker script")
     require(board.read(at("spi_flash", "state.jedec_id"), "I") == (board.jedec,), "NOR ID")
     require(board.read(at("btif_cfg"), "I") == (BTIF,), "Address volume loaded")

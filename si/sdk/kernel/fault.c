@@ -17,11 +17,6 @@ void page_map_fault(void)
     p33_soft_reset();
 }
 
-void page_release_fault(void)
-{
-    p33_soft_reset();
-}
-
 void allocation_fault(void)
 {
     p33_soft_reset();

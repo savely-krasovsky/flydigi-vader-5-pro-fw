@@ -148,7 +148,7 @@ def test_memory(elf, app):
 
     rng = random.Random(0xD86)
     for word in (0, *(1 << n for n in range(32)), 0xFFFFFFFF):
-        pair.call("leading_zeros", word, result=True)
+        pair.call("ucPortCountLeadingZeros", word, result=True)
     for length in (0, 1, 127, 128, 129, 4096, 8192):
         pair.call("mmu_map", BASE + 1, length, result=True)
         pair.call("mmu_unmap", BASE + 1, length)
@@ -414,6 +414,11 @@ def test_faults(elf, app):
             cpu.start_stacks()
         return pair
 
+    def fault_path(pair, cpu, fault):
+        if fault == "page_release_fault" and cpu is pair.rebuilt:
+            return cpu.symbols["pfree"] in cpu.visited and cpu.symbols["p33_soft_reset"] in cpu.visited
+        return cpu.symbols[fault] in cpu.visited
+
     def check(pair, name, args, fault, *, budget=23000):
         for cpu in pair.both:
             cpu.tracing = True
@@ -421,7 +426,7 @@ def test_faults(elf, app):
             try:
                 cpu.call(name, *args, budget=budget)
             except Reset:
-                require(cpu.symbols[fault] in cpu.visited, f"Wrong reset path for {name}")
+                require(fault_path(pair, cpu, fault), f"Wrong reset path for {name}")
             else:
                 raise AssertionError(f"Expected a reset from {name}")
         pair.check(fault)
@@ -436,7 +441,7 @@ def test_faults(elf, app):
             cpu.visited.clear()
         pair.call(name, *args)
         for cpu in pair.both:
-            require(cpu.resets == 1 and cpu.symbols[fault] in cpu.visited,
+            require(cpu.resets == 1 and fault_path(pair, cpu, fault),
                     f"Expected one delayed reset from {name}")
         require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "Delayed reset sequence")
         counts.update(pair.counts)
@@ -457,7 +462,7 @@ def test_faults(elf, app):
             if fault == "page_release_fault":
                 for cpu in pair.both:
                     require(cpu.resets == reset_at and
-                            cpu.read(at("page_pool", "used"), "H") == (0,),
+                            cpu.read(at("physics_mem", "used"), "H") == (0,),
                             "Page count at release fault")
                     require(cpu.read(TABLE, "H") == (VALID | 0x5E0,), "Premature page removal")
 
@@ -468,14 +473,14 @@ def test_faults(elf, app):
         pair = start()
         pair.call("mmu_map", BASE, PAGE, result=True)
         tag, = pair.factory.read(TABLE, "H")
-        require(tag & VALID and pair.factory.read(at("page_pool", "used"), "H") == (1,),
+        require(tag & VALID and pair.factory.read(at("physics_mem", "used"), "H") == (1,),
                 "Mapped page")
         for cpu in pair.both:
-            cpu.write(at("page_pool", "used"), "H", 0)
+            cpu.write(at("physics_mem", "used"), "H", 0)
         delayed(pair, name, (BASE, PAGE), "page_release_fault")
         expected = tag & ~VALID if name == "mmu_unmap" else 0
         for cpu in pair.both:
-            require(cpu.read(at("page_pool", "used"), "H") == (0xFFFF,),
+            require(cpu.read(at("physics_mem", "used"), "H") == (0xFFFF,),
                     "Page release count after reset")
             require(cpu.read(TABLE, "H") == (expected,) and cpu.regs[MMU] == 1,
                     "Page release tag and write protection after reset")
@@ -633,12 +638,12 @@ def test_faults(elf, app):
         if pages == 1:
             delayed(pair, "stack_allocate", (PAGE,), "allocation_fault")
             require(pair.factory.read(TABLE+30, "H")[0] & VALID and
-                    pair.factory.read(at("page_pool", "used"), "H") == (16,), "Final stack page")
+                    pair.factory.read(at("physics_mem", "used"), "H") == (16,), "Final stack page")
         else:
             for cpu in pair.both:
                 cpu.reset_at = 2
             check(pair, "stack_allocate", (PAGE,), "allocation_fault")
-            require(pair.factory.read(at("page_pool", "used"), "H") == (15,), "Extra stack mapping")
+            require(pair.factory.read(at("physics_mem", "used"), "H") == (15,), "Extra stack mapping")
         require(pair.factory.load(at("stacks", "slots"), 124) == reservations,
                 "Reservation table changed")
 
@@ -668,7 +673,7 @@ def test_faults(elf, app):
                 cpu.read(at("stacks", "slots"), "II") == (BASE, 3*PAGE),
                 "Reservation after conflict")
         require(cpu.read(TABLE+4, "H")[0] & VALID and
-                cpu.read(at("page_pool", "used"), "H") == (1,),
+                cpu.read(at("physics_mem", "used"), "H") == (1,),
                 "Conflicting reservation must map only its top page")
 
     # A stale free bit conflicts with the reservation. With reset
@@ -683,7 +688,7 @@ def test_faults(elf, app):
     delayed(pair, "stack_release", (base,), "allocation_fault")
     for cpu in pair.both:
         require(cpu.read(at("stacks", "used"), "B") == (0,) and
-                cpu.read(at("page_pool", "used"), "H") == (0,) and
+                cpu.read(at("physics_mem", "used"), "H") == (0,) and
                 not cpu.read(TABLE, "H")[0] & VALID, "Stack page still owned")
 
     def allocation():

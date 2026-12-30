@@ -9,7 +9,7 @@ TABLE = 0x2C000
 BASE = 0x200000
 PAGE = 128
 VALID = 0x2000
-POOL = at("page_pool")
+POOL = at("physics_mem")
 STACK_GUARD = at("stack_magic")
 MMU_WINDOWS = ((at("mmu_enabled"), 1), (at("page_table"), 4), (at("page_limit"), 4),
                (POOL, size("PagePool")))
