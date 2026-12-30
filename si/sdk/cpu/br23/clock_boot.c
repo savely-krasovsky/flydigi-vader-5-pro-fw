@@ -16,7 +16,7 @@ enum { PLL_HZ = 480000000, SLOW_FLASH_HZ = 50000000 };
 /* CLOCK_CONTROL2: the clock of the digital audio link */
 enum { AUDIO_LINK_ENABLE = 1u << 6, AUDIO_LINK_FROM_480M = 1u << 7 };
 
-bool scale_voltage;
+_Alignas(uint32_t) bool scale_voltage;
 
 /* The ROM leaves its read mode in the flash controller. With four data lines
  * every voltage profile needs the slower serial clock. */

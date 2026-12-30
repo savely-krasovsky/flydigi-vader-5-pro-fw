@@ -14,7 +14,7 @@ ClockLimits clock_limits[CLOCK_PROFILES] = {
 
 /* Rates in Hz. */
 #pragma bss_seg(".clock_bss")
-uint8_t clock_profile;
+_Alignas(uint32_t) uint8_t clock_profile;
 uint32_t source_rate, system_rate, peripheral_rate, timer_rate;
 
 void clock_select_profile(unsigned hz)
