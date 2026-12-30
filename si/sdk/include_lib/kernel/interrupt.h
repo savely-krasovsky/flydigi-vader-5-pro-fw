@@ -30,7 +30,7 @@ enum {
     IRQ_SWITCH = 60
 };
 
-void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handler);
+void request_irq(uint8_t source, uint8_t priority, InterruptHandler handler, uint8_t cpu);
 void interrupt_lock(void);
 void interrupt_unlock(void);
 int interrupt_masked(void);

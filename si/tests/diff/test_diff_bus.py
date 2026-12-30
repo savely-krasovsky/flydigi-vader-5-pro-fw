@@ -238,7 +238,7 @@ def test_drivers(elf, app):
             bus.regs[slot] = initial
             bus.write(LOCK_DEPTH, "I", line % 2)
             bus.cpu.poke(VECTORS, bytes(256))
-            bus.call("interrupt_register", line, priority, handler)
+            bus.call("request_irq", line, priority, handler, 0)
             require(bus.read(VECTORS + line * 4, "I") == (handler,), "Vector not installed")
             require(bus.read(LOCK_DEPTH, "I") == (line % 2,), "Unbalanced IRQ registration")
         require(factory.io == rebuilt.io, f"IRQ {line}, priority {priority}")

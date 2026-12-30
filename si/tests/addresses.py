@@ -56,6 +56,7 @@ FACTORY_NAMES = {
     "os_time_dly": "task_delay",
     "port_wkup_irq_fun": "bus_port_irq",
     "power_wakeup_index_enable": "wake_enable",
+    "request_irq": "interrupt_register",
     "spi_clear_pending": "spi_ack",
     "spi_dma_set_addr_for_isr": "spi_dma",
     "spi_get_info_id": "spi_index",

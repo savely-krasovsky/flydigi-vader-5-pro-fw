@@ -10,7 +10,7 @@ uint8_t leading_zeros(unsigned value)
 _Noreturn void context_start(void)
 {
     tick_start();
-    interrupt_register(IRQ_SWITCH, 0, context_irq);
+    request_irq(IRQ_SWITCH, 0, context_irq, 0);
 
     /* The boot stack remains active while the MMU maps the first task.
      * R4 holds the task slot across the call. Restore the 19-word frame

@@ -116,8 +116,7 @@ def test_sleep_clock(elf, app):
             burst = bytes(device.p33.regs[i] for i in range(0x38, 0x3C))
             require(burst == packed.to_bytes(4, "little"), "P33 stabilization nibbles")
     for device in pair.both:
-        device.call(device.symbols["interrupt_register"], IRQ, 2,
-                    device.symbols["rc_timer_irq"])
+        device.call("request_irq", IRQ, 2, device.symbols["rc_timer_irq"], 0)
 
     pair.bind_pointer(controller("rc_ready"), "rc_calibrate")
     for source in (0, 1):

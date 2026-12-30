@@ -25,7 +25,7 @@ void setup_arch(void)
     clock_read_status();
     reset_source_dump();
     power_reset_source_dump();
-    interrupt_register(IRQ_EXCEPTION, 2, fault_entry);
+    request_irq(IRQ_EXCEPTION, 2, fault_entry, 0);
     debug_init();
     timer_clock_start();
     tick_timer_init();

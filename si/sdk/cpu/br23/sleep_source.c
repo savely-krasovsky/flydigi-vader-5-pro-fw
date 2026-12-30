@@ -26,7 +26,7 @@ static void rc_start(void)
     rc_state.average = 1;
     if (!(RC_CONTROL & RC_COUNT_ENABLE))
         rc_timer_enable(true);
-    interrupt_register(IRQ_RC_TIMER, 2, rc_timer_irq);
+    request_irq(IRQ_RC_TIMER, 2, rc_timer_irq, 0);
     rc_state.ready = rc_calibrate;
 }
 

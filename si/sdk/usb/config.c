@@ -1,7 +1,6 @@
 #include "usb/config.h"
 #include "base/state.h"
 #include "driver/usb.h"
-#include "kernel/fault.h"
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "usb/device.h"
@@ -60,9 +59,7 @@ static INTERRUPT void usb0_g_isr(void)
 void usb_g_isr_reg(uint8_t port, uint8_t priority, uint8_t cpu)
 {
     (void)port;
-    if (cpu)
-        cpu_assert_debug();
-    interrupt_register(IRQ_USB, priority, usb0_g_isr);
+    request_irq(IRQ_USB, priority, usb0_g_isr, cpu);
 }
 
 unsigned usb_config(uint8_t port)

@@ -88,8 +88,7 @@ def setup(elf, app):
     pair.windows += WINDOWS
     for cpu in pair.both:
         cpu.write(STATE, "II", STATE, STATE)
-        cpu.call(cpu.symbols["interrupt_register"], IRQ, 2,
-                 cpu.symbols["classic_clock_irq"])
+        cpu.call("request_irq", IRQ, 2, cpu.symbols["classic_clock_irq"], 0)
     return pair
 
 

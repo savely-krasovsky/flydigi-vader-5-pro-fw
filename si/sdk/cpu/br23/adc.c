@@ -330,11 +330,11 @@ void adc_init(void)
     adc_enable_pmu();
     adc_sample(AD_CH_VBAT);
     adc_state.result = 1;
-    interrupt_register(IRQ_ADC, 0, adc_isr);
+    request_irq(IRQ_ADC, 0, adc_isr, 0);
     timer_user_start();
 
     int bus = clk_get("lsb");
-    interrupt_register(IRQ_TIMER3, 3, adc_timer_irq);
+    request_irq(IRQ_TIMER3, 3, adc_timer_irq, 0);
     TIMER3->count = 0;
     TIMER3->period = bus / (SCAN_PRESCALE * SCAN_HZ);
     TIMER3->control = TIMER_COUNT | SCAN_PRESCALE_CODE << TIMER_PRESCALE_SHIFT;

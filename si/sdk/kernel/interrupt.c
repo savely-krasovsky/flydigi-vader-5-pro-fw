@@ -28,8 +28,9 @@ KERNEL_RAM(unlock) void interrupt_unlock(void)
 extern InterruptHandler volatile _IRQ_MEM_ADDR[];
 #define IRQ_CONTROL ((volatile unsigned *)0x10f100)
 
-void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handler)
+void request_irq(uint8_t source, uint8_t priority, InterruptHandler handler, uint8_t cpu)
 {
+    (void)cpu; /* BR23 has one core. */
     enum { SOURCES_PER_WORD = 8, SLOT_BITS = 4, SLOT_MASK = 15, PRIORITY_MASK = 7 };
     _IRQ_MEM_ADDR[source] = handler;
     unsigned shift = SLOT_BITS * (source % SOURCES_PER_WORD);

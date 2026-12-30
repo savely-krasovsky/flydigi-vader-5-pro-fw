@@ -166,7 +166,7 @@ def boot_order(cpu):
     calls = []
     # Count only input arguments. Unused registers can differ between images.
     arguments = {"watchdog_set": 1, "watchdog_command": 1, "clock_enable_scaling": 0,
-                 "clock_start": 0, "clock_read_status": 0, "interrupt_register": 2,
+                 "clock_start": 0, "clock_read_status": 0, "request_irq": 2,
                  "timer_clock_start": 0, "tick_timer_init": 0}
 
     def observe(name, *args):
@@ -176,6 +176,8 @@ def boot_order(cpu):
                     "MMU ready before watchdog")
             for guard in (at("__irq_stack_guard"), cpu.irq_stack_top):
                 require(cpu.load(guard, 16) == b"\x5a"*16, "Stack guard before watchdog")
+        if name == "request_irq" and not cpu.factory:
+            require(args[3] == 0, "Route startup interrupts to CPU 0")
         if name == "timer_clock_start":
             require(cpu.read(VECTORS+4, "I") == (cpu.symbols["fault_entry"],) and
                     cpu.load(0, 64) == b"\xff"*64, "Exception and null guards before timers")

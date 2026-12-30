@@ -52,7 +52,7 @@ void port_wkup_interrupt_init(unsigned pin, uint8_t trigger_edge, void (*callbac
     port_wkup.both_edges = trigger_edge == PORT_WKUP_BOTH;
     if (callback)
         port_wkup.callback = callback;
-    interrupt_register(IRQ_PORT, PORT_PRIORITY, port_wkup_irq_fun);
+    request_irq(IRQ_PORT, PORT_PRIORITY, port_wkup_irq_fun, 0);
     INPUT_MAP &= ~PORT_PIN_MASK;
     INPUT_MAP |= pin;
     WAKEUP->clear |= PORT_CHANNEL;

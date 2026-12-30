@@ -213,7 +213,7 @@ void wake_configure(const WakeConfig *config)
     input_attributes = *config->input;
     charge_attributes = *config->charge;
     RTC_CONTROL |= RTC_IRQ;
-    interrupt_register(IRQ_RTC, 1, wake_irq);
+    request_irq(IRQ_RTC, 1, wake_irq, 0);
 }
 
 void wake_clear(unsigned index)

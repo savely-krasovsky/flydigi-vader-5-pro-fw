@@ -171,6 +171,6 @@ void timer_clock_start(void)
     semaphore_create(&timer_clock.ready, 0);
     task_launch(timer_task, timer_name);
     unsigned control = timer_setup();
-    interrupt_register(IRQ_TIMER1, 3, timer_clock_irq);
+    request_irq(IRQ_TIMER1, 3, timer_clock_irq, 0);
     TIMER1->control = control;
 }
