@@ -245,7 +245,7 @@ Losing the link clears 1 to 0 but preserves other values. This explains why
 The link byte is separate from the pairing byte and the PA8/PA9 power
 code. With the low bit of SI's link state clear, filtered input power
 gives link 1, even if the USB host flag is set. Otherwise SI reports 2
-for a USB host and 0 without that flag. The [charger](../si/sdk/cpu/br23/charger_detect.c)
+for a USB host and 0 without that flag. The [charger](../si/tests/diff/test_diff_charge.py)
 sets the input power flag on sample 51 with the P33 voltage comparator
 asserted. The poll runs at 2 ms intervals. With both the comparator and
 5 V detector low, the flag clears immediately, before the filtered removal
