@@ -4,6 +4,8 @@ import re
 
 from elftools.elf.elffile import ELFFile
 
+from lines import source_lines
+
 
 def test_shared_radio_config(elf, si):
     # The RF object in the RAM load image must be the table from the SDK.
@@ -30,3 +32,12 @@ def test_platform_archive(elf):
         "efuse.o", "gpio.o", "hwi.o", "init.o", "list.o", "lp_timer_hw.o", "memory.o", "p33.o",
         "syscfg_api.o", "usb.o", "usb_phy.o", "wdt.o",
     ]
+
+
+def test_driver_sources_in_line_report(elf):
+    with elf.open("rb") as stream:
+        files = source_lines(ELFFile(stream), elf.parent)
+    for entry in (elf.parent / "soundbox/.patched").read_text().splitlines():
+        if entry.endswith(".c"):
+            _, source = entry.split()
+            assert f"soundbox/{source}" in files

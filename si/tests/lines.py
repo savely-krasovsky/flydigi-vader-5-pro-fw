@@ -5,7 +5,8 @@
 The second file has the addresses that line_trace.py recorded. This prints
 the totals for each top-level directory. For each named directory, such as
 sdk/cpu/br23, it also lists the missed lines in that directory and its
-subdirectories. SI_PLATFORM locates the SDK that was compiled as sdk/.
+subdirectories. SI_PLATFORM locates the SDK compiled as sdk/. The patched
+Soundbox sources live beside the ELF under soundbox/.
 
 A line counts when the image has an instruction for it, and is reached when
 one of its instructions ran. So a line of a function that the linker removed
@@ -53,8 +54,8 @@ def line_table(elf):
             previous = None if state.end_sequence else state
 
 
-def source_lines(elf):
-    """The instructions of each line of the sources in si/, as
+def source_lines(elf, output):
+    """The instructions of each available source line, as
     {file: {line: [range of addresses]}}."""
     lines = defaultdict(lambda: defaultdict(list))
     for start, end, file, line in line_table(elf):
@@ -62,7 +63,12 @@ def source_lines(elf):
         # output directory, generated sources can have absolute paths.
         if file.is_absolute():
             continue
-        source = PLATFORM / file.relative_to("sdk") if file.parts[0] == "sdk" else SOURCES / file
+        if file.parts[0] == "sdk":
+            source = PLATFORM / file.relative_to("sdk")
+        elif file.parts[0] == "soundbox":
+            source = output / file
+        else:
+            source = SOURCES / file
         if source.is_file():
             lines[file.as_posix()][line].append(range(start, end))
     return lines
@@ -102,7 +108,7 @@ def report(lines, visited, listed):
 
 def main(elf, record, *listed):
     with open(elf, "rb") as source:
-        lines = source_lines(ELFFile(source))
+        lines = source_lines(ELFFile(source), Path(elf).parent)
     unknown = {directory for directory in listed
                if not any(in_directory(file, directory) for file in lines)}
     if unknown:

@@ -106,7 +106,8 @@ Only a full `diff` writes `out/si/execution.json`. It counts factory instruction
 bytes reached, including conditional instructions that may have no effect.
 [The report](../si/tests/diff/execution.py) lists [reviewed gaps](../si/tests/execution_limits.py)
 and code reached only by supplying a queue for the missing TWS peer.
-`make lines` measures scenario coverage of the rebuilt sources.
+`make lines` measures scenario coverage of the rebuilt sources. Use
+`make lines D=soundbox/cpu/br23` to list missed lines in the patched drivers.
 Run [`make mutations`](../si/tools/mutations.py) alone in its checkout
 because it temporarily edits the sources.
 

@@ -36,7 +36,7 @@ SB_DEFINES := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE
 SB_CC = $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -std=gnu11 -g \
         $(PI32_HEADERS) -ffunction-sections -fdata-sections -Werror \
         $(SB_DEFINES) \
-        -Xclang -fdebug-compilation-dir -Xclang soundbox \
+        -Xclang -fdebug-compilation-dir -Xclang si \
         -fdebug-prefix-map=$(SOUNDBOX)/=soundbox/ -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 SB_HEADERS := -I$(SB_CONFIG) $(SB_SYSTEM) -isystem $(SOUNDBOX)/apps/common/usb
 SB_APP := -idirafter $(abspath $(PLATFORM))/include_lib
@@ -53,7 +53,8 @@ SB_OBJECTS := $(SB_DRIVERS) $(SB)/apps/debug.o $(ARCH_SETUP)
 sb_flags = $(SB_FLAGS.$(1)) $(SB_HEADERS) $(SB_APP)
 $(SB)/apps/common/usb/usb_config.o: $(PLATFORM)/usb/config.h
 $(SB_OBJECTS): $(SB)/%.o: $(STAGED)
-	cd $(SB) && $(SB_CC) $(call sb_flags,$*) -c $*.c -o $*.o
+	cd $(SB) && $(SB_CC) -fdebug-prefix-map=$(dir $*)=soundbox/$(dir $*) \
+	    $(call sb_flags,$*) -c $*.c -o $*.o
 
 # Driver and VFS bindings depend on Soundbox's private structures.
 # The charger also needs the user timer API missing in Earphone.
