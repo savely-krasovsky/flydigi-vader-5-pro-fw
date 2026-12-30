@@ -25,7 +25,9 @@ def test_shared_radio_config(elf, si):
 def test_platform_archive(elf):
     # Keep SI's port and timer services even if another SDK symbol becomes unresolved.
     link_map = elf.with_suffix(".map").read_text()
-    members = re.findall(r"^.+/br23\.a\(([^()]+)\)$", link_map, re.MULTILINE)
+    # For short archive paths ld puts the inclusion reason on the same line.
+    members = re.findall(r"^.+/br23\.a\(([^()]+)\)(?:[ \t]+\(--whole-archive\))?$",
+                         link_map, re.MULTILINE)
     assert sorted(members) == [
         "ASCII_lib.o", "RF.o", "analog.o", "authentication.o", "cfg_bin.o", "cfg_btif.o",
         "circular_buf.o", "crc16.o", "device_api.o",
