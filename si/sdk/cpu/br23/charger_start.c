@@ -68,8 +68,7 @@ static void write_shadows(void)
 static void start_comparators(void)
 {
     p33_update(P3_L5V_CON0, P33_FIELD(SUPPLY_LOAD_ENABLE), charger_state.config->ldo5v_pulldown_en);
-    /* Enable the two rising-edge sources and clear pending edges before
-     * arming wakeup. LVCMP uses the VDD50 reference. */
+    /* Clear each pending edge before arming wakeup. */
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_ENABLE), 1);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_FALLING), 0);
     p33_update(P3_LDO5V_CON, P33_FIELD(SUPPLY_CLEAR), 1);

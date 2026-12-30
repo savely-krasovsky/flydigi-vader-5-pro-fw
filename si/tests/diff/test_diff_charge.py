@@ -282,6 +282,18 @@ def test_restart_during_charge(elf, app):
     require(pair.factory.read(INPUT_TIMER, "2I") == timers, "Keep timers across restart")
     poll(1, (4, 0, 2))  # INPUT, START and FULL share the next tick.
     require(pair.factory.read(INPUT_TIMER, "2I") == (0, 0), "Both timers released")
+
+    poll(1)  # Collect both cancelled timers.
+    # A second offline probe clears the indicator but preserves the last
+    # stable input. Recovery must not repeat INPUT or START.
+    start(0)
+    indicator = controller("charge_active")
+    require(pair.factory.read(indicator, "B") == (0,), "Clear indicator on restart")
+    pair.call("sub_wakeup_isr")
+    poll(50)
+    require(pair.factory.read(indicator, "B") == (0,), "Wait for a stable input")
+    poll(1)
+    require(pair.factory.read(indicator, "B") == (1,), "Restore indicator")
     return pair.results()
 
 
