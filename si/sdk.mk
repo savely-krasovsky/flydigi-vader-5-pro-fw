@@ -6,7 +6,8 @@ STARTUP := $(addprefix $(LIB_DIR)/,switch.o reset.o)
 BT_ROOT := $(if $(strip $(BT_LIB_DIR)),$(abspath $(BT_LIB_DIR)),$(LIB_DIR))
 BT_LIBS := $(addprefix $(BT_ROOT)/,btstack.a btctrler.a)
 BT_MANIFEST := $(BT_ROOT)/bluetooth.sha256
-SDK_LIBS := $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
+BR23_SELECTED := $(if $(PREBUILT),$(wildcard $(LIB_DIR)/br23.a),$(LIB_DIR)/br23.a)
+SDK_LIBS := $(BR23_SELECTED) $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
 
 # These two BR23 libraries contain PI32v2 LLVM IR. The vendor controller
 # contributes only selected routines. SI has a controller of its own.
@@ -31,12 +32,18 @@ $(error Inconsistent SI SDK in $(PLATFORM). Extract a complete br23-sdk package)
 endif
 else
 sdk_objects = $(patsubst $(PLATFORM)/%.c,$(OUT)/sdk/%.o,$(1))
+COMPILE_RULES += $(PLATFORM)/soundbox.mk
+include $(PLATFORM)/soundbox.mk
+
 # Registries follow link order. USB polls before the kernel idle targets.
 # Early init runs crystal settings, event service and SD file system in order.
 DIRS := base cpu/br23 driver usb kernel system storage
 PLATFORM_SOURCES := $(wildcard $(addprefix $(PLATFORM)/,$(addsuffix /*.c,$(DIRS))))
+PLATFORM_SOURCES := $(filter-out $(PORT_SOURCES),$(PLATFORM_SOURCES))
 PLATFORM_OBJECTS := $(call sdk_objects,$(PLATFORM_SOURCES))
-$(PLATFORM_LIB): $(PLATFORM_OBJECTS)
+PLATFORM_MEMBERS := $(SB)/setup.o $(PLATFORM_OBJECTS) $(SB_DRIVERS) \
+                    $(filter-out $(OUT)/sdk/cpu/br23/clock_init.o,$(PORT_OBJECTS))
+$(PLATFORM_LIB): $(PLATFORM_MEMBERS)
 
 ifneq ($(strip $(BT_LIB_DIR)),)
 $(filter-out $(wildcard $(BT_LIBS)),$(BT_LIBS)):
@@ -52,7 +59,7 @@ endif
 # Switching applications must not invalidate the SDK archives. Only a change
 # in the SDK sources can remove a member or move it to another library.
 SDK_LIST := $(OUT)/.sdk-sources
-SDK_SOURCES := $(strip $(PLATFORM_SOURCES) $(BT_SOURCES))
+SDK_SOURCES := $(strip $(PLATFORM_SOURCES) $(PORT_SOURCES) $(BT_SOURCES))
 ifneq ($(SDK_SOURCES),$(strip $(file <$(SDK_LIST))))
 .PHONY: $(SDK_LIST)
 endif
@@ -84,9 +91,9 @@ UECC_INPUTS := $(UECC_DIR)/uECC.c $(UECC_DIR)/uECC.h
 $(filter-out $(wildcard $(UECC_INPUTS)),$(UECC_INPUTS)):
 	$(error Missing $@. Run tools/setup.sh or use "make doctor" to check the installation)
 
-SDK_OBJECTS := $(addprefix $(OUT)/sdk/lib/,debug.o classic.o curve.o)
+SDK_OBJECTS := $(addprefix $(OUT)/sdk/lib/,classic.o curve.o)
 $(SDK_OBJECTS): CFLAGS += -flto
-$(SUPPORT_LIB): $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
+$(SUPPORT_LIB): $(SB)/apps/debug.o $(SDK_OBJECTS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 
 # Link only the controller's pairing parameter. Its object would bring in all of
 # the SDK's link manager.

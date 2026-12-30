@@ -22,6 +22,7 @@ OUT ?= out
 # Interface comparisons need just the candidate headers. Building an image
 # takes the complete platform, including its reset code and linker scripts.
 PLATFORM := sdk
+SOUNDBOX := $(abspath $(F5_TOOLS)/$(F5_SOUNDBOX_DIR))
 DEPFLAGS := -MMD -MP
 SDK_HEADERS_ONLY ?= 0
 ifneq ($(SDK_HEADERS_ONLY),0)
@@ -33,7 +34,7 @@ $(error SDK_HEADERS_ONLY=1 needs SDK_ROOT pointing to a JieLi release)
 endif
 endif
 SDK_PROBES := check-sdk-app check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
-SDK_PROBES += check-sdk-spi-driver check-sdk-drivers diff-sdk-drivers
+SDK_PROBES += check-sdk-spi-driver
 ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(SDK_PROBES),$(or $(MAKECMDGOALS),all))),)
 KIT := $(abspath $(SDK_ROOT))
 ifneq ($(words $(KIT)),1)
@@ -46,8 +47,13 @@ endif
 PLATFORM := $(KIT)
 KIT_INPUTS := $(KIT)
 else
+ifneq ($(and $(filter 0,$(SDK_HEADERS_ONLY)),$(wildcard $(KIT)/apps/soundbox/version.c)),)
+SOUNDBOX := $(KIT)
+BR23_DIRS := $(KIT)/include_lib/liba/br23
+else
 JIELI := $(KIT)
-include compat/jieli.mk
+include tests/sdk/jieli.mk
+endif
 endif
 endif
 
@@ -81,9 +87,11 @@ endif
 VENDOR_LIBS := $(addprefix $(BR23_LIB)/,btctrler.a $(BR23_TOOLBOX))
 ifeq ($(PREBUILT),)
 # A source build can use installed libraries even with external headers.
-KIT_INPUTS += $(abspath $(wildcard $(VENDOR_LIBS)))
+KIT_INPUTS += $(abspath $(wildcard $(VENDOR_LIBS) $(SOUNDBOX) $(PLATFORM)/patches $(PLATFORM)/include))
+ROM_SCRIPT := $(or $(JIELI_ROM),$(SOUNDBOX)/cpu/br23/maskrom_stubs.ld)
+else
+ROM_SCRIPT := $(PLATFORM)/linker/rom.ld
 endif
-ROM_SCRIPT := $(or $(JIELI_ROM),$(PLATFORM)/linker/rom.ld)
 
 # An archive unpacked over the same path may restore old modification times.
 # The inode change time still records the replacement. A nested output
@@ -110,7 +118,7 @@ $(TOOLS_FILE): ../tools/toolchain.env $(PI32_CLANG)
 	@$(RM) $(OUT)/liba/br23/switch.d $(OUT)/liba/br23/reset.d
 	@printf '%s\n' $(TOOL_PATHS) > $@
 
-COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),compat/jieli.mk) $(TOOLS_FILE)
+COMPILE_RULES := Makefile sdk.mk $(if $(JIELI),tests/sdk/jieli.mk) $(TOOLS_FILE)
 SOURCE_LIST := $(OUT)/.sources
 include sdk.mk
 
@@ -129,7 +137,7 @@ APP_CONFIG := $(filter $(OUT)/$(APP)/lib_config/%,$(APP_OBJECTS))
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 ifdef JIELI
-DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/ -fdebug-prefix-map=$(CURDIR)/compat/=compat/
+DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI)/=jieli/ -fdebug-prefix-map=$(CURDIR)/tests/sdk/=tests/sdk/
 endif
 # Keep the same public include path for applications and the SDK itself.
 # Only the SDK compilation rule adds the directories with private headers.
@@ -184,7 +192,8 @@ define link
 $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T flash.ld \
     -T $(PLATFORM)/linker/image.ld -Map $(@:.elf=.map) -o $@ \
     --whole-archive $(PLATFORM_LIB) --no-whole-archive $(filter-out $(APP_CONFIG),$(1)) \
-    --whole-archive $(BT_LIBS) $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS)
+    --whole-archive $(BT_LIBS) $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS) \
+    $(if $(BR23_SELECTED),--whole-archive $(BR23_SELECTED) --no-whole-archive)
 $(PYTHON) tools/relocations.py $@
 endef
 
@@ -215,12 +224,21 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # Each file is a target of its own, so that -j runs them side by side.
 CLANG_TIDY ?= clang-tidy
 SDK_LINTED := $(SDK_SOURCES) $(filter-out $(PLATFORM)/lib/curve.c,$(wildcard $(PLATFORM)/lib/*.c))
-TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
-              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(PUBLIC_INCLUDES) \
+TIDY_FLAGS = --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes $(TIDY_INCLUDES) $(PUBLIC_INCLUDES) \
               -include tools/lint.h -isystem $(abspath $(BIN)../include)
 LINT_TARGETS := $(addprefix lint/,$(SDK_LINTED) $(APP_SOURCES))
 $(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
 $(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
+PORT_LINT := $(addprefix lint/,$(PORT_SOURCES))
+$(PORT_LINT): private TIDY_FLAGS += -std=gnu11 -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
+    -DCONFIG_FREE_RTOS_ENABLE $(SB_ADC) $(SB_HEADERS) $(SB_USB)
+# PI32v2 uses unsigned long for size_t. The port compiles both declarations
+# to check types even when the SDK uses different parameter names.
+$(PORT_LINT): private TIDY_FLAGS += -U__SIZE_TYPE__ -D__SIZE_TYPE__='unsigned long'
+$(PORT_LINT): private TIDY_CHECKS := --checks=-readability-redundant-declaration,-readability-inconsistent-declaration-parameter-name
+lint/$(PLATFORM)/cpu/br23/spi_gpio.c: private TIDY_INCLUDES := -iquote $(SB_INC)
+$(PORT_LINT): | $(SB)/.patched
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands
 lint: lint-layers $(LINT_TARGETS)
 lint-layers:
@@ -254,6 +272,6 @@ include $(wildcard tests/Makefile.inc)
 ifdef READ_DEPS
 -include $(APP_OBJECTS:.o=.d) $(DEV_OBJECTS:.o=.d) $(BOARD_ABI:.o=.d)
 ifeq ($(PREBUILT),)
--include $(PLATFORM_OBJECTS:.o=.d) $(STARTUP:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d
+-include $(PORT_OBJECTS:.o=.d) $(PLATFORM_OBJECTS:.o=.d) $(STARTUP:.o=.d) $(BT_OBJECTS:.o=.d) $(SDK_OBJECTS:.o=.d) $(OUT)/sdk/uECC.d
 endif
 endif

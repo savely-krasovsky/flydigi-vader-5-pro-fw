@@ -16,7 +16,9 @@ make -j4 check TARGET=si
 make -j4 diff TARGET=si
 ```
 
-The current build links two [Soundbox 0.0.6 archives](../docs/building.md#si-and-the-br23-sdk).
+The build uses [AC695N Soundbox 0.0.6](../docs/building.md#si-and-the-br23-sdk)
+with [SI patches](sdk/patches/series). [The SDK tree](sdk/) also contains
+reconstructed code, including the scheduler and Bluetooth stack.
 [The tests](../docs/testing.md#the-si-companion) compare its behaviour with
 the factory application [rebuilt byte for byte](tools/reference.sh) from
 `si-reconstruction-v1` using AC63 0.4.0. The original

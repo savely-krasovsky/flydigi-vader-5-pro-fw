@@ -38,11 +38,13 @@ way.
 
 ## SI and the BR23 SDK
 
-The [SI SDK](../si/sdk/) builds the platform and Bluetooth stack from source.
-The default build takes two BR23 archives from
-[AC695N Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out),
-`btctrler.a` and `crypto_toolbox_Ospeed.a`. The gamepad uses only selected
-routines from the vendor controller alongside SI's own `btctrler.a`.
+The default SI build uses
+[AC695N Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out).
+It checks the driver sources, applies the [SI patches](../si/sdk/patches/series)
+to copies under `OUT/soundbox` and links selected routines from `cpu.a`,
+`system.a`, `btctrler.a` and `crypto_toolbox_Ospeed.a`. The rest of the
+platform and SI's own Bluetooth libraries are built from [si/sdk/](../si/sdk/).
+To use an existing unpacked release, set `SDK_ROOT=/path/to/cbp_out`.
 
 To build the gamepad without [`si/sdk/`](../si/sdk/), point `SDK_ROOT` at a
 separate copy of that tree or a kit made with the same compiler. Unpack each
@@ -57,7 +59,7 @@ make TARGET=si SDK_ROOT="$kit/br23-sdk"
 ```
 
 Make verifies the kit against `sdk.sha256`. Rebuild it as a unit.
-`liba/br23/` holds four libraries and two startup objects. Its `support.a`
+`liba/br23/` holds five libraries and two startup objects. Its `support.a`
 depends on micro-ecc and the vendor controller in `include_lib/liba/br23/`.
 SDK build tests and three native tests need the sources.
 
@@ -66,11 +68,10 @@ To reuse just the SI Bluetooth pair, run `make -C si libs` and set
 It checks their contents and the exact public headers. Rebuild an older kit
 before using it with this application.
 
-An unpacked Soundbox `cbp_out` or [AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
-supplies GPIO, SPI, charger, power, clock, initcall, HCI transport and
-configuration headers, the ROM map and two libraries. The [adapters](../si/compat/)
-still need `si/sdk/`. Check the headers first, then try the libraries
-separately. For Earphone 0.2.1 stop after the header build.
+Other [AC63 releases](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
+can supply board and system headers, the ROM map and the two BR23 Bluetooth
+libraries for comparison. These builds still need the installed Soundbox
+drivers. Check the headers first. For Earphone 0.2.1 stop after the header build.
 
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
@@ -115,29 +116,14 @@ registrations and the ADC and eFuse signatures. To run the SPI driver from
 Earphone 0.2.1 (`sdk`) or Soundbox 0.0.6 (`cbp_out`), use
 `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
 It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
-[pin changes](../si/compat/soundbox/spi-pins.patch) with `patch` and tests a separate
+[pin changes](../si/sdk/patches/spi-pins.patch) with `patch` and tests a separate
 emulator image. SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
-To test the [Soundbox 0.0.6 patches](../si/compat/soundbox/series), use the
-release's `cbp_out` with `cpu.a` and `system.a` alongside the two BR23 archives.
-Include `image` in the same invocation so both builds use the release's
-headers, ROM table and libraries.
-
-```sh
-make -j4 -C si image check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out OUT=out/soundbox
-```
-
-The build checks and patches copies under `OUT/tests/soundbox`. It links the
-gamepad with Soundbox startup, library version checks, crystal setup, SPI,
-port wake, ADC, charge, P33, eFuse calibration, USB, logging, FreeRTOS lists
-and IRQ registration.
-Soundbox supplies the RF table and the settings for crystal capacitance,
-transmit power, PLL timing and oscillator trim.
 SI keeps its scheduler and timer cancellation. Soundbox cancels matching IDs
 in both timer queues, while the SI charger must leave the ADC timer running.
 
-Use this image in the emulator only. SI keeps the internal charger off.
+SI keeps the internal charger off.
 Rebuild ADC clients with the patched header. SI uses eight scan slots and
 VBAT channel `0x50000f`. Stock Soundbox uses ten slots and `0x5000f`.
 AC63 adopted the SI channel encoding in 2.0.0 and kept ten slots.
@@ -145,7 +131,8 @@ The boot adapter uses the three-argument `clk_voltage_init` from Soundbox.
 Earphone 0.2.1 and AC63 0.4.0 and 2.4 also require a fourth argument for VDC13.
 
 To update the SDK, change the `F5_SOUNDBOX_*` and `F5_BR23_*` entries together in
-[toolchain.env](../tools/toolchain.env). Use a separate directory for each
+[toolchain.env](../tools/toolchain.env). Rebase the [patches](../si/sdk/patches/)
+and refresh the hashes of their inputs. Use a separate directory for each
 release. AC63 2.0 moved the archives from `include_lib/liba/br23` to
 `cpu/br23/liba`. The [factory reference](../si/tools/reference.sh) still uses AC63
 0.4.0 from `work/toolchain/br23/` or downloads it into a temporary directory.

@@ -185,7 +185,7 @@ def check_exports():
     expect({"driver/clock.h": "unsigned clock_rate(void);\n"},
            ("driver/clock.h:", "same include path"))
     for path in ("sdk/driver/clock.h", "include_lib/btstack/hci.h", "../private.h",
-                 "driver/cpu/br23/asm/spi.h", "system/event.h", "compat/jieli_types.h"):
+                 "driver/cpu/br23/asm/spi.h", "system/event.h", "tests/sdk/asm/cpu.h"):
         expect({"apps/gamepad/user.c": f"#include <{path}>\n"},
                ("apps/gamepad/user.c:1:", check_layers.PATH_RULE))
     print("Only public SDK headers cross the application boundary")
@@ -219,6 +219,9 @@ def check_application_headers():
 
 def check_jieli_headers():
     board = "apps/gamepad/board/br23/board_vader5_pro.c"
+    expect({"cpu/br23/clock_init.c": "#include <asm/clock.h>\n"})
+    expect({board: '#include "include/board_config.h"\n', "include/board_config.h": ""},
+           (f"{board}:1:", check_layers.API_RULE))
     for name in (board, "cpu/br23/clock.c", "include_lib/driver/clock.h"):
         relative = name.removeprefix("include_lib/")
         for path in ("asm/spi.h", "asm/cpu.h", "generic/typedef.h", "os/os_api.h",

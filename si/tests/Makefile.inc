@@ -57,9 +57,9 @@ SDK_INCLUDES = -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
                -I"$(SDK_PATH)/include_lib/system/generic" -I"$(SDK_PATH)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
-check-board-abi: compat/board.c tests/sdk/clock.c tests/sdk/application.c
+check-board-abi: tests/sdk/board.c tests/sdk/clock.c tests/sdk/application.c
 	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -fsyntax-only $^
-check-sdk-headers: compat/board.c check-board-abi
+check-sdk-headers: tests/sdk/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@for header in spi charge clock adc_api efuse power_interface; do \
 	    test -f "$(SDK_ROOT)/include_lib/driver/cpu/br23/asm/$$header.h" || \
@@ -79,18 +79,13 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 # Only SPI2_ENABLE differs between Soundbox 0.0.6 and Earphone 0.2.1 spi.c.
 # Recompile on every probe, including after an in-place SDK replacement.
 SPI_PROBE := $(OUT)/tests/sdk-spi
-$(SPI_PROBE)/spi.o: compat/soundbox/spi-pins.patch FORCE | check-sdk-spi
+$(SPI_PROBE)/spi.o: $(PLATFORM)/patches/spi-pins.patch FORCE | check-sdk-spi
 	@mkdir -p $(@D)
 	sed '/^#define SPI2_ENABLE /s/ 0 / 1 /' "$(SDK_ROOT)/cpu/br23/spi.c" > $(@D)/spi.c
 	patch -s -f -F0 -r - $(@D)/spi.c $<
 	cd $(@D) && $(PROBE_CC) -std=gnu11 -g -ffunction-sections -fdata-sections \
 	    -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ $(SDK_INCLUDES) -c spi.c -o $(@F)
-$(SPI_PROBE)/port.o: compat/br23_spi.c FORCE | check-sdk-spi
-	@mkdir -p $(@D)
-	$(BOARD_CC) -ffunction-sections -Wall -Wextra -Werror -Wmissing-prototypes -Icompat -iquote compat/include_lib \
-	    -iquote $(PLATFORM) -iquote $(PLATFORM)/include_lib $(SDK_INCLUDES) -c $< -o $@
-SPI_PLATFORM := $(filter-out $(OUT)/sdk/cpu/br23/spi.o $(OUT)/sdk/cpu/br23/spi_pins.o,$(PLATFORM_OBJECTS)) \
-                $(SPI_PROBE)/spi.o $(SPI_PROBE)/port.o
+SPI_PLATFORM := $(filter-out $(SB)/cpu/br23/spi.o,$(PLATFORM_MEMBERS)) $(SPI_PROBE)/spi.o
 $(SPI_PROBE)/si.elf: private PLATFORM_LIB := $(SPI_PLATFORM)
 $(SPI_PROBE)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB),$(LINK_INPUTS)) $(SPI_PLATFORM) tests/Makefile.inc
 	$(call link,$(APP_OBJECTS))
@@ -109,8 +104,6 @@ check-sdk-app: $(addsuffix .c,$(APP_PROBES)) tests/sdk/application.c
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
 	@mkdir -p $(OUT)/board-check
 	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -fsyntax-only tests/sdk/application.c
-	$(if $(DRIVER_OUT),@test -f "$(SDK_PATH)/include_lib/btstack/bluetooth.h" || \
-	    { echo "Missing btstack/bluetooth.h in $(SDK_ROOT)/include_lib" >&2; exit 1; })
 	@set -e; for src in $(APP_PROBES); do \
 	    obj="$(OUT)/board-check/$${src##*/}"; \
 	    $(BOARD_CC) $(APP_INCLUDES) -I$(PLATFORM)/include_lib -c $$src.c -o "$$obj.o"; \
@@ -122,7 +115,7 @@ check-sdk-app: $(addsuffix .c,$(APP_PROBES)) tests/sdk/application.c
 # Boot the flat file that the loader starts.
 .PHONY: verify
 verify: $(IMAGE) | $(EMU)
-	SI_ELF=$< $(PYTEST) tests/image/test_boot.py
+	SI_ELF=$< $(PYTEST) tests/image/test_boot.py $(if $(PREBUILT),,tests/image/test_soundbox.py)
 
 # T names a file of any of these but native, K tests of the first two. verify has
 # the file "boot".
@@ -217,10 +210,10 @@ check-minimal: | $(EMU)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
 	    mkdir "$$root/tools" "$$root/si"; \
 	    cp ../tools/toolchain.env "$$root/tools/"; \
-	    cp -R --parents Makefile sdk.mk flash.ld tools compat tests/link/minimal "$$root/si/"; \
+	    cp -R --parents Makefile sdk.mk flash.ld tools tests/link/minimal $(if $(JIELI),tests/sdk) "$$root/si/"; \
 	    cp -R "$(PLATFORM)" "$$root/$(if $(JIELI),si/sdk,kit)"; \
 	    $(MAKE) -C "$$root/si" APP=tests/link/minimal OUT=out image $(if $(PREBUILT),,sdk) \
-	        SDK_ROOT="$(or $(JIELI),$$root/kit)" \
+	        SDK_ROOT="$(or $(JIELI),$$root/kit)" SOUNDBOX="$(SOUNDBOX)" \
 	        $(if $(filter command line,$(origin ROM_SCRIPT)),ROM_SCRIPT="$(abspath $(ROM_SCRIPT))") \
 	        $(if $(BT_LIB_DIR),BT_LIB_DIR="$(abspath $(BT_LIB_DIR))") \
 	        F5_TOOLS="$(abspath $(F5_TOOLS))" $(EXPORT_TOOLS); \
@@ -296,7 +289,3 @@ M ?=
 mutations:
 	$(if $(M),,$(error M names the file of changes, as in M=changes.txt T=flashplay_profiles))
 	+SI_PLATFORM="$(abspath $(PLATFORM))" MAKE="$(MAKE)" $(PYTHON) tools/mutations.py "$(abspath $(M))" $(T)
-
-ifneq ($(filter check-sdk-drivers diff-sdk-drivers,$(MAKECMDGOALS)),)
-include compat/soundbox.mk
-endif

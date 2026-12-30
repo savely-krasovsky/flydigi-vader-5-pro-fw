@@ -226,7 +226,8 @@ dist: build-main $(addprefix build-,$(TELINK))
 FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
                       telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
                       si/sdk/*/*.[ch] si/sdk/cpu/br23/*.[ch] si/sdk/include_lib/*/*.[ch] \
-                      si/compat/*.[ch] si/compat/include_lib/*/*.h si/compat/include_lib/driver/cpu/br23/asm/*.h \
+                      si/tests/sdk/asm/*.h si/tests/sdk/system/*.h si/tests/sdk/include_lib/*/*.h \
+                      si/tests/sdk/include_lib/driver/cpu/br23/asm/*.h \
                       si/sdk/include_lib/driver/cpu/br23/asm/*.h si/sdk/include_lib/system/os/*.h \
                       si/apps/gamepad/*.[ch] si/apps/gamepad/*/*.[ch] si/apps/gamepad/board/br23/*.[ch] \
                       si/tests/*/*.[ch] si/tests/link/minimal/*.[ch])

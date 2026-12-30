@@ -170,7 +170,7 @@ def check_vendor_headers(root, env):
     for header in targets.values():
         header.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PLATFORM / header.relative_to(kit), header)
-    # The vendor uses aliases declared by compat/asm/cpu.h. They make the
+    # The vendor uses aliases declared by tests/sdk/asm/cpu.h. They make the
     # compiler record the adapter directory in the debug line table.
     spi = asm / "spi.h"
     spi.write_text(spi.read_text().replace("uint8_t", "u8").replace("uint32_t", "u32"))
@@ -184,9 +184,9 @@ def check_vendor_headers(root, env):
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
     for obj, header in targets.items():
         deps = obj.with_suffix(".d").read_text().split()
-        required = {str(header), str(types), str(ROOT / "si/compat" / header.relative_to(kit))}
+        required = {str(header), str(types), str(ROOT / "si/tests/sdk" / header.relative_to(kit))}
         assert required.issubset(deps), (obj, required.difference(deps))
-        assert os.fsencode(ROOT / "si/compat") not in obj.read_bytes(), f"Adapter path in {obj}"
+        assert os.fsencode(ROOT / "si/tests/sdk") not in obj.read_bytes(), f"Adapter path in {obj}"
     # Earphone omits bluetooth.h. When it is present, only the command table
     # should see the vendor HCI event macros.
     header = Path("include_lib/btstack/bluetooth.h")
@@ -344,27 +344,27 @@ def check_vendor_inputs(root, env):
 def check_driver_sources(root, env):
     # A different release can still accept the patch. Recheck the original
     # before every application, even if extraction restores the timestamps.
-    source = root / "Soundbox SDK/cpu/driver.c"
+    si = root / "si"
+    kit = root / "soundbox"
+    source = kit / "cpu/driver.c"
     source.parent.mkdir(parents=True)
     original = "int version = 1;\nint pin = 8;\n"
     source.write_text(original)
-    patches = root / "compat/soundbox"
+    patches = si / "sdk/patches"
     patches.mkdir(parents=True)
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     (patches / "SHA256SUMS").write_text(f"{digest}  cpu/driver.c\n")
     (patches / "series").write_text("pin.patch\n")
     (patches / "pin.patch").write_text(
         "--- a/cpu/driver.c\n+++ b/cpu/driver.c\n@@ -2 +2 @@\n-int pin = 8;\n+int pin = 10;\n")
-    # Only the staging rule uses this fixture. check_board exercises the header checks.
-    command = ["make", "-s", "-f", ROOT / "si/compat/soundbox.mk",
-               "--eval=.PHONY: FORCE check-sdk-board", f"SDK_PATH={root}/Soundbox SDK",
-               "OUT=out", "out/tests/soundbox/.patched"]
-    subprocess.run(command, cwd=root, env=env, check=True)
-    staged = root / "out/tests/soundbox/cpu/driver.c"
+    command = ["make", "-s", f"SOUNDBOX={kit}", "out/soundbox/.patched"]
+    subprocess.run(command, cwd=si, env=env, check=True)
+    subprocess.run([*command, "-q"], cwd=si, env=env, check=True)
+    staged = si / "out/soundbox/cpu/driver.c"
     assert source.read_text() == original and staged.read_text() == original.replace("8", "10")
     source.write_text(original.replace("1", "2"))
     os.utime(source, (1, 1))
-    result = subprocess.run(command, cwd=root, env=env, capture_output=True)
+    result = subprocess.run(command, cwd=si, env=env, capture_output=True)
     assert result.returncode and b"cpu/driver.c: FAILED" in result.stdout, result
 
 
@@ -463,7 +463,7 @@ def main():
     clang = Path(os.environ["PI32_CLANG"]).absolute()
     env = {"PATH": os.environ["PATH"], "PI32_CLANG": str(clang), "LC_ALL": "C"}
     with tempfile.TemporaryDirectory() as root:
-        for name in ("si/Makefile", "si/sdk.mk", "tools/toolchain.env"):
+        for name in ("si/Makefile", "si/sdk.mk", "si/sdk/soundbox.mk", "tools/toolchain.env"):
             path = Path(root) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, path)

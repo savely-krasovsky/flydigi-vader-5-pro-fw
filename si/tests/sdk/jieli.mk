@@ -19,7 +19,7 @@ endif
 # skips the SI include paths even when both headers share a relative name.
 JIELI_SYSTEM := -idirafter $(JIELI_HEADERS) -idirafter $(JIELI_HEADERS)/system \
                 -idirafter $(JIELI_HEADERS)/system/generic -idirafter $(BR23_HEADERS)
-JIELI_FLAGS := -iquote $(CURDIR)/compat/include_lib -I$(CURDIR)/compat $(JIELI_SYSTEM)
+JIELI_FLAGS := -iquote $(CURDIR)/tests/sdk/include_lib -I$(CURDIR)/tests/sdk -I$(abspath $(PLATFORM))/include $(JIELI_SYSTEM)
 
 # Only the command table can use the vendor event macros and target types.
 # Earphone 0.2.1 lacks bluetooth.h and keeps the SI descriptor.
@@ -31,7 +31,7 @@ endif
 # -idirafter marks the original SDK headers as system headers. Include
 # them in dependency files so a change to a board declaration rebuilds SI.
 DEPFLAGS := -MD -MP
-BOARD_ABI := $(OUT)/compat/board.o
+BOARD_ABI := $(OUT)/tests/sdk/board.o
 
 ifneq ($(SDK_HEADERS_ONLY),1)
 # AC63 moved the BR23 archives to cpu/br23 in 2.0. After an upgrade in

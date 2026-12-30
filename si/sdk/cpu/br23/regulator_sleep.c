@@ -1,13 +1,15 @@
 #include "cpu/br23/regulator_sleep.h"
 #include "base/state.h"
 #include "driver/br23.h"
-#include "cpu/br23/charger_state.h"
 #include "driver/p33.h"
 #include "cpu/br23/power_state.h"
 #include "driver/regulator.h"
 #include "cpu/br23/sleep_source.h"
 #include "cpu/br23/standby.h"
 #include "cpu/br23/standby_state.h"
+
+/* charge.c keeps a shadow of CHG_CON0 while the P33 bus is asleep. */
+extern volatile uint8_t chg_con0;
 
 MODULE_STATE uint32_t saved_divider;
 

@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 # from its own directory and from the layers below.
 LAYERS = {
     "base": ["base", "lib"],
-    "board": ["kernel", "cpu", "driver"],
+    "board": ["kernel", "cpu", "driver", "include"],
     "storage": ["storage"],
     "system": ["system"],
     "interfaces": ["include_lib"],
@@ -53,6 +53,9 @@ SYSTEM_HEADERS = set("""
     stddef.h stdint.h stdio.h stdlib.h stdnoreturn.h string.h tgmath.h threads.h
     time.h uchar.h wchar.h wctype.h sys/types.h
 """.split())
+# Only the sources compiled against Soundbox may include its private headers.
+SOUNDBOX = {"include/jieli_types.h", "cpu/br23/driver_api.c", "cpu/br23/clock_init.c",
+            "cpu/br23/charge_event.c", "cpu/br23/spi_gpio.c", "usb/allocation.c"}
 API_RULE = "only headers in include_lib are public"
 STATE_RULE = "{included} shows variables of {target}; call its functions instead"
 
@@ -190,8 +193,8 @@ def check(root, layers=None, mutual=None, *, sdk=None, app=APP):
             target = directory_of(included, layers, public)
             target_layer = layer_of(target, layers)
             where = f"{name}:{line}: includes {path}:"
-            if (path.startswith(("sdk/", "compat/", "include_lib/", "/"))
-                    or ".." in path.split("/") or (angle and path not in SYSTEM_HEADERS)
+            if (path.startswith(("sdk/", "tests/sdk/", "include_lib/", "/"))
+                    or ".." in path.split("/") or (angle and path not in SYSTEM_HEADERS and name not in SOUNDBOX)
                     or (name.startswith(app + "/") and path.startswith("apps/"))):
                 findings.append(f"{where} {PATH_RULE}")
                 continue
