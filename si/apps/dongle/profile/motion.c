@@ -77,18 +77,12 @@ static inline bool read_stick(const Mapper *mapper, const Mapping *mapping, int1
     return true;
 }
 
-/* Complete the scratch pair before adding the gyro. */
-static inline void store_curve_y(volatile int16_t *dy, int16_t y)
-{
-    *dy = y;
-}
-
 static void held_motion(const Mapper *mapper, const Mapping *mapping, int16_t *dx, int16_t *dy,
                         Movement gyro, const MotionTrack *track)
 {
     if (read_stick(mapper, mapping, dx, dy, true)) {
         *dx = stick_delta(*dx, (uint8_t)track->curve_x);
-        store_curve_y(dy, stick_delta(*dy, (uint8_t)track->curve_y));
+        *dy = stick_delta(*dy, (uint8_t)track->curve_y);
     } else {
         *dx = 0;
         *dy = 0;
@@ -102,7 +96,7 @@ static inline void profile_stick(const Mapper *mapper, const Mapping *mapping, i
 {
     if (read_stick(mapper, mapping, dx, dy, false)) {
         *dx = stick_delta(*dx, binding->curve_x);
-        store_curve_y(dy, stick_delta(*dy, binding->curve_y));
+        *dy = stick_delta(*dy, binding->curve_y);
     } else {
         *dx = 0;
         *dy = 0;

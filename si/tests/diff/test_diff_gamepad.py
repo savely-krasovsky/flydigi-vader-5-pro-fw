@@ -205,10 +205,13 @@ def test_gamepad(elf, app):
         cpu.write(controller("gesture_changed"), "B", 1)
     service()
 
-    # Main can replace the sample after either gyro read. Flashplay carries
-    # the two latched words and the low nibble of the final battery reading.
+    # By the first gyro read Flashplay has already sampled the sticks and
+    # triggers. Main can refresh the input between the remaining reads.
     for level in (0x10, 0x5b, 0xff):
         def refresh(cpu):
+            if cpu.cpu.pc == cpu.symbols["sample_gyro_x"]:
+                cpu.write(controller("sample.axes"), "4B", 9, 8, 7, 6)
+                cpu.write(controller("sample.triggers"), "2B", 11, 10)
             if cpu.cpu.pc == cpu.symbols["sample_gyro_y"]:
                 cpu.write(controller("sample.gyro"), "hh", 222, -333)
             if cpu.cpu.pc != cpu.symbols["sample_battery"]:
@@ -222,10 +225,15 @@ def test_gamepad(elf, app):
             cpu.write(controller("interrupt_state"), "BB", 1, 20)
             cpu.write(controller("peer_state"), "B", 2)
             cpu.write(controller("sample"), "B", 7)
+            cpu.write(controller("sample.axes"), "4B", 1, 2, 3, 4)
+            cpu.write(controller("sample.triggers"), "2B", 5, 6)
             cpu.write(controller("sample.gyro"), "hh", 111, -211)
             cpu.observe = refresh
         service()
         for cpu in pair.both:
+            require(cpu.read(controller("sample.axes"), "4B") == (9, 8, 7, 6) and
+                    cpu.read(controller("flashplay_input.axes"), "6B") == (1, 2, 3, 4, 5, 6),
+                    "Sticks and triggers latched before the first gyro read")
             require(cpu.observe is None and
                     cpu.read(controller("flashplay_input.gyro_x"), "hhB") == (111, 333, level & 15),
                     "Gyro and battery sampling order")

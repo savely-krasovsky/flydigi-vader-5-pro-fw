@@ -122,15 +122,17 @@ void flashplay_frame(FlashplayInput *input)
 {
     if (!connection_state()->peer)
         return;
-    const MainSample *sample = (const MainSample *)main_sample();
+    const volatile MainSample *sample = main_sample();
     /* Main can refresh the shared sample between the axis and trigger
      * transfers. Clear the bytes after the button word before polling,
      * then publish only after the sensor readings have joined it. */
     __builtin_memset((uint8_t *)input + sizeof input->buttons, 0,
                      sizeof *input - sizeof input->buttons);
     input->buttons = sample_buttons();
-    memcpy(input->axes, sample->axes, sizeof input->axes);
-    memcpy(input->triggers, sample->triggers, sizeof input->triggers);
+    for (unsigned i = 0; i < sizeof input->axes; i++)
+        input->axes[i] = sample->axes[i];
+    for (unsigned i = 0; i < sizeof input->triggers; i++)
+        input->triggers[i] = sample->triggers[i];
     input->gyro_x = (int16_t)sample_gyro_x();
     input->gyro_y = (int16_t)sample_gyro_y();
     input->battery = sample_battery();
