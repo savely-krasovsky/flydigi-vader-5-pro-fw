@@ -98,8 +98,8 @@ class Startup(ClockPort):
         else:
             super().p33_access(op, address, value)
 
-    def idle_failure(self):
-        """Leave both existing tasks ready but refuse the idle task control block."""
+    def idle_failure(self, allocator):
+        """Fail one IDLE allocation after the application and timer tasks are ready."""
         self.loader()
         core = self.cpu
         kernel = self.symbols["kernel_start"]
@@ -117,14 +117,18 @@ class Startup(ClockPort):
         original = self.load(SCHEDULER, 56)
         stacks = self.load(STACKS, size("Stacks"))
 
+        stack = allocator == "pvPortVMallocStack"
+
         def deny(length, *_):
-            require(self.read(at("stacks", "used"), "B") == (3,), "Idle stack was not reserved")
+            expected = 2 if stack else 3
+            require(self.read(at("stacks", "used"), "B") == (expected,), "Idle stack reservation")
             self.events.append(length)
             return 0
 
-        self.hook("pvPortMalloc", deny)
+        self.hook(allocator, deny)
         self.resume(core.pc, 100000, allow_idle=True)
-        require(core.status == IDLE and self.events == [size("Task")], "Failed idle task startup")
+        allocation = 256 * 4 if stack else size("Task")
+        require(core.status == IDLE and self.events == [allocation], "Failed idle task startup")
         # Resume after IDLE once to check the back edge in kernel_start.
         wait = core.pc
         require(self.run(2) == 2 and core.status == IDLE and core.pc == wait,
@@ -216,11 +220,12 @@ def test_startup(elf, app):
         check_startup_ram(factory, rebuilt, (at("crc_lock"), size("Queue")))
         require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Startup registers")
         visited.update(factory.coverage())
-    factory, rebuilt = Startup(app=app), Startup(elf=elf)
-    load_image(rebuilt, elf)
-    for cpu in (factory, rebuilt):
-        cpu.idle_failure()
-    require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Fallback registers")
-    check_startup_ram(factory, rebuilt)
-    visited.update(factory.coverage())
-    return Counter(kernel_start=5, exception_irq_handler=4), visited
+    for allocator in ("pvPortVMallocStack", "pvPortMalloc"):
+        factory, rebuilt = Startup(app=app), Startup(elf=elf)
+        load_image(rebuilt, elf)
+        for cpu in (factory, rebuilt):
+            cpu.idle_failure(allocator)
+        require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Fallback registers")
+        check_startup_ram(factory, rebuilt)
+        visited.update(factory.coverage())
+    return Counter(kernel_start=6, exception_irq_handler=4), visited
