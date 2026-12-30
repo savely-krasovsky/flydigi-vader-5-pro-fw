@@ -52,7 +52,7 @@ def test_last_wins(si):
     old = entry(21, b"xyz")
     start(si, CURRENT, EMPTY, old + entry(21, b"abcde"))
     assert si.read(controller("vm.offsets[21]"), "H") == (4 + len(old),)
-    assert si.call("records_read", 21, BUFFER, 3) == 3
+    assert si.call("syscfg_read", 21, BUFFER, 3) == 3
     assert si.load(BUFFER, 3) == b"abc"
 
 
@@ -120,7 +120,7 @@ def test_identical_prefix(si):
     assert si.call("vm_write", 121, BUFFER, 3, budget=50000) == 3
     assert si.events == []
     assert si.read(controller("vm.next"), "I") == next_write
-    assert si.call("records_read", 121, BUFFER, 6) == 6
+    assert si.call("syscfg_read", 121, BUFFER, 6) == 6
     assert si.load(BUFFER, 6) == b"abcdef"
 
 

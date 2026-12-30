@@ -20,6 +20,6 @@ int flash_erase(EraseUnit unit, uint32_t offset)
 {
     if (unit < FLASH_BLOCK || unit > FLASH_PAGE)
         return 0;
-    flash_control(erase_commands[unit - 1], offset & erase_masks[unit - 1]);
+    norflash_ioctl(NULL, erase_commands[unit - 1], offset & erase_masks[unit - 1]);
     return 1;
 }

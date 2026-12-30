@@ -195,7 +195,7 @@ static void restore_calibration(const uint8_t data[sizeof(StickRecord)])
 void stick_load_calibration(void)
 {
     uint8_t record[sizeof(StickRecord)];
-    records_read(RECORD_STICK_CALIBRATION, record, sizeof record);
+    syscfg_read(RECORD_STICK_CALIBRATION, record, sizeof record);
     restore_calibration(record);
     stick_state.warmup = 0;
 }

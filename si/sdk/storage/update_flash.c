@@ -30,7 +30,7 @@ uint16_t update_crc(uint16_t crc, const void *data, uint16_t length)
 
 uint16_t update_header_crc(const void *body)
 {
-    return crc16(body, sizeof(SdEntry) - sizeof(uint16_t));
+    return CRC16(body, sizeof(SdEntry) - sizeof(uint16_t));
 }
 
 static void erase_blocks(uint32_t address, unsigned blocks)
@@ -143,7 +143,7 @@ unsigned update_round(unsigned length)
 
 uint16_t update_entry_crc(const void *body)
 {
-    return crc16(body, sizeof(SdEntry) - sizeof(uint16_t));
+    return CRC16(body, sizeof(SdEntry) - sizeof(uint16_t));
 }
 
 int update_validate(const SdEntry *entry)

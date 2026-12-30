@@ -162,7 +162,7 @@ static void save_wake(void)
     settings[offsetof(SettingsRecord, slot)] = settings_startup_slot();
     settings[offsetof(SettingsRecord, rumble)] = rumble_profile();
     settings[offsetof(SettingsRecord, wake)] = settings_state()->wake_variant;
-    records_write(RECORD_SETTINGS, settings, sizeof settings);
+    syscfg_write(RECORD_SETTINGS, settings, sizeof settings);
 }
 
 static void hid_connected(void)

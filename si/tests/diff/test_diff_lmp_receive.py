@@ -357,7 +357,7 @@ def check_calibration(pair, link):
                 cpu.events.append(("store", key, cpu.load(src, size)))
                 return size
 
-            cpu.hook(cpu.symbols["records_write"], persist)
+            cpu.hook(cpu.symbols["syscfg_write"], persist)
 
         receive(pair, bytes([252, 120]))
         require(pop(pair, link) == bytes([252, 1, 126, 120]), "Request trim notification")

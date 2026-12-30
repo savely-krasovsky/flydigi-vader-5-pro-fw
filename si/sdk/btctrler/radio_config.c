@@ -4,7 +4,6 @@
 #include "btctrler/radio_setup.h"
 #include "driver/clock.h"
 #include "driver/crc.h"
-#include "storage/router.h"
 #include "system/syscfg_id.h"
 
 void radio_set_clock(unsigned frequency)
@@ -30,7 +29,7 @@ void radio_save_offset(void)
     if (!rf.calibrated) {
         OscillatorRecord record;
         record.offset = rf.oscillator_offset;
-        record.crc = crc16(&record.offset, sizeof record.offset);
-        records_write(CFG_BT_FRE_OFFSET, &record, sizeof record);
+        record.crc = CRC16(&record.offset, sizeof record.offset);
+        syscfg_write(CFG_BT_FRE_OFFSET, &record, sizeof record);
     }
 }

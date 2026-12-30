@@ -71,7 +71,7 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
 
     def dispatch_without_peers(self, has_trim, trim_address):
         self.unwritten = {}
-        self.read_entry = self.symbols["records_read"]
+        self.read_entry = self.symbols["syscfg_read"]
         self.cpu.add_breakpoint(self.read_entry)
         self.dispatch(has_trim, trim_address, oscillator_saved=False)
         self.cpu.del_breakpoint(self.read_entry)
@@ -225,7 +225,7 @@ def identify(pair, pointers, *, first, bank=VM_DATA):
                 "Board startup model cache")
         require(cpu.load(controller("serial"), 13) == bytes(13), "Serial retained across reset")
         written = []
-        cpu.observe_call("records_write",
+        cpu.observe_call("syscfg_write",
                          lambda key, src, size, _, log=written: log.append((key, src, size)))
         start = len(cpu.events)
         cycles = len(cpu.cycles)

@@ -48,6 +48,7 @@ UNUSED_SIZE = 0x4000
 # si-reconstruction-v1 predates the identification of these JieLi symbols.
 FACTORY_NAMES = {
     "ASCII_StrCmp": "device_name_compare",
+    "CRC16": "crc16",
     "P33_CON_SET": "p33_update",
     "RF_mdm_init": "radio_modem_start",
     "__hw_nv_timer_get_pass_time": "sleep_timer_elapsed",
@@ -102,6 +103,7 @@ FACTORY_NAMES = {
     "musb_read_usb": "usb_read",
     "musb_write_index": "usb_select",
     "musb_write_usb": "usb_write",
+    "norflash_ioctl": "flash_control",
     "os_mutex_create": "mutex_create",
     "os_mutex_pend": "mutex_lock",
     "os_mutex_post": "mutex_unlock",
@@ -135,7 +137,9 @@ FACTORY_NAMES = {
     "syscfg_bin_read": "config_read",
     "syscfg_btif_init": "address_start",
     "syscfg_file_init": "config_start",
+    "syscfg_read": "records_read",
     "syscfg_tools_init": "records_start",
+    "syscfg_write": "records_write",
     "usb0_g_isr": "usb_irq",
     "usb_clr_intr_rxe": "usb_disable_rx",
     "usb_clr_intr_txe": "usb_disable_tx",

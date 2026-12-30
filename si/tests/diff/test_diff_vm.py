@@ -120,7 +120,7 @@ def test_vm(elf, app):
             cpu.events.append(("partition", cpu.load(descriptor, 16)))
 
         machine.store(machine.call_stack - 80, b"?" * 80)
-        machine.hook("flash_control", query)
+        machine.hook("norflash_ioctl", query)
         machine.hook("p33_reset",
                      lambda *_, cpu=machine: cpu.events.append(("reset",)))
     pair.call("vm_start", result=True)
@@ -154,7 +154,7 @@ def test_writes(elf, app):
         data = rng.randbytes(length)
         for machine in pair.both:
             machine.store(BUFFER, data)
-        method = ("vm_write", "vm_write_dma", "records_write")[i % 3]
+        method = ("vm_write", "vm_write_dma", "syscfg_write")[i % 3]
         pair.call(method, key, BUFFER, length, result=True, budget=500000)
         pair.call(method, key, BUFFER, length//2, result=True, budget=500000)
         pair.call("vm_read", key, BUFFER, 1024, result=True, budget=50000)
@@ -298,7 +298,7 @@ def test_bus(elf, app):
         mode = bytes([0x53, 17 + group, 0, 1])
         for key, expected in ((21, model), (121, mode)):
             length = len(expected)
-            result = reboot.call("records_read", key, BUFFER, length, result=True)
+            result = reboot.call("syscfg_read", key, BUFFER, length, result=True)
             require(result == length and reboot.factory.load(BUFFER, length) == expected,
                     f"Wrong record {key} on restart")
         pair.factory.visited.update(reboot.factory.visited)

@@ -81,11 +81,6 @@ static void flash_configure(const FlashConfig *config)
 int norflash_ioctl(struct device *device, unsigned command, uintptr_t argument)
 {
     (void)device;
-    return flash_control(command, argument);
-}
-
-int flash_control(unsigned command, uintptr_t argument)
-{
     enum { UNKNOWN_COMMAND = -25 };
     FlashState *flash = &spi_flash.state;
     uint32_t *value = (uint32_t *)argument;

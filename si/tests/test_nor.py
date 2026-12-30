@@ -61,10 +61,10 @@ def test_capacity(si):
 
 
 def test_id_cache(si):
-    si.call("flash_control", 100, BUFFER)
+    si.call("norflash_ioctl", 100, BUFFER)
     assert si.events == [("read ID",)]
     assert si.read(BUFFER, "I") == (si.jedec,)
-    si.call("flash_control", 100, BUFFER)
+    si.call("norflash_ioctl", 100, BUFFER)
     assert si.events == []
 
 
@@ -124,7 +124,7 @@ def test_id(elf):
     si = SpiFlash(elf=elf)
     si.regs[SFC] = 0x601
     si.responses = iter([0xC8, 0x40, 0x13, 0])
-    si.call("flash_control", 100, BUFFER)
+    si.call("norflash_ioctl", 100, BUFFER)
     assert si.read(BUFFER, "I") == (0xC84013,)
     assert si.events[1][1] == [(1, False, 255)]*2
     assert si.events[2][1][0] == (1, False, 0x9F)

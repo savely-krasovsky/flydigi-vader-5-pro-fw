@@ -49,7 +49,7 @@ void switch_load_colors(SwitchSession *session)
 {
     /* A short read leaves bytes from the previous stack user in the palette. */
     uint8_t record[sizeof(ColorRecord)];
-    records_read(RECORD_SWITCH_COLORS, record, sizeof record);
+    syscfg_read(RECORD_SWITCH_COLORS, record, sizeof record);
     uint8_t *colors = (uint8_t *)&session->colors;
     if (record[offsetof(ColorRecord, signature)] == COLOR_SIGNATURE) {
         const uint8_t *saved = record + offsetof(ColorRecord, colors);
@@ -66,7 +66,7 @@ void switch_read_calibration(SwitchSession *session)
 {
     switch_load_colors(session);
     SwitchFactory *factory = &session->factory;
-    records_read(RECORD_SWITCH_FACTORY, factory, sizeof *factory);
+    syscfg_read(RECORD_SWITCH_FACTORY, factory, sizeof *factory);
     /* SI accepts either matching byte of the horizontal X offset. */
     const uint8_t *horizontal = (const uint8_t *)factory->horizontal;
     if (horizontal[0] != HORIZONTAL_LOW && horizontal[1] != HORIZONTAL_HIGH)

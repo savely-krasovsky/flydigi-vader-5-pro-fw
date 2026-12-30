@@ -35,7 +35,7 @@ class Files(Storage):
         self.opened = None
         self.size = {BTIF: len(ERASED), CONFIG: len(ERASED)}
         for name in ("fopen", "fget_attrs", "fclose", "sdfile_cpu_addr2flash_addr",
-                     "fseek", "fwrite", "flash_control"):
+                     "fseek", "fwrite", "norflash_ioctl"):
             self.hook(name, getattr(self, name))
 
     def fopen(self, path, mode, *_):
@@ -85,7 +85,7 @@ class Files(Storage):
         self.store(self.opened + self.position, payload)
         return size
 
-    def flash_control(self, command, offset, *_):
+    def norflash_ioctl(self, command, offset, *_):
         require(command in (200, 204), "Unexpected erase command")
         self.events.append(("erase", command, offset))
         self.store(offset + MAPPING, ERASED[:256 if command == 204 else 4096])

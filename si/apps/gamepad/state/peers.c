@@ -12,7 +12,7 @@ void profiles_load_peers(void)
 {
     /* The length of the record is not checked. */
     uint8_t record[sizeof(PeerHistory)];
-    records_read(RECORD_LE_PEERS, record, sizeof record);
+    syscfg_read(RECORD_LE_PEERS, record, sizeof record);
     memcpy(peer_values.le, record + offsetof(PeerHistory, peers), sizeof peer_values.le);
 }
 
@@ -25,7 +25,7 @@ static void save_peer(ClassicPeer *peer)
 static void save_slot(unsigned slot)
 {
     save_peer(&peer_values.classic[slot]);
-    records_write(RECORD_CLASSIC_PEERS, peer_values.classic, sizeof peer_values.classic);
+    syscfg_write(RECORD_CLASSIC_PEERS, peer_values.classic, sizeof peer_values.classic);
 }
 
 /* Calls of peers_count_delay(). */
@@ -36,7 +36,7 @@ void profiles_save(void)
     if (!peer_values.dirty)
         return;
 
-    records_write(RECORD_FLASHPLAY, &peer_values.flashplay, sizeof peer_values.flashplay);
+    syscfg_write(RECORD_FLASHPLAY, &peer_values.flashplay, sizeof peer_values.flashplay);
     peer_values.dirty = 0;
 
     union {
@@ -44,12 +44,12 @@ void profiles_save(void)
         SavedProfile profile;
     } record;
     save_peer(&record.last);
-    records_write(RECORD_LAST_PEER, &record.last, sizeof record.last);
+    syscfg_write(RECORD_LAST_PEER, &record.last, sizeof record.last);
     record.profile.signature = MODE_SIGNATURE;
     record.profile.mode = mode_state()->mode;
     record.profile.option = peer_values.option;
     record.profile.alternate = peer_values.alternate;
-    records_write(RECORD_PROFILE, &record.profile, sizeof record.profile);
+    syscfg_write(RECORD_PROFILE, &record.profile, sizeof record.profile);
 
     switch (mode_state()->mode) {
         case MODE_FIXED_CLOCK:
@@ -98,13 +98,13 @@ void peers_load(SavedProfile *profile)
     /* The records share one buffer. After a short read, its tail still has bytes
      * of the record before. */
     uint8_t record[sizeof peer_values.classic];
-    records_read(RECORD_LAST_PEER, record, sizeof(ClassicPeer));
+    syscfg_read(RECORD_LAST_PEER, record, sizeof(ClassicPeer));
     memcpy(peer_values.link_key, record, sizeof peer_values.link_key);
     memcpy(peer_values.address, record + offsetof(ClassicPeer, address),
            sizeof peer_values.address);
-    records_read(RECORD_CLASSIC_PEERS, record, sizeof record);
+    syscfg_read(RECORD_CLASSIC_PEERS, record, sizeof record);
     memcpy(peer_values.classic, record, sizeof peer_values.classic);
-    records_read(RECORD_PROFILE, record, sizeof *profile);
+    syscfg_read(RECORD_PROFILE, record, sizeof *profile);
     memcpy(profile, record, sizeof *profile);
 }
 
@@ -112,7 +112,7 @@ void flashplay_load(void)
 {
     enum { FLASHPLAY_SIGNATURE = 0x55 };
     FlashplayProfile *profile = &peer_values.flashplay;
-    records_read(RECORD_FLASHPLAY, profile, sizeof *profile);
+    syscfg_read(RECORD_FLASHPLAY, profile, sizeof *profile);
     if (profile->signature != FLASHPLAY_SIGNATURE)
         memset(profile, 0, sizeof *profile);
 }

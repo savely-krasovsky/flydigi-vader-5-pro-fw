@@ -34,9 +34,9 @@ int sd_start(void)
 
     boot_set_records(volume->start, volume->size);
     flash_open(NULL);
-    flash_control(FLASH_CONFIGURE, (uintptr_t)boot_state());
+    norflash_ioctl(NULL, FLASH_CONFIGURE, (uintptr_t)boot_state());
     unsigned capacity = 0;
-    flash_control(FLASH_CAPACITY, (uintptr_t)&capacity);
+    norflash_ioctl(NULL, FLASH_CAPACITY, (uintptr_t)&capacity);
     file_mount(NULL, sd_root, sdfile_name, 0, NULL);
     return 0;
 }

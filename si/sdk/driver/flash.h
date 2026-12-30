@@ -9,7 +9,7 @@
 
 enum { FLASH_PAGE_BYTES = 256, FLASH_SECTOR_BYTES = 4096, FLASH_BLOCK_BYTES = 65536 };
 
-/* Commands of flash_control(). */
+/* Commands of norflash_ioctl(). */
 enum {
     FLASH_ID = 100,
     FLASH_SECTOR_SIZE,
@@ -47,7 +47,6 @@ int flash_open(struct device **device);
 void flash_reset(void);
 /* Convert the JEDEC capacity exponent after subtracting log2(block size). */
 unsigned flash_capacity_blocks(int exponent);
-int flash_control(unsigned command, uintptr_t argument);
 int norflash_ioctl(struct device *device, unsigned command, uintptr_t argument);
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset);
 unsigned flash_read(void *data, uint32_t offset, unsigned size);

@@ -23,8 +23,8 @@ class Hid(Endpoint):
         self.replace_request = False
         self.first_color_write = None
         self.records = {122: bytes(192), 125: bytes(16)}
-        self.hook("records_read", self.read_record)
-        self.hook("records_write", self.write_record)
+        self.hook("syscfg_read", self.read_record)
+        self.hook("syscfg_write", self.write_record)
         self.hook("os_time_dly",
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook(HCI_SEND, self.hci)

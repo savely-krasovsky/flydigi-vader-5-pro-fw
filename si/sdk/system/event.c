@@ -209,7 +209,7 @@ void event_register(uint8_t priority, EventHandler callback)
     listener->available = listener->posting = 0;
     /* The id only has to differ from the others. */
     listener->id = uptime_ticks();
-    listener->id = crc16(listener, sizeof *listener);
+    listener->id = CRC16(listener, sizeof *listener);
 
     local_irq_disable();
     ListHead *pos = head->next;

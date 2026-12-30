@@ -23,16 +23,16 @@ def addresses(elf):
 
 def test_port(routing):
     routing.store(BUFFER, b"123456789")
-    assert routing.call("crc16", BUFFER, 9) == 0x31C3
-    assert routing.call("crc16", BUFFER, 0) == 0
+    assert routing.call("CRC16", BUFFER, 9) == 0x31C3
+    assert routing.call("CRC16", BUFFER, 0) == 0
 
 
 def test_address(routing):
     address = b"abcdef"
     routing.store(ADDRESS, address + crc_hqx(address, 0).to_bytes(2, "big"))
-    assert routing.call("records_read", 102, BUFFER, 5) == 0
+    assert routing.call("syscfg_read", 102, BUFFER, 5) == 0
     assert routing.events == []
-    assert routing.call("records_read", 102, BUFFER, 8) == 6
+    assert routing.call("syscfg_read", 102, BUFFER, 8) == 6
     assert routing.events == []
     assert routing.load(BUFFER, 6) == address
 
@@ -89,7 +89,7 @@ def test_acceptance_recheck(routing):
     routing.script_accept("address", [2, 2])
     routing.script_accept("vm", [1, 0, 1])
     routing.script_accept("config", [1])
-    assert routing.call("records_read", 121, BUFFER, 32) == 4
+    assert routing.call("syscfg_read", 121, BUFFER, 32) == 4
     assert routing.events == [
         ("address", "accept", 121, 2),
         ("vm", "accept", 121, 1),
@@ -97,7 +97,7 @@ def test_acceptance_recheck(routing):
         ("config", "accept", 121, 1),
         ("config", "read", 121, BUFFER, 32),
     ]
-    assert routing.call("records_write", 121, BUFFER, 32) == 4
+    assert routing.call("syscfg_write", 121, BUFFER, 32) == 4
     assert routing.events == [
         ("address", "accept", 121, 2),
         ("vm", "accept", 121, 1),
@@ -111,9 +111,9 @@ def test_precedence(routing):
     assert routing.events == [(s, "start") for s in ("address", "vm", "config")]
     for key, sources in ((21, ["vm"]), (121, ["vm", "config"]), (128, ["config", "config"]),
                          (512, ["config"]), (102, ["address", "config"])):
-        routing.call("records_read", key, BUFFER, 6)
+        routing.call("syscfg_read", key, BUFFER, 6)
         assert [e[0] for e in routing.events] == sources
-    assert routing.call("records_write", 512, BUFFER, 6) == 0
+    assert routing.call("syscfg_write", 512, BUFFER, 6) == 0
     assert routing.events == []
 
 
@@ -144,7 +144,7 @@ def test_damaged_slot_stays_occupied_until_startup(addresses):
 
 def test_slot_identifies_key(addresses):
     addresses.store(BTIF, entry(110, b"abcdef"))
-    assert addresses.call("records_read", 102, BUFFER, 6) == 6
+    assert addresses.call("syscfg_read", 102, BUFFER, 6) == 6
     assert addresses.load(BUFFER, 6) == b"abcdef"
 
 

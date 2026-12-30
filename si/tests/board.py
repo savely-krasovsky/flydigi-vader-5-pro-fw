@@ -38,8 +38,8 @@ class Board(Stacks):
         self.dispatch = self.symbols["command_receive"]
         self.report = self.symbols["exchange_report"]
         if mock_records:
-            self.hook(self.symbols["records_read"], self.record_read)
-            self.hook(self.symbols["records_write"], self.record_write)
+            self.hook(self.symbols["syscfg_read"], self.record_read)
+            self.hook(self.symbols["syscfg_write"], self.record_write)
         self.hook(HCI_SEND, self.hci_send)
         self.write(at("send_packet"), "I", HCI_SEND)
         if mock_delays:

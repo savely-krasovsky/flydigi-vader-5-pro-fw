@@ -96,7 +96,7 @@ void le_bond_save(const uint8_t address[6], const uint8_t local_key[16],
         PEERS = offsetof(PeerHistory, peers)
     };
     bt_copy_octets(bonding.address, address, sizeof bonding.address);
-    records_read(RECORD_LE_PEERS, history, sizeof(PeerHistory));
+    syscfg_read(RECORD_LE_PEERS, history, sizeof(PeerHistory));
     memcpy(peers_le(), history + PEERS, sizeof peers_state()->le);
     uint8_t slot = history[SIGNATURE] == STORED ? history[LAST] : 0;
     bonding.slot = slot;
@@ -115,5 +115,5 @@ void le_bond_save(const uint8_t address[6], const uint8_t local_key[16],
     history[SIGNATURE] = STORED;
     history[LAST] = slot;
     bt_copy_octets(history + PEERS, peers_state()->le, sizeof peers_state()->le);
-    records_write(RECORD_LE_PEERS, history, sizeof(PeerHistory));
+    syscfg_write(RECORD_LE_PEERS, history, sizeof(PeerHistory));
 }

@@ -25,33 +25,33 @@ def test_storage(elf, app):
     for machine in pair.both:
         machine.store(BUFFER, bytes(range(64)))
     for length in range(65):
-        pair.call("crc16", BUFFER, length, result=True)
+        pair.call("CRC16", BUFFER, length, result=True)
     for status in (-1, 0, 4):
         for machine in pair.both:
             machine.response = status
         pair.call("syscfg_tools_init", result=True)
         for key in (0, 1, 21, 49, 50, 99, 100, 102, 110, 121, 127, 128, 511, 512, 700, 701, 65535):
             for length in (0, 5, 6, 32, 65535):
-                pair.call("records_read", key, BUFFER, length, result=True)
-                pair.call("records_write", key, BUFFER, length, result=True)
+                pair.call("syscfg_read", key, BUFFER, length, result=True)
+                pair.call("syscfg_write", key, BUFFER, length, result=True)
     for address in (bytes(6), b"\0\0\0\0\0\1", b"abcdef", b"\xff"*6):
         for diff in (0, 1, 0x100):
             for machine in pair.both:
                 machine.store(ADDRESS, address + (crc_hqx(address, 0) ^ diff).to_bytes(2, "big"))
                 machine.store(BUFFER, b"?"*64)
             for length in (5, 6, 7):
-                pair.call("records_read", 102, BUFFER, length, result=True)
+                pair.call("syscfg_read", 102, BUFFER, length, result=True)
     # The read helper validates the chosen store a second time. Writes
     # dispatch immediately after the first return value of one.
     for machine in pair.both:
         machine.script_accept("address", [2, 2, 2])
         machine.script_accept("vm", [1, 0, 1, 0])
         machine.script_accept("config", [1, 1, 1, 1])
-    pair.call("records_read", 121, BUFFER, 32, result=True)
-    pair.call("records_write", 121, BUFFER, 32, result=True)
+    pair.call("syscfg_read", 121, BUFFER, 32, result=True)
+    pair.call("syscfg_write", 121, BUFFER, 32, result=True)
     for machine in pair.both:
         machine.response = -1
-    pair.call("records_read", 121, BUFFER, 32, result=True)
+    pair.call("syscfg_read", 121, BUFFER, 32, result=True)
 
     # No backend accepts the record on the first pass. Reads retry the
     # configuration file once, but writes stop at the end of the registry.
@@ -60,13 +60,13 @@ def test_storage(elf, app):
         machine.script_accept("address", [0, 0])
         machine.script_accept("vm", [0, 0])
         machine.script_accept("config", [0, 1, 0])
-    require(pair.call("records_read", 121, BUFFER, 32, result=True) == 9,
+    require(pair.call("syscfg_read", 121, BUFFER, 32, result=True) == 9,
             "File fallback after an unclaimed read")
     rejected = [(backend, "accept", 121, 0) for backend in ("address", "vm", "config")]
     require(pair.factory.events == rejected + [("config", "accept", 121, 1),
                                                 ("config", "read", 121, BUFFER, 32)],
             "Retry only the file backend")
-    require(pair.call("records_write", 121, BUFFER, 32, result=True) == 0,
+    require(pair.call("syscfg_write", 121, BUFFER, 32, result=True) == 0,
             "No write fallback")
     require(pair.factory.events == rejected, "No record written")
     return pair.results()
@@ -138,7 +138,7 @@ def test_addresses(elf, app):
 
 def test_btif_failures(elf, app):
     class Interrupted(Files):
-        def flash_control(self, command, offset, *_):
+        def norflash_ioctl(self, command, offset, *_):
             self.events.append(("erase", command, offset))
             return -19 & 0xffffffff
 

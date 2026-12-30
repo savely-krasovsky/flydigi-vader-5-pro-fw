@@ -90,8 +90,8 @@ unsigned hid_set_report(UsbDevice *device, UsbRequest *request)
 void features_load(void)
 {
     feature_state.saved_options[0] = 0;
-    records_read(RECORD_INPUT_OPTIONS, feature_state.saved_options,
-                 sizeof feature_state.saved_options);
+    syscfg_read(RECORD_INPUT_OPTIONS, feature_state.saved_options,
+                sizeof feature_state.saved_options);
 }
 
 static void hid_reset(UsbDevice *device, unsigned interface)

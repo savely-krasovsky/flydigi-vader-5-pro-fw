@@ -23,7 +23,7 @@ static inline void switch_save_colors(const SwitchColors *colors)
     *dest++ = COLOR_SIGNATURE;
     for (unsigned i = 0; i < sizeof record.colors; ++i)
         dest[i] = source[i];
-    records_write(RECORD_SWITCH_COLORS, &record, sizeof record);
+    syscfg_write(RECORD_SWITCH_COLORS, &record, sizeof record);
 }
 
 #endif

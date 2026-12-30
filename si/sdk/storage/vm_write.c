@@ -24,7 +24,7 @@ static void prepare_write(VmState *vm)
     }
 }
 
-static bool unchanged(RecordKey key, const void *data, uint16_t size)
+static bool unchanged(uint16_t key, const void *data, uint16_t size)
 {
     void *previous = malloc(size);
     if (!previous)
@@ -39,7 +39,7 @@ static bool unchanged(RecordKey key, const void *data, uint16_t size)
     return false;
 }
 
-static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma)
+static int vm_append(uint16_t key, const void *data, uint16_t size, uint8_t dma)
 {
     VmState *vm = &vm_volume.state;
     if (!vm->open)
@@ -59,7 +59,7 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
     if (length > active->start + active->size - vm->next)
         vm_collect();
 
-    VmHeader header = {[VM_HEADER_CRC] = crc16(data, size),
+    VmHeader header = {[VM_HEADER_CRC] = CRC16(data, size),
                        [VM_HEADER_KEY_LOW] = key,
                        [VM_HEADER_KEY_LENGTH] = ((key >> 8) & 0xf) | (size << 4),
                        [VM_HEADER_LENGTH_HIGH] = size >> 4};
@@ -89,12 +89,12 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
     return result;
 }
 
-int vm_write(RecordKey key, uint8_t *data, uint16_t size)
+int vm_write(uint16_t key, uint8_t *data, uint16_t size)
 {
     return vm_append(key, data, size, false);
 }
 
-int vm_write_dma(RecordKey key, uint8_t *data, uint16_t size)
+int vm_write_dma(uint16_t key, uint8_t *data, uint16_t size)
 {
     return vm_append(key, data, size, true);
 }

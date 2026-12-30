@@ -111,10 +111,10 @@ static void rebuild_index(VmState *vm)
     do {
         flash_read(header, offset, sizeof header);
         unsigned size = vm_header_length(header);
-        RecordKey key = vm_header_key(header);
+        uint16_t key = vm_header_key(header);
         uint8_t crc = header[VM_HEADER_CRC];
         uint32_t body = offset + sizeof header;
-        if (crc != (uint8_t)crc16(flash_address(body), size))
+        if (crc != (uint8_t)CRC16(flash_address(body), size))
             break;
         /* Later records replace earlier occurrences of the same key. */
         vm->offsets[key] = offset - start;
@@ -162,7 +162,7 @@ static int open_vm(uint32_t start, unsigned size, bool small_pages)
 static VmPartition read_partition(void)
 {
     VmPartition partition = {.alignment = 0};
-    flash_control(FLASH_PARTITION, (uintptr_t)&partition);
+    norflash_ioctl(NULL, FLASH_PARTITION, (uintptr_t)&partition);
     return partition;
 }
 
@@ -175,7 +175,7 @@ int vm_start(void)
     return open_vm(partition.start, size, partition.alignment == ERASE_BY_PAGE);
 }
 
-int vm_accept(RecordKey key)
+int vm_accept(uint16_t key)
 {
     return key >= 1 && key < VM_KEYS;
 }
@@ -196,7 +196,7 @@ void vm_leave(void)
     os_mutex_post(&vm_volume.state.lock);
 }
 
-int vm_read(RecordKey key, uint8_t *data, uint16_t size)
+int vm_read(uint16_t key, uint8_t *data, uint16_t size)
 {
     VmHeader header;
     VmState *vm = &vm_volume.state;
@@ -215,7 +215,7 @@ int vm_read(RecordKey key, uint8_t *data, uint16_t size)
         flash_read(header, vm->banks[vm->active].start + *slot, sizeof header);
         uint16_t length = vm_header_length(header);
         if (header[VM_HEADER_CRC] ==
-            (uint8_t)crc16(flash_address(vm->banks[vm->active].start + *slot + sizeof header),
+            (uint8_t)CRC16(flash_address(vm->banks[vm->active].start + *slot + sizeof header),
                            length)) {
             if (length > size)
                 length = size;

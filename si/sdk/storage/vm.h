@@ -2,7 +2,6 @@
 #define SI_VM_H
 
 #include "kernel/mutex.h"
-#include "storage/router.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -38,8 +37,8 @@ _Static_assert(sizeof(VmState) == 368 && offsetof(VmState, offsets) == 24 &&
                "VM index");
 
 int vm_start(void);
-int vm_accept(RecordKey key);
-int vm_read(RecordKey key, uint8_t *data, uint16_t size);
+int vm_accept(uint16_t key);
+int vm_read(uint16_t key, uint8_t *data, uint16_t size);
 
 /* The appending in vm_write.c uses these. */
 void vm_enter(void);

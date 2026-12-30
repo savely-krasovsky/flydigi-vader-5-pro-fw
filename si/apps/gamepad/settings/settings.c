@@ -17,7 +17,7 @@ void records_load_model(void)
 {
     if (stored_model.loaded)
         return;
-    if (records_read(RECORD_MODEL, &stored_model.record, sizeof stored_model.record) !=
+    if (syscfg_read(RECORD_MODEL, &stored_model.record, sizeof stored_model.record) !=
         sizeof stored_model.record) {
         memset(&stored_model.record, 0, sizeof stored_model.record);
         stored_model.record.model = MODEL_DEFAULT;
@@ -39,7 +39,7 @@ void settings_save_model(uint8_t number)
     if (stored_model.record.model == number)
         return;
     stored_model.record.model = number;
-    records_write(RECORD_MODEL, &stored_model.record, sizeof stored_model.record);
+    syscfg_write(RECORD_MODEL, &stored_model.record, sizeof stored_model.record);
 }
 
 int records_save_mode(PendingMode action)
@@ -48,7 +48,7 @@ int records_save_mode(PendingMode action)
     next_mode.signature = MODE_SIGNATURE;
     next_mode.mode = mode_state()->mode;
     next_mode.action = action;
-    return records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
+    return syscfg_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
 }
 
 enum { LAST_SLOT = 8, DEFAULT_OPTION = 4 };
@@ -56,7 +56,7 @@ enum { LAST_SLOT = 8, DEFAULT_OPTION = 4 };
 void records_load_settings(void)
 {
     SettingsRecord settings;
-    records_read(RECORD_SETTINGS, &settings, sizeof settings);
+    syscfg_read(RECORD_SETTINGS, &settings, sizeof settings);
     if (settings.signature == SETTINGS_SIGNATURE) {
         settings_values.startup_option = settings.option;
         startup_slot = settings.slot > LAST_SLOT ? 0 : settings.slot;
@@ -103,12 +103,12 @@ void settings_set_startup_option(uint8_t value)
 
 const ModeRecord *settings_load_mode(void)
 {
-    records_read(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
+    syscfg_read(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
     return next_mode.signature == MODE_SIGNATURE ? &next_mode : NULL;
 }
 
 void settings_clear_mode(void)
 {
     next_mode.word = 0;
-    records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
+    syscfg_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
 }

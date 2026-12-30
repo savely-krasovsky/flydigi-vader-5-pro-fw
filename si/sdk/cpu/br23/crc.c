@@ -10,20 +10,15 @@ void crc_start(void)
     os_mutex_create(&crc_lock);
 }
 
-uint16_t crc16(const void *data, unsigned length)
+u16 CRC16(const void *ptr, u32 len)
 {
-    const uint8_t *bytes = data;
+    const uint8_t *bytes = ptr;
     os_mutex_pend(&crc_lock, 0);
     JL_CRC->REG = 0;
-    while (length--)
+    while (len--)
         JL_CRC->FIFO = *bytes++;
     __builtin_pi32v2_csync();
     uint16_t result = JL_CRC->REG;
     os_mutex_post(&crc_lock);
     return result;
-}
-
-uint16_t CRC16(const void *data, unsigned length)
-{
-    return crc16(data, length);
 }

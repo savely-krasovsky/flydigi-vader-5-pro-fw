@@ -64,12 +64,12 @@ def test_boot(elf, app):
     require(pair.factory.read(IMAGE, "4I") == (BASE, MAPPED, MAPPED, MAPPED+0x6000),
             "Volume roots")
     pair.call("syscfg_tools_init", result=True, budget=300000)
-    pair.call("records_read", 21, BUFFER, 32, result=True, budget=30000)
+    pair.call("syscfg_read", 21, BUFFER, 32, result=True, budget=30000)
     require(pair.factory.load(BUFFER, 5) == b"model", "VM record")
     for cpu in pair.both:
         cpu.responses = None
         cpu.store(BUFFER, b"123456")
-    pair.call("records_write", 102, BUFFER, 6, result=True, budget=150000)
+    pair.call("syscfg_write", 102, BUFFER, 6, result=True, budget=150000)
     require(pair.factory.load(BTIF, 10) == entry(102, b"123456"), "Address programmed through SPI0")
     require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 cycles")
     return pair.results()

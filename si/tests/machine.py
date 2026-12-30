@@ -344,7 +344,7 @@ class Machine:
         start = self.at(function)
         args = [resolve(value, self.image) for value in args]
         if not self.factory:
-            args[:0] = (self.symbols[name] for name in STATE_ARGUMENTS.get(function, ()))
+            args[:0] = (self.at(value) for value in STATE_ARGUMENTS.get(function, ()))
         c.pc = start
         c.set_reg("sp", self.call_stack)
         c.set_reg("rets", RETURN)

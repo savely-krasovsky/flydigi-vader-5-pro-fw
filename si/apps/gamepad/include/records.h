@@ -1,7 +1,7 @@
 #ifndef SI_GAMEPAD_RECORDS_H
 #define SI_GAMEPAD_RECORDS_H
 
-#include "storage/router.h"
+#include "system/syscfg_id.h"
 
 /* Keys in the gamepad's existing VM and configuration files. */
 enum {

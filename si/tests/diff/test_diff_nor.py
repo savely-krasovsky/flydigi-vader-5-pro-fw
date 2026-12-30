@@ -18,9 +18,9 @@ def test_nor(elf, app):
             pair.call("flash_whiten", seed, BUFFER + 1, size, budget=20000)
     for machine in pair.both:
         machine.write(BUFFER, "7I", 1, PARTITION, 0, 0x4000, BASE, MAPPED, LIMIT)
-    pair.call("flash_control", 0x40045601, BUFFER, result=True)
+    pair.call("norflash_ioctl", 0x40045601, BUFFER, result=True)
     for command in (0x40045602, 0, 99, 100, 100, 101, 102, 103, 104, 202, 203, 205):
-        pair.call("flash_control", command, BUFFER, result=True)
+        pair.call("norflash_ioctl", command, BUFFER, result=True)
     for exponent in (-16, -1, 0, 1, 3, 15, 16, 31, 32, 239):
         pair.call("flash_capacity_blocks", exponent & 0xFFFFFFFF, result=True)
     for density in (14, 16, 17, 19, 24, 31, 32, 255):
@@ -28,13 +28,13 @@ def test_nor(elf, app):
             machine.jedec = 0xC84000 | density
             machine.write(STATE, "3I", 0, 0, 0)
         for command in (103, 103, 100):
-            pair.call("flash_control", command, BUFFER, result=True)
+            pair.call("norflash_ioctl", command, BUFFER, result=True)
     for machine in pair.both:
         machine.write(controller("flash.limit"), "I", LIMIT)
         machine.store(BUFFER, bytes(range(256))*4)
         machine.erase_status = 9
     for command in (200, 201, 204):
-        pair.call("flash_control", command, BASE + 5, result=True)
+        pair.call("norflash_ioctl", command, BASE + 5, result=True)
     for offset in (0, BASE - 1, BASE, BASE + 1, LIMIT - 1):
         pair.call("flash_address", offset, result=True)
         pair.call("flash_offset", MAPPED + offset - BASE, result=True)

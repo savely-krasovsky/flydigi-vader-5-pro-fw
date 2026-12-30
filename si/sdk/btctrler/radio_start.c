@@ -14,7 +14,6 @@
 #include "driver/br23.h"
 #include "driver/crc.h"
 #include "driver/delay.h"
-#include "storage/router.h"
 #include "system/syscfg_id.h"
 #include <string.h>
 
@@ -27,8 +26,8 @@ static void radio_restore_offset(void)
     OscillatorRecord record;
     rf.oscillator_offset = 0;
     rf.calibrated = 0;
-    if ((uint8_t)records_read(CFG_BT_FRE_OFFSET, &record, sizeof record) != sizeof record ||
-        record.crc != crc16(&record.offset, sizeof record.offset))
+    if ((uint8_t)syscfg_read(CFG_BT_FRE_OFFSET, &record, sizeof record) != sizeof record ||
+        record.crc != CRC16(&record.offset, sizeof record.offset))
         return;
 
     /* Validation covers both halves, but only the low half enters the
@@ -81,10 +80,10 @@ enum { RECORD_RADIO_TRIM = 93 };
 
 static bool radio_restore_trim(uint8_t *record)
 {
-    if ((uint8_t)records_read(RECORD_RADIO_TRIM, record, sizeof radio_trim) != sizeof radio_trim)
+    if ((uint8_t)syscfg_read(RECORD_RADIO_TRIM, record, sizeof radio_trim) != sizeof radio_trim)
         return false;
     memcpy(&radio_trim, record, sizeof radio_trim);
-    if (radio_trim.crc != crc16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc))
+    if (radio_trim.crc != CRC16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc))
         return false;
     radio_apply_trim();
     return true;
@@ -114,9 +113,9 @@ static void radio_calibrate(uint8_t *record)
     radio_measure_rx_iq();
     radio_analog_start();
     radio_apply_trim();
-    radio_trim.crc = crc16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc);
+    radio_trim.crc = CRC16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc);
     memcpy(record, &radio_trim, sizeof radio_trim);
-    records_write(RECORD_RADIO_TRIM, record, sizeof radio_trim);
+    syscfg_write(RECORD_RADIO_TRIM, record, sizeof radio_trim);
 }
 
 void radio_start(void)

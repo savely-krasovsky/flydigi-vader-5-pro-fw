@@ -180,7 +180,7 @@ class VolumeBoot(boot_model()):
         if retained is not None:
             self.store(VM, retained)
         protected = self.protected_bytes()
-        self.observe_call("records_read", lambda *args: seed_peers(self, *args[:3]))
+        self.observe_call("syscfg_read", lambda *args: seed_peers(self, *args[:3]))
         self.dispatch(retained is not None, VM+4, oscillator_saved=False)
         self.traffic = self.start_host(None, None)
         check_board(self)

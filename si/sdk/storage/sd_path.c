@@ -83,7 +83,7 @@ static int scan_child(uint32_t start, SdEntry *result, const char *name)
     SdEntry entry;
     while (retries > 0) {
         memcpy(&entry, record, sizeof entry);
-        if (crc16(&entry.data_crc, sizeof entry - sizeof entry.header_crc) != entry.header_crc) {
+        if (CRC16(&entry.data_crc, sizeof entry - sizeof entry.header_crc) != entry.header_crc) {
             --retries;
             ++record;
             continue;
@@ -117,7 +117,7 @@ static int find_resource(SdEntry *result, const char *name)
     for (;;) {
         SdEntry entry;
         memcpy(&entry, record, sizeof entry);
-        if (crc16(&entry.data_crc, sizeof entry - sizeof entry.header_crc) != entry.header_crc)
+        if (CRC16(&entry.data_crc, sizeof entry - sizeof entry.header_crc) != entry.header_crc)
             return BAD_HEADER;
         if (!sd_name_compare(entry.name, name)) {
             memcpy(result, &entry, sizeof entry);

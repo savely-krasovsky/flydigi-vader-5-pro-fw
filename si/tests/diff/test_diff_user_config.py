@@ -204,7 +204,7 @@ def startup_trace(cpu):
                         f"{name} before board settings")
         events.append((key, capacity))
 
-    cpu.observe_call("records_read", read)
+    cpu.observe_call("syscfg_read", read)
     for name in ("sd_start", "syscfg_tools_init", "wake_configure"):
         cpu.observe_call(name, lambda *_, name=name: events.append(name))
     for boundary in (PORTS, SLEEP_SOURCE, BOARD_POWER, ADC_SETUP, CONFIGURATION):

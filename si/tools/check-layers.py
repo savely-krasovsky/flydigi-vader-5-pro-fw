@@ -63,6 +63,7 @@ JIELI_HEADERS = {
     "driver/cpu/br23/asm/br23.h",
     "driver/cpu/br23/asm/charge.h",
     "driver/cpu/br23/asm/clock.h",
+    "driver/cpu/br23/asm/crc16.h",
     "driver/cpu/br23/asm/csfr.h",
     "driver/cpu/br23/asm/gpio.h",
     "driver/cpu/br23/asm/power/p33.h",
