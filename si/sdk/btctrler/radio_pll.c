@@ -35,16 +35,15 @@ enum { CARRIER_DC = 0x380 };
 
 void radio_pll_start(void)
 {
-    BT_PLL_BASE = (uintptr_t)radio_config.pll;
+    BT_PLL_BASE = (uintptr_t)rf.pll;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
         unsigned bank = radio_pll_bank(i + RADIO_TUNE_BASE);
         int32_t fraction = pll_fraction[i];
         unsigned divider = pll_integer[i];
         if (fraction < FRACTION_QUARTER || fraction >= FRACTION_HALF + FRACTION_QUARTER) {
-            radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] =
-                PLL_ENABLE | (bank << PLL_BANK_SHIFT);
+            rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = PLL_ENABLE | (bank << PLL_BANK_SHIFT);
         } else {
-            radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] =
+            rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] =
                 PLL_ENABLE | HALF_STEP | (bank << PLL_BANK_SHIFT);
             if (fraction < FRACTION_HALF) {
                 --divider;
@@ -53,9 +52,9 @@ void radio_pll_start(void)
                 fraction -= FRACTION_HALF;
             }
         }
-        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =
+        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =
             divider << DIVIDER_SHIFT | fraction >> FRACTION_DROPPED;
-        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_SETTLE] = SETTLE;
+        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_SETTLE] = SETTLE;
     }
 }
 
@@ -67,12 +66,12 @@ void radio_pll_carrier(void)
     BT_MODEM->tx_dc |= CARRIER_DC << TX_DC_Q_SHIFT;
     BT_MODEM->modulation = 0;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] =
-            radio_pll_bank(i + RADIO_TUNE_BASE) << PLL_BANK_SHIFT;
+        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = radio_pll_bank(i + RADIO_TUNE_BASE)
+                                                          << PLL_BANK_SHIFT;
         int32_t fraction = pll_fraction[i] - PLL_FRACTION(0);
-        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =
+        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =
             pll_integer[i] << DIVIDER_SHIFT | fraction >> FRACTION_DROPPED;
-        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_SETTLE] = SETTLE;
+        rf.pll[i * RADIO_PLL_WORDS + RADIO_PLL_SETTLE] = SETTLE;
     }
 }
 

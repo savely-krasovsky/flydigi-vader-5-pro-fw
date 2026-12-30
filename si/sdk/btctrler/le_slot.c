@@ -73,13 +73,13 @@ static void setup_frame(LeSlot *slot)
     unsigned high = frame->rssi[3];
     unsigned gain = high << 16 | frame->rssi[2];
     radio->configured_gain = (gain >> GAIN_SHIFT) & GAIN_BITS;
-    unsigned level = radio_config.maximum.le;
+    unsigned level = rf.maximum.le;
     if (level >= RADIO_LEVELS)
         level = RADIO_LEVELS - 1;
     radio->configured_power = level;
     frame->tx_power = radio_tx_power(level);
     frame->tx_settings = radio_tx_settings(level);
-    frame->pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
+    frame->pll = RADIO_PLL_CORRECTION(rf.oscillator_offset);
     frame->priority = 1 << 8 | LE_PRIORITY_ADVERTISING;
     frame->priority_status = LE_PRIORITY_ADVERTISING;
     frame->tx_toggle = 0;

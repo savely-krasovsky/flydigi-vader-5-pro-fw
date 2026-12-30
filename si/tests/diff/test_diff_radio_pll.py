@@ -12,7 +12,7 @@ from test_diff_storage import WINDOWS, StoragePair
 MODEM, ANALOG, BASE = 0x1CFC00, 0x1E1900, 0x1CFC88
 AGC, GAIN_PROGRAM = 0x1CFD80, at("gain_program")
 TRIM = at("radio_trim")
-PLL = at("radio_config", "pll")
+PLL = at("rf", "pll")
 PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+124, 4), BASE,
          0x1CFC48, 0x1CFC98, 0x1CFC9C, 0x1CFCA0, 0x1E0010, 0x1F1800, 0x1C0000,
          0x1CFC40, 0x1CFC50, 0x1CFC78, 0x1CFC7C, 0x1E5008, *range(AGC, AGC+32, 4))
@@ -37,7 +37,7 @@ class RadioHardware:
     def lock_status(self):
         bank = self.regs[ANALOG+44] >> 22 & 127
         frequency = self.regs[ANALOG+48] & 255
-        first, = self.read(at("radio_config", "first_bank"), "B")
+        first, = self.read(at("rf", "first_bank"), "B")
         if first == 255:
             sample = len(self.probes) % 3
             self.probes.append(bank)
@@ -129,7 +129,7 @@ def test_radio_pll(elf, app):
         limits = bytes(sorted(rng.sample(range(50, 220), 31)))+bytes([rng.randrange(32)])
         registers = {address: rng.getrandbits(32) for address in PORTS}
         for cpu in pair.both:
-            cpu.store(at("radio_config", "bank_limit"), limits)
+            cpu.store(at("rf", "bank_limit"), limits)
             cpu.store(TRIM, trim)
             cpu.regs.update(registers)
         pair.call("radio_apply_trim")
@@ -169,7 +169,7 @@ def test_analog(elf, app):
                 settings = bytes((ldo, bias))+rng.randbytes(3)
                 registers = {address: rng.getrandbits(32) for address in PORTS}
                 for cpu in pair.both:
-                    cpu.store(at("radio_config", "ldo"), settings)
+                    cpu.store(at("rf", "ldo"), settings)
                     cpu.regs.update(registers)
                 pair.call("radio_modem_start")
                 divider = 0x36000000 | int.from_bytes(settings[2:], "little")
@@ -205,8 +205,8 @@ def test_scan(elf, app):
                 cpu.probes.clear()
                 cpu.bank_steps.clear()
                 cpu.slope = slope
-                cpu.write(at("radio_config", "cycles_per_us"), "B", slope or 0)
-                cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
+                cpu.write(at("rf", "cycles_per_us"), "B", slope or 0)
+                cpu.store(at("rf", "bank_limit"), b"\xff"*32)
                 cpu.records[110] = bytes(6)
                 cpu.records[93] = bytes(20)
             pair.call("radio_start", budget=400000)
@@ -228,9 +228,9 @@ def test_scan(elf, app):
                 limits = [122] + [168]*30
             else:
                 limits = [75+i*slope for i in range(31)]
-            require(factory.load(at("radio_config", "bank_limit"), 31) == bytes(limits),
+            require(factory.load(at("rf", "bank_limit"), 31) == bytes(limits),
                     "Measured PLL thresholds")
-            first, = factory.read(at("radio_config", "first_bank"), "B")
+            first, = factory.read(at("rf", "first_bank"), "B")
             require(first == (group or 0)*16 + 15, "First bank with a lock transition")
     return pair.results()
 
@@ -252,9 +252,9 @@ def test_start(elf, app):
                 cpu.regs.update(settings)
                 cpu.power_accesses.clear()
                 cpu.write(oscillator_caps(cpu), "BB", left, right)
-                cpu.write(at("radio_config", "cycles_per_us"), "B", 1)
-                cpu.write(at("radio_config", "tx_rx_status"), "B", status)
-                cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
+                cpu.write(at("rf", "cycles_per_us"), "B", 1)
+                cpu.write(at("rf", "tx_rx_status"), "B", status)
+                cpu.store(at("rf", "bank_limit"), b"\xff"*32)
                 for key, length in ((93, 20), (110, 6)):
                     body = bytes(range(1, length-1))
                     cpu.records[key] = crc_hqx(body, 0).to_bytes(2, "little")+body

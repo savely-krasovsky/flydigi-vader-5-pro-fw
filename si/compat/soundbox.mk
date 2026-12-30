@@ -59,9 +59,8 @@ $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c
 	cd $(DRIVER_OUT) && $(BOARD_CC) -Werror -flto -fno-common -ffunction-sections -fdata-sections \
 	    -I$(abspath $(APP))/include $(BR23_CPU) $(BR23_OBJECT)
 
-# Keep setup_arch as well as the early RF callback. LTO with the release
-# logger removes the build date and leaves only the RF setter from RF.o.
-CAP_REGISTRATION := __initcall_app_chip_set_osc_cap
+# Keep the BR23 setup, its early oscillator callback and the three RF setters.
+SETUP_EXPORTS := -u __initcall_app_chip_set_osc_cap -u bt_set_osc_cap -u bt_max_pwr_set -u bt_pll_para
 $(DRIVER_OUT)/br23_setup.o: compat/br23_setup.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
 $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
@@ -74,10 +73,15 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
 	$(BIN)ar p "$(SDK_PATH)/include_lib/liba/br23/btctrler.a" RF.o > $(@D)/RF.bc
 	@echo "d248abeeb6eb40f1a6651efb6e7715c57a505d7b2f5625521fd3eef39ba46585  $(@D)/RF.bc" | sha256sum -c -
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf -u $(CAP_REGISTRATION) -e setup_arch \
+	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf $(SETUP_EXPORTS) -e setup_arch \
 	    -o $(@D)/setup.elf $(@D)/setup.bc $(@D)/RF.bc $(@D)/debug.o \
 	    $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
-	$(BIN)ld -r -S --gc-sections -u setup_arch -u $(CAP_REGISTRATION) -o $@ $(@D)/setup.lto.o
+	$(BIN)ld -r --gc-sections -u setup_arch $(SETUP_EXPORTS) -o $@ $(@D)/setup.lto.o
+
+# Leave the installed controller archive intact when substituting RF.o.
+$(DRIVER_OUT)/btctrler.a: $(BT_ROOT)/btctrler.a $(DRIVER_OUT)/.patched
+	install -m644 $< $@
+	$(BIN)ar d $@ rf.o
 
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
@@ -95,11 +99,12 @@ SETUP_SERVICES := $(filter-out $(DRIVER_OUT)/setup.o,$(DRIVER_PLATFORM)) $(START
 $(DRIVER_OUT)/setup.o: $(SETUP_SERVICES)
 DRIVER_SUPPORT := $(subst $(OUT)/sdk/lib/debug.o,$(DRIVER_OUT)/debug.o,$(SDK_OBJECTS)) \
                   $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
+$(DRIVER_OUT)/si.elf: private BT_LIBS := $(BT_ROOT)/btstack.a $(DRIVER_OUT)/btctrler.a
 $(DRIVER_OUT)/si.elf: private PLATFORM_LIB := $(DRIVER_PLATFORM)
 $(DRIVER_OUT)/si.elf: private SUPPORT_LIB := $(DRIVER_SUPPORT)
-$(DRIVER_OUT)/si.elf: private VENDOR_LIBS += $(BR23_SYSTEM) --defsym=rf=radio_config
+$(DRIVER_OUT)/si.elf: private VENDOR_LIBS += $(BR23_SYSTEM)
 $(DRIVER_OUT)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB) $(SUPPORT_LIB),$(LINK_INPUTS)) \
-                       $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) $(BR23_SYSTEM) compat/soundbox.mk
+                       $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) $(BR23_SYSTEM) $(DRIVER_OUT)/btctrler.a compat/soundbox.mk
 	$(call link,$(APP_OBJECTS))
 
 DRIVER_IMAGE := $(addprefix $(DRIVER_OUT)/si.,elf bin layout.json)

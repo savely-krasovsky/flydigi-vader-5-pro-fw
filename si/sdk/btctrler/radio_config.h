@@ -54,7 +54,10 @@ typedef struct {
 _Static_assert(sizeof(OscillatorRecord) == 6 && offsetof(OscillatorRecord, offset) == 2,
                "Radio oscillator record");
 
-extern RadioConfig radio_config;
+extern RadioConfig rf;
+
+void bt_max_pwr_set(uint8_t power, uint8_t page, uint8_t inquiry, uint8_t le);
+void bt_pll_para(uint32_t osc, uint32_t sys, uint8_t low_power, uint8_t xosc);
 
 /* Q20 frequency correction relative to the 24 MHz crystal. Shift
  * in unsigned arithmetic before the signed division. */

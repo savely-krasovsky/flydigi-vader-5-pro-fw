@@ -350,7 +350,7 @@ def check_calibration(pair, link):
     for interrupted, delta in ((False, 27), (True, -27)):
         correction = delta.to_bytes(4, "little", signed=True)
         for cpu in pair.both:
-            cpu.write(at("radio_config", "oscillator_offset"), "hB", 0, 0)
+            cpu.write(at("rf", "oscillator_offset"), "hB", 0, 0)
             cpu.regs[TRIM] = 27 << 13
 
             def persist(key, src, size, _, cpu=cpu):
@@ -365,7 +365,7 @@ def check_calibration(pair, link):
         require(pop(pair, link) == bytes([252, 1, 126, 99]), "Accept correction")
         for cpu in pair.both:
             require(cpu.read(VENDOR, "B") == (1,), "Pending trim")
-            require(cpu.read(at("radio_config", "oscillator_offset"), "h") == (delta,),
+            require(cpu.read(at("rf", "oscillator_offset"), "h") == (delta,),
                     "Signed trim adjustment")
 
             # A synthetic status change during the trim report cancels
@@ -423,7 +423,7 @@ def test_vendor(elf, app):
     check_calibration(pair, link)
     for calibrated in (0, 1):
         for cpu in pair.both:
-            cpu.write(at("radio_config", "calibrated"), "B", calibrated)
+            cpu.write(at("rf", "calibrated"), "B", calibrated)
         receive(pair, bytes([252, 99, 27, 0, 0, 0]))
         pop(pair, link)
         receive(pair, bytes([252, 105]))

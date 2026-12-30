@@ -82,8 +82,8 @@ def test_controller_task(elf, app):
     for cpu in pair.both:
         cpu.request_ready()
         cpu.records[93], cpu.records[110] = bytes(20), bytes(6)
-        cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
-        cpu.write(at("radio_config", "cycles_per_us"), "B", 1)
+        cpu.store(at("rf", "bank_limit"), b"\xff"*32)
+        cpu.write(at("rf", "cycles_per_us"), "B", 1)
     pair.check("Controller readiness request")
     messages = [(0x400008, b""), (0x40000a, b""),
                 (0xff, struct.pack("<15I", *range(15))),

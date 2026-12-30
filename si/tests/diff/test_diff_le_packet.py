@@ -143,7 +143,7 @@ def test_calibration(elf, app):
     record = pack("<H", crc_hqx(data, 0)) + data
     for calibrated in (0, 1):
         for cpu in pair.both:
-            cpu.write(at("radio_config", "oscillator_offset"), "hB", -100, calibrated)
+            cpu.write(at("rf", "oscillator_offset"), "hB", -100, calibrated)
         events = receive(pair, link, b"\x40")
         require(events == [(4, bytes.fromhex("fe020101"))], "Calibration status event")
         reply(pair, bytes((0x41, 255*calibrated, 255*calibrated, 6)))
@@ -155,10 +155,10 @@ def test_calibration(elf, app):
                 continue
             require(events == ([("write", 110, record)] if save else []), "Saved offset order")
             reply(pair, b"\x50")
-        require(pair.factory.read(at("radio_config", "oscillator_offset"), "h") ==
+        require(pair.factory.read(at("rf", "oscillator_offset"), "h") ==
                 (-100 if calibrated else -66,), "Offset adjustment")
     for cpu in pair.both:
-        cpu.write(at("radio_config", "oscillator_offset"), "hB", -100, 0)
+        cpu.write(at("rf", "oscillator_offset"), "hB", -100, 0)
         cpu.hook("radio_calibrated", cpu.sample_calibration)
         cpu.hook("radio_adjust_offset", cpu.record_adjustment)
     events = receive(pair, link, pack("<BIB", 0x49, 0x89ABCDEF, 0))

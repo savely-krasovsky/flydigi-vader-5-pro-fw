@@ -219,7 +219,7 @@ def boot_model():
                     "Main selection callback")
             # The measured trim in VM 93 can survive a restart while
             # the oscillator offset in the second btif slot (110) is absent.
-            require(self.read(at("radio_config", "oscillator_offset"), "hB") ==
+            require(self.read(at("rf", "oscillator_offset"), "hB") ==
                     (0, oscillator_saved), "Oscillator calibration")
             if has_trim:
                 require(not self.captures and not self.readings, "Unnecessary RF calibration")
@@ -323,7 +323,7 @@ def boot_pointers(symbols):
 def state_differences(original, rebuilt, pointers):
     differences = {}
     for start, length in ((CONTROLLER, 6000), *variables(
-            "mapping", "radio_config", "dongle_app", "idle_app", "main_rx", "main_tx",
+            "mapping", "rf", "dongle_app", "idle_app", "main_rx", "main_tx",
             "classic_exchange", "le_controller",
             # The controller's workers and what the linker puts after them.
             "controller_workers", "hci_info", "advertising", "le_suggested_tx_octets",

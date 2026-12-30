@@ -98,7 +98,7 @@ RadioFrame *radio_frame_alloc(void)
         frame->acl_priority = 0x1414;
         frame->esco_priority = 0x1d1d;
         frame->buffer_control = 0x206c;
-        frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
+        frame->primary.pll = RADIO_PLL_CORRECTION(rf.oscillator_offset);
         radio_gain(frame, false, RADIO_MAX_GAIN);
         radio_frame_power(frame, RADIO_FULL_POWER);
         local_irq_enable();
@@ -110,7 +110,7 @@ RadioFrame *radio_frame_alloc(void)
 
 void radio_frame_calibrate(RadioFrame *frame)
 {
-    frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
+    frame->primary.pll = RADIO_PLL_CORRECTION(rf.oscillator_offset);
 }
 
 void radio_frame_edr(RadioFrame *frame, uint8_t enable)
@@ -160,7 +160,7 @@ unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
         link->power = RADIO_LEVELS - 1;
         result = POWER_AT_MAXIMUM;
     }
-    int limit = radio_config.maximum.classic;
+    int limit = rf.maximum.classic;
     if (link->power >= limit) {
         link->power = (int8_t)limit;
         result = POWER_AT_MAXIMUM;

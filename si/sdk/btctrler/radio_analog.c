@@ -36,8 +36,7 @@ void radio_modem_start(void)
     BT_MODEM->rx_iq = 0x10640080;
     BT_MODEM->rx_control = 0;
     BT_MODEM->tx_control = 0;
-    BT_MODEM->divider = 0x36000000 | radio_config.divider_21 | (radio_config.divider_40 << 8) |
-                        (radio_config.divider_50 << 16);
+    BT_MODEM->divider = 0x36000000 | rf.divider_21 | (rf.divider_40 << 8) | (rf.divider_50 << 16);
     BT_MODEM->filter = 0x7c6da040;
     BT_MODEM->gain = 0x0205c820;
 }
@@ -65,8 +64,8 @@ void radio_analog_start(void)
     WIRELESS_ANALOG[6] = 0x1ffff4e0;
     WIRELESS_ANALOG[7] = 0;
     unsigned previous = WIRELESS_ANALOG[ANALOG_POWER];
-    unsigned ldo = 1u | ((radio_config.ldo & 3) << ANALOG_LDO_SHIFT);
-    unsigned bias = 0x331d5000u | ((radio_config.bias & 31) << ANALOG_BIAS_SHIFT);
+    unsigned ldo = 1u | ((rf.ldo & 3) << ANALOG_LDO_SHIFT);
+    unsigned bias = 0x331d5000u | ((rf.bias & 31) << ANALOG_BIAS_SHIFT);
     WIRELESS_ANALOG[ANALOG_POWER] = ldo | bias;
     if (previous & (1 << 26))
         WIRELESS_ANALOG[ANALOG_POWER] |= 1 << 26;

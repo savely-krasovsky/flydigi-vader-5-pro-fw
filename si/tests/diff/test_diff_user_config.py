@@ -19,7 +19,7 @@ RANDOM = 0x1E3B00
 BT, WINDOW = at("bluetooth_settings"), at("sniff_window")
 SETTINGS, TEST = controller("settings"), controller("test_address")
 WINDOWS = ((BT, size("BluetoothSettings")), (WINDOW, size("SniffWindow")), (SETTINGS, 32),
-           (TEST, 6), (at("radio_config"), 32), (at("baseband"), size("Baseband")),
+           (TEST, 6), (at("rf"), 32), (at("baseband"), size("Baseband")),
            (at("classic_rx_resumed"), size("classic_rx_resumed")))
 
 

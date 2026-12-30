@@ -71,7 +71,7 @@ def test_exchange(elf, app):
     pending = list(pair.factory.read(clocks, "III"))
     for index, offset in enumerate((-200, 0, 200)):
         for cpu in pair.both:
-            cpu.write(at("radio_config", "oscillator_offset"), "h", offset)
+            cpu.write(at("rf", "oscillator_offset"), "h", offset)
         frame = pair.call("radio_frame_alloc", result=True)
         require(frame == FRAMES+index*size("RadioFrame"), "Frame reservation")
         pending[index] = 0
@@ -221,7 +221,7 @@ def test_link_control(elf, app):
             key = rng.randbytes(16)
             for cpu in pair.both:
                 cpu.store(LINK+i, key)
-                cpu.write(at("radio_config", "oscillator_offset"), "h", -2048+i*273)
+                cpu.write(at("rf", "oscillator_offset"), "h", -2048+i*273)
             pair.call("radio_frame_calibrate", frame)
             pair.call("radio_frame_key", frame, LINK+i)
             require(pair.factory.load(frame + field("RadioFrame.key"), 16) == key,

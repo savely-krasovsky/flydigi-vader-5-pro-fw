@@ -50,7 +50,7 @@ void radio_start_inquiry(const uint8_t *lap, int milliseconds, uint8_t limit)
         radio_frame_release(frame);
         return;
     }
-    radio_frame_power(frame, radio_config.maximum.inquiry);
+    radio_frame_power(frame, rf.maximum.inquiry);
     memset(inquiry->history, 0, sizeof inquiry->history);
     inquiry->received = 0;
     uint8_t address[6] = {lap[0], lap[1], lap[2], 0, 0, 0};

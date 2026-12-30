@@ -25,18 +25,18 @@ static void radio_restore_offset(void)
 {
     enum { LIMIT = 200 };
     OscillatorRecord record;
-    radio_config.oscillator_offset = 0;
-    radio_config.calibrated = 0;
+    rf.oscillator_offset = 0;
+    rf.calibrated = 0;
     if ((uint8_t)records_read(CFG_BT_FRE_OFFSET, &record, sizeof record) != sizeof record ||
         record.crc != crc16(&record.offset, sizeof record.offset))
         return;
 
     /* Validation covers both halves, but only the low half enters the
      * range check. An out-of-range value still marks the radio calibrated. */
-    radio_config.oscillator_offset = (int16_t)record.offset;
-    radio_config.calibrated = 1;
-    if (radio_config.oscillator_offset < -LIMIT || radio_config.oscillator_offset > LIMIT)
-        radio_config.oscillator_offset = 0;
+    rf.oscillator_offset = (int16_t)record.offset;
+    rf.calibrated = 1;
+    if (rf.oscillator_offset < -LIMIT || rf.oscillator_offset > LIMIT)
+        rf.oscillator_offset = 0;
 }
 
 /* The channel that the radio is calibrated on. */
@@ -48,15 +48,15 @@ static void radio_prepare(void)
     CLOCK_CONTROL1 &= ~(3u << 14);
     CLOCK_CONTROL1 &= ~(3u << 18);
     CLOCK_CONTROL1 &= ~(3u << 20);
-    delay(10 * radio_config.cycles_per_us);
+    delay(10 * rf.cycles_per_us);
     BT_CLOCK_CONTROL |= 0x80;
     BT_CLOCK_CONTROL = (BT_CLOCK_CONTROL & ~(31u << 16)) | (12u << 16);
-    delay(10 * radio_config.cycles_per_us);
+    delay(10 * rf.cycles_per_us);
     BT_CLOCK_CONTROL |= 1;
-    delay(10 * radio_config.cycles_per_us);
+    delay(10 * rf.cycles_per_us);
     BT_COMMON_CONTROL |= 1 << 10;
     BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
-    delay(10 * radio_config.cycles_per_us);
+    delay(10 * rf.cycles_per_us);
     BT_COMMON_CONTROL = 0xffff;
     BT_COMMON_CONTROL &= ~0x302u;
     BT_CLOCK_ENABLE = 15;
@@ -71,7 +71,7 @@ static void radio_prepare(void)
     WIRELESS_ANALOG[ANALOG_TUNE] = 0x019c0377;
     WIRELESS_ANALOG[13] = 0x255555;
     WIRELESS_ANALOG[ANALOG_DETECTOR] |= 0x20;
-    delay(150 * radio_config.cycles_per_us);
+    delay(150 * rf.cycles_per_us);
     WIRELESS_ANALOG[ANALOG_DETECTOR] |= DETECTOR_ENABLE;
     radio_restore_offset();
 }
@@ -95,11 +95,11 @@ static void radio_run(void)
     WIRELESS_ANALOG[ANALOG_BANK] &= ~(1u << 10);
     radio_analog_enable(true);
     radio_pll_start();
-    radio_gain_start(radio_config.cap_l, radio_config.cap_r);
+    radio_gain_start(rf.cap_l, rf.cap_r);
     BT_RADIO_CONTROL &= ~RADIO_SETUP;
     BT_CONTROL |= CONTROL_UPDATE | CONTROL_BIT_30;
-    delay(10 * radio_config.cycles_per_us);
-    if (radio_config.tx_rx_status) {
+    delay(10 * rf.cycles_per_us);
+    if (rf.tx_rx_status) {
         BT_CLOCK_CONTROL |= 8;
         BT_CLOCK_CONTROL |= 16;
         GPIO_A->direction &= ~0x600u;

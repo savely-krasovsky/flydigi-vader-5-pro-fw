@@ -123,7 +123,7 @@ void le_adv_timeout(LeSlot *slot)
 
 void le_update_compensation(LeSlot *slot)
 {
-    slot->radio->frame.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
+    slot->radio->frame.pll = RADIO_PLL_CORRECTION(rf.oscillator_offset);
 }
 
 void le_prepare_rx(LeRadio *radio, const struct LeReceive *packet, unsigned bank)

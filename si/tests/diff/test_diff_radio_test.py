@@ -45,7 +45,7 @@ def setup(elf, app):
         cpu.write(LINK + field("RadioLink.tx[0]"), "I", TX)
         cpu.write(LINK + field("RadioLink.test"), "I", TEST)
         cpu.write(CONFIG, "H", 9)
-        cpu.store(at("radio_config", "bank_limit"), bytes(range(0, 248, 8))+b"\x16")
+        cpu.store(at("rf", "bank_limit"), bytes(range(0, 248, 8))+b"\x16")
     return pair
 
 

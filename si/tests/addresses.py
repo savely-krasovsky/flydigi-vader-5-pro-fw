@@ -30,7 +30,7 @@ from zlib import crc32
 from elftools.elf.elffile import ELFFile
 
 from factory_state import VARIABLES
-from sdk.soundbox import driver_storage
+from sdk.soundbox import RF, driver_storage
 
 SCALARS = {"DW_TAG_base_type", "DW_TAG_enumeration_type"}
 QUALIFIERS = {"DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_restrict_type"}
@@ -64,6 +64,7 @@ FACTORY_NAMES = {
     "port_wkup_irq_fun": "bus_port_irq",
     "power_wakeup_index_enable": "wake_enable",
     "request_irq": "interrupt_register",
+    "rf": "radio_config",
     "spi_clear_pending": "spi_ack",
     "spi_dma_set_addr_for_isr": "spi_dma",
     "spi_get_info_id": "spi_index",
@@ -224,7 +225,15 @@ class Image:
 
     @cached_property
     def layout(self):
-        return json.loads(self.path.with_suffix(".layout.json").read_text())
+        layout = json.loads(self.path.with_suffix(".layout.json").read_text())
+        if self.is_reference:
+            # A discarded AC63 object also describes rf. The factory table
+            # is the variable named radio_config in the tagged ELF.
+            variables = layout["variables"]
+            for current, original in FACTORY_NAMES.items():
+                if original in variables:
+                    variables[current] = variables[original]
+        return layout
 
     @cached_property
     def is_reference(self):
@@ -370,6 +379,8 @@ class Image:
 
     def storage(self, symbol, path):
         """The actual variable and field in this build of the SDK."""
+        if path and symbol == "rf" and self.layout["variables"][symbol][1].startswith("common_rf_param"):
+            return symbol, RF.get(path, path)
         if path and symbol not in self.symbols and not self.is_reference:
             return driver_storage(symbol, path, self.objects)
         return symbol, path

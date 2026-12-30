@@ -25,6 +25,21 @@ COUNTERS = {
     "full_samples": "charge_full_detect_pre.charge_full_cnt",
     "full_retry": "charge_full_detect_pre.charge_no_full_cnt",
 }
+RF = {
+    "ldo": "ldos",
+    "bias": "hcs12v",
+    "divider_21": "fdv21",
+    "divider_40": "fdv40",
+    "divider_50": "fdv50",
+    "pll_parameter": "pll_para",
+    "cycles_per_us": "delay_sys",
+    "oscillator_offset": "osc_offset",
+    "calibrated": "osc_offset_flag",
+    "tx_rx_status": "rxtx_status",
+    "bank_limit": "bta_pll_bank_limit",
+    "first_bank": "bta_pll_bank_limit[31]",
+    "pll": "pll_config_tab",
+}
 
 
 def driver_storage(symbol, path, objects):

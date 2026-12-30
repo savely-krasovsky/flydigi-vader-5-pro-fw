@@ -29,9 +29,9 @@ enum { DETECTOR_OFF_US = 5, DETECTOR_SETTLE_US = 60 };
 #define PLL_MEASURE(result)                                                                        \
     do {                                                                                           \
         WIRELESS_ANALOG[ANALOG_DETECTOR] &= ~DETECTOR_ENABLE;                                      \
-        delay(DETECTOR_OFF_US * radio_config.cycles_per_us);                                       \
+        delay(DETECTOR_OFF_US * rf.cycles_per_us);                                                 \
         WIRELESS_ANALOG[ANALOG_DETECTOR] |= DETECTOR_ENABLE;                                       \
-        delay(DETECTOR_SETTLE_US * radio_config.cycles_per_us);                                    \
+        delay(DETECTOR_SETTLE_US * rf.cycles_per_us);                                              \
         unsigned status = WIRELESS_ANALOG[ANALOG_LOCK];                                            \
         status |= WIRELESS_ANALOG[ANALOG_LOCK];                                                    \
         status |= WIRELESS_ANALOG[ANALOG_LOCK];                                                    \
@@ -75,11 +75,11 @@ static uint8_t first_bank(void)
 
 static void measure_banks(void)
 {
-    uint8_t *limit = radio_config.bank_limit;
+    uint8_t *limit = rf.bank_limit;
     uint8_t previous = MIN_FREQUENCY, upper, lower = MIN_FREQUENCY;
-    radio_config.first_bank = first_bank();
+    rf.first_bank = first_bank();
     for (unsigned i = 0; i < RADIO_BANK_LIMITS; ++i) {
-        uint8_t selected = radio_config.first_bank - i;
+        uint8_t selected = rf.first_bank - i;
         PLL_SELECT(selected);
         ANALOG_DEBUG("PLL bank %u index %u", selected, i);
         upper = lower;

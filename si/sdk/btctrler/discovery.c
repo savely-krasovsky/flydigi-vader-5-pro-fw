@@ -120,7 +120,7 @@ static void start_page(uint8_t repetition, uint32_t peer_offset, uint16_t timeou
         radio_frame_release(frame);
         return;
     }
-    radio_frame_power(frame, radio_config.maximum.page);
+    radio_frame_power(frame, rf.maximum.page);
     frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(page->fhs);
     frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(page->fhs);
     radio_rx_pointer(frame, 0, page->fhs);

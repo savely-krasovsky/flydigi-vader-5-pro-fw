@@ -16,7 +16,7 @@ IDLE = bytes.fromhex("fe 02 0000")
 
 # The variables of both controllers follow each other. The core has too few
 # memory regions to watch each of them on its own.
-STATE = at("radio_config"), at("msbc_sequence") + 4 - at("radio_config")
+STATE = at("rf"), at("msbc_sequence") + 4 - at("rf")
 
 
 def connected(elf, app, port=DiscoveryPort, *, reserved_frames=0):

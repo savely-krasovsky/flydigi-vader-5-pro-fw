@@ -157,8 +157,8 @@ def test_radio_measure(elf, app):
         for cpu in pair.both:
             # The samples and the trim record must not depend on earlier calls.
             cpu.store(cpu.call_stack-1024, b"\xa5"*1024)
-            cpu.write(at("radio_config", "cycles_per_us"), "B", 1)
-            cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
+            cpu.write(at("rf", "cycles_per_us"), "B", 1)
+            cpu.store(at("rf", "bank_limit"), b"\xff"*32)
             cpu.records[110] = bytes(6)
             cpu.records[93] = b"\xff"*20
             cpu.missing = i & 1

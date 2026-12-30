@@ -8,7 +8,7 @@ from records import Records
 from storage import Storage
 from test_diff_kernel import KernelPair
 
-CONFIG = at("radio_config")
+CONFIG = at("rf")
 
 
 class Calibration(Records, Storage):
@@ -27,7 +27,7 @@ class Calibration(Records, Storage):
         if not self.reading_offset:
             return super().run(count)
         ran = super().run(1)
-        state = self.read(at("radio_config", "oscillator_offset"), "hB")
+        state = self.read(at("rf", "oscillator_offset"), "hB")
         if not self.offset_updates or state != self.offset_updates[-1]:
             self.offset_updates.append(state)
         return ran
@@ -57,7 +57,7 @@ def test_radio(elf, app):
     pair.call("bt_set_osc_cap", 4, 4, stage="radio_set_fixed_power")
     pair.call("radio_set_max_power")
     for cpu in pair.both:
-        cpu.store(at("radio_config", "bank_limit"), bytes(range(0, 248, 8))+b"\x16")
+        cpu.store(at("rf", "bank_limit"), bytes(range(0, 248, 8))+b"\x16")
     for n in (*range(256), 0xFFFFFFFF):
         pair.call("radio_pll_bank", n, result=True)
         if n <= 11 or n >= 255:
@@ -76,8 +76,8 @@ def test_radio(elf, app):
                 cpu.offset_updates = []
                 cpu.records[110] = record
                 cpu.records[93] = bytes(20)
-                cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
-                cpu.write(at("radio_config", "oscillator_offset"), "hB", 432, 3)
+                cpu.store(at("rf", "bank_limit"), b"\xff"*32)
+                cpu.write(at("rf", "oscillator_offset"), "hB", 432, 3)
             pair.call("radio_start", budget=400000)
             require(factory.events == [("read", 110, 6), ("read", 93, 20)], "Calibration records")
             valid = size == 6 and not mismatch
@@ -93,7 +93,7 @@ def test_radio(elf, app):
             for cpu in pair.both:
                 require(cpu.offset_updates == updates,
                         f"Oscillator restore: {cpu.offset_updates} != {updates}")
-            state = factory.read(at("radio_config", "oscillator_offset"), "hB")
+            state = factory.read(at("rf", "oscillator_offset"), "hB")
             require(state == (expected, int(valid)), "Offset and flag")
             pair.call("radio_calibrated", result=True)
             for delta in (1, -3, 32767, -32768):
@@ -102,7 +102,7 @@ def test_radio(elf, app):
                 if valid:
                     require(not factory.events, "Stored calibration changed")
                 else:
-                    correction, = factory.read(at("radio_config", "oscillator_offset"), "h")
+                    correction, = factory.read(at("rf", "oscillator_offset"), "h")
                     data = correction.to_bytes(4, "little", signed=True)
                     value = crc_hqx(data, 0).to_bytes(2, "little")+data
                     require(factory.events == [("write", 110, value)], "Signed calibration record")

@@ -36,7 +36,7 @@ def transmit_bits(data, offset):
 
 def oscillator_caps(cpu):
     """The reference tag called the two capacitor settings Classic and LE power."""
-    return cpu.image.address("radio_config", "classic_power" if cpu.factory else "cap_l")
+    return cpu.image.address("rf", "classic_power" if cpu.factory else "cap_l")
 
 
 def radio_value(cpu, address, value):

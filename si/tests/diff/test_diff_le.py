@@ -931,7 +931,7 @@ def test_commands(elf, app):
 
 def test_timing(elf, app):
     rng = random.Random(0x1E19754)
-    pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 64), *variables("radio_config")), LePort)
+    pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 64), *variables("rf")), LePort)
     for i in range(2):
         slot = at("le_controller", f"exchange.slots[{i}]")
         radio = at("le_controller", f"exchange.radios[{i}]")
@@ -1006,7 +1006,7 @@ def test_timing(elf, app):
             pair.call("le_set_mode", slot, mode, mode & 1, mode * 27)
         for offset in (-32768, -200, -1, 0, 1, 200, 32767):
             for cpu in pair.both:
-                cpu.write(at("radio_config", "oscillator_offset"), "h", offset)
+                cpu.write(at("rf", "oscillator_offset"), "h", offset)
             pair.call("le_update_compensation", slot)
         for bank in (0, 1, 2):
             pair.call("le_prepare_rx", radio, RX_POOL+48+bank*300, bank)
@@ -1097,7 +1097,7 @@ class RadioPair(LePair):
 
 
 def radio_pair(elf, app, model=LePort, *, pair_type=RadioPair):
-    windows = (*DMA, *POOL_WINDOWS, *variables("power", "radio_config"), (ACTIVE_SLOTS, 4), *HEAP)
+    windows = (*DMA, *POOL_WINDOWS, *variables("power", "rf"), (ACTIVE_SLOTS, 4), *HEAP)
     pair = pair_type(elf, app, windows, model)
     check_transport(pair)
     bind_workers(pair)
@@ -1160,8 +1160,8 @@ def test_slots(elf, app):
     check_dma_capacity(pair)
     for power, state, substate in ((0, 1, 1), (4, 3, 1), (9, 1, 0), (15, 6, 1), (4, 3, 2)):
         for cpu in pair.both:
-            cpu.write(at("radio_config"), "H", power << 12)
-            cpu.write(at("radio_config", "oscillator_offset"), "h", 200 - 25*power)
+            cpu.write(at("rf"), "H", power << 12)
+            cpu.write(at("rf", "oscillator_offset"), "h", 200 - 25*power)
         first, second = (pair.call("le_slot_open", result=True, budget=20000)
                          for _ in range(2))
         require((first, second) == (SLOTS, SECOND_SLOT), "Both radio slots allocated")
