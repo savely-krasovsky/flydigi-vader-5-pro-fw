@@ -15,7 +15,7 @@ from tools.relocations import LONG_JUMP_23M2, destination
 CALLS_FLASH = {
     "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
     "mmu_extend", "vmalloc_", "mmu_trim", "vfree_", "nor_enter", "vQueueDelete",
-    "scheduler_start", "shutdown_power_off", "stack_switch", "xTaskCreate",
+    "vTaskStartScheduler", "shutdown_power_off", "stack_switch", "xTaskCreate",
     "os_current_task", "task_release",
 }
 
@@ -145,7 +145,7 @@ def test_reset_ranges(elf, subtests):
     first, last = symbols["__ram_code_end"], symbols["__ram_size"]
     bss = symbols["__bss_start"]
     assert first < last <= symbols["stack_magic"] < symbols["boot_info"] < bss
-    for name in ("running_tasks", "ready_mask", "scheduler_ticks", "selected_tasks",
+    for name in ("CurrentTCB", "ready_mask", "scheduler_ticks", "highCurrentTCB",
                  "idle_task", "sniff_window", "board", "firmware_revision", "events",
                  "bluetooth_settings", "mapping", "patterns", "le_suggested_tx_octets",
                  "le_suggested_tx_time", "le_initial_tx_octets", "le_initial_tx_time",

@@ -5,18 +5,23 @@
 #include "driver/power.h"
 #include "kernel/idle.h"
 #include "kernel/interrupt.h"
-#include "kernel/scheduler_port.h"
-#include "kernel/scheduler_state.h"
+#include "kernel/scheduler.h"
 #include "system/generic/jiffies.h"
 
+/* The run-time counter starts with the tasks. Board jiffies start at ten. */
 volatile uint32_t os_ticks;
+
+void vMainConfigureTimerForRunTimeStats(void)
+{
+    os_ticks = 0;
+}
 
 INTERRUPT void tick_irq(void)
 {
     jiffies++;
     TICK_CON |= TICK_CLEAR;
     os_ticks++;
-    if (scheduler_tick())
+    if (xTaskIncrementTick())
         vPortYield();
 }
 
@@ -52,7 +57,7 @@ void tick_resume(void *context, uint32_t usec)
     (void)context;
     if (usec != POWER_FOREVER) {
         uint32_t elapsed = usec / TICK_US;
-        idle_advance(elapsed);
+        vTaskStepTick(elapsed);
         jiffies += elapsed;
         /* The first value is lost. The product wraps at 32 bits before the
          * division. */

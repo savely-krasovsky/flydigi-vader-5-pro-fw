@@ -71,8 +71,9 @@ PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_e
                 storage/file.c storage/vfs.c storage/sd_mount.c storage/sd_path.c storage/sdfile.c)
 # These files share private FreeRTOS types with queue.o. Newer AC63 headers
 # expose task and list declarations that conflict with the Soundbox port.
-PORT_SOURCES += $(addprefix $(PLATFORM)/kernel/,kernel.c mailbox.c message.c mutex.c \
-                semaphore.c task.c timer.c)
+SCHEDULER_SOURCES := $(addprefix $(PLATFORM)/kernel/,idle.c scheduler.c scheduler_state.c task.c)
+PORT_SOURCES += $(SCHEDULER_SOURCES) $(addprefix $(PLATFORM)/kernel/,kernel.c mailbox.c message.c \
+                mutex.c os_task.c semaphore.c timer.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 PORT_FLAGS.$(PLATFORM)/cpu/br23/driver_api.c := $(SB_ADC)
 PORT_FLAGS.$(PLATFORM)/usb/allocation.c := -DCONFIG_RELEASE_ENABLE

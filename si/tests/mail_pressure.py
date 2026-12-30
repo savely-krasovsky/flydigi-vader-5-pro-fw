@@ -30,7 +30,7 @@ def compare(elf, app):
         for cpu in pair.both:
             cpu.write(argument, "12s", name)
         pair.call("task_create", entry, 0, argument)
-        task = pair.call("task_find", argument, result=True)
+        task = pair.call("xTaskGetHandle", argument, result=True)
         require(task, "Missing scheduled mailbox task")
         for cpu in pair.both:
             cpu.track_task(entry, task)
@@ -202,7 +202,7 @@ def compare(elf, app):
                 "Delete waiting controller")
     pair.check("Delete waiting controller")
     for machine in pair.both:
-        require(machine.invoke("task_find", NAME) == first and
+        require(machine.invoke("xTaskGetHandle", NAME) == first and
                 not machine.cpu.r[0],
                 "Deleted controller still present")
     pair.check("Controller absent")

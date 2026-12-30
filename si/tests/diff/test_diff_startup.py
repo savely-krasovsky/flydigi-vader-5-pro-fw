@@ -105,7 +105,7 @@ class Startup(ClockPort):
         kernel = self.symbols["kernel_start"]
         reset(self, kernel)
         core.del_breakpoint(kernel)
-        scheduler = self.symbols["scheduler_start"]
+        scheduler = self.symbols["vTaskStartScheduler"]
         stops = scheduler, scheduler+0x2000000
         for pc in stops:
             core.add_breakpoint(pc)

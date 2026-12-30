@@ -11,6 +11,6 @@
 
 uint32_t ucPortCountLeadingZeros(uint32_t value);
 void context_irq(void);
-_Noreturn void context_start(void);
+void scheduler_switched(void);
 
 #endif

@@ -27,7 +27,7 @@ class Lights(Bus):
             for i, name in enumerate((b"app_core", b"btmainstack")):
                 self.write(WORDS, "12s", name)
                 self.call("task_create", 0x1DF0000 + 2 * i, 0, WORDS)
-            task = self.call("task_find", WORDS)
+            task = self.call("xTaskGetHandle", WORDS)
             self.mailbox = self.call("mailbox_find", task)
             require(self.mailbox and
                     self.read(self.mailbox + field("Queue.capacity"), "II") == (192, 4),

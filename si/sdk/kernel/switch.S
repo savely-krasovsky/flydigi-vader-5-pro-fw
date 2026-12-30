@@ -1,6 +1,6 @@
 /* PI32v2 moves to SSP on the first interrupt. Save the complete preempted
  * context on its own stack before calling C on the interrupt stack. The
- * frame order also defines the initial stack in stack_prepare(). */
+ * frame order also defines the initial stack in pxPortInitialiseStack(). */
     .section .ram_code.os.context_irq,"ax",@progbits
     .globl context_irq
     .type context_irq,@function
@@ -10,7 +10,7 @@ context_irq:
     [--sp] = {r15-r0}
     [--sp] = {psr, rets, reti}
     /* Publish the saved USP before we release the outgoing stack. */
-    r0 = running_tasks
+    r0 = CurrentTCB
     r1 = [r0]
     r2 = sp
     [r1] = r2

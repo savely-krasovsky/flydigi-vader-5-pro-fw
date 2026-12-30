@@ -1,10 +1,9 @@
 #include "kernel/scheduler_state.h"
-#include "kernel/scheduler.h"
 
 /* The reset code copies .os_data from flash. It clears .os_bss. */
 #pragma data_seg(".os_data")
 volatile unsigned task_count = 0;
-Task *volatile running_tasks[CORE_COUNT] = {NULL};
+Task *volatile CurrentTCB[CORE_COUNT] = {NULL};
 volatile unsigned scheduler_running = 0;
 unsigned task_sequence = 0;
 volatile unsigned ready_mask = 0;
@@ -15,8 +14,8 @@ volatile uint32_t scheduler_ticks = 0;
 volatile unsigned yield_pending = 0;
 volatile unsigned deferred_ticks = 0;
 volatile uint32_t tick_wraps = 0;
-Task *volatile selected_tasks[CORE_COUNT] = {NULL};
-Task *idle_task = NULL;
+Task *volatile highCurrentTCB[CORE_COUNT] = {NULL};
+TaskHandle_t idle_task = NULL;
 
 #pragma bss_seg(".os_bss")
 TaskList ready_lists[PRIORITIES];

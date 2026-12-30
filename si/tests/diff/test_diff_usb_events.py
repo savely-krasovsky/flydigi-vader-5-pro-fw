@@ -104,7 +104,7 @@ def test_usb_events(elf, app):
         cpu.hook("clock_set", set_clock)
     pair.call("mailbox_init")
     pair.call("task_create", 0x1DF0800, 0, EVENT_NAME, budget=40000)
-    owner = pair.call("task_find", EVENT_NAME, result=True)
+    owner = pair.call("xTaskGetHandle", EVENT_NAME, result=True)
     require(owner, "System event dispatcher")
     for cpu in pair.both:
         cpu.write(RUNNING, "I", owner)
@@ -117,7 +117,7 @@ def test_usb_events(elf, app):
     for cpu in pair.both:
         require(cpu.read(VECTORS+IRQ*4, "I") == (cpu.symbols["usb0_g_isr"],),
                 "OTG interrupt installation")
-    task = pair.call("task_find", WORKER_NAME, result=True)
+    task = pair.call("xTaskGetHandle", WORKER_NAME, result=True)
     require(task, "Mass storage task")
     # SI passes the device as a variadic argument but posts a single
     # command word. Verify the optional payload slot is untouched.
@@ -155,7 +155,7 @@ def test_usb_events(elf, app):
     dispatch(pair, OTG, 1)
     require(any(ev[0] == "stopped" for ev in pair.factory.events), "OTG shutdown handshake")
     require(pair.factory.read(controller("mass_running"), "B") == (0,), "USB stopped")
-    require(not pair.call("task_find", WORKER_NAME, result=True), "Worker still running")
+    require(not pair.call("xTaskGetHandle", WORKER_NAME, result=True), "Worker still running")
 
     # Retain a storage interface from an earlier class configuration.
     # The same HID connect now installs the worker's wake callback.
@@ -167,7 +167,7 @@ def test_usb_events(elf, app):
         require(cpu.read(MASS, "IB") == (storage, 1), "Storage worker active")
         require(cpu.read(storage + NOTIFY, "I") == (cpu.symbols["mass_wake"],),
                 "Storage wake callback")
-    require(pair.call("task_find", WORKER_NAME, result=True), "Storage task")
+    require(pair.call("xTaskGetHandle", WORKER_NAME, result=True), "Storage task")
 
     # With a storage interface and a running worker, the dispatcher
     # requests shutdown on both sides of port release. Observe the two

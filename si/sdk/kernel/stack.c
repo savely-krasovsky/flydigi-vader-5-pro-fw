@@ -3,7 +3,6 @@
 #include "kernel/fault.h"
 #include "kernel/kernel_state.h"
 #include "kernel/scheduler.h"
-#include "kernel/scheduler_state.h"
 #include "kernel/mmu.h"
 #include <string.h>
 
@@ -70,7 +69,7 @@ static void reserve_stack(uint16_t first, unsigned bytes)
 
 /* Task stack sizes are whole pages. Only the top page containing the
  * initial context needs a physical page while the task is inactive. */
-uint32_t *stack_allocate(unsigned bytes)
+void *pvPortVMallocStack(unsigned bytes)
 {
     uint16_t count = bytes / PAGE_SIZE;
     uint16_t end = range_end(count);
@@ -83,10 +82,10 @@ uint32_t *stack_allocate(unsigned bytes)
     reserve_stack(first, bytes);
     uint8_t *base = (uint8_t *)(stacks.begin + first * PAGE_SIZE);
     vmalloc_(base + bytes - PAGE_SIZE, PAGE_SIZE);
-    return (uint32_t *)base;
+    return base;
 }
 
-void stack_release(uint32_t *base)
+void vPortVFreeStack(void *base)
 {
     uint16_t pages = 0;
     for (unsigned i = 0; i < STACK_SLOTS; i++) {
@@ -111,12 +110,12 @@ static KERNEL_RAM(core) void transfer_stack(Task *running, Task *next)
     if (running == next)
         return;
 
-    uint8_t *from = (uint8_t *)spare_begin(stack_base(running));
+    uint8_t *from = (uint8_t *)spare_begin(uxTaskStack(running));
     if ((uintptr_t)running->stack_pointer < (uintptr_t)from)
         stack_fault();
     unsigned old_size = spare_size(running, (uintptr_t)from);
 
-    uint8_t *to = (uint8_t *)spare_begin(stack_base(next));
+    uint8_t *to = (uint8_t *)spare_begin(uxTaskStack(next));
     if ((uintptr_t)next->stack_pointer < (uintptr_t)to)
         stack_fault();
     unsigned new_size = spare_size(next, (uintptr_t)to);
@@ -149,8 +148,8 @@ KERNEL_RAM(core) void stack_switch(void)
 {
     unsigned resume;
     __asm__ volatile("%0 = rets" : "=r"(resume) : : "memory");
-    Task *next = selected_tasks[0];
-    Task *running = running_tasks[0];
+    Task *next = highCurrentTCB[0];
+    Task *running = CurrentTCB[0];
     transfer_stack(running, next);
     scheduler_switched();
     __asm__ volatile("r0 = %[task]\n"
@@ -164,7 +163,7 @@ KERNEL_RAM(core) void stack_switch(void)
  * the general registers. The register pattern identifies an unused
  * register in a post-mortem stack trace. */
 typedef struct {
-    TaskEntry entry;
+    TaskFunction_t entry;
     uint32_t return_address, status;
     uint32_t general[16];
 } Context;
@@ -174,12 +173,13 @@ _Static_assert(sizeof(Context) == 76 && offsetof(Context, general) == 12, "PI32v
 /* A task never returns, so this address is only a mark in a dump. */
 enum { NO_RETURN = 0x5555aaa3 };
 
-uint32_t *stack_prepare(uint32_t *top, TaskEntry entry, void *arg)
+StackType_t *pxPortInitialiseStack(StackType_t *pxTopOfStack, TaskFunction_t pxCode,
+                                   void *pvParameters)
 {
-    Context *frame = (Context *)((uintptr_t)top + sizeof *top - sizeof(Context));
-    frame->general[0] = (uintptr_t)arg;
+    Context *frame = (Context *)((uintptr_t)pxTopOfStack + sizeof *pxTopOfStack - sizeof(Context));
+    frame->general[0] = (uintptr_t)pvParameters;
     frame->status = 0;
-    frame->entry = entry;
+    frame->entry = pxCode;
     frame->return_address = NO_RETURN;
     frame->general[1] = 0x01010101;
     frame->general[2] = 0x02020202;
@@ -196,17 +196,12 @@ uint32_t *stack_prepare(uint32_t *top, TaskEntry entry, void *arg)
     frame->general[13] = 0x13131313;
     frame->general[14] = 0x14141414;
     frame->general[15] = 0x15151515;
-    return (uint32_t *)frame;
+    return (StackType_t *)frame;
 }
 
 void stack_activate(Task *task)
 {
-    uintptr_t begin = spare_begin(stack_base(task));
+    uintptr_t begin = spare_begin(uxTaskStack(task));
     vmalloc_((void *)begin, spare_size(task, begin));
     memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
-}
-
-KERNEL_RAM(idle) uint32_t *stack_base(Task *task)
-{
-    return task->stack;
 }

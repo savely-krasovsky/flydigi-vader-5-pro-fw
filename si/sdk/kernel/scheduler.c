@@ -1,5 +1,4 @@
 #include "kernel/scheduler.h"
-#include "driver/br23.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
 
@@ -39,16 +38,16 @@ static KERNEL_RAM(core) bool end_delays(uint32_t now)
         if (task->event.list)
             uxListRemove(&task->event);
         MAKE_READY(task);
-        if (task->priority >= running_tasks[0]->priority)
+        if (task->priority >= CurrentTCB[0]->priority)
             reschedule = true;
     }
     local_irq_enable();
     return reschedule;
 }
 
-KERNEL_RAM(core) unsigned scheduler_tick(void)
+KERNEL_RAM(core) BaseType_t xTaskIncrementTick(void)
 {
-    unsigned reschedule = 0;
+    BaseType_t reschedule = pdFALSE;
     if (suspend_depth) {
         deferred_ticks++;
     } else {
@@ -62,18 +61,18 @@ KERNEL_RAM(core) unsigned scheduler_tick(void)
             update_deadline();
         }
         if (now >= next_deadline && end_delays(now))
-            reschedule = 1;
+            reschedule = pdTRUE;
         Task *current;
         READ_CURRENT(current);
         if (ready_lists[current->priority].count > 1)
-            reschedule = 1;
+            reschedule = pdTRUE;
     }
     if (yield_pending)
-        reschedule = 1;
+        reschedule = pdTRUE;
     return reschedule;
 }
 
-KERNEL_RAM(core) bool scheduler_select(void)
+KERNEL_RAM(core) int xTaskSwitchContext(void)
 {
     if (suspend_depth) {
         yield_pending = 1;
@@ -83,19 +82,9 @@ KERNEL_RAM(core) bool scheduler_select(void)
     critical_enter();
     /* The idle task keeps the ready mask nonzero. */
     unsigned priority = 31u - __builtin_clz(ready_mask);
-    NEXT_TASK(selected_tasks[0], &ready_lists[priority]);
+    NEXT_TASK(highCurrentTCB[0], &ready_lists[priority]);
     local_irq_enable();
     return true;
-}
-
-/* Soundbox queues use the SI port so the software interrupt waits until
- * the outermost interrupt lock has been released. */
-KERNEL_RAM(core) void vPortYield(void)
-{
-    critical_enter();
-    if (scheduler_select() && running_tasks[0] != selected_tasks[0])
-        __asm__ volatile("swi 0" ::: "memory");
-    local_irq_enable();
 }
 
 KERNEL_RAM(core) void vTaskMissedYield(void)
@@ -148,13 +137,6 @@ KERNEL_RAM(core) BaseType_t xTaskRemoveFromEventList(const TaskList *events)
     return preempt;
 }
 
-/* Publish the incoming task before acknowledging the software IRQ. */
-void scheduler_switched(void)
-{
-    running_tasks[0] = selected_tasks[0];
-    SOFT_CLEAR_PENDING = 1;
-}
-
 KERNEL_RAM(core) void vTaskSuspendAll(void)
 {
     /* The corresponding resume releases this nested interrupt mask. */
@@ -174,7 +156,7 @@ KERNEL_RAM(core) BaseType_t xTaskResumeAll(void)
             uxListRemove(&task->event);
             uxListRemove(&task->state);
             MAKE_READY(task);
-            if (task->priority >= running_tasks[0]->priority)
+            if (task->priority >= CurrentTCB[0]->priority)
                 yield_pending = 1;
         }
         if (task)
@@ -183,7 +165,7 @@ KERNEL_RAM(core) BaseType_t xTaskResumeAll(void)
         unsigned elapsed = deferred_ticks;
         if (elapsed) {
             do {
-                if (scheduler_tick())
+                if (xTaskIncrementTick())
                     yield_pending = 1;
             } while (--elapsed);
             deferred_ticks = 0;
@@ -218,7 +200,7 @@ static KERNEL_RAM(core) Task *find_in_list(TaskList *list, const char *name)
     return NULL;
 }
 
-KERNEL_RAM(core) Task *task_find(const char *name)
+KERNEL_RAM(core) TaskHandle_t xTaskGetHandle(const char *name)
 {
     vTaskSuspendAll();
     Task *task;
@@ -385,13 +367,13 @@ KERNEL_RAM(core) void scheduler_add(Task *task)
     Task *current;
     READ_CURRENT(current);
     if (!current) {
-        running_tasks[0] = task;
+        CurrentTCB[0] = task;
         if (task_count == 1)
             init_lists();
     } else if (!scheduler_running) {
         READ_CURRENT(current);
         if (current->priority <= task->priority)
-            running_tasks[0] = task;
+            CurrentTCB[0] = task;
     }
     task->sequence = ++task_sequence;
     MAKE_READY(task);
@@ -404,8 +386,9 @@ KERNEL_RAM(core) void scheduler_add(Task *task)
     }
 }
 
-KERNEL_RAM(core) void scheduler_remove(Task *task)
+KERNEL_RAM(core) void vTaskDelete(TaskHandle_t handle)
 {
+    Task *task = handle;
     critical_enter();
     if (!task)
         READ_CURRENT(task);
@@ -414,7 +397,7 @@ KERNEL_RAM(core) void scheduler_remove(Task *task)
     if (task->event.list)
         uxListRemove(&task->event);
     task_sequence++;
-    if (identity == (uintptr_t)running_tasks[0]) {
+    if (identity == (uintptr_t)CurrentTCB[0]) {
         vListInsertEnd(&terminated_tasks, &task->state);
         deleted_count++;
     } else {
@@ -422,7 +405,7 @@ KERNEL_RAM(core) void scheduler_remove(Task *task)
         task_release(task);
         update_deadline();
     }
-    if (scheduler_running && identity == (uintptr_t)running_tasks[0]) {
+    if (scheduler_running && identity == (uintptr_t)CurrentTCB[0]) {
         kernel_assert(!suspend_depth);
         vPortYield();
     }

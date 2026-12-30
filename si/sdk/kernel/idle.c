@@ -1,9 +1,6 @@
 #include "kernel/idle.h"
-#include "driver/power.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
-
-enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2 };
 
 static char idle_name[] = "IDLE";
 
@@ -11,7 +8,7 @@ KERNEL_RAM(idle) uint32_t idle_ticks(void)
 {
     unsigned ready = ready_mask;
     critical_enter();
-    Task *current = running_tasks[0];
+    Task *current = CurrentTCB[0];
     local_irq_enable();
     /* Bit zero stands for the idle priority. Another bit means that a higher
      * priority is ready, or a second task of the idle priority. */
@@ -53,45 +50,46 @@ static KERNEL_RAM(idle) void idle_run(void *arg)
 
         /* A tick or wakeup can shorten the idle period before the
          * scheduler is suspended. Only the second check commits to sleep. */
-        if (idle_ticks() >= MIN_SLEEP_TICKS) {
+        if (idle_ticks() >= configEXPECTED_IDLE_TIME_BEFORE_SLEEP) {
             vTaskSuspendAll();
             kernel_assert(next_deadline >= scheduler_ticks);
-            if (idle_ticks() >= MIN_SLEEP_TICKS)
-                power_sleep();
+            TickType_t ticks = idle_ticks();
+            if (ticks >= configEXPECTED_IDLE_TIME_BEFORE_SLEEP)
+                portSUPPRESS_TICKS_AND_SLEEP(ticks);
             xTaskResumeAll();
         }
     }
 }
 
-KERNEL_RAM(idle) void scheduler_start(void)
+KERNEL_RAM(idle) void vTaskStartScheduler(void)
 {
-    if (xTaskCreate(idle_run, idle_name, IDLE_STACK_WORDS, NULL, 0, &idle_task) != 1)
+    if (xTaskCreate(idle_run, idle_name, configMINIMAL_STACK_SIZE, NULL, 0, &idle_task) != pdPASS)
         return;
     next_deadline = UINT32_MAX;
     scheduler_running = 1;
     scheduler_ticks = 0;
     suspend_depth = 0;
-    os_ticks = 0;
-    context_start();
+    vMainConfigureTimerForRunTimeStats();
+    xPortStartScheduler();
 }
 
-KERNEL_RAM(idle) void idle_advance(uint32_t ticks)
+KERNEL_RAM(idle) void vTaskStepTick(TickType_t ticks)
 {
     kernel_assert(scheduler_ticks + ticks <= next_deadline);
     scheduler_ticks += ticks;
 }
 
-KERNEL_RAM(idle) SleepState idle_state(void)
+KERNEL_RAM(idle) eSleepModeStatus eTaskConfirmSleepModeStatus(void)
 {
-    SleepState state = SLEEP_TIMED;
+    eSleepModeStatus state = eStandardSleep;
     if (pending_ready.count || yield_pending)
-        state = SLEEP_ABORT;
+        state = eAbortSleep;
     else if (suspended_tasks.count == task_count - 1)
-        state = SLEEP_INDEFINITE;
+        state = eNoTasksWaitingTimeout;
     return state;
 }
 
-KERNEL_RAM(idle) uint32_t idle_sleep_ticks(void)
+KERNEL_RAM(idle) TickType_t xGetExpectedIdleTime(void)
 {
     return idle_ticks();
 }

@@ -38,7 +38,7 @@ int os_taskq_post_type(const char *name, int type, int argc, int *argv)
 KERNEL_RAM(core) void task_flush(void)
 {
     critical_enter();
-    Task *task = xTaskGetCurrentTaskHandle();
+    TaskHandle_t task = xTaskGetCurrentTaskHandle();
     OS_QUEUE *queue = task ? mailbox_find(task) : NULL;
     if (queue) {
         int remaining = (int)uxQueueMessagesWaiting(queue);
@@ -59,7 +59,7 @@ KERNEL_RAM(core) int os_taskq_del_type(const char *name, int type)
 {
     uint32_t words[MESSAGE_ARGUMENTS];
     MessageHeader header;
-    Task *task = task_find(name);
+    TaskHandle_t task = xTaskGetHandle(name);
     critical_enter();
     OS_QUEUE *queue = mailbox_find(task);
     if (!queue) {

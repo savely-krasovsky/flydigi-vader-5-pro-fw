@@ -1,5 +1,7 @@
 #include "kernel/context.h"
+#include "driver/br23.h"
 #include "kernel/interrupt.h"
+#include "kernel/scheduler.h"
 #include "kernel/tick.h"
 
 uint32_t ucPortCountLeadingZeros(uint32_t value)
@@ -7,16 +9,33 @@ uint32_t ucPortCountLeadingZeros(uint32_t value)
     return __builtin_pi32v2_clz(value);
 }
 
-_Noreturn void context_start(void)
+/* Soundbox queues use the SI port so the software interrupt waits until
+ * the outermost interrupt lock has been released. */
+KERNEL_RAM(core) void vPortYield(void)
+{
+    critical_enter();
+    if (xTaskSwitchContext() && CurrentTCB[0] != highCurrentTCB[0])
+        __asm__ volatile("swi 0" ::: "memory");
+    local_irq_enable();
+}
+
+/* Publish the incoming task before acknowledging the software IRQ. */
+void scheduler_switched(void)
+{
+    CurrentTCB[0] = highCurrentTCB[0];
+    SOFT_CLEAR_PENDING = 1;
+}
+
+BaseType_t xPortStartScheduler(void)
 {
     tick_start();
     request_irq(IRQ_SOFT0_IDX, 0, context_irq, 0);
 
     /* The boot stack remains active while the MMU maps the first task.
      * R4 holds the task slot across the call. Restore the 19-word frame
-     * made by stack_prepare, including the entry address in RETI. */
+     * made by pxPortInitialiseStack, including the entry address in RETI. */
     __asm__ volatile("cli\n"
-                     "r4 = running_tasks\n"
+                     "r4 = CurrentTCB\n"
                      "r0 = [r4]\n"
                      "call stack_activate\n"
                      "r1 = [r4]\n"

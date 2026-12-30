@@ -53,14 +53,14 @@ def members(machine, address):
 
 
 SCHEDULER = at("task_count")
-RUNNING = at("running_tasks")
+RUNNING = at("CurrentTCB")
 MASK = at("ready_mask")
 DEPTH = at("suspend_depth")
 DEADLINE = at("next_deadline")
 TICKS = at("scheduler_ticks")
 YIELD = at("yield_pending")
 WRAPS = at("tick_wraps")
-SELECTED = at("selected_tasks")
+SELECTED = at("highCurrentTCB")
 
 READY = at("ready_lists")
 DELAYS = at("delay_bank_a")

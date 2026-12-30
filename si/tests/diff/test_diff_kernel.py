@@ -222,15 +222,15 @@ def test_scheduler(elf, app):
             seed_scheduler(machine, priorities)
         pair.call("xTaskGetCurrentTaskHandle", result=True)
         for _ in range(2 * len(priorities)):
-            pair.call("scheduler_select", result=True)
+            pair.call("xTaskSwitchContext", result=True)
         for name in (b"thread0", b"thread1", b"thread2", b"thread7", b"", b"thread"):
             for machine in pair.both:
                 machine.write(TIMER, "12s", name)
-            pair.call("task_find", TIMER, result=True)
+            pair.call("xTaskGetHandle", TIMER, result=True)
         for _ in range(2):
             pair.call("vTaskSuspendAll")
-            pair.call("scheduler_select", result=True)
-            pair.call("scheduler_tick", result=True)
+            pair.call("xTaskSwitchContext", result=True)
+            pair.call("xTaskIncrementTick", result=True)
         for _ in range(2):
             pair.call("xTaskResumeAll", result=True)
 
@@ -278,7 +278,7 @@ def test_scheduler(elf, app):
         if action == "defer":
             pair.call("xTaskResumeAll", result=True)
         for _ in range(5):
-            pair.call("scheduler_tick", result=True)
+            pair.call("xTaskIncrementTick", result=True)
     return pair.results()
 
 

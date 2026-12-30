@@ -37,12 +37,12 @@ class Contexts(Stacks):
         self.start_stacks()
         self.tasks = seed_scheduler(self, priorities)
         for i, (task, pages) in enumerate(zip(self.tasks, sizes, strict=True)):
-            base = self.call(self.symbols["stack_allocate"], pages * PAGE)
+            base = self.call(self.symbols["pvPortVMallocStack"], pages * PAGE)
             entry = TASK_ENTRY + i * 2
             self.entries[entry] = task
             self.cpu.add_breakpoint(entry)
             top = self.tops[task] = base + pages * PAGE
-            sp = self.call("stack_prepare", top - 4, entry, 0)
+            sp = self.call("pxPortInitialiseStack", top - 4, entry, 0)
             self.write(task, "II", sp, pages * PAGE // 4)
             self.write(task + field("Task.stack"), "I", base)
 
@@ -54,9 +54,9 @@ class Contexts(Stacks):
         c.set_reg("ssp", self.irq_stack_top)
         c.set_reg("rets", RETURN)
         if scheduler:
-            c.pc = self.symbols["scheduler_start"]
+            c.pc = self.symbols["vTaskStartScheduler"]
         else:
-            c.pc = self.symbols["context_start"]
+            c.pc = self.symbols["xPortStartScheduler"]
         self.resume(c.pc, 30000, self.entries)
         for number, name in ((TICK, "tick_irq"), (SWITCH, "context_irq")):
             require(self.read(VECTORS + number * 4, "I") == (self.symbols[name],),

@@ -245,31 +245,31 @@ def test_stacks(elf, app):
     # Fragment and reuse the pool. Include reservations spanning bitmap words.
     allocations = []
     for pages in (2, 4, 19, 15, 3, 11, 31, 7, 32, 17, 5, 53, 60, 8, 5):
-        base = pair.call("stack_allocate", pages * PAGE, result=True)
+        base = pair.call("pvPortVMallocStack", pages * PAGE, result=True)
         allocations.append(base)
     rng = random.Random(0x1E2E54A)
     rng.shuffle(allocations)
     while allocations:
-        pair.call("stack_release", allocations.pop())
+        pair.call("vPortVFreeStack", allocations.pop())
 
     # The final slot in the bitmap must survive truncation to a 16-bit byte offset.
     for pages in (479, 1):
-        base = pair.call("stack_allocate", pages * PAGE, result=True, budget=23000)
+        base = pair.call("pvPortVMallocStack", pages * PAGE, result=True, budget=23000)
         allocations.append(base)
     require(allocations[-1] == BASE + 479 * PAGE, "Last virtual stack page")
     while allocations:
-        pair.call("stack_release", allocations.pop(), budget=23000)
+        pair.call("vPortVFreeStack", allocations.pop(), budget=23000)
 
     contexts = []
     for i, pages in enumerate((5, 12, 8, 8, 17)):
-        base = pair.call("stack_allocate", pages * PAGE, result=True)
+        base = pair.call("pvPortVMallocStack", pages * PAGE, result=True)
         top = base + pages * PAGE - 4
-        sp = pair.call("stack_prepare", top, 0x1E00100 + i * 2, 0, result=True)
+        sp = pair.call("pxPortInitialiseStack", top, 0x1E00100 + i * 2, 0, result=True)
         task = TASKS + size("Task") * i
         for machine in pair.both:
             machine.write(task, "II", sp, pages * PAGE // 4)
             machine.write(task + field("Task.stack"), "I", base)
-        pair.call("stack_base", task, result=True)
+        pair.call("uxTaskStack", task, result=True)
         contexts.append(task)
     for machine in pair.both:
         machine.write(RUNNING, "I", contexts[0])
@@ -405,7 +405,7 @@ def test_faults(elf, app):
         ("vfree_", (BASE, PAGE), "page_release_fault"),
         ("mmu_trim", (BASE, PAGE), "page_release_fault"),
         ("pvPortMalloc", (960 * PAGE,), "page_map_fault"),
-        ("stack_allocate", (481 * PAGE,), "allocation_fault"),
+        ("pvPortVMallocStack", (481 * PAGE,), "allocation_fault"),
         ("stack_fault", (), "stack_fault"),
         ("update_restart", (0,), "p33_soft_reset"),
     )
@@ -616,7 +616,7 @@ def test_faults(elf, app):
             cpu.write(name, "12sI", b"app_core", 0x10000001)
         pair.call("mailbox_init")
         pair.call("task_create", 0x1DF0080, 0, name, budget=20000)
-        task = pair.call("task_find", name, result=True)
+        task = pair.call("xTaskGetHandle", name, result=True)
         queue = pair.call("mailbox_find", task, result=True)
         require(task and queue, "Mailbox missing before flush")
         pair.windows += ((queue, size("Queue") + size("TaskInbox")),)
@@ -632,8 +632,8 @@ def test_faults(elf, app):
     # Reservation slots can run out while most virtual pages are still free.
     pair = start()
     for _ in range(15):
-        pair.call("stack_allocate", PAGE, result=True)
-    check(pair, "stack_allocate", (PAGE,), "allocation_fault")
+        pair.call("pvPortVMallocStack", PAGE, result=True)
+    check(pair, "pvPortVMallocStack", (PAGE,), "allocation_fault")
 
     # With a delayed reset, the sixteenth request can still map its
     # top page, even though no reservation slot can record it. If all
@@ -642,16 +642,16 @@ def test_faults(elf, app):
     for pages in (1, 32):
         pair = start()
         for _ in range(15):
-            pair.call("stack_allocate", pages*PAGE, result=True, budget=20000)
+            pair.call("pvPortVMallocStack", pages*PAGE, result=True, budget=20000)
         reservations = pair.factory.load(at("stacks", "slots"), 124)
         if pages == 1:
-            delayed(pair, "stack_allocate", (PAGE,), "allocation_fault")
+            delayed(pair, "pvPortVMallocStack", (PAGE,), "allocation_fault")
             require(pair.factory.read(TABLE+30, "H")[0] & VALID and
                     pair.factory.read(at("physics_mem", "used"), "H") == (16,), "Final stack page")
         else:
             for cpu in pair.both:
                 cpu.reset_at = 2
-            check(pair, "stack_allocate", (PAGE,), "allocation_fault")
+            check(pair, "pvPortVMallocStack", (PAGE,), "allocation_fault")
             require(pair.factory.read(at("physics_mem", "used"), "H") == (15,), "Extra stack mapping")
         require(pair.factory.load(at("stacks", "slots"), 124) == reservations,
                 "Reservation table changed")
@@ -676,7 +676,7 @@ def test_faults(elf, app):
     for cpu in pair.both:
         cpu.start_stacks()
         cpu.pending = True
-    delayed(pair, "stack_allocate", (3*PAGE,), "allocation_fault")
+    delayed(pair, "pvPortVMallocStack", (3*PAGE,), "allocation_fault")
     for cpu in pair.both:
         require(not cpu.pending and not cpu.read(STACKS, "I")[0] & 7 and
                 cpu.read(at("stacks", "slots"), "II") == (BASE, 3*PAGE),
@@ -688,13 +688,13 @@ def test_faults(elf, app):
     # A stale free bit conflicts with the reservation. With reset
     # delayed, release still has to drop the physical page exactly once.
     pair = start()
-    base = pair.call("stack_allocate", PAGE, result=True)
+    base = pair.call("pvPortVMallocStack", PAGE, result=True)
     for cpu in pair.both:
         bitmap, = cpu.read(STACKS, "I")
         require(base == BASE and not bitmap & 1 and cpu.read(TABLE, "H")[0] & VALID,
                 "First stack page not reserved")
         cpu.write(STACKS, "I", bitmap | 1)
-    delayed(pair, "stack_release", (base,), "allocation_fault")
+    delayed(pair, "vPortVFreeStack", (base,), "allocation_fault")
     for cpu in pair.both:
         require(cpu.read(at("stacks", "used"), "B") == (0,) and
                 cpu.read(at("physics_mem", "used"), "H") == (0,) and

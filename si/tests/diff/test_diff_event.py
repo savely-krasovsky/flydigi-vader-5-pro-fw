@@ -355,7 +355,7 @@ def check_subscription(elf):
     cpu.call("mailbox_init")
     cpu.write(NAME, "12s", b"app_core")
     cpu.call("task_create", TASK_ENTRY, 0, NAME, budget=40000)
-    owner = cpu.call("task_find", NAME)
+    owner = cpu.call("xTaskGetHandle", NAME)
     cpu.call("event_start", budget=30000)
     cpu.write(RUNNING, "I", owner)
     cpu.listener_context = NAME + 12
@@ -363,7 +363,7 @@ def check_subscription(elf):
     for kind in (16, 4, 1):
         cpu.write(EVENT, "B19x", kind)
         cpu.call("event_post", EVENT, budget=30000)
-    dispatcher = cpu.call("task_find", cpu.symbols["event_name"])
+    dispatcher = cpu.call("xTaskGetHandle", cpu.symbols["event_name"])
     cpu.write(RUNNING, "I", dispatcher)
     cpu.dispatch(owner)
     require(cpu.delivery == [(4, 0)], "Device subscription filters unrelated events")
@@ -379,7 +379,7 @@ def test_service(elf, app):
         cpu.write(NAME+12, "12s", b"app_core")
         cpu.write(NAME+24, "8s", b"btstack")
     pair.call("task_create", 0x1DF0000, 0, NAME, budget=40000)
-    owner = pair.call("task_find", NAME, result=True)
+    owner = pair.call("xTaskGetHandle", NAME, result=True)
     queue = pair.call("mailbox_find", owner, result=True)
     post(pair, pack("<B3xIIII", 4, 0x43484700, 3, 4, 0))
     pair.call("event_start", result=True, budget=30000)
@@ -412,7 +412,7 @@ def test_service(elf, app):
     for value in (12, 13):
         post(pair, pack("<B3xIIII", 16, 0x43545200, value, 0, 0))
     event_name = pair.address("event_name")
-    dispatcher = pair.call("task_find", event_name, result=True)
+    dispatcher = pair.call("xTaskGetHandle", event_name, result=True)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", dispatcher)
         # Device events initially have a selected type but no owner.
@@ -453,7 +453,7 @@ def compare_timeout(elf, app):
         cpu.write(NAME, "12s", b"app_core")
         cpu.write(EVENT, "B3xIIII", 4, 0x43484700, 5, 0, 0)
     pair.call("task_create", TASK_ENTRY, 0, NAME)
-    owner = pair.call("task_find", NAME, result=True)
+    owner = pair.call("xTaskGetHandle", NAME, result=True)
     queue = pair.call("mailbox_find", owner, result=True)
     # A task that gives up the processor keeps the stack pages below its frames.
     # Their number, and so the pages the others get, depends on the compiler.

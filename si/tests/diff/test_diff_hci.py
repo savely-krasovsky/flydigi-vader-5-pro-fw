@@ -408,7 +408,7 @@ def test_mail_retry(elf, app):
         cpu.write(CONNECTION+LINK, "I", link)
     pair.call("mailbox_init")
     pair.call("task_create", entry, 0, NAME)
-    worker = pair.call("task_find", NAME, result=True)
+    worker = pair.call("xTaskGetHandle", NAME, result=True)
     queue = pair.call("mailbox_find", worker, result=True)
     producer = pair.factory.tasks[1]
     for task in (worker, producer):

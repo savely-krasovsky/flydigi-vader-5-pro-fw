@@ -1,8 +1,8 @@
 #include "kernel/mailbox.h"
 #include "base/list.h"
 #include "system/malloc.h"
-#include "kernel/scheduler_port.h"
-#include "kernel/scheduler_state.h"
+#include "kernel/context.h"
+#include "kernel/interrupt.h"
 #include "system/os/os_api.h"
 
 typedef struct {
@@ -22,7 +22,7 @@ KERNEL_RAM(core) void mailbox_init(void)
     mailboxes.previous = &mailboxes;
 }
 
-KERNEL_RAM(core) OS_QUEUE *mailbox_find(Task *task)
+KERNEL_RAM(core) OS_QUEUE *mailbox_find(TaskHandle_t task)
 {
     critical_enter();
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
@@ -36,7 +36,7 @@ KERNEL_RAM(core) OS_QUEUE *mailbox_find(Task *task)
     return NULL;
 }
 
-KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
+KERNEL_RAM(core) void mailbox_attach(const TaskHandle_t *handle, int size)
 {
     Mailbox *mail = malloc(sizeof *mail + size);
     mail->owner = (uintptr_t)*handle;
@@ -75,7 +75,7 @@ KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, OS_QUEUE *queue)
 KERNEL_RAM(core)
 MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const void *args)
 {
-    Task *task = task_find(name);
+    TaskHandle_t task = xTaskGetHandle(name);
     if (!task)
         return MESSAGE_NO_TASK;
     critical_enter();
@@ -137,7 +137,7 @@ KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
     /* A new task can run before os_task_create() has made its queue. */
     enum { ATTACH_POLL_TICKS = 2 };
     uint32_t *message = buffer;
-    Task *task = xTaskGetCurrentTaskHandle();
+    TaskHandle_t task = xTaskGetCurrentTaskHandle();
     OS_QUEUE *queue;
     while (!(queue = mailbox_find(task)))
         os_time_dly(ATTACH_POLL_TICKS);

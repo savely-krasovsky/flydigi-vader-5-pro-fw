@@ -119,11 +119,11 @@ def reviewed_ranges(cpu):
     require(0x1E003B0 in returns[0xD5E] and ops[0x1E003AC] == "call.l",
             "Assertion handler lock")
     spin(0x1E003B0)
-    # context_start restores the selected frame and ends in RTI.
+    # xPortStartScheduler restores the selected frame and ends in RTI.
     require([ops[pc] for pc in (0x1E2ECAC, 0x1E2ECB0, 0x1E2ECB2, 0x1E2ECB6, 0x1E2ECB8)]
             == ["mov.sr_r", "pop.srl", "pop.rmask", "sti", "rti"], "First task restore")
     for entry, name, count in ((0x1E003AC, "cpu_assert_debug", 109),
-                               (0x1E2EC8A, "context_start", 1)):
+                               (0x1E2EC8A, "xPortStartScheduler", 1)):
         require(len(returns[entry]) == count, f"Call sites for {name}")
         for pc in returns[entry]:
             spin(pc)

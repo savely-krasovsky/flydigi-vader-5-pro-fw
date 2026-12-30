@@ -34,7 +34,7 @@ def test_scheduler_ram(si, subtests):
         "os_mutex_post", "os_sem_create", "os_sem_pend", "os_sem_post", "os_task_create",
         "os_task_del", "os_taskq_post_type", "os_time_dly", "prvCopyDataFromQueue",
         "prvCopyDataToQueue", "prvIsQueueEmpty", "prvUnlockQueue", "pvTaskIncrementMutexHeldCount",
-        "scheduler_select", "scheduler_tick", "task_find", "task_flush", "task_post_user",
+        "xTaskSwitchContext", "xTaskIncrementTick", "xTaskGetHandle", "task_flush", "task_post_user",
         "task_release", "task_wait", "update_deadline", "uxListRemove", "uxQueueMessagesWaiting",
         "uxQueueSpacesAvailable", "vListInitialise", "vListInsert", "vListInsertEnd", "vPortYield",
         "vQueueDelete", "vTaskMissedYield", "vTaskPlaceOnEventList", "vTaskSetTimeOutState",
@@ -78,10 +78,10 @@ def test_counting_semaphore(si):
 def test_round_robin(si):
     _, low, high, peer = seed_scheduler(si, (0, 3, 7, 7))
     for task in (high, peer, high, peer):
-        assert si.call("scheduler_select") == 1
+        assert si.call("xTaskSwitchContext") == 1
         assert si.read(SELECTED, "I") == (task,)
     si.write(STORAGE, "12s", b"thread1")
-    assert si.call("task_find", STORAGE) == low
+    assert si.call("xTaskGetHandle", STORAGE) == low
 
 
 def test_wrap(si):
@@ -89,10 +89,10 @@ def test_wrap(si):
     si.call("os_time_dly", 3)
     switch(si)
     assert si.call("xTaskGetCurrentTaskHandle") == idle
-    assert si.call("scheduler_tick") == 0
-    assert si.call("scheduler_tick") == 0
+    assert si.call("xTaskIncrementTick") == 0
+    assert si.call("xTaskIncrementTick") == 0
     assert si.read(WRAPS, "I") == (1,)
-    assert si.call("scheduler_tick") == 1
+    assert si.call("xTaskIncrementTick") == 1
     assert si.read(TICKS, "I") == (1,)
     assert list(members(si, at("ready_lists", "[3]"))) == [task]
 

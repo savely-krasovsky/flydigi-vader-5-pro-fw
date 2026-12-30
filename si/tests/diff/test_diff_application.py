@@ -108,7 +108,7 @@ class AppPair(EventPair):
         for cpu in self.both:
             cpu.write(NAME, "12s", b"app_core")
         self.call("task_create", 0x1DF0000, 0, NAME, budget=40000)
-        owner = self.call("task_find", NAME, result=True)
+        owner = self.call("xTaskGetHandle", NAME, result=True)
         self.call("event_start", result=True, budget=30000)
         for cpu in self.both:
             cpu.write(RUNNING, "I", owner)
@@ -331,7 +331,7 @@ def run_controller_events(pair, idle):
     if idle:
         pair.switch(pair.idle, 2)
     event_name = pair.address("event_name")
-    dispatcher = pair.call("task_find", event_name, result=True)
+    dispatcher = pair.call("xTaskGetHandle", event_name, result=True)
     records = []
     for previous in (bytes(20), b"\xff" * 20, bytes(range(1, 21))):
         for cpu in pair.both:

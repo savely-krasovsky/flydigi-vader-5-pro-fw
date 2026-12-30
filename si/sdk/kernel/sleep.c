@@ -28,15 +28,22 @@ uint32_t sleep_timeout(void *context)
     if (!idle)
         return 0;
 
-    SleepState state = idle_state();
-    uint32_t ticks = idle_sleep_ticks();
-    if (state == SLEEP_ABORT)
+    eSleepModeStatus state = eTaskConfirmSleepModeStatus();
+    uint32_t ticks = xGetExpectedIdleTime();
+    if (state == eAbortSleep)
         return 0;
-    if (state == SLEEP_INDEFINITE) {
+    if (state == eNoTasksWaitingTimeout) {
         wdt_close();
         return POWER_FOREVER;
     }
     return ticks * TICK_US;
+}
+
+void vPortSuppressTicksAndSleep(TickType_t xExpectedIdleTime)
+{
+    /* The power manager queries its clients for the final timeout. */
+    (void)xExpectedIdleTime;
+    power_sleep();
 }
 
 static const PowerOps tick_ops = {

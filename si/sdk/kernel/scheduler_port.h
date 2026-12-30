@@ -10,7 +10,7 @@
 #define READ_CURRENT(task)                                                                         \
     do {                                                                                           \
         critical_enter();                                                                          \
-        (task) = running_tasks[0];                                                                 \
+        (task) = CurrentTCB[0];                                                                    \
         local_irq_enable();                                                                        \
     } while (0)
 

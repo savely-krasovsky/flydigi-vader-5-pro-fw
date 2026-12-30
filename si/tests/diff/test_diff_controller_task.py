@@ -78,7 +78,7 @@ def test_controller_task(elf, app):
     pair.call("mailbox_init")
     require(pair.call("controller_wait_ready", result=True) == 0, "No controller")
     pair.call("controller_launch", budget=30000)
-    pair.follow_task(pair.call("task_find", pair.address("controller_name"), result=True))
+    pair.follow_task(pair.call("xTaskGetHandle", pair.address("controller_name"), result=True))
     for cpu in pair.both:
         cpu.request_ready()
         cpu.records[93], cpu.records[110] = bytes(20), bytes(6)

@@ -20,7 +20,7 @@ def si(elf):
 def launch(si, name):
     si.write(NAME, "12s", name)
     si.call("task_create", 0x1DF0000, 0, NAME)
-    task = si.call("task_find", NAME)
+    task = si.call("xTaskGetHandle", NAME)
     assert task
     return task
 
@@ -51,7 +51,7 @@ def test_delete_and_reuse(si):
     old = launch(si, b"app_core")
     assert si.read(at("stacks", "used"), "B") == (2,)
     si.call("os_task_del", NAME)
-    assert si.call("task_find", NAME) == 0
+    assert si.call("xTaskGetHandle", NAME) == 0
     assert si.read(SCHEDULER, "I") == (1,)
     assert si.read(at("stacks", "used"), "B") == (1,)
     assert launch(si, b"app_core") == old

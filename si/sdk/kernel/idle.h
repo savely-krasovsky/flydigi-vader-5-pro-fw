@@ -1,15 +1,15 @@
 #ifndef SI_IDLE_H
 #define SI_IDLE_H
 
-#include <stdint.h>
+#include "system/os/FreeRTOS/FreeRTOS.h"
 
-typedef enum { SLEEP_ABORT, SLEEP_TIMED, SLEEP_INDEFINITE } SleepState;
+typedef enum { eAbortSleep, eStandardSleep, eNoTasksWaitingTimeout } eSleepModeStatus;
 
 void vApplicationIdleHook(void);
 uint32_t idle_ticks(void);
-SleepState idle_state(void);
-uint32_t idle_sleep_ticks(void);
-void idle_advance(uint32_t ticks);
-void scheduler_start(void);
+eSleepModeStatus eTaskConfirmSleepModeStatus(void);
+TickType_t xGetExpectedIdleTime(void);
+void vTaskStepTick(TickType_t ticks);
+void vTaskStartScheduler(void);
 
 #endif

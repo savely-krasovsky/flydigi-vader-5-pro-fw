@@ -2,9 +2,8 @@
 #define SI_MAILBOX_H
 
 #include "kernel/message.h"
+#include "kernel/task.h"
 #include "system/os/os_api.h"
-
-typedef struct Task Task;
 
 typedef struct {
     unsigned count : 8;
@@ -25,8 +24,8 @@ enum { RESULT_POINTER = 1u << 8, NOTIFY = 1u << 9, ARGUMENT_VECTOR = 1u << 10 };
 enum { CALLBACK_PREFIX = 2 };
 
 void mailbox_init(void);
-OS_QUEUE *mailbox_find(Task *task);
-void mailbox_attach(Task *const *handle, int size);
+OS_QUEUE *mailbox_find(TaskHandle_t task);
+void mailbox_attach(const TaskHandle_t *handle, int size);
 void mailbox_detach(uintptr_t owner, OS_QUEUE *queue);
 
 MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const void *args);

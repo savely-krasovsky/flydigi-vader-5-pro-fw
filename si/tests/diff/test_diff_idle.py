@@ -25,7 +25,7 @@ def test_idle(elf, app):
             device.write(PENDING_READY, "I", pending)
             device.write(YIELD, "I", reschedule)
             device.write(SUSPENDED, "I", blocked)
-        state = pair.call("idle_state", result=True)
+        state = pair.call("eTaskConfirmSleepModeStatus", result=True)
         require(state == (0 if pending or reschedule else 1 + blocked), "Sleep policy")
     for ready, count, priority in itertools.product((1, 3, 129), (1, 2), (0, 3)):
         for device in pair.both:
@@ -34,7 +34,7 @@ def test_idle(elf, app):
             device.write(READY, "I", count)
             device.write(DEADLINE, "I", 5)
         expected = pair.call("idle_ticks", result=True)
-        actual = pair.call("idle_sleep_ticks", result=True)
+        actual = pair.call("xGetExpectedIdleTime", result=True)
         require(actual == expected, "Power manager and scheduler idle estimates")
 
     # A wake one tick after the deadline trips the Soundbox vTaskStepTick

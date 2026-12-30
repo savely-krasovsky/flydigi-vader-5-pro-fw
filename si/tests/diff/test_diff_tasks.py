@@ -73,7 +73,7 @@ def test_tasks(elf, app):
             require(machine.load(pointer, len(name) + 1) == name + b"\0", "Canonical task name")
         require(not pair.call("task_create", 0x1DF0000 + 2 * i, 0, NAME,
                               result=True), "Task launch status")
-        task = pair.call("task_find", NAME, result=True)
+        task = pair.call("xTaskGetHandle", NAME, result=True)
         queue = pair.call("mailbox_find", task, result=True)
         require(bool(queue) == (name not in (b"sys_event", b"systimer")), "Task mailbox")
         names[task] = canonical
@@ -96,7 +96,7 @@ def test_tasks(elf, app):
     for mode in (0, 1, 2):
         available, = pair.factory.read(at("heap_available"), "I")
         used, = pair.factory.read(at("stacks", "used"), "B")
-        base = pair.call("stack_allocate", 4 * PAGE, result=True)
+        base = pair.call("pvPortVMallocStack", 4 * PAGE, result=True)
         task = pair.call("pvPortMalloc", size("Task"), result=True)
         for machine in pair.both:
             machine.write(task + field("Task.stack"), "I", base)
@@ -107,7 +107,7 @@ def test_tasks(elf, app):
         require((pair.factory.read(at("heap_available"), "I") == (available,)) == (mode != 2),
                 "Control block ownership")
         if mode:
-            pair.call("stack_release", base)
+            pair.call("vPortVFreeStack", base)
         if mode == 2:
             pair.call("vPortFree", task)
     # The board creates caller-owned queues. Exercise both ownership
@@ -143,10 +143,10 @@ def test_tasks(elf, app):
         pair.call("task_create", 0x1DF0000 + 2 * index, 0, NAME)
         if name == b"sys_event":
             continue
-        require(pair.call("task_find", NAME, result=True), "Worker missing")
+        require(pair.call("xTaskGetHandle", NAME, result=True), "Worker missing")
         for _ in range(2):
             pair.call("task_kill", NAME, budget=20000)
-            require(not pair.call("task_find", NAME, result=True), "Worker still active")
+            require(not pair.call("xTaskGetHandle", NAME, result=True), "Worker still active")
     # The name travels on the caller's stack. A zero capacity suppresses
     # mailbox creation even when bypassing the task table.
     for capacity in (0, 96):
@@ -154,7 +154,7 @@ def test_tasks(elf, app):
             machine.write(NAME, "16s", b"test_worker")
         require(not pair.call("os_task_create", 0x1DF0080, 0, 4, 256, capacity, NAME,
                               result=True, budget=20000), "Spawn status")
-        task = pair.call("task_find", NAME, result=True)
+        task = pair.call("xTaskGetHandle", NAME, result=True)
         require(task, "Worker name")
         queue = pair.call("mailbox_find", task, result=True)
         require(bool(queue) == bool(capacity), "Spawn mailbox")
@@ -172,7 +172,7 @@ def test_tasks(elf, app):
             machine.write(NAME, "16s", name)
         pair.call("task_create", 0x1DF0200, 0, NAME)
     owner, = pair.factory.read(RUNNING, "I")
-    task = pair.call("task_find", NAME, result=True)
+    task = pair.call("xTaskGetHandle", NAME, result=True)
     queue = pair.call("mailbox_find", task, result=True)
     require(owner and task and owner != task and queue, "Mailbox owner and deleting task")
     key = queue - field("Mailbox.queue") + field("Mailbox.owner")

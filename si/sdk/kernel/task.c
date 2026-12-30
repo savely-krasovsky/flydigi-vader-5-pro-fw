@@ -1,28 +1,26 @@
 #include "kernel/task.h"
-#include "kernel/mailbox.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
 #include "kernel/stack.h"
-#include "system/os/os_api.h"
 
 KERNEL_RAM(core)
-int xTaskCreate(TaskEntry entry, const char *name, uint16_t words, void *arg, unsigned priority,
-                Task **handle)
+BaseType_t xTaskCreate(TaskFunction_t entry, const char *name, uint16_t words, void *arg,
+                       UBaseType_t priority, TaskHandle_t *handle)
 {
-    uint32_t *stack = stack_allocate(words * sizeof *stack);
+    StackType_t *stack = pvPortVMallocStack(words * sizeof *stack);
     if (!stack)
-        return -1;
+        return errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY;
     Task *task = pvPortMalloc(sizeof *task);
     if (!task) {
-        stack_release(stack);
-        return -1;
+        vPortVFreeStack(stack);
+        return errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY;
     }
     task->stack = stack;
     task->allocation = TASK_DYNAMIC;
     task->stack_words = words;
     /* Exception return pops whole words from the PI32v2 stack. */
     uintptr_t top = (uintptr_t)(stack + words - 1);
-    top &= ~(_Alignof(uint32_t) - 1u);
+    top &= ~(_Alignof(StackType_t) - 1u);
     for (unsigned i = 0; i < sizeof task->name; i++) {
         task->name[i] = name[i];
         if (!name[i])
@@ -39,49 +37,42 @@ int xTaskCreate(TaskEntry entry, const char *name, uint16_t words, void *arg, un
     task->state.task = task;
     task->event.link.key = PRIORITIES - priority;
     task->event.task = task;
-    task->notification = 0;
+    task->tag = NULL;
     task->delay_aborted = 0;
-    task->stack_pointer = stack_prepare((uint32_t *)top, entry, arg);
+    task->stack_pointer = pxPortInitialiseStack((StackType_t *)top, entry, arg);
     if (handle)
         *handle = task;
     scheduler_add(task);
-    return 1;
+    return pdPASS;
 }
 
-KERNEL_RAM(core)
-int os_task_create(TaskEntry task, void *p_arg, uint8_t prio, uint32_t stksize, int qsize,
-                   const char *name)
-{
-    Task *handle;
-    int result = xTaskCreate(task, name, (uint16_t)stksize, p_arg, prio, &handle);
-    if (result != pdPASS)
-        return result;
-    if (qsize)
-        mailbox_attach(&handle, qsize);
-    return 0;
-}
-
-KERNEL_RAM(core) void *xTaskGetCurrentTaskHandle(void)
+KERNEL_RAM(core) TaskHandle_t xTaskGetCurrentTaskHandle(void)
 {
     Task *task;
     READ_CURRENT(task);
     return task;
 }
 
-KERNEL_RAM(core) const char *os_current_task_rom(void)
+KERNEL_RAM(core) void *uxTaskStack(TaskHandle_t handle)
 {
-    Task *task = xTaskGetCurrentTaskHandle();
+    Task *task = handle;
+    return task->stack;
+}
+
+KERNEL_RAM(core) char *pcTaskGetName(TaskHandle_t handle)
+{
+    Task *task = handle;
     if (!task)
         READ_CURRENT(task);
     /* The empty slot before startup resolves to the string at RAM offset 8. */
-    return (const char *)((uintptr_t)task + offsetof(Task, name));
+    return (char *)((uintptr_t)task + offsetof(Task, name));
 }
 
-KERNEL_RAM(core) void os_time_dly(int time_tick)
+KERNEL_RAM(core) void vTaskDelay(TickType_t ticks)
 {
-    if (time_tick) {
+    if (ticks) {
         vTaskSuspendAll();
-        delay_current(time_tick, false);
+        delay_current(ticks, false);
         if (xTaskResumeAll())
             return;
     }
@@ -95,26 +86,10 @@ KERNEL_RAM(core) void task_release(Task *task)
             break;
         case TASK_DYNAMIC:
         default:
-            stack_release(task->stack);
+            vPortVFreeStack(task->stack);
             /* fall through */
         case TASK_STATIC_STACK:
             vPortFree(task);
             break;
     }
-}
-
-/* A task that has already exited is no error. */
-KERNEL_RAM(core) int os_task_del(const char *name)
-{
-    Task *task = task_find(name);
-    if (!task)
-        return 0;
-    OS_QUEUE *queue = mailbox_find(task);
-    /* The address is only a key from here on, the task may be gone. The idle
-     * task frees the stack of a task that deletes itself. */
-    uintptr_t owner = (uintptr_t)task;
-    scheduler_remove(task);
-    if (queue)
-        mailbox_detach(owner, queue);
-    return 0;
 }

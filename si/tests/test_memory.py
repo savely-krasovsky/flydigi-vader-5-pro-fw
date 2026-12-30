@@ -91,28 +91,28 @@ def test_lowest_group_and_reuse(si):
 
 
 def test_top_page_and_entry(stacks):
-    base = stacks.call("stack_allocate", 8 * PAGE)
+    base = stacks.call("pvPortVMallocStack", 8 * PAGE)
     assert base == BASE
     assert stacks.read(at("physics_mem", "used"), "H") == (1,)
     assert stacks.cpu.peek(TABLE, 14) == bytes(14)
     entry = 0x1E00122
     top = base + 8 * PAGE
-    pointer = stacks.call("stack_prepare", top - 4, entry, 0)
+    pointer = stacks.call("pxPortInitialiseStack", top - 4, entry, 0)
     assert pointer == top - 76
     frame = stacks.read(stacks.physical(pointer), "19I")
     assert frame[:4] == (entry, 0x5555AAA3, 0, 0)
     assert frame[4:] == tuple(int(f"{i:02}" * 4, 16) for i in range(1, 16))
-    stacks.call("stack_release", base)
+    stacks.call("vPortVFreeStack", base)
     assert stacks.read(at("physics_mem", "used"), "H") == (0,)
 
 
 def test_first_fit_across_bitmap_words(stacks):
     # Leave a one-page gap and a four-page gap across the word boundary.
-    bases = [stacks.call("stack_allocate", pages * PAGE) for pages in (1, 30, 4, 3)]
+    bases = [stacks.call("pvPortVMallocStack", pages * PAGE) for pages in (1, 30, 4, 3)]
     for index in (0, 2):
-        stacks.call("stack_release", bases[index])
-    assert stacks.call("stack_allocate", 4 * PAGE) == BASE + 31 * PAGE
-    assert stacks.call("stack_allocate", PAGE) == BASE
+        stacks.call("vPortVFreeStack", bases[index])
+    assert stacks.call("pvPortVMallocStack", 4 * PAGE) == BASE + 31 * PAGE
+    assert stacks.call("pvPortVMallocStack", PAGE) == BASE
     assert stacks.read(STACKS, "2I") == (0, 0xFFFFFFC0)
     assert stacks.read(at("stacks", "used"), "B") == (4,)
     assert stacks.read(at("physics_mem", "used"), "H") == (4,)
@@ -120,8 +120,8 @@ def test_first_fit_across_bitmap_words(stacks):
 
 def test_spare_pages_follow_running_task(stacks):
     for i, pages in enumerate((6, 10)):
-        base = stacks.call("stack_allocate", pages * PAGE)
-        pointer = stacks.call("stack_prepare", base + pages * PAGE - 4, 0x1E00200, 0)
+        base = stacks.call("pvPortVMallocStack", pages * PAGE)
+        pointer = stacks.call("pxPortInitialiseStack", base + pages * PAGE - 4, 0x1E00200, 0)
         task = TASKS + size("Task") * i
         stacks.write(task, "I", pointer)
         stacks.write(task + field("Task.stack"), "I", base)
