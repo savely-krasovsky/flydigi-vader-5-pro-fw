@@ -119,6 +119,7 @@ jobs:
           make -j4 -C si image check-sdk-app check-sdk-board check-sdk-spi-driver OUT="$GITHUB_WORKSPACE/out/soundbox/si" \
             SDK_ROOT="$GITHUB_WORKSPACE/work/toolchain/$F5_SOUNDBOX_DIR"
           cmp out/si/si.bin out/soundbox/si/si.bin
+          cmp out/si/si.elf out/soundbox/si/si.elf
           verify_soundbox work/toolchain
 
   lint:

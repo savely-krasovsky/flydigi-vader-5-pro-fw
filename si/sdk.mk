@@ -292,7 +292,7 @@ sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT)
 	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \
 	    cp $(VENDOR_LIBS) "$$kit/include_lib/liba/br23/"; \
 	    (cd "$$kit" && $(sdk_checksums) > sdk.sha256); \
-	    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
+	    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u=rw,go=r,a+X \
 	        -czf "$$root/sdk.tar.gz" -C "$$root" br23-sdk; \
 	    mv "$$root/sdk.tar.gz" "$(SDK_PACKAGE)"
 	@echo "$(SDK_PACKAGE)"

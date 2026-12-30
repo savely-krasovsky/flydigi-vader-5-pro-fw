@@ -164,7 +164,8 @@ mkdir -p "$$root/consumer/apps"; \
 cp -R Makefile sdk.mk flash.ld tools "$$root/consumer/"; \
 cp -R "$(1)" "$$root/consumer/apps/example"; \
 tar xzf "$(2)" -C "$$root"; \
-$(kit_make) image
+$(kit_make) image sdk; \
+cmp "$(2)" "$$root/consumer/out/br23-sdk.tar.gz"
 endef
 
 # A retired header left after unpacking can still match an older external
