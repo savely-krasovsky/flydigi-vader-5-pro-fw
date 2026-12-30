@@ -1,4 +1,3 @@
-#include "usb/irq.h"
 #include "driver/p33.h"
 #include "driver/usb.h"
 #include "usb/bus.h"
@@ -136,9 +135,4 @@ UsbDevice *usb_control_irq(unsigned events, unsigned tx)
     if ((tx & 1) && usb_state.workspace)
         control_irq(device);
     return device;
-}
-
-INTERRUPT void usb_irq(void)
-{
-    usb_isr(0);
 }

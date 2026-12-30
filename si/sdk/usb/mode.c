@@ -4,7 +4,6 @@
 #include "kernel/sleep.h"
 #include "usb/config.h"
 #include "usb/endpoint_config.h"
-#include "usb/irq.h"
 #include "usb/mass.h"
 #include "usb/standard.h"
 #include "usb/usb_state.h"
@@ -58,7 +57,7 @@ void usb_mode(uint8_t port, unsigned classes)
     usb_enable_tx(0);
     usb_enable_rx(0);
     usb_state.idle = 0;
-    interrupt_register(IRQ_USB, USB_PRIORITY, usb_irq);
+    usb_g_isr_reg(port, USB_PRIORITY, 0);
     if (usb_state.workspace)
         usb_state.workspace->device.setup = usb_standard;
 }

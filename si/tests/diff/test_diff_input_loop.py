@@ -231,7 +231,7 @@ class InputPair(KernelPair):
                     (controller("usb_rx[2]"), "hid_receive"),
                     (controller("usb_parts"), "hid_configure"),
                     (DEVICE + field("UsbDevice.setup"), "usb_standard"),
-                    (VECTORS + 4 * USB_IRQ, "usb_irq"),
+                    (VECTORS + 4 * USB_IRQ, "usb0_g_isr"),
                     (VECTORS + 4 * LED_IRQ, "led_irq"),
                     (VECTORS + 4 * TICK, "tick_irq"),
                     (VECTORS + 4 * SWITCH, "context_irq"))

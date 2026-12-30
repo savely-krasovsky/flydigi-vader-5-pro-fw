@@ -115,7 +115,7 @@ def test_usb_events(elf, app):
     require(pair.factory.events == [("clock", b"sys", 192000000)], "USB clock")
     require(pair.factory.read(MASS, "IB") == (0, 1), "HID-only worker without storage")
     for cpu in pair.both:
-        require(cpu.read(VECTORS+IRQ*4, "I") == (cpu.symbols["usb_irq"],),
+        require(cpu.read(VECTORS+IRQ*4, "I") == (cpu.symbols["usb0_g_isr"],),
                 "OTG interrupt installation")
     task = pair.call("task_find", WORKER_NAME, result=True)
     require(task, "Mass storage task")

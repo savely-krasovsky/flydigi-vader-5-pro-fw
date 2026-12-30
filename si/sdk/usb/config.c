@@ -1,7 +1,9 @@
 #include "usb/config.h"
 #include "base/state.h"
 #include "driver/usb.h"
+#include "kernel/fault.h"
 #include "kernel/heap.h"
+#include "kernel/interrupt.h"
 #include "usb/device.h"
 #include "usb/endpoint.h"
 #include <stddef.h>
@@ -48,6 +50,19 @@ void usb_isr(uint8_t port)
             usb_interrupt_rx[port][ep](device, ep);
     }
     __builtin_pi32v2_csync();
+}
+
+static INTERRUPT void usb0_g_isr(void)
+{
+    usb_isr(0);
+}
+
+void usb_g_isr_reg(uint8_t port, uint8_t priority, uint8_t cpu)
+{
+    (void)port;
+    if (cpu)
+        cpu_assert_debug();
+    interrupt_register(IRQ_USB, priority, usb0_g_isr);
 }
 
 unsigned usb_config(uint8_t port)

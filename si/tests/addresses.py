@@ -66,6 +66,7 @@ FACTORY_NAMES = {
     "spi_set_baud": "spi_set_rate",
     "spi_set_ie": "spi_interrupt",
     "sub_wakeup_isr": "charger_input_wake",
+    "usb0_g_isr": "usb_irq",
 }
 
 

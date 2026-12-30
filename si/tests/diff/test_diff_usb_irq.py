@@ -47,7 +47,7 @@ class UsbPort(UsbControl, Endpoint):
         self.regs[ADDRESS] = BUFFER
         self.write(DEVICE + field("UsbDevice.buffer"), "I", WORK)
         self.write(DEVICE_STATE, "B", 2)
-        self.write(VECTORS+IRQ*4, "I", self.symbols["usb_irq"])
+        self.write(VECTORS+IRQ*4, "I", self.symbols["usb0_g_isr"])
         self.cpu.irq_config(IRQ, 1, 3)
 
     def stage_irq(self, bus=0, tx=1, rx=0, enabled=7, tx_mask=31, rx_mask=31):
@@ -434,7 +434,7 @@ def test_port(elf, app):
             pair.windows = (*initial, (allocation, size("UsbAllocation")))
             pair.check("USB allocation")
             for cpu in pair.both:
-                require(cpu.read(VECTORS+4*IRQ, "I") == (cpu.symbols["usb_irq"],),
+                require(cpu.read(VECTORS+4*IRQ, "I") == (cpu.symbols["usb0_g_isr"],),
                         "Registered USB IRQ")
                 require(cpu.regs[ADDRESS] == cpu.symbols["control_dma"], "Control DMA")
         pair.pulse("USB port reset", bus=4, tx=0)
