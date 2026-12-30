@@ -33,8 +33,8 @@ def test_minimal(elf, binary):
     require(symbols["acl_tx_pool"] == symbols["acl_tx_pool_end"] ==
             symbols["acl_rx_pool"] == symbols["acl_rx_pool_end"], "Monitor reserves no ACL pools")
     monitor = symbols["monitor"]
-    require(symbols["applications"] == monitor and
-            symbols["applications_end"] == monitor + size("application"), "Monitor registry")
+    require(symbols["app_begin"] == monitor and
+            symbols["app_end"] == monitor + size("application"), "Monitor registry")
 
     calls = []
     board.observe_call("app_main", lambda *_: calls.append("app_main"))

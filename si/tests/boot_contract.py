@@ -49,8 +49,8 @@ def check_flat(elf, symbols, image):
     handoff = top + 16
     bss = (handoff + 40 + 31) & -32
     usb = bss + symbols["__bss_size"]
-    require(symbols["__irq_stack_guard"] == guard and symbols["__irq_stack_bottom"] == guard+16
-            and symbols["__irq_stack_top"] == symbols["__irq_stack_upper_guard"] == top
+    require(symbols["stack_magic"] == guard and symbols["__irq_stack_bottom"] == guard+16
+            and symbols["__irq_stack_top"] == symbols["stack_magic0"] == top
             and symbols["boot_info"] == handoff, "IRQ stack and loader handoff")
     require(symbols["__bss_start"] == bss and usb % 4 == 0 and
             usb + USB_BYTES <= symbols["__heap_start"], "BSS and USB DMA boundaries")

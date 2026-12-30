@@ -1,13 +1,16 @@
 --- a/cpu/br23/spi.c
 +++ b/cpu/br23/spi.c
-@@ -109,4 +109,7 @@
- };
-
-+extern const u8 spi_output_only_group[SPI_MAX_HW_NUM];
-+extern void gpio_direction(unsigned pin, _Bool input);
+@@ -5,6 +5,9 @@
+ //#define LOG_DEBUG_ENABLE
++#include "base/jieli.h"
+ #include "system/debug.h"
+ #include "generic/gpio.h"
+ #include "asm/clock.h"
+-#include "asm/spi.h"
 +
- static JL_SPI_TypeDef *const spi_regs[SPI_MAX_HW_NUM] = {
-     JL_SPI0,
++#include "driver/gpio.h"
++#include "driver/spi.h"
+
 @@ -264,9 +267,5 @@
  {
      if (port != (u8) - 1) {

@@ -16,7 +16,7 @@ from test_diff_reset import load_image
 from test_diff_tasks import NAME
 from test_diff_user_config import RANDOM, check
 
-APPS, ACTIVE, LOCK = at("applications"), at("active_apps"), controller("app_lock")
+APPS, ACTIVE, LOCK = at("app_begin"), at("active_apps"), controller("app_lock")
 IDLE = at("idle_app_name")
 INTENT, SEM, RESULT = 0x18080, 0x180A0, 0x18100
 CHARGE = controller("charge_status")

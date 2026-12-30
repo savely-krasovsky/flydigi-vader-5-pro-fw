@@ -1,13 +1,19 @@
 --- a/cpu/br23/port_wkup.c
 +++ b/cpu/br23/port_wkup.c
-@@ -6,8 +6,14 @@
+@@ -1,13 +1,18 @@
+-#include "typedef.h"
++#include "base/jieli.h"
+ #include "irq.h"
+-#include "asm/gpio.h"
++#include "driver/gpio.h"
++#include "driver/port_wkup.h"
+
+ /**
   * 注意：JL_WAKEUP 区别于PMU管理的唤醒。可理解为一个独立的模块使用。但在低功耗的情况下，中断无效。
   */
 
 -static void (*port_wkup_irq_cbfun)(void) = NULL;
 -static u32 user_port = -1;;
-+extern void gpio_input(unsigned pin);
-+
 +static struct {
 +    void (*callback)(void);
 +    volatile u8 armed;
@@ -17,7 +23,7 @@
  /**
   * @brief 引脚中断函数
   */
-@@ -16,22 +22,36 @@
+@@ -16,22 +21,36 @@
  {
      if (JL_WAKEUP->CON3 & BIT(0)) {
          JL_WAKEUP->CON2 |= BIT(0);
@@ -58,11 +64,11 @@
      if (trigger_edge == 0) {
          JL_WAKEUP->CON1 &= ~BIT(0);
          gpio_set_pull_up(port, 0);
-@@ -42,14 +62,16 @@
+@@ -42,14 +61,16 @@
          gpio_set_pull_down(port, 0);
      }
      user_port = port;
-+    port_wkup.both_edges = trigger_edge == 2;
++    port_wkup.both_edges = trigger_edge == PORT_WKUP_BOTH;
      if (cbfun) {
 -        port_wkup_irq_cbfun = cbfun;
 +        port_wkup.callback = cbfun;
@@ -76,7 +82,7 @@
  }
 
  /**
-@@ -58,10 +80,11 @@
+@@ -58,10 +79,11 @@
   */
  void port_wkup_interrupt_close(u32 port)
  {

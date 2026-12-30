@@ -36,29 +36,26 @@ SB_CC = $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -std=gnu11 -
         -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE \
         -Xclang -fdebug-compilation-dir -Xclang soundbox \
         -fdebug-prefix-map=$(SOUNDBOX)/=soundbox/ -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
-SB_HEADERS := -I$(SB_CONFIG) $(SB_SYSTEM)
-SB_USB := -isystem $(SOUNDBOX)/apps/common/usb -DCONFIG_RELEASE_ENABLE
+SB_HEADERS := -I$(SB_CONFIG) $(SB_SYSTEM) -isystem $(SOUNDBOX)/apps/common/usb
+SB_APP := -idirafter $(abspath $(PLATFORM))/include_lib
 SB_ADC := -I$(PATCHED_HEADERS)/driver/cpu/br23
 SB_DRIVERS := $(addprefix $(SB)/,cpu/br23/spi.o cpu/br23/port_wkup.o cpu/br23/adc_api.o \
               cpu/br23/charge.o apps/common/usb/usb_config.o apps/soundbox/version.o)
-$(SB)/cpu/br23/port_wkup.o: private SB_FLAGS := -include $(abspath $(PLATFORM))/include_lib/driver/port_wkup.h
 $(SB)/cpu/br23/adc_api.o: private SB_FLAGS := $(SB_ADC)
-$(SB)/apps/common/usb/usb_config.o: private SB_FLAGS := $(SB_USB) -idirafter $(abspath $(PLATFORM)) -include usb_common_def.h
+$(SB)/apps/common/usb/usb_config.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE -idirafter $(abspath $(PLATFORM))
 $(SB)/apps/soundbox/version.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE
 $(SB)/apps/debug.o: private SB_FLAGS := -flto -fno-common
-$(SB)/cpu/br23/setup.o: private SB_FLAGS := -Werror=date-time -include $(SB_CONFIG)/board_config.h \
-    -idirafter $(abspath $(PLATFORM))/include_lib -isystem $(SB_INC)/btctrler \
-    -isystem $(SOUNDBOX)/apps/common/usb -isystem $(SOUNDBOX)/apps/config/include \
-    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard
+$(SB)/cpu/br23/setup.o: private SB_FLAGS := -Werror=date-time \
+    -isystem $(SB_INC)/btctrler -isystem $(SOUNDBOX)/apps/config/include
 $(SB_DRIVERS) $(SB)/apps/debug.o $(SB)/cpu/br23/setup.o: $(SB)/%.o: $(STAGED)
-	cd $(SB) && $(SB_CC) $(SB_FLAGS) $(SB_HEADERS) -c $*.c -o $*.o
+	cd $(SB) && $(SB_CC) $(SB_FLAGS) $(SB_HEADERS) $(SB_APP) -c $*.c -o $*.o
 
 # The SI side of the driver interfaces sees both sets of declarations.
 PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_event.c \
                 cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 $(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
-$(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := $(SB_USB)
+$(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := -DCONFIG_RELEASE_ENABLE
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
 	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS) $(SDK_FLAGS) \

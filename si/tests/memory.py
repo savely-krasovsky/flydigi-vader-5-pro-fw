@@ -10,7 +10,7 @@ BASE = 0x200000
 PAGE = 128
 VALID = 0x2000
 POOL = at("page_pool")
-STACK_GUARD = at("__irq_stack_guard")
+STACK_GUARD = at("stack_magic")
 MMU_WINDOWS = ((at("mmu_enabled"), 1), (at("page_table"), 4), (at("page_limit"), 4),
                (POOL, size("PagePool")))
 POOL_WINDOWS = (*MMU_WINDOWS, (TABLE, 3072))

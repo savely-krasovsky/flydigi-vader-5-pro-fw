@@ -10,7 +10,7 @@ from timers import (COUNTERS, HANDLER, HIGH, HIGH_TICKS, LINE, MESSAGE, NAME, NO
 def test_timer_lists_and_sleep_vote(elf):
     si = Timers(elf=elf)
     assert si.symbols["static_hi_timer_begin"] == si.symbols["static_hi_timer_end"]
-    assert si.symbols["static_hi_timer_end"] == si.symbols["applications"]
+    assert si.symbols["static_hi_timer_end"] == si.symbols["app_begin"]
     for head in (HIGH, NORMAL, USER):
         assert si.read(head, "2I") == (head, head)
     si.prepare()

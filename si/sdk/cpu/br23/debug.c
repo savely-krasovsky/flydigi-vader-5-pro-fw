@@ -106,8 +106,8 @@ static void set_bounds(void)
     memset(__data_guard, 0xff, sizeof __data_guard);
     debug_unlock();
     BOUNDS->control &= ~STACK_WINDOW;
-    BOUNDS->stack_low = (uintptr_t)__irq_stack_guard;
-    BOUNDS->stack_high = (uintptr_t)__irq_stack_guard + sizeof __irq_stack_guard - 1;
+    BOUNDS->stack_low = (uintptr_t)stack_magic;
+    BOUNDS->stack_high = (uintptr_t)stack_magic + sizeof stack_magic - 1;
     BOUNDS->control |= STACK_WINDOW_MODE;
     BOUNDS->control |= STACK_WINDOW;
     debug_lock();

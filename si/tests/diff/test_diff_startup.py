@@ -25,7 +25,7 @@ WINDOWS = (*POOL_WINDOWS, (STACKS, size("Stacks")), (SCHEDULER, 56), (READY, 268
 
 def debug_bounds(machine):
     symbols = machine.symbols
-    guard = symbols["__irq_stack_guard"]
+    guard = symbols["stack_magic"]
     return {FLASH_END: symbols["__ram_load"], 0x101050: guard + 15, 0x101054: guard,
             0x101058: symbols["__ram_code_end"] - 1, 0x10105C: symbols["__ram_code_start"],
             0x10F0D8: machine.irq_stack_top, 0x10F0DC: symbols["__irq_stack_bottom"]}
@@ -73,7 +73,7 @@ class Startup(ClockPort):
         self.cpu.del_breakpoint(kernel)
         # reset() pre-fills the RAM around the IRQ stack with the guard value.
         # Start with different bytes so both fills must actually run.
-        for guard in (at("__irq_stack_guard"), self.irq_stack_top):
+        for guard in (at("stack_magic"), self.irq_stack_top):
             self.store(guard, b"\xa5"*16)
         for name, task in (("timer_task", b"systimer"), ("app_core", b"app_core")):
             target = self.symbols[name]
@@ -86,7 +86,7 @@ class Startup(ClockPort):
             require(self.cpu.get_reg("ssp") == self.irq_stack_top, "System stack after dispatch")
         require(self.regs[KEY] == 0, "Debug window left open")
         require(self.load(0, 64) == b"\xff"*64, "Null page guard")
-        for guard in (at("__irq_stack_guard"), self.irq_stack_top):
+        for guard in (at("stack_magic"), self.irq_stack_top):
             require(self.load(guard, 16) == b"\x5a"*16, "Interrupt stack guard")
         for line, name in ((1, "exception_irq_handler"), (3, "tick_irq"), (5, "timer_clock_irq"),
                            (60, "context_irq")):
@@ -174,7 +174,7 @@ def boot_order(cpu):
             require(cpu.read(at("memory_ready"), "B") == (1,) and
                     cpu.regs[MMU] & (MMU_ENABLE | TABLE_WRITE) == MMU_ENABLE,
                     "MMU ready before watchdog")
-            for guard in (at("__irq_stack_guard"), cpu.irq_stack_top):
+            for guard in (at("stack_magic"), cpu.irq_stack_top):
                 require(cpu.load(guard, 16) == b"\x5a"*16, "Stack guard before watchdog")
         if name == "request_irq" and not cpu.factory:
             require(args[3] == 0, "Route startup interrupts to CPU 0")

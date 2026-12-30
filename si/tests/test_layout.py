@@ -58,11 +58,11 @@ def test_sdfile_version(si):
 
 def test_boot_registries(si):
     symbols = si.symbols
-    assert symbols["applications"] == symbols["static_hi_timer_end"]
-    assert symbols["dongle_app"] == symbols["applications"]
+    assert symbols["app_begin"] == symbols["static_hi_timer_end"]
+    assert symbols["dongle_app"] == symbols["app_begin"]
     assert symbols["idle_app"] == symbols["dongle_app"] + 32
-    assert symbols["applications_end"] == symbols["idle_app"] + 32
-    assert symbols["memory_ready"] == symbols["applications_end"]
+    assert symbols["app_end"] == symbols["idle_app"] + 32
+    assert symbols["memory_ready"] == symbols["app_end"]
     assert symbols["device_node_end"] - symbols["device_node_begin"] == 12
     for table, *callbacks in (("early_initcall", "app_chip_set_osc_cap", "event_start", "sd_start"),
                               ("platform_initcall", "syscfg_tools_init")):
@@ -103,8 +103,8 @@ def test_ram_records_have_storage(elf, subtests):
         image = ELFFile(stream)
         symbols = image.get_section_by_name(".symtab")
         for name, section, size in (
-                ("__irq_stack_guard", ".irq_stack", 16), ("irq_stack", ".irq_stack", 2048),
-                ("__irq_stack_upper_guard", ".irq_stack", 16), ("boot_info", ".irq_stack", 40),
+                ("stack_magic", ".irq_stack", 16), ("irq_stack", ".irq_stack", 2048),
+                ("stack_magic0", ".irq_stack", 16), ("boot_info", ".irq_stack", 40),
                 ("classic_exchange", ".bss", 5128), ("acl_tx_pool", ".bss", 3072),
                 ("acl_rx_pool", ".bss", 12288), ("hci_controller", ".bss", 48),
                 ("command_memory", ".bss", 2560), ("le_layer", ".bss", 44),
@@ -144,7 +144,7 @@ def test_reset_ranges(elf, subtests):
     symbols = linked.symbols
     first, last = symbols["__ram_code_end"], symbols["__ram_size"]
     bss = symbols["__bss_start"]
-    assert first < last <= symbols["__irq_stack_guard"] < symbols["boot_info"] < bss
+    assert first < last <= symbols["stack_magic"] < symbols["boot_info"] < bss
     for name in ("running_tasks", "ready_mask", "scheduler_ticks", "selected_tasks",
                  "idle_task", "sniff_window", "board", "firmware_revision", "events",
                  "bluetooth_settings", "mapping", "patterns", "le_suggested_tx_octets",
@@ -170,7 +170,7 @@ def test_flat_ram_trace(elf, binary):
 def test_allocator_reset_data(elf):
     _, loaded, symbols = load_elf(elf.read_bytes())
     start = symbols["memory_ready"]
-    assert start == symbols["applications_end"] and start % 4 == 0
+    assert start == symbols["app_end"] and start % 4 == 0
     assert symbols["heap_end"] == start + 4
     assert symbols["heap_minimum"] == start + 8
     assert symbols["heap_available"] == start + 12

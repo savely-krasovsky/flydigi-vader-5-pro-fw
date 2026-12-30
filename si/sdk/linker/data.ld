@@ -20,9 +20,9 @@ __ram_code_end = ABSOLUTE(.);
 ASSERT(ALIGNOF(.hi_timer) <= 4 && SIZEOF(.hi_timer) % 16 == 0,
        "Invalid BR23 high-priority timer registry")
 .data.applications : {
-    applications = .;
+    app_begin = .;
     KEEP(*(.app))
-    applications_end = .;
+    app_end = .;
 }
 ASSERT(ALIGNOF(.data.applications) <= 4 && SIZEOF(.data.applications) % 32 == 0,
        "Invalid BR23 application registry")

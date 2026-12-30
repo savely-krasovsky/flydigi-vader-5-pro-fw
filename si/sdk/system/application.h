@@ -4,7 +4,7 @@
 #include "kernel/message.h"
 #include "system/app_core.h"
 
-extern struct application applications[], applications_end[];
+extern struct application app_begin[], app_end[];
 
 void app_core_init(void);
 void application_message(const Message *message);

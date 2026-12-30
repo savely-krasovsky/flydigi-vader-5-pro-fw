@@ -27,7 +27,7 @@ struct application *get_current_app(void)
 
 static struct application *lookup(const struct intent *intent, unsigned action)
 {
-    for (struct application *app = applications; app < applications_end; app++) {
+    for (struct application *app = app_begin; app < app_end; app++) {
         if (intent->name ? !strcmp(app->name, intent->name)
                          : (app->action & action & ACTION_CLASS_MASK) != 0)
             return app;
@@ -180,7 +180,7 @@ void app_core_init(void)
 {
     active_apps.previous = active_apps.next = &active_apps;
     os_mutex_create(&app_state.lock);
-    for (struct application *app = applications; app < applications_end; app++)
+    for (struct application *app = app_begin; app < app_end; app++)
         app->entry.previous = app->entry.next = &app->entry;
     event_register(0, application_event);
     app_main();

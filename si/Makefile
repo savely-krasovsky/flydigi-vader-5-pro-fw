@@ -143,7 +143,7 @@ $(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
 $(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
 PORT_LINT := $(addprefix lint/,$(PORT_SOURCES))
 PORT_TIDY_FLAGS := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
-    -DCONFIG_FREE_RTOS_ENABLE $(SB_ADC) $(SB_HEADERS) $(SB_USB)
+    -DCONFIG_FREE_RTOS_ENABLE $(SB_ADC) $(SB_HEADERS) -DCONFIG_RELEASE_ENABLE
 $(PORT_LINT): private TIDY_FLAGS += $(PORT_TIDY_FLAGS)
 # The port checks both sets of declarations even when their parameter names differ.
 $(PORT_LINT): private TIDY_CHECKS := --checks=-readability-redundant-declaration,-readability-inconsistent-declaration-parameter-name

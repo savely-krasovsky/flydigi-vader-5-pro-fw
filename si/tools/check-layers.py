@@ -54,7 +54,7 @@ SYSTEM_HEADERS = set("""
     time.h uchar.h wchar.h wctype.h sys/types.h
 """.split())
 # Only the sources compiled against Soundbox may include its private headers.
-SOUNDBOX = {"cpu/br23/driver_api.c", "cpu/br23/clock_init.c",
+SOUNDBOX = {"include/app_config.h", "cpu/br23/driver_api.c", "cpu/br23/clock_init.c",
             "cpu/br23/charge_event.c", "cpu/br23/spi_gpio.c", "usb/allocation.c"}
 # Public BR23 declarations supplied by the vendor SDK.
 JIELI_HEADERS = {

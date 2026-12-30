@@ -90,7 +90,7 @@ $(SPI_PROBE)/spi.o: $(PLATFORM)/patches/spi-pins.patch FORCE | check-sdk-spi
 	sed '/^#define SPI2_ENABLE /s/ 0 / 1 /' "$(SDK_ROOT)/cpu/br23/spi.c" > $(@D)/spi.c
 	patch -s -f -F0 -r - $(@D)/spi.c $<
 	cd $(@D) && $(PROBE_CC) -std=gnu11 -g -ffunction-sections -fdata-sections \
-	    -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ $(SDK_INCLUDES) -c spi.c -o $(@F)
+	    -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ $(SDK_INCLUDES) $(SB_APP) -c spi.c -o $(@F)
 SPI_PLATFORM := $(filter-out $(SB)/cpu/br23/spi.o,$(PLATFORM_MEMBERS)) $(SPI_PROBE)/spi.o
 # The gamepad never releases SPI2. Keep spi_close for the pin ownership test.
 $(SPI_PROBE)/si.elf: private LIBCALLS += spi_close
