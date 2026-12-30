@@ -126,14 +126,14 @@ def test_usb_events(elf, app):
     pair.call("mass_wake", STORAGE)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", task)
-    pair.call("application_wait", MESSAGE, result=True)
+    pair.call("task_wait", MESSAGE, stage="application_wait", result=True)
     for cpu in pair.both:
         require(cpu.read(MESSAGE, "III") == (0x100000, 129, 0x5a5a5a5a),
                 "One-word receive notification")
     for count in range(1, 9):
         words = tuple(range(1, count+1))
-        pair.call("task_post_user", WORKER_NAME, count, *words, result=True)
-        pair.call("application_wait", MESSAGE, result=True, budget=30000)
+        pair.call("os_taskq_post_msg", WORKER_NAME, count, *words, result=True)
+        pair.call("task_wait", MESSAGE, stage="application_wait", result=True, budget=30000)
         for cpu in pair.both:
             require(cpu.read(MESSAGE+4, f"{count}I") == words, "Variadic queue arguments")
     # The mass worker accepts a sixteen-word task frame, including type.
@@ -144,7 +144,8 @@ def test_usb_events(elf, app):
             cpu.write(MESSAGE + 80, f"{count}I", *words)
         require(pair.call("os_taskq_post_type", WORKER_NAME, 0x100000, count, MESSAGE + 80,
                           result=True) == 0, "Post a mass-storage task frame")
-        require(pair.call("application_wait", MESSAGE, result=True, budget=30000) == 13,
+        require(pair.call("task_wait", MESSAGE, stage="application_wait",
+                          result=True, budget=30000) == 13,
                 "Receive a mass-storage task frame")
         for cpu in pair.both:
             require(cpu.read(MESSAGE, f"{count + 2}I") == (0x100000, *words, 0xa5a5a5a5),

@@ -27,14 +27,19 @@ def test_task_order(si):
     assert si.read(LOCK_DEPTH, "I") == (0,)
 
 
+def test_task_message_argument_limit(si):
+    for count in (-1, 9):
+        assert si.call("os_taskq_post_msg", 0, count) == 24
+
+
 def test_scheduler_ram(si, subtests):
     for name in (
-        "application_wait", "delay_current", "interrupt_masked", "mailbox_find", "mailbox_receive",
-        "mailbox_send", "mass_lock_destroy", "os_current_task", "os_mutex_create", "os_mutex_pend",
-        "os_mutex_post", "os_sem_create", "os_sem_pend", "os_sem_post", "os_task_create",
-        "os_task_del", "os_taskq_post_type", "os_time_dly", "prvCopyDataFromQueue",
+        "delay_current", "interrupt_masked", "mailbox_find", "mass_lock_destroy",
+        "os_current_task", "os_mutex_create", "os_mutex_pend", "os_mutex_post", "os_sem_create",
+        "os_sem_pend", "os_sem_post", "os_task_create", "os_task_del", "os_taskq_post_msg",
+        "os_taskq_post_type", "os_time_dly", "prvCopyDataFromQueue",
         "prvCopyDataToQueue", "prvIsQueueEmpty", "prvUnlockQueue", "pvTaskIncrementMutexHeldCount",
-        "xTaskSwitchContext", "xTaskIncrementTick", "xTaskGetHandle", "task_flush", "task_post_user",
+        "xTaskSwitchContext", "xTaskIncrementTick", "xTaskGetHandle", "task_flush",
         "task_release", "task_wait", "update_deadline", "uxListRemove", "uxQueueMessagesWaiting",
         "uxQueueSpacesAvailable", "vListInitialise", "vListInsert", "vListInsertEnd", "vPortYield",
         "vQueueDelete", "vTaskMissedYield", "vTaskPlaceOnEventList", "vTaskSetTimeOutState",

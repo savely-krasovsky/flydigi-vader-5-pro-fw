@@ -8,6 +8,6 @@ void app_core(void *arg)
 
     TaskInbox inbox;
     for (;;)
-        if (application_wait(inbox.words) == MESSAGE_RECEIVED)
+        if (task_wait(inbox.words) == MESSAGE_RECEIVED)
             app_core_msg_handler(inbox.words);
 }

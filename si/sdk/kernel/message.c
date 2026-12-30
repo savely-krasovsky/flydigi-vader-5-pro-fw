@@ -18,7 +18,7 @@ static KERNEL_RAM(core) void take_message(OS_QUEUE *queue, MessageHeader *header
 /* Give the sender of a callback an error, and wake it. */
 static KERNEL_RAM(core) void cancel_callback(const uint32_t *words, uint32_t type)
 {
-    if ((type & TYPE_MASK) != MESSAGE_CALLBACK)
+    if ((type & TYPE_MASK) != Q_CALLBACK)
         return;
     const uint32_t *flags = words + 1;
     /* NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Assign): a callback has flags */
@@ -27,12 +27,6 @@ static KERNEL_RAM(core) void cancel_callback(const uint32_t *words, uint32_t typ
         *(uint32_t *)words[CALLBACK_PREFIX + index++] = -MESSAGE_NO_TASK;
     if (*flags & NOTIFY)
         os_sem_post((OS_SEM *)words[CALLBACK_PREFIX + index]);
-}
-
-KERNEL_RAM(core)
-int os_taskq_post_type(const char *name, int type, int argc, int *argv)
-{
-    return mailbox_send(name, type, argc, argv);
 }
 
 KERNEL_RAM(core) void task_flush(void)
@@ -86,18 +80,16 @@ KERNEL_RAM(core) int os_taskq_del_type(const char *name, int type)
     return result;
 }
 
-KERNEL_RAM(core) MessageResult task_wait(void *message)
+KERNEL_RAM(core) int os_taskq_post_msg(const char *name, int count, ...)
 {
-    return mailbox_receive(message);
-}
-
-KERNEL_RAM(core) MessageResult task_post_user(const char *name, int count, ...)
-{
-    uint32_t arguments[MESSAGE_USER_ARGUMENTS];
+    enum { MAX_ARGS = 8 };
+    if ((unsigned)count > MAX_ARGS)
+        return MESSAGE_INVALID;
+    int arguments[MAX_ARGS];
     va_list words;
     va_start(words, count);
     for (int i = 0; i < count; ++i)
-        arguments[i] = va_arg(words, uint32_t);
+        arguments[i] = va_arg(words, int);
     va_end(words);
-    return mailbox_send(name, MESSAGE_USER, count, arguments);
+    return os_taskq_post_type(name, Q_MSG, count, arguments);
 }

@@ -4,8 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { MESSAGE_ARGUMENTS = 12, MESSAGE_USER_ARGUMENTS = 8 };
-enum { MESSAGE_USER = 0x100000, MESSAGE_CALLBACK = 0x300000 };
+enum { MESSAGE_ARGUMENTS = 12 };
 typedef enum {
     MESSAGE_OK = 0,
     MESSAGE_NO_QUEUE = 4,
@@ -37,11 +36,8 @@ _Static_assert(sizeof(TaskInbox) == 128 && offsetof(TaskInbox, message) == 0 &&
                    offsetof(TaskInbox, words) == 0,
                "SDK task inbox");
 
-/* The arguments are words, at most MESSAGE_USER_ARGUMENTS of them. */
-MessageResult task_post_user(const char *name, int count, ...);
 /* Receive the type followed by the posted argument words. Each task
  * provides a word-aligned inbox large enough for its own messages. */
-MessageResult application_wait(void *message);
 MessageResult task_wait(void *message);
 void task_flush(void);
 

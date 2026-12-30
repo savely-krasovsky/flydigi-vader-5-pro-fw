@@ -15,7 +15,7 @@ static void post_timer(Timer *timer)
     enum { CALL_WORDS = 3 };
     int args[CALL_WORDS] = {(intptr_t)timer->callback, 1, (intptr_t)timer->argument};
     MessageResult result =
-        os_taskq_post_type(timer->task, MESSAGE_CALLBACK | timer->id, CALL_WORDS, args);
+        os_taskq_post_type(timer->task, Q_CALLBACK | timer->id, CALL_WORDS, args);
     timer->posting = 0;
 
     switch (result) {
@@ -29,7 +29,7 @@ static void post_timer(Timer *timer)
         case MESSAGE_NO_QUEUE:
             /* Leave the timer due even if the fallback post succeeds. */
             timer->task = core_name;
-            os_taskq_post_type(core_name, MESSAGE_CALLBACK | timer->id, CALL_WORDS, args);
+            os_taskq_post_type(core_name, Q_CALLBACK | timer->id, CALL_WORDS, args);
             break;
         case MESSAGE_FULL:
             break;
@@ -164,7 +164,7 @@ static void cancel(uint16_t id)
     }
     local_irq_enable();
     const char *name = os_current_task();
-    os_taskq_del_type(name ? name : core_name, MESSAGE_CALLBACK | id);
+    os_taskq_del_type(name ? name : core_name, Q_CALLBACK | id);
     os_sem_post(&timer_clock.ready);
 }
 

@@ -113,7 +113,7 @@ int mass_shutdown(void)
     mass_lock_destroy();
     OS_SEM *stopped = zalloc(sizeof *stopped);
     os_sem_create(stopped, 0);
-    task_post_user(usb_msd_name, 2, (uint32_t)MASS_STOP, (uintptr_t)stopped);
+    os_taskq_post_msg(usb_msd_name, 2, MASS_STOP, (int)(uintptr_t)stopped);
     os_sem_pend(stopped, 0);
     free(stopped);
     return task_kill(usb_msd_name);
@@ -177,7 +177,7 @@ void mass_wake(UsbDevice *device)
 {
     /* The wake callback passes the device as an extra argument. The count
      * stays at one, so only the command word reaches the worker queue. */
-    task_post_user(usb_msd_name, 1, (uint32_t)MASS_COMMAND, (uintptr_t)device);
+    os_taskq_post_msg(usb_msd_name, 1, MASS_COMMAND, (int)(uintptr_t)device);
 }
 
 /* The mass-storage task receives up to sixteen words. The stop
@@ -199,7 +199,7 @@ void mass_task(void *arg)
     (void)arg;
     MassInbox message;
     for (;;) {
-        if (application_wait(message.words) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)
+        if (task_wait(message.words) != MESSAGE_RECEIVED || message.type != Q_MSG)
             continue;
         switch (message.command) {
             case MASS_COMMAND:

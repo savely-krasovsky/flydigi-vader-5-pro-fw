@@ -16,6 +16,9 @@ _Static_assert(_Generic(&os_task_create,
 _Static_assert(_Generic(&os_task_del, int (*)(const char *): 1, default: 0), "os_task_del");
 _Static_assert(_Generic(&os_current_task, const char *(*)(void): 1, default: 0), "os_current_task");
 _Static_assert(_Generic(&os_time_dly, void (*)(int): 1, default: 0), "os_time_dly");
+_Static_assert(_Generic(&os_taskq_post_msg, int (*)(const char *, int, ...): 1, default: 0),
+               "os_taskq_post_msg");
+_Static_assert(Q_MSG == 0x100000 && Q_CALLBACK == 0x300000, "task queue types");
 _Static_assert(_Generic(&os_taskq_post_type, int (*)(const char *, int, int, int *): 1, default: 0),
                "os_taskq_post_type");
 _Static_assert(_Generic(&os_taskq_del_type, int (*)(const char *, int): 1, default: 0),

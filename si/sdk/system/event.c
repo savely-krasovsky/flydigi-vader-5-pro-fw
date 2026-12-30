@@ -63,7 +63,7 @@ static void deliver(Listener *listener, OS_SEM *completion)
     };
     while (!listener->available) {
         MessageResult result =
-            os_taskq_post_type(listener->task, MESSAGE_CALLBACK | listener->id, CALL_WORDS, args);
+            os_taskq_post_type(listener->task, Q_CALLBACK | listener->id, CALL_WORDS, args);
         if (result == MESSAGE_FULL) {
             os_time_dly(RETRY_TICKS);
             continue;

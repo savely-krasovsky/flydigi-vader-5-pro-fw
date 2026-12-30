@@ -149,6 +149,7 @@ FACTORY_NAMES = {
     "os_task_create": "task_spawn",
     "os_task_del": "task_delete",
     "os_taskq_del_type": "task_cancel",
+    "os_taskq_post_msg": "task_post_user",
     "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
     "p33_and_1byte": "p33_and",

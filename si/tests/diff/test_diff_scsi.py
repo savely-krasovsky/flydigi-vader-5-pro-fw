@@ -53,7 +53,7 @@ class Disk(Media):
         self.call("mass_setup", DEVICE, REQUEST)
         self.call("os_mutex_create", MASS_LOCK)
         self.call("os_sem_create", STOPPED, 0)
-        wait = self.symbols["application_wait"]
+        wait = self.symbols["application_wait" if self.factory else "task_wait"]
         self.stops = (wait, wait+0x2000000)
         for pc in self.stops:
             self.cpu.add_breakpoint(pc)

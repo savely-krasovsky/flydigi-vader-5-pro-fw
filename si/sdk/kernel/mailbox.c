@@ -73,7 +73,7 @@ KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, OS_QUEUE *queue)
 }
 
 KERNEL_RAM(core)
-MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const void *args)
+int os_taskq_post_type(const char *name, int type, int count, int *args)
 {
     TaskHandle_t task = xTaskGetHandle(name);
     if (!task)
@@ -87,14 +87,13 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
 
     MessageHeader header = {.count = count, .type = type};
     unsigned space = uxQueueSpacesAvailable(queue);
-    if (space < 1 + count) {
+    if (space < 1u + (unsigned)count) {
         local_irq_enable();
         return MESSAGE_FULL;
     }
     xQueueSendToBackFromISR(queue, &header, NULL);
-    const uint8_t *payload = args;
-    for (int i = 0; i < (int)count; i++)
-        xQueueSendToBackFromISR(queue, payload + i * sizeof(uint32_t), NULL);
+    for (int i = 0; i < count; i++)
+        xQueueSendToBackFromISR(queue, &args[i], NULL);
     local_irq_enable();
     vPortYield();
     return MESSAGE_OK;
@@ -132,7 +131,7 @@ static KERNEL_RAM(core) void dispatch(uint32_t *message, unsigned length)
         os_sem_post((OS_SEM *)message[1 + CALLBACK_PREFIX + count]);
 }
 
-KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
+KERNEL_RAM(core) MessageResult task_wait(void *buffer)
 {
     /* A new task can run before os_task_create() has made its queue. */
     enum { ATTACH_POLL_TICKS = 2 };
@@ -154,7 +153,7 @@ KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
         for (int i = 0; i < header.count; i++)
             xQueueReceiveFromISR(queue, &message[1 + i], NULL);
         local_irq_enable();
-        if ((message[0] & TYPE_MASK) != MESSAGE_CALLBACK)
+        if ((message[0] & TYPE_MASK) != Q_CALLBACK)
             return MESSAGE_RECEIVED;
         dispatch(message, 1 + header.count);
     }

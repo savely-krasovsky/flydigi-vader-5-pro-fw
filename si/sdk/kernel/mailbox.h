@@ -28,7 +28,4 @@ OS_QUEUE *mailbox_find(TaskHandle_t task);
 void mailbox_attach(const TaskHandle_t *handle, int size);
 void mailbox_detach(uintptr_t owner, OS_QUEUE *queue);
 
-MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const void *args);
-MessageResult mailbox_receive(void *buffer);
-
 #endif
