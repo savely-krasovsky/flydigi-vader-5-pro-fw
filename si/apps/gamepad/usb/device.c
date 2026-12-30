@@ -26,11 +26,11 @@ void usb_select_classes(uint8_t port, unsigned classes)
 bool usb_bus_event(unsigned event)
 {
     switch (event) {
-        case USB_EVENT_RESET:
+        case INTRUSB_RESET_BABBLE:
             return link_flags_test(USB_HOST);
-        case USB_EVENT_RESUME:
+        case INTRUSB_RESUME:
             return true;
-        case USB_EVENT_SUSPEND:
+        case INTRUSB_SUSPEND:
             if (!connection_state()->disconnect_pending || !link_flags_test(PEER_LINKED))
                 link_flags_clear(PEER_LINKED);
             break;

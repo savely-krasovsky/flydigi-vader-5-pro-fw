@@ -10,13 +10,13 @@
 void nor_select(uint8_t high)
 {
     enum { SELECT = 1u << 3 /* PD3 */ };
-    GPIO_D->direction &= ~SELECT;
-    uint32_t pins = GPIO_D->output;
+    JL_PORTD->DIR &= ~SELECT;
+    uint32_t pins = JL_PORTD->OUT;
     if (high)
         pins |= SELECT;
     else
         pins &= ~SELECT;
-    GPIO_D->output = pins;
+    JL_PORTD->OUT = pins;
     nor_select_delay(10);
 }
 

@@ -48,36 +48,37 @@ static void select_edge(unsigned index, bool falling)
         p33_and_1byte(P3_WKUP_EDGE, ~(1u << index));
 }
 
-static Gpio *wake_port(uint8_t number)
+static JL_PORT_FLASH_TypeDef *wake_port(uint8_t number)
 {
+    static JL_PORT_FLASH_TypeDef *const ports[] = {JL_PORTA, JL_PORTB, JL_PORTC, JL_PORTD};
     static const uint8_t pins[] = {16, 12, 8, 5};
     unsigned bank = number / PINS_PER_PORT;
     if (bank >= sizeof pins)
         return NULL;
     if (number % PINS_PER_PORT >= pins[bank])
         wake_pin_fault();
-    return gpio_ports[bank];
+    return ports[bank];
 }
 
 static void configure_gpio_wake(uint8_t index, const WakePin *pin)
 {
     unsigned number = wake_pins[index].pin;
     unsigned bit = number % PINS_PER_PORT;
-    Gpio *port = wake_port(number);
+    JL_PORT_FLASH_TypeDef *port = wake_port(number);
     if (!port)
         return;
     uint32_t mask = 1u << bit;
-    port->direction |= mask;
-    port->digital_high |= mask;
+    port->DIR |= mask;
+    port->DIEH |= mask;
     /* Read the pull and the edge of the caller again: the input is on now. */
     uint8_t pull = pin->pull;
     bool falling = pin->falling;
     if (pull && falling) {
-        port->pullup |= mask;
-        port->pulldown &= ~mask;
+        port->PU |= mask;
+        port->PD &= ~mask;
     } else if (pull) {
-        port->pullup &= ~mask;
-        port->pulldown |= mask;
+        port->PU &= ~mask;
+        port->PD |= mask;
     }
     select_edge(index, falling);
     wake_clear(index);
@@ -90,10 +91,10 @@ static void configure_gpio_wake(uint8_t index, const WakePin *pin)
 /* The USB pair uses the high-threshold inputs for wake, as do the GPIO banks. */
 static void usb_wake_input(unsigned pin, bool falling)
 {
-    USB_PAD_SET(pin, USB_PAD_DIGITAL_HIGH, true);
-    USB_PAD_SET(pin, USB_PAD_INPUT, true);
-    USB_PAD_SET(pin, USB_PAD_PULLUP, falling);
-    USB_PAD_SET(pin, USB_PAD_PULLDOWN, !falling);
+    USB_PAD_SET(pin, DPDIEH, true);
+    USB_PAD_SET(pin, DPIE, true);
+    USB_PAD_SET(pin, DPPU, falling);
+    USB_PAD_SET(pin, DPPD, !falling);
 }
 
 /* These pads have no port. Bank D has lines for them past its own pins. */

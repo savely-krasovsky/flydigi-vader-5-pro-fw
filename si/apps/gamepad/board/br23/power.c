@@ -64,12 +64,12 @@ void board_trigger_low(void)
 /* Isolate a bank with a single read-modify-write per pad register. */
 #define BOARD_ISOLATE_PINS(port, mask)                                                             \
     do {                                                                                           \
-        Gpio *const bank = (port);                                                                 \
+        JL_PORT_FLASH_TypeDef *const bank = (port);                                                \
         const unsigned pins = (mask);                                                              \
-        bank->direction |= pins;                                                                   \
-        bank->pullup &= ~pins;                                                                     \
-        bank->pulldown &= ~pins;                                                                   \
-        bank->digital &= ~pins;                                                                    \
+        bank->DIR |= pins;                                                                         \
+        bank->PU &= ~pins;                                                                         \
+        bank->PD &= ~pins;                                                                         \
+        bank->DIE &= ~pins;                                                                        \
     } while (0)
 
 static void board_power_off(void)
@@ -81,10 +81,10 @@ static void board_power_off(void)
     rtc_digital(1, false);
     rtc_input(1);
 
-    BOARD_ISOLATE_PINS(GPIO_A, UINT16_MAX);
+    BOARD_ISOLATE_PINS(JL_PORTA, UINT16_MAX);
     /* PB2 is the only pin that retains its pull and input settings. */
-    BOARD_ISOLATE_PINS(GPIO_B, UINT16_MAX & ~PB2);
-    BOARD_ISOLATE_PINS(GPIO_C, UINT16_MAX);
+    BOARD_ISOLATE_PINS(JL_PORTB, UINT16_MAX & ~PB2);
+    BOARD_ISOLATE_PINS(JL_PORTC, UINT16_MAX);
 
     board_usb_inputs(true);
     buttons_power_off();
@@ -99,8 +99,8 @@ enum { PA6 = 1u << 6, USB_WAKE = 2 };
 
 static void pa6_low(void)
 {
-    GPIO_A->direction &= ~PA6;
-    GPIO_A->output &= ~PA6;
+    JL_PORTA->DIR &= ~PA6;
+    JL_PORTA->OUT &= ~PA6;
 }
 
 static void board_sleep_enter(unsigned stage)
@@ -111,22 +111,22 @@ static void board_sleep_enter(unsigned stage)
     }
     power_wakeup_index_enable(USB_WAKE);
     usb_suspend();
-    BOARD_ISOLATE_PINS(GPIO_A, UINT16_MAX);
+    BOARD_ISOLATE_PINS(JL_PORTA, UINT16_MAX);
     /* Preserve PB1. PB0 retains its direction but loses the pulls. */
-    GPIO_B->direction |= SLEEP_INPUTS;
-    GPIO_B->pullup &= SLEEP_KEPT;
-    GPIO_B->pulldown &= SLEEP_KEPT;
-    GPIO_B->digital &= SLEEP_KEPT;
-    BOARD_ISOLATE_PINS(GPIO_C, UINT16_MAX);
+    JL_PORTB->DIR |= SLEEP_INPUTS;
+    JL_PORTB->PU &= SLEEP_KEPT;
+    JL_PORTB->PD &= SLEEP_KEPT;
+    JL_PORTB->DIE &= SLEEP_KEPT;
+    BOARD_ISOLATE_PINS(JL_PORTC, UINT16_MAX);
     /* Both sequences target port C. Port D carries the flash signals. */
-    BOARD_ISOLATE_PINS(GPIO_C, UINT16_MAX);
+    BOARD_ISOLATE_PINS(JL_PORTC, UINT16_MAX);
 }
 
 static void board_sleep_exit(uint32_t usec)
 {
     (void)usec;
-    GPIO_A->direction &= ~PA6;
-    GPIO_A->output |= PA6;
+    JL_PORTA->DIR &= ~PA6;
+    JL_PORTA->OUT |= PA6;
     usb_resume();
 }
 

@@ -63,7 +63,7 @@ void bus_finish(void)
 {
     spi_set_ie(SPI_MAIN, false);
     spi_disable(SPI_MAIN);
-    GPIO_C->direction |= MISO;
+    JL_PORTC->DIR |= MISO;
     bus_state.transfer = BUS_IDLE;
 }
 
@@ -71,15 +71,15 @@ void bus_finish(void)
  * request and its reply. High clocks out just the latest input report. */
 void bus_select(void)
 {
-    if (GPIO_C->input & CHIP_SELECT) {
+    if (JL_PORTC->IN & CHIP_SELECT) {
         if (bus_state.transfer != BUS_IDLE)
             bus_finish();
         return;
     }
-    GPIO_C->direction &= ~MISO;
+    JL_PORTC->DIR &= ~MISO;
     spi_enable(SPI_MAIN);
     spi_set_ie(SPI_MAIN, true);
-    if (!(GPIO_C->input & MOSI)) {
+    if (!(JL_PORTC->IN & MOSI)) {
         bus_state.transfer = BUS_REQUEST;
         memset(&main_rx, 0, sizeof main_rx);
         spi_dma_set_addr_for_isr(SPI_MAIN, &main_rx, sizeof main_rx, SPI_RECEIVE);
@@ -102,12 +102,12 @@ void bus_start(void)
     request_irq(IRQ_SPI1, BUS_PRIORITY, bus_dma_irq, 0);
     spi_set_ie(SPI_MAIN, false);
     spi_disable(SPI_MAIN);
-    GPIO_C->direction |= MISO;
+    JL_PORTC->DIR |= MISO;
 
-    GPIO_C->pulldown &= ~CHIP_SELECT;
-    GPIO_C->pullup |= CHIP_SELECT;
-    GPIO_C->direction |= CHIP_SELECT;
-    GPIO_C->digital |= CHIP_SELECT;
+    JL_PORTC->PD &= ~CHIP_SELECT;
+    JL_PORTC->PU |= CHIP_SELECT;
+    JL_PORTC->DIR |= CHIP_SELECT;
+    JL_PORTC->DIE |= CHIP_SELECT;
     port_wkup_interrupt_init(CHIP_SELECT_PIN, PORT_WKUP_BOTH, bus_select);
     bus_state.receive = command_receive;
     bus_state.report = exchange_report;

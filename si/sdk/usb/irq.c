@@ -54,20 +54,20 @@ static void control_irq(UsbDevice *device)
         device->flags &= ~USB_APPLY_ADDRESS;
     }
     unsigned status = usb_read_csr0(0);
-    if (status & USB_SENT_STALL) {
+    if (status & CSR0P_SentStall) {
         usb_write_csr0(0, 0);
         if (device->phase != USB_ADDRESS_PENDING)
             device->phase = USB_IDLE;
         return;
     }
-    if (status & USB_SETUP_END) {
-        usb_write_csr0(0, USB_CLEAR_SETUP);
+    if (status & CSR0P_SetupEnd) {
+        usb_write_csr0(0, CSR0P_ClrSetupEnd);
         if (device->phase != USB_ADDRESS_PENDING)
             device->phase = USB_IDLE;
     }
     switch (device->phase) {
         case USB_IDLE:
-            if (status & USB_RX_READY) {
+            if (status & CSR0P_RxPktRdy) {
                 usb_dispatch_setup(device, &device->phase);
                 finish_setup(device);
             }
@@ -76,11 +76,11 @@ static void control_irq(UsbDevice *device)
             usb_control_tx(device);
             break;
         case USB_DATA_OUT:
-            if (status & USB_RX_READY)
+            if (status & CSR0P_RxPktRdy)
                 receive_data(device);
             break;
         case USB_ADDRESS_PENDING:
-            if (status & USB_RX_READY) {
+            if (status & CSR0P_RxPktRdy) {
                 device->phase = USB_IDLE;
                 usb_recover_io_status(0);
             }
@@ -92,23 +92,23 @@ static void control_irq(UsbDevice *device)
 
 static void bus_events(UsbDevice *device, unsigned events)
 {
-    if (events & USB_EVENT_RESET) {
+    if (events & INTRUSB_RESET_BABBLE) {
         usb_bus_reset(device);
         usb_read_power(0);
-        if (usb_bus_event(USB_EVENT_RESET)) {
+        if (usb_bus_event(INTRUSB_RESET_BABBLE)) {
             usb_state.idle = 0;
             p33_reset();
         }
         usb_state.idle = 0;
     }
-    if (events & USB_EVENT_RESUME) {
+    if (events & INTRUSB_RESUME) {
         usb_resume();
         usb_state.idle = 0;
-        if (usb_bus_event(USB_EVENT_RESUME))
+        if (usb_bus_event(INTRUSB_RESUME))
             p33_reset();
     }
-    if (events & USB_EVENT_SUSPEND) {
-        usb_bus_event(USB_EVENT_SUSPEND);
+    if (events & INTRUSB_SUSPEND) {
+        usb_bus_event(INTRUSB_SUSPEND);
         usb_bus_reset(device);
         usb_suspend();
         usb_state.idle = 1;

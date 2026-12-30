@@ -9,48 +9,48 @@ enum { WAKE_PIN = 1u << 15 };
 /* The keys are sampled in the order of the report. The two trigger switches
  * are on the RTC port, which has no address on the bus. */
 typedef struct {
-    Gpio *port;
+    JL_PORT_FLASH_TypeDef *port;
     unsigned bit;
 } ButtonPin;
 
 static const ButtonPin pins[] = {
-    [UP] = {GPIO_A, 3},
-    [RIGHT] = {GPIO_A, 1},
-    [DOWN] = {GPIO_A, 5},
-    [LEFT] = {GPIO_A, 6},
-    [A] = {GPIO_B, 11},
-    [B] = {GPIO_B, 6},
-    [SELECT_BUTTON] = {GPIO_B, 2},
-    [X] = {GPIO_B, 7},
-    [Y] = {GPIO_B, 9},
-    [START] = {GPIO_B, 1},
-    [LB] = {GPIO_B, 3},
-    [RB] = {GPIO_B, 5},
+    [UP] = {JL_PORTA, 3},
+    [RIGHT] = {JL_PORTA, 1},
+    [DOWN] = {JL_PORTA, 5},
+    [LEFT] = {JL_PORTA, 6},
+    [A] = {JL_PORTB, 11},
+    [B] = {JL_PORTB, 6},
+    [SELECT_BUTTON] = {JL_PORTB, 2},
+    [X] = {JL_PORTB, 7},
+    [Y] = {JL_PORTB, 9},
+    [START] = {JL_PORTB, 1},
+    [LB] = {JL_PORTB, 3},
+    [RB] = {JL_PORTB, 5},
     [LT] = {NULL, 1},
     [RT] = {NULL, 0},
-    [LS] = {GPIO_C, 0},
-    [RS] = {GPIO_C, 7},
-    [C] = {GPIO_A, 12},
-    [Z] = {GPIO_B, 4},
-    [M1] = {GPIO_A, 13},
-    [M2] = {GPIO_A, 0},
-    [M3] = {GPIO_A, 7},
-    [M4] = {GPIO_C, 6},
-    [M5] = {GPIO_C, 1},
-    [M6] = {GPIO_B, 8},
-    [MENU] = {GPIO_A, 4},
-    [MODE] = {GPIO_A, 2},
+    [LS] = {JL_PORTC, 0},
+    [RS] = {JL_PORTC, 7},
+    [C] = {JL_PORTA, 12},
+    [Z] = {JL_PORTB, 4},
+    [M1] = {JL_PORTA, 13},
+    [M2] = {JL_PORTA, 0},
+    [M3] = {JL_PORTA, 7},
+    [M4] = {JL_PORTC, 6},
+    [M5] = {JL_PORTC, 1},
+    [M6] = {JL_PORTB, 8},
+    [MENU] = {JL_PORTA, 4},
+    [MODE] = {JL_PORTA, 2},
 };
 
 /* Each contact needs fresh reads of the registers shared with the other
  * keys and the display. */
-static inline void input_pullup(Gpio *bank, unsigned bit)
+static inline void input_pullup(JL_PORT_FLASH_TypeDef *bank, unsigned bit)
 {
     unsigned mask = 1u << bit;
-    bank->pulldown &= ~mask;
-    bank->pullup |= mask;
-    bank->direction |= mask;
-    bank->digital |= mask;
+    bank->PD &= ~mask;
+    bank->PU |= mask;
+    bank->DIR |= mask;
+    bank->DIE |= mask;
 }
 
 static inline void init_trigger(unsigned channel)
@@ -81,12 +81,12 @@ bool buttons_pressed(Button button)
     const ButtonPin *pin = &pins[button];
     if (!pin->port)
         return !buttons_trigger(pin->bit);
-    return !(pin->port->input & (1u << pin->bit));
+    return !(pin->port->IN & (1u << pin->bit));
 }
 
 bool buttons_power_active(PowerPin pin)
 {
-    return !(GPIO_A->input & (1u << pin));
+    return !(JL_PORTA->IN & (1u << pin));
 }
 
 /* Samples with the key down before the board wakes. */
@@ -94,15 +94,15 @@ enum { HOLD_SAMPLES = 18 };
 
 void board_wake_init(void)
 {
-    GPIO_A->pulldown &= ~WAKE_PIN;
-    GPIO_A->pullup &= ~WAKE_PIN;
-    GPIO_A->direction |= WAKE_PIN;
-    GPIO_A->digital |= WAKE_PIN;
+    JL_PORTA->PD &= ~WAKE_PIN;
+    JL_PORTA->PU &= ~WAKE_PIN;
+    JL_PORTA->DIR |= WAKE_PIN;
+    JL_PORTA->DIE |= WAKE_PIN;
 }
 
 bool board_wake_pressed(void)
 {
-    return !(GPIO_A->input & WAKE_PIN);
+    return !(JL_PORTA->IN & WAKE_PIN);
 }
 
 static uint8_t wake_samples;
@@ -130,20 +130,20 @@ bool board_home_released(void)
 
 void buttons_power_init(void)
 {
-    input_pullup(GPIO_A, POWER_FIRST);
-    input_pullup(GPIO_A, POWER_SECOND);
+    input_pullup(JL_PORTA, POWER_FIRST);
+    input_pullup(JL_PORTA, POWER_SECOND);
     /* Like the report path, sample PA9 only when PA8 is inactive. */
-    if (GPIO_A->input & (1u << POWER_FIRST))
-        (void)GPIO_A->input;
+    if (JL_PORTA->IN & (1u << POWER_FIRST))
+        (void)JL_PORTA->IN;
 }
 
 static inline void switch_low(unsigned mask)
 {
-    GPIO_A->pulldown &= ~mask;
-    GPIO_A->pullup &= ~mask;
-    GPIO_A->output &= ~mask;
-    GPIO_A->direction &= ~mask;
-    GPIO_A->digital |= mask;
+    JL_PORTA->PD &= ~mask;
+    JL_PORTA->PU &= ~mask;
+    JL_PORTA->OUT &= ~mask;
+    JL_PORTA->DIR &= ~mask;
+    JL_PORTA->DIE |= mask;
 }
 
 void buttons_power_off(void)

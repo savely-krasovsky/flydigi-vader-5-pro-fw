@@ -23,9 +23,9 @@ static void clear_endpoint_feature(const UsbDevice *device, uint8_t *phase,
             *phase = USB_IDLE;
     } else if ((uint8_t)request->value == ENDPOINT_HALT) {
         if (request->index & USB_IN)
-            usb_write_txcsr(0, endpoint, USB_TX_CLEAR_TOGGLE);
+            usb_write_txcsr(0, endpoint, TXCSRP_ClrDataTog);
         else
-            usb_write_rxcsr(0, endpoint, USB_RX_CLEAR_TOGGLE);
+            usb_write_rxcsr(0, endpoint, RXCSRP_ClrDataTog);
         *phase = USB_IDLE;
     }
 }

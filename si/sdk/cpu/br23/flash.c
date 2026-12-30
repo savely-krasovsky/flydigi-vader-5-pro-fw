@@ -22,13 +22,13 @@ int flash_open(struct device **device)
 {
     if (!nor_state.ready) {
         /* The data input of SPI0 is PB4 or PD2. */
-        if (IO_MAP0 & (1u << 5))
-            GPIO_B->direction |= 1u << 4;
+        if (JL_IOMAP->CON0 & (1u << 5))
+            JL_PORTB->DIR |= 1u << 4;
         else
-            GPIO_D->direction |= 1u << 2;
+            JL_PORTD->DIR |= 1u << 2;
         JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
         JL_SPI0->CON &= ~SPI_WIDTH_MASK;
-        IO_MAP1 &= ~(1u << 1);
+        JL_IOMAP->CON1 &= ~(1u << 1);
         mutex_create(&spi_flash.lock);
         nor_state.ready = 1;
     }

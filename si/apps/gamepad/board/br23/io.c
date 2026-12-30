@@ -16,21 +16,21 @@ enum { PULSE_PIN = 1u << 14 };
 
 void board_pulse(void)
 {
-    GPIO_A->output |= PULSE_PIN;
-    GPIO_A->direction &= ~PULSE_PIN;
-    GPIO_A->digital |= PULSE_PIN;
+    JL_PORTA->OUT |= PULSE_PIN;
+    JL_PORTA->DIR &= ~PULSE_PIN;
+    JL_PORTA->DIE |= PULSE_PIN;
     timer_clock_delay(1);
-    GPIO_A->output &= ~PULSE_PIN;
-    GPIO_A->direction &= ~PULSE_PIN;
+    JL_PORTA->OUT &= ~PULSE_PIN;
+    JL_PORTA->DIR &= ~PULSE_PIN;
     timer_clock_delay(1);
 }
 
 void board_release_pulse(void)
 {
-    GPIO_A->pulldown &= ~PULSE_PIN;
-    GPIO_A->pullup &= ~PULSE_PIN;
-    GPIO_A->direction |= PULSE_PIN;
-    GPIO_A->digital |= PULSE_PIN;
+    JL_PORTA->PD &= ~PULSE_PIN;
+    JL_PORTA->PU &= ~PULSE_PIN;
+    JL_PORTA->DIR |= PULSE_PIN;
+    JL_PORTA->DIE |= PULSE_PIN;
 }
 
 static void usb_input(unsigned pin, bool pullup)

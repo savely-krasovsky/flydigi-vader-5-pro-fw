@@ -31,13 +31,13 @@ static void sfc_wake(void)
     PMU_CONTROL &= ~PMU_HOLD_FLASH_PINS;
     if (!flash_route()) {
         const FlashPins *pins = &standby_state.flash_pins;
-        GPIO_D->direction = pins->direction;
-        GPIO_D->drive = pins->drive;
-        GPIO_D->high_drive = pins->high_drive;
-        GPIO_D->pullup = pins->pullup;
-        GPIO_D->pulldown = pins->pulldown;
-        GPIO_D->digital = pins->digital;
-        GPIO_D->digital_high = pins->digital_high;
+        JL_PORTD->DIR = pins->direction;
+        JL_PORTD->HD = pins->drive;
+        JL_PORTD->HD0 = pins->high_drive;
+        JL_PORTD->PU = pins->pullup;
+        JL_PORTD->PD = pins->pulldown;
+        JL_PORTD->DIE = pins->digital;
+        JL_PORTD->DIEH = pins->digital_high;
     }
     SFC->control |= SFC_ENABLE;
 }

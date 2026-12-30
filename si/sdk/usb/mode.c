@@ -53,7 +53,7 @@ void usb_mode(uint8_t port, unsigned classes)
     /* All DMA channels start on the control endpoint buffer. */
     for (unsigned endpoint = 0; endpoint <= USB_ENDPOINTS; endpoint++)
         usb_set_dma_raddr(port, endpoint, control_dma);
-    usb_write_intr_usbe(0, USB_EVENT_SUSPEND | USB_EVENT_RESUME | USB_EVENT_RESET);
+    usb_write_intr_usbe(0, INTRUSB_SUSPEND | INTRUSB_RESUME | INTRUSB_RESET_BABBLE);
     usb_set_intr_txe(0, 0);
     usb_set_intr_rxe(0, 0);
     usb_state.idle = 0;

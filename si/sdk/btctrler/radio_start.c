@@ -102,7 +102,7 @@ static void radio_run(void)
     if (rf.tx_rx_status) {
         BT_CLOCK_CONTROL |= 8;
         BT_CLOCK_CONTROL |= 16;
-        GPIO_A->direction &= ~0x600u;
+        JL_PORTA->DIR &= ~0x600u;
     }
 }
 

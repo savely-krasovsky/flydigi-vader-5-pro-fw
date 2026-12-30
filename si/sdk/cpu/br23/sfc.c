@@ -11,7 +11,7 @@ enum { FLASH_LINES = 15u, FLASH_SELECT = 1u << 3, FLASH_SUPPLY = 1u << 4 };
 
 unsigned flash_route(void)
 {
-    return (IO_MAP0 >> 16) & 3;
+    return (JL_IOMAP->CON0 >> 16) & 3;
 }
 
 static void sfc_stop(void)
@@ -38,20 +38,20 @@ void sfc_sleep(void)
     sfc_stop();
     if (!flash_route()) {
         FlashPins *pins = &standby_state.flash_pins;
-        pins->digital = GPIO_D->digital;
-        pins->digital_high = GPIO_D->digital_high;
-        pins->pullup = GPIO_D->pullup;
-        pins->pulldown = GPIO_D->pulldown;
-        pins->high_drive = GPIO_D->high_drive;
-        pins->drive = GPIO_D->drive;
-        pins->direction = GPIO_D->direction;
-        GPIO_D->pullup = (GPIO_D->pullup & ~FLASH_LINES) | FLASH_SELECT;
-        GPIO_D->pulldown &= ~FLASH_LINES;
-        GPIO_D->direction |= FLASH_LINES;
-        GPIO_D->digital &= ~FLASH_LINES;
-        GPIO_D->digital_high &= ~FLASH_LINES;
-        GPIO_D->high_drive |= FLASH_SUPPLY;
-        GPIO_D->drive |= FLASH_SUPPLY;
+        pins->digital = JL_PORTD->DIE;
+        pins->digital_high = JL_PORTD->DIEH;
+        pins->pullup = JL_PORTD->PU;
+        pins->pulldown = JL_PORTD->PD;
+        pins->high_drive = JL_PORTD->HD0;
+        pins->drive = JL_PORTD->HD;
+        pins->direction = JL_PORTD->DIR;
+        JL_PORTD->PU = (JL_PORTD->PU & ~FLASH_LINES) | FLASH_SELECT;
+        JL_PORTD->PD &= ~FLASH_LINES;
+        JL_PORTD->DIR |= FLASH_LINES;
+        JL_PORTD->DIE &= ~FLASH_LINES;
+        JL_PORTD->DIEH &= ~FLASH_LINES;
+        JL_PORTD->HD0 |= FLASH_SUPPLY;
+        JL_PORTD->HD |= FLASH_SUPPLY;
     }
     PMU_CONTROL |= PMU_HOLD_FLASH_PINS;
 }
