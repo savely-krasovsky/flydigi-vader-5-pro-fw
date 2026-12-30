@@ -110,7 +110,7 @@ jobs:
           path: work/${{ matrix.part }}-reconstruction-v1.*
           key: reference-${{ matrix.part }}-${{ runner.os }}-${{ steps.reference.outputs.tag }}
       - run: make -j4 diff TARGET=${{ matrix.part }}
-      - name: Fetch the Soundbox 0.0.6 sources and BR23 controller archive
+      - name: Fetch the Soundbox 0.0.6 sources and BR23 archives
         if: matrix.part == 'si'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,6 +122,7 @@ jobs:
           sparse-checkout: |
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/**/*.[ch]
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/btctrler.a
+            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/system.a
       - name: Compare SI with the patched Soundbox drivers against the factory image
         if: matrix.part == 'si'
         run: |

@@ -1,5 +1,7 @@
 """ABI checks for the image linked with Soundbox drivers."""
 
+import re
+
 from elftools.elf.elffile import ELFFile
 
 from addresses import Types
@@ -20,3 +22,10 @@ def test_shared_radio_config(elf, si):
     linked = si.image.layout["records"]["RadioConfig"]["members"]
     for name in ("cap_l", "cap_r"):
         assert sdk[name] == linked[name]
+
+
+def test_system_archive(elf):
+    # Keep SI's port and timer services even if another SDK symbol becomes unresolved.
+    link_map = elf.with_suffix(".map").read_text()
+    members = re.findall(r"^.+/system\.a\(([^()]+)\)$", link_map, re.MULTILINE)
+    assert sorted(members) == ["hwi.o", "list.o"]

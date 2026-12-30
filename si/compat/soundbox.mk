@@ -82,22 +82,24 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o
 # Preserve registration order and the single radio configuration table.
 BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect.o charger_start.o \
                  port_wkup.o setup.o spi.o spi_pins.o) $(OUT)/sdk/usb/config.o $(OUT)/sdk/system/version.o
+BR23_REPLACED += $(OUT)/sdk/cpu/br23/hwi.o $(OUT)/sdk/kernel/list.o
+BR23_SYSTEM := $(DRIVER_OUT)/include_lib/liba/br23/system.a
 BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o \
                 charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o version.o)
 $(BR23_DRIVERS) $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/.patched
 BR23_BASE := $(filter-out $(BR23_REPLACED),$(PLATFORM_OBJECTS))
 DRIVER_PLATFORM := $(subst $(OUT)/sdk/cpu/br23/osc_cap.o,$(DRIVER_OUT)/setup.o,$(BR23_BASE)) \
                    $(BR23_DRIVERS) $(SPI_PROBE)/port.o
-# Resolve the services by name. No platform code enters the LTO object.
-SETUP_SERVICES := $(filter-out $(DRIVER_OUT)/setup.o,$(DRIVER_PLATFORM)) $(STARTUP)
+# Only the address of request_irq is needed here. The final link uses system.a.
+SETUP_SERVICES := $(filter-out $(DRIVER_OUT)/setup.o,$(DRIVER_PLATFORM)) $(STARTUP) $(OUT)/sdk/cpu/br23/hwi.o
 $(DRIVER_OUT)/setup.o: $(SETUP_SERVICES)
 DRIVER_SUPPORT := $(subst $(OUT)/sdk/lib/debug.o,$(DRIVER_OUT)/debug.o,$(SDK_OBJECTS)) \
                   $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 $(DRIVER_OUT)/si.elf: private PLATFORM_LIB := $(DRIVER_PLATFORM)
 $(DRIVER_OUT)/si.elf: private SUPPORT_LIB := $(DRIVER_SUPPORT)
-$(DRIVER_OUT)/si.elf: private VENDOR_LIBS += --defsym=rf=radio_config
+$(DRIVER_OUT)/si.elf: private VENDOR_LIBS += $(BR23_SYSTEM) --defsym=rf=radio_config
 $(DRIVER_OUT)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB) $(SUPPORT_LIB),$(LINK_INPUTS)) \
-                       $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) compat/soundbox.mk
+                       $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) $(BR23_SYSTEM) compat/soundbox.mk
 	$(call link,$(APP_OBJECTS))
 
 DRIVER_IMAGE := $(addprefix $(DRIVER_OUT)/si.,elf bin layout.json)
