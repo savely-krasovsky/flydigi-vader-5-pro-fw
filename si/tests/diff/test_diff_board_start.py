@@ -79,7 +79,7 @@ class BoardStartup(Startup, BootPort):
         # SI leaves both oscillator loads clear until the early board callback.
         caps = at("rf") + 2
         startup = []
-        self.observe_call("clock_enable_scaling",
+        self.observe_call("clk_voltage_init",
                           lambda *_: startup.append(("voltage", self.read(caps, "BB"))))
         self.observe_call("app_version_check", lambda *_: startup.append("version"))
         self.observe_call("sdfile_version", lambda flag, *_: startup.append(("sdfile", flag)))

@@ -1,4 +1,6 @@
-#include "cpu/br23/clock_boot.h"
+#include "base/jieli.h"
+#include <asm/clock.h>
+#include <asm/power_interface.h>
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "cpu/br23/clock_plan.h"
@@ -6,6 +8,7 @@
 #include "driver/p33.h"
 #include "cpu/br23/pll.h"
 #include "cpu/br23/sfc.h"
+#include "kernel/fault.h"
 #include "kernel/interrupt.h"
 
 /* JL_CLOCK->PLL_CON and JL_CLOCK->PLL_CON1 */
@@ -81,22 +84,27 @@ static void pll_start(unsigned feedback)
     delay(20);
 }
 
-void clock_enable_scaling(void)
+void clk_voltage_init(u8 mode, u8 voltage, u8 regulator)
 {
+    if (mode != CLOCK_MODE_ADAPTIVE || voltage != SYSVDD_VOL_SEL_126V || regulator != PWR_LDO15)
+        cpu_assert_debug();
     scale_voltage = true;
 }
 
-void clock_start(void)
+int clk_early_init(u8 input, u32 crystal_hz, u32 system_hz)
 {
+    if (input != SYS_CLOCK_INPUT_PLL_BT_OSC || crystal_hz != board_clocks.crystal_hz ||
+        system_hz != board_clocks.system_hz)
+        cpu_assert_debug();
+
     /* The PLL multiplies half of the crystal. The register holds the factor
      * minus two. */
-    unsigned crystal = board_clocks.crystal_hz;
-    unsigned feedback = PLL_HZ / (crystal / 2) - 2;
+    unsigned feedback = PLL_HZ / (crystal_hz / 2) - 2;
     flash_clock_limit();
-    read_trim(crystal);
+    read_trim(crystal_hz);
     JL_CLOCK->CLK_CON0 &= ~CLOCK_CRYSTAL_SOURCE;
-    timer_rate = crystal;
-    clock_prepare(board_clocks.system_hz);
+    timer_rate = crystal_hz;
+    clock_prepare(system_hz);
 
     critical_enter();
     JL_CLOCK->CLK_CON0 &= ~CLOCK_TEST_SOURCE;
@@ -112,4 +120,5 @@ void clock_start(void)
     /* UART runs from the crystal, audio from its default input. */
     JL_CLOCK->CLK_CON1 = (JL_CLOCK->CLK_CON1 & ~(3u << 10)) | (1u << 10);
     JL_CLOCK->CLK_CON1 &= ~(3u << 2);
+    return 0;
 }

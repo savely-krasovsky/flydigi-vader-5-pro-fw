@@ -78,6 +78,8 @@ FACTORY_NAMES = {
     "charge_wakeup_isr": "charger_full_wake",
     "chg_con0": "charger_control",
     "chg_reg_set": "charger_update",
+    "clk_early_init": "clock_start",
+    "clk_voltage_init": "clock_enable_scaling",
     "clock_dump": "clock_read_status",
     "dev_bulk_read": "device_read",
     "dev_bulk_write": "device_write",

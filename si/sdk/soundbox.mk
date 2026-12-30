@@ -63,7 +63,7 @@ $(SB_OBJECTS): $(SB)/%.o: $(STAGED)
 # Driver and VFS bindings depend on Soundbox's private structures.
 # The charger also needs the user timer API missing in Earphone.
 PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_event.c \
-                cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c kernel/timer.c storage/vm_write.c \
+                cpu/br23/spi_gpio.c cpu/br23/clock_boot.c usb/allocation.c kernel/timer.c storage/vm_write.c \
                 storage/file.c storage/vfs.c storage/sd_mount.c storage/sd_path.c storage/sdfile.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 PORT_FLAGS.$(PLATFORM)/cpu/br23/driver_api.c := $(SB_ADC)

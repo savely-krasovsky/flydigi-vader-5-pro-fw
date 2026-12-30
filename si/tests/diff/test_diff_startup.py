@@ -13,7 +13,7 @@ from memory import BASE, MMU, POOL_WINDOWS, STACKS, TABLE, VALID
 from p33 import WRITE
 from pointers import moved_pointers
 from sd_boot import PARAMETERS
-from test_diff_clock import ClockPort
+from test_diff_clock import EARLY_CLOCK, VOLTAGE_INIT, ClockPort
 from test_diff_reset import load_image, reset
 
 MMU_ENABLE, TABLE_WRITE = 1, 1 << 4
@@ -166,7 +166,7 @@ def boot_order(cpu):
     calls = []
     # Count only input arguments. Unused registers can differ between images.
     arguments = {"p33_and_1byte": 2, "p33_tx_1byte": 2, "p33_or_1byte": 2,
-                 "clock_enable_scaling": 0, "clock_start": 0, "clock_dump": 0, "request_irq": 2,
+                 "clk_voltage_init": 0, "clk_early_init": 0, "clock_dump": 0, "request_irq": 2,
                  "sys_timer_init": 0, "tick_timer_init": 0}
 
     def observe(name, *args):
@@ -178,6 +178,11 @@ def boot_order(cpu):
                     "MMU ready before watchdog")
             for guard in (at("stack_magic"), cpu.irq_stack_top):
                 require(cpu.load(guard, 16) == b"\x5a"*16, "Stack guard before watchdog")
+        # The factory folds the clock arguments into the two routines.
+        if name == "clk_voltage_init" and not cpu.factory:
+            require(args[:3] == VOLTAGE_INIT, "BR23 core voltage settings")
+        if name == "clk_early_init" and not cpu.factory:
+            require(args[:3] == EARLY_CLOCK, "BR23 oscillator and system clock settings")
         if name == "request_irq" and not cpu.factory:
             require(args[3] == 0, "Route startup interrupts to CPU 0")
         if name == "sys_timer_init":

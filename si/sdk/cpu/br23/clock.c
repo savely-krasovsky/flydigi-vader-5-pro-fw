@@ -1,4 +1,3 @@
-#include "cpu/br23/clock_boot.h"
 #include "driver/br23.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "cpu/br23/clock_plan.h"

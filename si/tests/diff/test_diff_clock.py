@@ -14,13 +14,15 @@ WINDOWS = tuple((at(name), size(name)) for name in (
     "peripheral_divider", "pll_source", "pll_divider", "scale_voltage", "clock_profile",
     "source_rate", "system_rate", "peripheral_rate", "timer_rate", "requested_rate"))
 MHZ = 1000000
+VOLTAGE_INIT = (0, 14, 2)  # Adaptive mode, 1.26 V, LDO15
+EARLY_CLOCK = (5, 24*MHZ, 192*MHZ)  # PLL from the Bluetooth crystal
 
 
 def test_clock(elf, app):
     pair = KernelPair(elf, app, WINDOWS, Machine)
     pair.call("clock_select_profile", 48000000)
     require(pair.factory.read(PROFILE, "B") == (3,), "Fixed voltage")
-    pair.call("clock_enable_scaling")
+    pair.call("clk_voltage_init", *VOLTAGE_INIT)
     # The system limit selects the first eligible row, independently of
     # the source limit. If none qualify, the last row is used.
     saved_limits = pair.factory.load(LIMITS, size("clock_limits"))
@@ -143,14 +145,14 @@ def test_switch(elf, app):
     pair.call("pll_voltage")
     require(pair.factory.p33.regs[9] == 0xB0 and pair.factory.p33.regs[6] == 0xA5,
             "Fixed PLL voltage preserves unrelated analog bits")
-    pair.call("clock_enable_scaling")
+    pair.call("clk_voltage_init", *VOLTAGE_INIT)
     for mode in range(16):
         for cpu in pair.both:
             cpu.regs[SFC] = 1 | mode << 8
             cpu.oscillator_delay = mode
             for index in range(4):
                 cpu.write(at("clock_limits", f"[{index}].flash"), "I", 100*MHZ)
-        pair.call("clock_start", budget=30000)
+        pair.call("clk_early_init", *EARLY_CLOCK, budget=30000)
         require(pair.factory.read(RATES, "III") == (192*MHZ, 64*MHZ, 24*MHZ), "Initial rates")
         expected = 50 if mode in (3, 5, 7, 9) else 100
         for index in range(4):
