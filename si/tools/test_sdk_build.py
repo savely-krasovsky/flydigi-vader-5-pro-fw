@@ -312,8 +312,11 @@ def check_vendor_inputs(root, env):
         subprocess.run([*make, board, member], cwd=ROOT / "si", env=env, check=True)
         assert member.read_text() == filename
 
-    subprocess.run([*command, board, *objects], cwd=ROOT / "si", env=env, check=True)
-    subprocess.run([*command, board, *objects, "-q"], cwd=ROOT / "si", env=env, check=True)
+    usb = out / "soundbox/apps/common/usb/usb_config.o"
+    subprocess.run([*command, board, *objects, usb], cwd=ROOT / "si", env=env, check=True)
+    subprocess.run([*command, board, *objects, usb, "-q"], cwd=ROOT / "si", env=env, check=True)
+    result = subprocess.run([*make, board, usb, "-q", "-W", PLATFORM / "usb/config.h"], cwd=ROOT / "si", env=env)
+    assert result.returncode == 1, "changed private USB header left the Soundbox object current"
     # Replacing only the map at the same path needs a new link, but the
     # application and SDK objects still use the same declarations.
     script.write_text("rom_entry = 2;\n")
@@ -412,6 +415,15 @@ def check_driver_sources(si, env, source, original):
     subprocess.run([*command, "-q"], cwd=si, env=env, check=True)
     staged = si / "out/soundbox/cpu/driver.c"
     assert source.read_text() == original and staged.read_text() == original.replace("8", "10")
+    staged.write_text("int pin = 42;\n")
+    os.utime(staged, (1, 1))
+    for missing in (False, True):
+        if missing:
+            staged.unlink()
+        result = subprocess.run([*command, "-q"], cwd=si, env=env)
+        assert result.returncode == 1, "stale staged source left the build current"
+        subprocess.run(command, cwd=si, env=env, check=True)
+        assert staged.read_text() == original.replace("8", "10")
     header = si / "out/soundbox/include_lib/driver.h"
     header.write_text("#define PIN 42\n")
     os.utime(header, (1, 1))

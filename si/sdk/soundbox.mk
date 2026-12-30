@@ -8,11 +8,12 @@ SB_CONFIG := $(abspath $(PLATFORM))/include
 SB_SYSTEM := -isystem $(SB_INC) -isystem $(SB_INC)/system -isystem $(SB_INC)/system/generic \
              -isystem $(SB_INC)/driver/cpu/br23 -isystem $(SB_INC)/driver -isystem $(SB_INC)/driver/device
 
-# A missing staged header must never fall back to the unpatched SDK.
+# Verify the patched sources before reusing a previous build. Include the
+# entire header list so a stray header cannot shadow an SDK declaration.
 STAGED := $(SB)/.patched
 ifneq ($(wildcard $(STAGED)),)
-ifneq ($(strip $(file <$(PATCHED_SUMS))),$(strip $(if $(wildcard $(PATCHED_HEADERS)),\
-        $(shell $(call header_sums,$(PATCHED_HEADERS))))))
+ifneq ($(strip $(file <$(PATCHED_SUMS))),$(strip $(shell cd "$(SB)" && \
+        sha256sum -c --status .patched 2>/dev/null && $(call header_sums,$(PATCHED_HEADERS)))))
 .PHONY: $(STAGED)
 endif
 endif
@@ -22,12 +23,13 @@ $(STAGED): $(PATCHED_SUMS) $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/ser
 	@mkdir -p $(@D)
 	@set -eu; cd "$(SOUNDBOX)"; \
 	    sha256sum -c --quiet "$(abspath $(PATCHES))/SHA256SUMS"; \
-	    cp --parents -t "$(abspath $(@D))" $$(awk '/\.[ch]$$/ {print $$2}' "$(abspath $(PATCHES))/SHA256SUMS"); \
+	    inputs=$$(awk '/\.[ch]$$/ {print $$2}' "$(abspath $(PATCHES))/SHA256SUMS"); \
+	    cp --parents -t "$(abspath $(@D))" $$inputs; \
 	    cd "$(abspath $(@D))"; \
 	    for p in $(abspath $(PATCH_LIST)); do patch -s -f -F0 -p1 -r - < "$$p"; done; \
 	    $(call header_sums,$(PATCHED_HEADERS)) | cmp -s "$(abspath $(PATCHED_SUMS))" - || \
-	        { echo "Unexpected patched headers in $(PATCHED_HEADERS)" >&2; exit 1; }
-	@touch $@
+	        { echo "Unexpected patched headers in $(PATCHED_HEADERS)" >&2; exit 1; }; \
+	    sha256sum $$inputs > .patched
 
 # Assertions in the stock drivers embed __FILE__ in the image. Compile from
 # the staged SDK so the strings are relative to its root on every machine.
@@ -42,6 +44,7 @@ SB_ADC := -I$(PATCHED_HEADERS)/driver/cpu/br23
 SB_DRIVERS := $(addprefix $(SB)/,cpu/br23/spi.o cpu/br23/port_wkup.o cpu/br23/adc_api.o \
               cpu/br23/charge.o apps/common/usb/usb_config.o apps/soundbox/version.o)
 $(SB)/cpu/br23/adc_api.o: private SB_FLAGS := $(SB_ADC)
+$(SB)/apps/common/usb/usb_config.o: $(PLATFORM)/usb/config.h
 $(SB)/apps/common/usb/usb_config.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE -idirafter $(abspath $(PLATFORM))
 $(SB)/apps/soundbox/version.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE
 $(SB)/apps/debug.o: private SB_FLAGS := -flto -fno-common
