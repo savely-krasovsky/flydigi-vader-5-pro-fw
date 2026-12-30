@@ -10,7 +10,6 @@ void power_resume(uint32_t usec);
 
 void sleep_timer_start(void);
 void sleep_timer_rearm(void);
-uint32_t sleep_timer_elapsed(uint8_t select);
 uint32_t sleep_timer_cycles(uint32_t usec);
 
 #endif

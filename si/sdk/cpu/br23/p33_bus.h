@@ -10,10 +10,7 @@ enum {
     P33_RTC_ADDRESS = 1u << 15,
     P33_SELECT = 1u << 0,
     P33_RTC = 1u << 8,
-    P33_WRITE = 0,
-    P33_SET = 0x20,
-    P33_MASK = 0x40,
-    P33_READ = 0x80
+    P33_WRITE = 0
 };
 
 /* A transaction starts with the operation and ten bits of the register.
@@ -41,14 +38,6 @@ enum {
 
 /* PMU timer words are shifted most significant byte first.
  * The entire word belongs to the selected register transaction. */
-#define P33_READ_WORD(word)                                                                        \
-    do {                                                                                           \
-        (word) = (uint32_t)p33_buf(0) << 24;                                                       \
-        (word) |= (uint32_t)p33_buf(0) << 16;                                                      \
-        (word) |= (uint32_t)p33_buf(0) << 8;                                                       \
-        (word) |= p33_buf(0);                                                                      \
-    } while (0)
-
 #define P33_WRITE_WORD(word)                                                                       \
     do {                                                                                           \
         uint32_t value = (word);                                                                   \

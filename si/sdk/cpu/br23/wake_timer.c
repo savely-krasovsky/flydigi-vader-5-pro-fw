@@ -10,17 +10,6 @@
 
 enum { SECOND_US = 1000000 };
 
-uint32_t sleep_timer_elapsed(uint8_t select)
-{
-    uint32_t elapsed;
-    P33_BEGIN(P3_LP_CNTRD0, P33_SET);
-    p33_buf(select);
-    p33_buf(0);
-    P33_READ_WORD(elapsed);
-    P33_END();
-    return sleep_timer_usec(elapsed);
-}
-
 void power_suspend(ListHead *head, uint32_t usec)
 {
     /* Every client gets to prepare before any clocks are suspended. */
@@ -128,21 +117,21 @@ void sleep_timer_start(void)
 
 void sleep_timer_rearm(void)
 {
-    if (!sleep_timer_active(0))
+    if (!__hw_nv_timer_is_runnig(0))
         return;
 
     uint32_t remaining = sleep_timer_remaining();
-    uint32_t elapsed = sleep_timer_elapsed(TIMER_CLIENTS);
+    uint32_t elapsed = __hw_nv_timer_get_pass_time(TIMER_CLIENTS);
     uint32_t overhead = power.overhead_us;
     uint32_t margin = overhead + MARGIN_US;
-    if (margin < sleep_timer_usec(remaining)) {
+    if (margin < __tus_cnt(remaining)) {
         uint32_t period = sleep_timer_cycles(elapsed + overhead + MARGIN_US);
         P33_BEGIN(P3_LP_RSC00, P33_WRITE);
         P33_WRITE_WORD(period - power.overhead);
         P33_WRITE_WORD(period);
         P33_END();
         p33_tx_1byte(P3_PMU_CON4, TIMER_CLIENTS_START);
-        power.client_duration = sleep_timer_period(P3_LP_PRD00);
+        power.client_duration = __hw_nv_timer_get_period(P3_LP_PRD00);
     }
     for (;;) {
         uint8_t status = p33_rx_1byte(P3_LP_TMR0_CON);

@@ -17,10 +17,16 @@ enum {
     LP_TIMER_PERIOD = 1u << 7
 };
 
-bool sleep_timer_active(unsigned index);
+/* BR23 lp_timer_hw.o exports this spelling. */
+uint8_t __hw_nv_timer_is_runnig(uint8_t index);
+uint32_t __hw_nv_timer_get_time(uint8_t select, uint8_t address);
+uint32_t __hw_nv_timer_get_pass_time(uint8_t select);
+uint32_t __hw_nv_timer_get_period(uint8_t address);
+void __hw_nv_timer1_enable(void);
+void __hw_nv_timer1_disable(void);
+
+uint32_t __tus_cnt(uint32_t cycles);
 uint32_t sleep_timer_remaining(void);
 bool sleep_timer_set(uint8_t address, uint32_t usec);
-uint32_t sleep_timer_usec(uint32_t cycles);
-uint32_t sleep_timer_period(uint8_t address);
 
 #endif

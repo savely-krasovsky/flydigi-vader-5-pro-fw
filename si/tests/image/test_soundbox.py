@@ -26,5 +26,6 @@ def test_platform_archive(elf):
     members = re.findall(r"^.+/br23\.a\(([^()]+)\)$", link_map, re.MULTILINE)
     assert sorted(members) == [
         "ASCII_lib.o", "RF.o", "analog.o", "authentication.o", "circular_buf.o", "device_api.o",
-        "efuse.o", "gpio.o", "hwi.o", "init.o", "list.o", "memory.o", "p33.o", "usb.o", "usb_phy.o",
+        "efuse.o", "gpio.o", "hwi.o", "init.o", "list.o", "lp_timer_hw.o", "memory.o", "p33.o",
+        "usb.o", "usb_phy.o",
     ]

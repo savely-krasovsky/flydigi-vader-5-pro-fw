@@ -64,11 +64,11 @@ uint32_t power_timeout(ListHead *head)
  * and leaves time for it, or when there is no client. */
 static bool clients_allow_sleep(void)
 {
-    if (!sleep_timer_active(0))
+    if (!__hw_nv_timer_is_runnig(0))
         return power.clients.next == &power.clients;
     uint32_t remaining = sleep_timer_remaining();
     /* The client timer may expire during the two counter reads. */
-    return sleep_timer_active(0) && remaining > power.minimum;
+    return __hw_nv_timer_is_runnig(0) && remaining > power.minimum;
 }
 
 static void enter_standby(uint32_t duration)
@@ -98,7 +98,7 @@ static void system_sleep(void)
         return;
 
     bool programmed = sleep_timer_set(P3_LP_RSC10, timeout);
-    p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ENABLE);
+    __hw_nv_timer1_enable();
     if (timeout != POWER_FOREVER) {
         p33_tx_1byte(P3_PMU_CON4, TIMER_SYSTEM);
         PMU_CONTROL |= PMU_POWER_DOWN;
@@ -106,7 +106,7 @@ static void system_sleep(void)
     if (!programmed)
         return;
 
-    uint32_t duration = sleep_timer_period(P3_LP_PRD10);
+    uint32_t duration = __hw_nv_timer_get_period(P3_LP_PRD10);
     power.duration = duration;
     power_suspend(&power.system, duration);
     uint8_t level = p33_rx_1byte(P3_ANA_CON9) & SYSVDD_LEVEL;
@@ -115,14 +115,12 @@ static void system_sleep(void)
     enter_standby(duration);
 
     uint8_t wake = wake_sources();
-    if (sleep_timer_active(1)) {
+    if (__hw_nv_timer_is_runnig(1)) {
         /* On early wake the board saw the planned duration, but the
          * scheduler only advances by the elapsed time. */
-        power.duration = sleep_timer_elapsed(TIMER_SYSTEM);
+        power.duration = __hw_nv_timer_get_pass_time(TIMER_SYSTEM);
         power_resume(power.duration);
-        p33_and_1byte(P3_LP_TMR1_CON, (uint8_t)~LP_TIMER_ENABLE);
-        p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_PERIOD);
-        p33_or_1byte(P3_LP_TMR1_CON, LP_TIMER_ACK_WAKE);
+        __hw_nv_timer1_disable();
     } else {
         power_resume(duration);
     }
@@ -162,13 +160,13 @@ void power_request_sleep(void)
         if (power.active_source != power.source)
             select_sleep_clock(NULL);
         /* A running counter must not be programmed again. */
-        if (sleep_timer_active(0))
+        if (__hw_nv_timer_is_runnig(0))
             for (;;) {
             }
         bool programmed = sleep_timer_set(P3_LP_RSC00, timeout);
         p33_tx_1byte(P3_PMU_CON4, TIMER_CLIENTS_START);
         if (programmed) {
-            power.client_duration = sleep_timer_period(P3_LP_PRD00);
+            power.client_duration = __hw_nv_timer_get_period(P3_LP_PRD00);
             power_suspend(&power.clients, power.client_duration);
         }
     }

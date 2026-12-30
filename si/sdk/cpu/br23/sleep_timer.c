@@ -5,27 +5,13 @@
 
 enum { SECOND_US = 1000000 };
 
-bool sleep_timer_active(unsigned index)
-{
-    return (p33_rx_1byte(P3_PMU_CON5) & (index ? TIMER_SYSTEM : TIMER_CLIENTS)) != 0;
-}
-
 uint32_t sleep_timer_remaining(void)
 {
-    uint32_t elapsed;
-    P33_BEGIN(P3_LP_CNTRD0, P33_SET);
-    p33_buf(TIMER_CLIENTS);
-    p33_buf(0);
-    P33_READ_WORD(elapsed);
-    P33_END();
-
-    uint32_t period;
-    P33_BEGIN(P3_LP_PRD00, P33_READ);
-    P33_READ_WORD(period);
-    P33_END();
-    return period - elapsed;
+    return __hw_nv_timer_get_time(TIMER_CLIENTS, P3_LP_PRD00);
 }
 
+/* SI programs the wake timestamp in one burst. The Soundbox setter flips
+ * the top bit in a separate P33 transaction after dropping the IRQ lock. */
 bool sleep_timer_set(uint8_t address, uint32_t usec)
 {
     uint32_t period = (uint64_t)power.frequency * usec / SECOND_US;
@@ -45,16 +31,7 @@ bool sleep_timer_set(uint8_t address, uint32_t usec)
     return true;
 }
 
-uint32_t sleep_timer_usec(uint32_t cycles)
+uint32_t __tus_cnt(uint32_t cycles)
 {
     return (uint64_t)cycles * SECOND_US / power.frequency;
-}
-
-uint32_t sleep_timer_period(uint8_t address)
-{
-    uint32_t period;
-    P33_BEGIN(address, P33_READ);
-    P33_READ_WORD(period);
-    P33_END();
-    return sleep_timer_usec(period);
 }

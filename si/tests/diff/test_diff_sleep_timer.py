@@ -36,12 +36,12 @@ def test_sleep_timer(elf, app):
     for state, index in itertools.product(range(8), range(2)):
         for device in pair.both:
             device.p33.regs[0x35] = state
-        pair.call("sleep_timer_active", index, result=True)
+        pair.call("__hw_nv_timer_is_runnig", index, result=True)
     for rate, usec in itertools.product((32000, 32768, 1000000, 2000000, 0xFFFFFFFF),
                                        (0, 1, 31, 999, 1000, 10**6, 0xFFFFFFFE, 0xFFFFFFFF)):
         for device in pair.both:
             device.write(at("power", "frequency"), "I", rate)
-        pair.call("sleep_timer_usec", usec, result=True)
+        pair.call("__tus_cnt", usec, result=True)
         low = pair.call("sleep_timer_cycles", usec, result=True)
         rounded = (rate * usec + 999999) // 1000000
         require(low == (rounded & 0xFFFFFFFF), "32-bit timer interval")
@@ -64,8 +64,8 @@ def test_sleep_timer(elf, app):
             device.store(at("power", "stabilization[4]"), delays)
         base = 0x40 if i % 2 else 0x48
         pair.call("sleep_timer_set", base, usec, result=True)
-        pair.call("sleep_timer_period", base + 4, result=True)
-        pair.call("sleep_timer_elapsed", 2 if i % 2 else 4, result=True)
+        pair.call("__hw_nv_timer_get_period", base + 4, result=True)
+        pair.call("__hw_nv_timer_get_pass_time", 2 if i % 2 else 4, result=True)
         pair.call("sleep_timer_remaining", result=True)
     # The period is decided before selecting the PMU. Read the actual
     # wake overhead and stabilization exponents inside that transaction.

@@ -37,7 +37,7 @@ def test_period_and_early_wake(elf):
     assert si.call("sleep_timer_set", 0x40, 1000000) == 1
     assert bytes(si.p33.regs[i] for i in range(0x40, 0x48)) == bytes.fromhex("00007fe3 00008000")
     si.p33.counters[2] = 8192
-    assert si.call("sleep_timer_elapsed", 2) == 250000
+    assert si.call("__hw_nv_timer_get_pass_time", 2) == 250000
     assert si.call("sleep_timer_remaining") == 24576
 
 

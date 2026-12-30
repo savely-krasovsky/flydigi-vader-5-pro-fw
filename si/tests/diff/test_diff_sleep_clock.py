@@ -198,7 +198,7 @@ def test_requests(elf, app):
         device.timeout = 45000
         device.events.clear()
         entry = device.symbols["power_request_sleep"]
-        status = device.symbols["sleep_timer_active"]
+        status = device.symbols["__hw_nv_timer_is_runnig"]
         core = device.cpu
         core.pc = entry
         core.set_reg("sp", device.call_stack)
