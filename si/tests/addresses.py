@@ -24,6 +24,7 @@ import re
 import sys
 from bisect import bisect_right
 from functools import cache, cached_property
+from hashlib import sha256
 from operator import itemgetter
 from pathlib import Path
 from types import SimpleNamespace
@@ -282,7 +283,10 @@ class Image:
 
     @cached_property
     def layout(self):
-        layout = json.loads(self.path.with_suffix(".layout.json").read_text())
+        path = self.path.with_suffix(".layout.json")
+        layout = json.loads(path.read_text())
+        if layout.get("elf_sha256") != sha256(self.path.read_bytes()).hexdigest():
+            raise ValueError(f"{path} does not match {self.path}. Run make check or make diff to rebuild it.")
         if self.is_reference:
             # A discarded AC63 object also describes rf. The factory table
             # is the variable named radio_config in the tagged ELF.
@@ -544,8 +548,10 @@ def size(name):
 
 if __name__ == "__main__":
     with open(sys.argv[1], "rb") as source:
+        checksum = sha256(source.read()).hexdigest()
+        source.seek(0)
         types = Types(ELFFile(source))
-    layout = dict(records=types.records, variables=types.variables)
+    layout = dict(elf_sha256=checksum, records=types.records, variables=types.variables)
     if len(sys.argv) > 3:
         layout["toolbox"] = sys.argv[3]
     Path(sys.argv[2]).write_text(json.dumps(layout, separators=(",", ":")))

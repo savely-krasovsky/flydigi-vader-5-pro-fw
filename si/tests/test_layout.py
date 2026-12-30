@@ -20,6 +20,14 @@ CALLS_FLASH = {
 }
 
 
+def test_layout_from_another_build(elf, tmp_path):
+    candidate = tmp_path / "si.elf"
+    candidate.write_bytes(b"different image")
+    candidate.with_suffix(".layout.json").write_bytes(elf.with_suffix(".layout.json").read_bytes())
+    with pytest.raises(ValueError, match="does not match"):
+        _ = image(candidate).layout
+
+
 def test_ram_load_address():
     segments = [(0x1012, 2, b"xy"), (0x1000, 0x1000, b"ok")]
     assert assemble(segments, 0x1000, 0x1010, 4) == b"ok" + bytes(16) + b"xy"
