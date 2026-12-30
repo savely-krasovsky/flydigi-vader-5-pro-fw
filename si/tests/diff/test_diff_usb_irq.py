@@ -1,5 +1,6 @@
 """Drive the real USB IRQ through EP0 setup, data, status and bus events."""
 
+from functools import partial
 from itertools import product
 from random import Random
 from struct import pack
@@ -152,6 +153,28 @@ def test_usb_irq(elf, app):
             cpu.write(FLAGS, "B", flags)
             cpu.store(BUFFER, pack("<BBHHH", 0x80, 8, 0, 0, 1))
         pair.pulse("EP0 phases", csr)
+
+    # Bus handling updates the device before EP0 OUT. Data endpoints run last,
+    # even when the resume handler has already requested a chip reset.
+    def receive(cpu, device, request, *_):
+        state, = cpu.read(DEVICE_STATE, "B")
+        idle, = cpu.read(controller("usb_idle"), "I")
+        cpu.events.append(("EP0", device, request, state, idle))
+        return 0
+
+    handler = 0x1DF0A22
+    for cpu in pair.both:
+        cpu.hook(handler, partial(receive, cpu))
+        cpu.write(controller("flags"), "I", 0)
+        cpu.write(controller("usb_idle"), "I", 0)
+    for bus, state, idle in ((0, 4, 0), (4, 2, 0), (1, 2, 1), (2, 3, 0)):
+        for cpu in pair.both:
+            cpu.write(DEVICE, "BBHIIIIBBBB", 7, 2, 0, WORK, 0, 0, handler, 4, 0, 0, 0)
+        pair.pulse("Simultaneous EP0, TX and RX", 1, bus=bus, tx=3, rx=4)
+        expected = [("EP0", DEVICE, REQUEST, state, idle), (done, DEVICE, 1), (received, DEVICE, 2)]
+        if bus == 2:
+            expected.insert(0, "reset")
+        require(pair.factory.events == expected, "USB bus, EP0 and data completion order")
 
     # A latched completion is still delivered after the port is disabled.
     # EP0 is skipped, but the endpoint callbacks retain the device offset.
