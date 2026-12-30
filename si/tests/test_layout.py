@@ -218,15 +218,20 @@ def test_ram_code_stays_in_ram(elf):
         # The PMU bus and its IRQ masking must work with flash suspended.
         ram = {name for start, length, name in functions
                if base <= start and start + length <= base + len(data)}
-        assert {"p33_buf", "p33_and_1byte", "p33_or_1byte", "p33_rx_1byte", "p33_tx_1byte",
-                "P33_CON_SET", "p33_reset", "local_irq_disable", "local_irq_enable"} <= ram
+        pmu = {"p33_buf", "p33_and_1byte", "p33_or_1byte", "p33_rx_1byte", "p33_tx_1byte",
+               "P33_CON_SET", "p33_reset", "local_irq_disable", "local_irq_enable"}
+        assert pmu <= ram
         callers = set()
         for record in elf.get_section_by_name(".rela.ram_code").iter_relocations():
             pc = record["r_offset"]
-            if (record["r_info_type"] == LONG_JUMP_23M2 and
-                    destination(LONG_JUMP_23M2, pc, data, pc - base) >= flash):
-                callers |= {name for start, length, name in functions
-                            if start <= pc < start + length}
+            kind = record["r_info_type"]
+            if destination(kind, pc, data, pc - base) < flash:
+                continue
+            owners = {name for start, length, name in functions if start <= pc < start + length}
+            # A load from a constant in flash is just as unsafe as a call into it.
+            assert not pmu & owners, f"PMU reference to flash at {pc:#x} in {pmu & owners}"
+            if kind == LONG_JUMP_23M2:
+                callers |= owners
     assert callers
     assert not callers - CALLS_FLASH
 
