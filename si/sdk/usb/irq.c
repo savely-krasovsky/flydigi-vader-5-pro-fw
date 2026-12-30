@@ -20,17 +20,10 @@ static void finish_setup(UsbDevice *device)
             device->phase = USB_IDLE;
             usb_ep0_Set_Stall(0);
             break;
-        case USB_ADDRESS_PENDING: {
-            /* Save the address before waiting for stall completion. */
-            uint8_t address = device->address;
-            usb_ep0_Set_Stall(0);
-            while (!(usb_read_csr0(0) & USB_SENT_STALL)) {
-            }
-            usb_phy_input(true);
-            usb_write_faddr(0, address);
+        case USB_ADDRESS_PENDING:
+            usb_ep0_Set_ignore(0, device->address);
             device->address = 0;
             break;
-        }
         default:
             break;
     }
@@ -89,8 +82,7 @@ static void control_irq(UsbDevice *device)
         case USB_ADDRESS_PENDING:
             if (status & USB_RX_READY) {
                 device->phase = USB_IDLE;
-                usb_write_faddr(0, 0);
-                usb_phy_input(false);
+                usb_recover_io_status(0);
             }
             break;
         default:

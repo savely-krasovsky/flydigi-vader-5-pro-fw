@@ -55,7 +55,7 @@ static void connect(const char *port)
 
 static void disconnect(void)
 {
-    usb_phy_disconnect();
+    usb_sie_disable(connected_port);
     if (mass_notify(NULL)) {
         mass_close_media();
         mass_shutdown();

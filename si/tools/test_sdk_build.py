@@ -175,6 +175,7 @@ def check_vendor_headers(root, env):
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",
         out / "sdk/system/event.o": kit / "include_lib/system/generic/circular_buf.h",
         out / "sdk/usb/transfer.o": staged / "usb.h",
+        out / "sdk/usb/mode.o": out / "soundbox/include_lib/driver/device/usb/usb_phy.h",
         out / "apps/gamepad/power/battery.o": staged / "adc_api.h",
         out / "apps/gamepad/user_cfg.o": kit / "include_lib/system/syscfg_id.h",
         out / "sdk/btctrler/transport.o": hci,

@@ -26,7 +26,7 @@ void usb_bus_reset(UsbDevice *device)
 
 void usb_resume(void)
 {
-    usb_phy_resume();
+    usb_phy_wake();
     usb_write_faddr(0, usb_state.workspace->device.address);
     usb_state.workspace->device.state = USB_ADDRESSED;
 }

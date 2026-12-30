@@ -21,12 +21,8 @@ enum { USB_EVENT_SUSPEND = 1, USB_EVENT_RESUME = 2, USB_EVENT_RESET = 4 };
 /* USB_POWER */
 enum { USB_ENABLE_SUSPEND = 1 };
 
-void usb_phy_start(void);
-void usb_phy_stop(void);
-void usb_phy_disconnect(void);
 void usb_phy_enable_io(void);
-void usb_phy_input(bool enable);
-void usb_phy_resume(void);
+void usb_phy_wake(void);
 void usb_suspend(void);
 void usb_disable(void);
 

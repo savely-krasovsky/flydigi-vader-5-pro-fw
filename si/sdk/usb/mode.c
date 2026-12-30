@@ -1,6 +1,7 @@
 #include "usb/mode.h"
 #include "driver/gpio.h"
 #include "driver/usb.h"
+#include "driver/device/usb/usb_phy.h"
 #include "kernel/sleep.h"
 #include "usb/config.h"
 #include "usb/mass.h"
@@ -35,9 +36,7 @@ static void disconnect(uint8_t port)
     mass_stop();
     usb_clr_intr_txe(0, -1);
     usb_clr_intr_rxe(0, -1);
-    gpio_set_die(dm, true);
-    gpio_set_die(dp, true);
-    usb_phy_stop();
+    usb_g_hold(port);
     usb_release(port);
 }
 
@@ -49,9 +48,8 @@ void usb_mode(uint8_t port, unsigned classes)
     }
     usb_select_classes(port, classes);
     usb_config(port);
-    gpio_set_die(USB_DM + 2 * port, true);
-    gpio_set_die(USB_DP + 2 * port, true);
-    usb_phy_start();
+    usb_g_sie_init(port);
+    usb_slave_init(port);
     /* All DMA channels start on the control endpoint buffer. */
     for (unsigned endpoint = 0; endpoint <= USB_ENDPOINTS; endpoint++)
         usb_set_dma_raddr(port, endpoint, control_dma);
