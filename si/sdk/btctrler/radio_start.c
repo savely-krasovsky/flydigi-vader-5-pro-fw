@@ -61,10 +61,10 @@ static void radio_prepare(void)
     BT_COMMON_CONTROL &= ~0x302u;
     BT_CLOCK_ENABLE = 15;
     BT_CLOCK_ENABLE |= 0x1f0;
-    radio_modem_start();
+    RF_mdm_init();
     radio_analog_enable(false);
     BT_RADIO_CONTROL |= RADIO_SETUP;
-    radio_modem_start();
+    RF_mdm_init();
     radio_analog_start();
     uint8_t bank = bta_pll_bank_scan(CALIBRATION_MHZ);
     WIRELESS_ANALOG[ANALOG_BANK] = 0x6526 | (((unsigned)bank & BANK_MASK) << BANK_SHIFT);

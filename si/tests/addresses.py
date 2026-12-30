@@ -45,6 +45,7 @@ UNUSED_SIZE = 0x4000
 # si-reconstruction-v1 predates the identification of these JieLi symbols.
 FACTORY_NAMES = {
     "P33_CON_SET": "p33_update",
+    "RF_mdm_init": "radio_modem_start",
     "adc_add_sample_ch": "adc_add",
     "adc_get_next_ch": "adc_next",
     "adc_get_value": "adc_sum",

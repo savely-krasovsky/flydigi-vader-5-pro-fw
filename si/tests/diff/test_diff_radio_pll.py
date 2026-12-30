@@ -171,7 +171,7 @@ def test_analog(elf, app):
                 for cpu in pair.both:
                     cpu.store(at("rf", "ldo"), settings)
                     cpu.regs.update(registers)
-                pair.call("radio_modem_start")
+                pair.call("RF_mdm_init")
                 divider = 0x36000000 | int.from_bytes(settings[2:], "little")
                 require(pair.factory.regs[MODEM+32] == divider, "Modem divider byte order")
                 pair.call("radio_analog_enable", enabled)

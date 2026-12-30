@@ -72,10 +72,11 @@ $(SOUNDBOX_CPU): $(DRIVER_OUT)/%.bc: $(SOUNDBOX_LIB)/cpu.a
 
 SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
                  get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal \
-                 bta_pll_bank_scan
+                 bta_pll_bank_scan RF_mdm_init
 $(DRIVER_OUT)/br23_setup.o: compat/br23_setup.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
-$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SOUNDBOX_RF)
+SETUP_CONFIG := $(filter %/lib_btctrler_config.o,$(APP_CONFIG))
+$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SOUNDBOX_RF) $(SETUP_CONFIG)
 	$(BR23_BUILD) -flto -I$(abspath $(APP))/include $(BR23_CPU) \
 	    -include $(abspath $(APP))/board/br23/board_config.h \
 	    -isystem "$(BR23_INC)/btctrler" -isystem "$(SDK_PATH)/apps/common/usb" \
@@ -84,7 +85,7 @@ $(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SO
 	    $(BR23_SOURCE) -o $(abspath $(@D))/setup.bc
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
 	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf $(addprefix -u,$(SETUP_EXPORTS)) -e setup_arch \
-	    -o $(@D)/setup.elf $(@D)/setup.bc $(SOUNDBOX_RF) $(@D)/debug.o \
+	    -o $(@D)/setup.elf $(@D)/setup.bc $(SOUNDBOX_RF) $(SETUP_CONFIG) $(@D)/debug.o \
 	    $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
 	$(BIN)ld -r --gc-sections -u setup_arch $(addprefix -u,$(SETUP_EXPORTS)) -o $@ $(@D)/setup.lto.o
 
