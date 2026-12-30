@@ -5,6 +5,9 @@
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/gpio.h"
 #include "system/app_core.h"
+#include "system/syscfg_id.h"
+
+const struct btif_item btif_table[] = {{0, 0}};
 
 const ClockConfig board_clocks = {.crystal_hz = 24000000, .system_hz = 96000000};
 

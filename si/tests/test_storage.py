@@ -117,6 +117,11 @@ def test_precedence(routing):
     assert routing.events == []
 
 
+def test_gamepad_btif_keys(addresses):
+    keys = {key for key in range(100, 128) if addresses.call("btif_eara_check_id", key)}
+    assert keys == {102, 110}
+
+
 def test_write_once(addresses):
     addresses.store(BUFFER, b"abcdef")
     assert addresses.call("btif_area_write", 110, BUFFER, 3, budget=50000) == 3

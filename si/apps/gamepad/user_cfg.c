@@ -18,6 +18,8 @@ _Static_assert(CFG_BT_NAME == 101 && CFG_BT_MAC_ADDR == 102 && CFG_BT_FRE_OFFSET
                    CFG_LRC_ID == 607,
                "SI configuration IDs");
 
+const struct btif_item btif_table[] = {{CFG_BT_MAC_ADDR, 6}, {CFG_BT_FRE_OFFSET, 6}, {0, 0}};
+
 typedef struct {
     char name[32];
     uint8_t address[6];

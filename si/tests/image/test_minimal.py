@@ -60,6 +60,9 @@ def test_minimal(elf, binary):
     require(board.read(at("readings", "system_hz"), "I") == (96000000,), "Monitor system clock")
     require(board.read(at("readings", "start_status"), "i") == (0,), "Monitor start result")
 
+    require(not any(board.call("btif_eara_check_id", key) for key in range(100, 128)),
+            "Monitor reserves no BTIF slots")
+
     # The monitor supplies its own power handling without the gamepad policy.
     for present in (1, 0):
         board.call("charge_input_power", present)

@@ -93,6 +93,8 @@ observes heap use in place of SI's receive pool. For AC63 2.1 and later add
 Set `APP` relative to `si/` for a project outside `apps/`. Build the
 [monitor](../si/tests/link/minimal/) with
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
+Each application supplies `btif_table` to select its Bluetooth configuration
+slots. Use `{{0, 0}}` if the board reserves none.
 
 For a standalone build keep `si/` and `tools/toolchain.env` together.
 `make -C si` skips the repository's `local.mk`. For a custom installation,
