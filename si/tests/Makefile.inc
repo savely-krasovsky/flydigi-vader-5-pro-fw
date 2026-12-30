@@ -60,7 +60,7 @@ check-board-abi: compat/board.c tests/sdk/clock.c tests/sdk/application.c
 	$(BOARD_CC) -I. -I$(PLATFORM)/include_lib -fsyntax-only $^
 check-sdk-headers: compat/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
-	@for header in spi charge clock; do \
+	@for header in spi charge clock adc_api; do \
 	    test -f "$(SDK_ROOT)/include_lib/driver/cpu/br23/asm/$$header.h" || \
 	        { echo "No BR23 $$header.h under $(SDK_ROOT)/include_lib" >&2; exit 1; }; \
 	done

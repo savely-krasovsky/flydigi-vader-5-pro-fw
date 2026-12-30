@@ -1,6 +1,7 @@
 #include "driver/cpu/br23/asm/charge.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/cpu/br23/asm/spi.h"
+#include "driver/cpu/br23/asm/adc_api.h"
 #include "field.h"
 #include <stdint.h>
 
@@ -31,3 +32,11 @@ _Static_assert(sizeof(struct clock_critical_handler) == 8 &&
                "Clock change callbacks");
 FIELD(clock_critical_handler, enter, void (*)(void), 0);
 FIELD(clock_critical_handler, exit, void (*)(void), 4);
+
+/* The channel encoding and queue depth vary by release. */
+typedef uint32_t (*AdcChannelFunction)(uint32_t);
+_Static_assert(_Generic(&adc_init, void (*)(void): 1, default: 0), "adc_init");
+_Static_assert(_Generic(&adc_add_sample_ch, AdcChannelFunction: 1, default: 0),
+               "adc_add_sample_ch");
+_Static_assert(_Generic(&adc_get_voltage, AdcChannelFunction: 1, default: 0), "adc_get_voltage");
+_Static_assert(_Generic(&adc_get_value, AdcChannelFunction: 1, default: 0), "adc_get_value");
