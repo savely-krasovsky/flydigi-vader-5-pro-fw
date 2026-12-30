@@ -63,7 +63,7 @@ and native list and SMP tests require sources. To reuse just the SI Bluetooth
 pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`. Keep
 `bluetooth.sha256` with the archives to verify their contents and public headers.
 
-`APP_CASE` selects a directory in `si/apps/` and defaults to `gamepad`.
+`APP_CASE` selects a directory in `si/apps/` and defaults to `dongle`.
 Set `APP` relative to `si/` for a different path. Build the
 [monitor](../si/tests/link/minimal/) with
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
@@ -119,7 +119,7 @@ Preserve these SI settings across upgrades.
   The [Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
   sets 64 KiB and 256 slots. Above 128 slots Soundbox reserves IDs 117–127
   for playback positions. SI needs [VFS](../si/sdk/storage/sdfile.h)
-  enabled with no static file pool. Keep the [SI record IDs](../si/apps/gamepad/include/records.h).
+  enabled with no static file pool. Keep the [SI record IDs](../si/apps/dongle/include/records.h).
   SI stores [20 bytes of radio calibration](../si/sdk/btctrler/radio_trim.h)
   at key 93. Soundbox stores 20 bytes at 94 and AC63 0.4.0 stores 29 at 93.
   Soundbox and Earphone use 93 and 104 for DAC trim and volume. AC63 uses
@@ -137,7 +137,7 @@ Preserve these SI settings across upgrades.
   0.2.1, AC63 0.4.0 and AC63 2.4 require a fourth for VDC13. Test
   the [SPI pin patch](../si/sdk/patches/spi-pins.patch) on Soundbox or Earphone
   with `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
-  SPI2 must drive only PB10 because [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
+  SPI2 must drive only PB10 because [M6 and Y use PB8 and PB9](../si/apps/dongle/board/br23/io.c).
 
 ## Windows
 

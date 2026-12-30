@@ -27,9 +27,10 @@ container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chi
 
 ## Layers
 
-[The gamepad](apps/gamepad/) follows the [AC63 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid).
-The [board](apps/gamepad/board/br23/), [task table](apps/gamepad/app_main.c)
-and [library settings](apps/gamepad/lib_config/) stay with the application
+[The SI application](apps/dongle/) follows the BR23 [Dongle example](https://github.com/PING020903/AC695N-jieli--demo-GamePad/tree/1c0acc969cd89b8285404361c92a0d5c74f7aeab/sdk/apps/dongle).
+Here `dongle` is the JieLi project name. The [USB receiver](../telink/dongle/) uses Telink.
+The [board](apps/dongle/board/br23/), [task table](apps/dongle/app_main.c)
+and [library settings](apps/dongle/log_config/) stay with the application
 when the [SDK](sdk/) changes. [The linter](tools/check-layers.py) checks
 that the gamepad uses only [public SDK headers](sdk/include_lib/).
 

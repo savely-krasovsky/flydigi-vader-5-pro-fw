@@ -171,13 +171,13 @@ read.
 ## Main and SI
 
 [Main's client](../main/display/board_client.c) and
-[SI's dispatcher](../si/apps/gamepad/link/command.c) exchange 32-byte frames over SPI.
+[SI's dispatcher](../si/apps/dongle/link/command.c) exchange 32-byte frames over SPI.
 Bytes 0 and 1 are `5A A5`. Byte 2 names the command, byte 3 is `20` hex,
 bytes 4 through 30 carry the payload and byte 31 is the low byte of the sum
 of bytes 2 through 30, including padding.
 
 [Main](../main/driver/display_bus.c) sets PB5 (MOSI) before pulling PA15
-(chip select) low. [SI](../si/apps/gamepad/link/bus.c) sees this on PC3 and PC2.
+(chip select) low. [SI](../si/apps/dongle/link/bus.c) sees this on PC3 and PC2.
 SPI1 uses PC4 for the clock and PC5 for MISO. SI requests a 6 MHz divider
 when setting up this slave port. Main supplies the actual clock. SPI2 uses
 a different route with just PB10 as output and an initial 8 MHz setting.
@@ -228,7 +228,7 @@ A zero Main version in `23` selects the fallback `7121` hex. SI caches the
 model in a 32-byte record with key 21 and updates it only on a change.
 
 The four bytes of buttons in a request follow [Main's button numbering](../main/base/buttons.h).
-[SI's gamepad update](../si/apps/gamepad/input/gamepad.c) places Y, B, A, X in bits 0–3,
+[SI's gamepad update](../si/apps/dongle/input/gamepad.c) places Y, B, A, X in bits 0–3,
 LB, RB, LT, RT in 4–7, Select, Start, LS, RS in 8–11 and Left, Down,
 Right, Up in 12–15. Home and Menu move to bits 16 and 17. The analog
 triggers remain separate. Holding PA15 low for 18 consecutive updates

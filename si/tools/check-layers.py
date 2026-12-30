@@ -1,8 +1,8 @@
 """Check the rules of "Layers" in si/README.md against the #include lines.
 
-    python check-layers.py [root] [--sdk directory] [--app apps/gamepad]
+    python check-layers.py [root] [--sdk directory] [--app apps/dongle]
 
-The application defaults to root/apps/gamepad and the SDK to root/sdk.
+The application defaults to root/apps/dongle and the SDK to root/sdk.
 Paths in diagnostics match the names used in includes.
 
 Reads every .c, .h and .S under the directories named in LAYERS and assigns
@@ -24,15 +24,15 @@ LAYERS = {
     "system": ["system"],
     "interfaces": ["include_lib"],
     "transport": ["usb", "btstack", "btctrler"],
-    "gamepad interfaces": ["apps/gamepad/include"],
-    "gamepad state": ["apps/gamepad/state"],
-    "settings": ["apps/gamepad/power", "apps/gamepad/settings"],
-    "outputs": ["apps/gamepad/feedback", "apps/gamepad/lighting"],
-    "USB profile": ["apps/gamepad/usb"],
-    "link": ["apps/gamepad/link"],
-    "input": ["apps/gamepad/input"],
-    "protocol": ["apps/gamepad/switch", "apps/gamepad/profile"],
-    "gamepad": ["apps/gamepad"],
+    "gamepad interfaces": ["apps/dongle/include"],
+    "gamepad state": ["apps/dongle/state"],
+    "settings": ["apps/dongle/power", "apps/dongle/settings"],
+    "outputs": ["apps/dongle/feedback", "apps/dongle/lighting"],
+    "USB profile": ["apps/dongle/usb"],
+    "link": ["apps/dongle/link"],
+    "input": ["apps/dongle/input"],
+    "protocol": ["apps/dongle/switch", "apps/dongle/profile"],
+    "gamepad": ["apps/dongle"],
 }
 
 # The layers whose directories include each other. The kernel and the drivers
@@ -41,7 +41,7 @@ MUTUAL = ["board"]
 
 LAYER_RULE = "{layer} includes itself and the layers below, {target} is above it"
 SIBLING_RULE = "{directory} and {target} are of one layer and do not include each other"
-APP = "apps/gamepad"
+APP = "apps/dongle"
 BOARD_RULE = "the board may include gamepad settings but not application tasks"
 BLUETOOTH = {"btstack", "btctrler"}
 PATH_RULE = "use a quoted path from the application or public SDK include path"

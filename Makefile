@@ -99,7 +99,7 @@ help:
 	@echo "  make -j16 diff T=pass  Run one suite of Main's comparison, in parallel parts"
 	@echo "  make -j16 diff TARGET=si T=arm_switch  Run one file of the SI's comparison"
 	@echo "  make diff ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
-	@echo "  make -j8 lines D=apps/gamepad/profile  List the lines of an SI directory that no scenario executes"
+	@echo "  make -j8 lines D=apps/dongle/profile  List the lines of an SI directory that no scenario executes"
 	@echo "  make -j8 mutations M=changes.txt T=flashplay_profiles  Try whether SI tests notice changes to the sources"
 	@echo "  make functions OLD_ELF=before.elf  List the main MCU's functions that a change altered"
 	@echo "Source"
@@ -234,7 +234,7 @@ FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/don
                       telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
                       si/sdk/*/*.[ch] si/sdk/cpu/br23/*.[ch] si/sdk/include_lib/*/*.[ch] \
                       si/sdk/include_lib/system/os/*.h \
-                      si/apps/gamepad/*.[ch] si/apps/gamepad/*/*.[ch] si/apps/gamepad/board/br23/*.[ch] \
+                      si/apps/dongle/*.[ch] si/apps/dongle/*/*.[ch] si/apps/dongle/board/br23/*.[ch] \
                       si/tests/*/*.[ch] si/tests/link/minimal/*.[ch])
 # A venv from before the pin was added or moved must not format. A clang-format
 # named with CLANG_FORMAT is taken as it is.

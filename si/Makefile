@@ -24,7 +24,7 @@ include sdk.mk
 
 # JieLi selects a project in apps/ with APP_CASE. A standalone example
 # can name its own directory with APP and omit the project Makefile.
-APP_CASE ?= gamepad
+APP_CASE ?= dongle
 APP ?= apps/$(APP_CASE)
 APP_RULES := $(wildcard $(APP)/Makefile)
 APP_INCLUDES := -iquote $(APP)/include -iquote $(APP)/board/br23 -iquote $(APP)
@@ -32,7 +32,7 @@ APP_DIRS := *
 include $(APP_RULES)
 APP_SOURCES := $(wildcard $(APP)/*.c $(foreach dir,$(APP_DIRS),$(APP)/$(dir)/*.c))
 APP_OBJECTS := $(APP_SOURCES:%.c=$(OUT)/%.o)
-APP_CONFIG := $(filter $(OUT)/$(APP)/lib_config/%,$(APP_OBJECTS))
+APP_CONFIG := $(filter $(OUT)/$(APP)/log_config/%,$(APP_OBJECTS))
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 # Clang resolves its builtin and C library headers through the physical

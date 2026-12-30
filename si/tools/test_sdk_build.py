@@ -180,9 +180,9 @@ def check_vendor_headers(root, env):
     hci = kit / "include_lib/btctrler/hci_transport.h"
     staged = out / "soundbox/include_lib/driver/cpu/br23/asm"
     targets = {
-        out / "apps/gamepad/board/br23/io.o": asm / "gpio.h",
-        out / "apps/gamepad/board/br23/spi.o": asm / "spi.h",
-        out / "apps/gamepad/board/br23/charge.o": asm / "charge.h",
+        out / "apps/dongle/board/br23/io.o": asm / "gpio.h",
+        out / "apps/dongle/board/br23/spi.o": asm / "spi.h",
+        out / "apps/dongle/board/br23/charge.o": asm / "charge.h",
         out / "sdk/kernel/tick.o": asm / "clock.h",
         out / "sdk/storage/update_flash.o": asm / "wdt.h",
         out / "sdk/kernel/timer_list.o": kit / "include_lib/system/timer.h",
@@ -194,8 +194,8 @@ def check_vendor_headers(root, env):
         out / "sdk/system/event.o": kit / "include_lib/system/generic/circular_buf.h",
         out / "sdk/usb/transfer.o": staged / "usb.h",
         out / "sdk/usb/mode.o": out / "soundbox/include_lib/driver/device/usb/usb_phy.h",
-        out / "apps/gamepad/power/battery.o": staged / "adc_api.h",
-        out / "apps/gamepad/user_cfg.o": kit / "include_lib/system/syscfg_id.h",
+        out / "apps/dongle/power/battery.o": staged / "adc_api.h",
+        out / "apps/dongle/user_cfg.o": kit / "include_lib/system/syscfg_id.h",
         out / "sdk/btctrler/transport.o": hci,
     }
     copy_headers(kit)
@@ -317,7 +317,7 @@ def check_vendor_inputs(root, env):
     command = [*make, str(out / ".sources")]
     script = root / "board.ld"
     board = f"ROM_SCRIPT={script}"
-    objects = {out / "sdk/kernel/tick.o": "clock.h", out / "apps/gamepad/board/br23/spi.o": "spi.h"}
+    objects = {out / "sdk/kernel/tick.o": "clock.h", out / "apps/dongle/board/br23/spi.o": "spi.h"}
     script.write_text("rom_entry = 1;\n")
     os.utime(script, (1, 1))
     # The BR23 controller can retain the source suffix in its object names.
