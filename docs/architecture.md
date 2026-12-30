@@ -45,11 +45,12 @@ flight. The gamepad sets [retry timers and report intervals](../si/apps/dongle/s
 and [reserves 3 KiB for Classic TX and 12 KiB for RX](../si/apps/dongle/include/app_config.h).
 The monitor leaves both pools empty.
 
-Soundbox supplies the buffer pools, task lookup and FreeRTOS queues.
-SI keeps its [scheduler](../si/sdk/kernel/scheduler.c) and interrupt port.
-If a wake misses the next deadline, Soundbox `tasks.o` stops in
-`vTaskStepTick`. [SI advances the clock](../si/tests/diff/test_diff_idle.py)
-by the full sleep interval.
+Soundbox supplies the application dispatcher, buffer pools, RAM pages,
+task lookup and FreeRTOS queues. `make -C si check-sdk-tasks` substitutes
+Soundbox `tasks.o` for the [SI scheduler](../si/sdk/kernel/scheduler.c) to
+test the same OS calls and interrupt port. Soundbox asserts on a late wake
+or a failed idle task allocation. SI [counts the full sleep interval](../si/tests/diff/test_diff_idle.py)
+and [waits if the idle task cannot start](../si/tests/diff/test_diff_startup.py).
 
 In the [board's flash layout](../si/flash.ld), the application starts at
 offset `0x30c0`. The [SDK linker](../si/sdk/linker/image.ld) places the

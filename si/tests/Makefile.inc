@@ -44,6 +44,8 @@ K ?=
 TEST_JOBS ?= 4
 PYTEST := $(RUN) -m pytest -c tests/pytest.ini --rootdir tests $(if $(K),-k "$(K)")
 PARALLEL := -n $(TEST_JOBS) --dist worksteal
+# For comparisons, the first prerequisite is the ELF under test.
+COMPARE = SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$< F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST)
 
 # Check the local platform declarations on every full test run. The optional
 # SDK comparison also checks their types and initializers against another kit.
@@ -102,6 +104,26 @@ $(SPI_PROBE)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB),$(LINK_INPUTS))
 check-sdk-spi-driver: $(SPI_PROBE)/si.elf $(SPI_PROBE)/si.bin $(SPI_PROBE)/si.layout.json $(REF_LAYOUT) | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/test_bus.py tests/test_lighting.py tests/image/test_boot.py
 	SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$< $(PYTEST) tests/diff/test_diff_bus.py tests/diff/test_diff_lighting.py
+
+ifeq ($(PREBUILT),)
+# Exercise the same OS calls and PI32v2 port with Soundbox's scheduler.
+# SI allows a late wake and a failed idle task allocation. Soundbox asserts on both.
+TASK_PROBE := $(OUT)/tests/sdk-tasks
+TASK_PLATFORM := $(filter-out $(call sdk_objects,$(SCHEDULER_SOURCES)),$(PLATFORM_MEMBERS))
+$(TASK_PROBE)/tasks.o: $(SB_LIB)/system.a $(STAGED)
+	@mkdir -p $(@D)
+	$(BIN)ar p $< $(@F) > $@
+	@test -s $@
+$(TASK_PROBE)/si.elf: private PLATFORM_LIB := $(TASK_PLATFORM)
+$(TASK_PROBE)/si.elf: private BR23_SELECTED += $(TASK_PROBE)/tasks.o
+$(TASK_PROBE)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB),$(LINK_INPUTS)) $(TASK_PLATFORM) \
+                      $(TASK_PROBE)/tasks.o tests/Makefile.inc
+	$(call link,$(APP_OBJECTS))
+.PHONY: check-sdk-tasks
+check-sdk-tasks: $(TASK_PROBE)/si.elf $(TASK_PROBE)/si.bin $(TASK_PROBE)/si.layout.json $(REF_LAYOUT) | $(EMU) main-elf
+	$(COMPARE) tests/image/test_boot.py tests/main/test_exchange.py::test_scheduled_exchange \
+	    tests/scenario/test_arm_switch.py tests/scenario/test_charger_home.py $(PARALLEL)
+endif
 
 # Exercise the task table, startup intent and REGISTER_APPLICATION. The idle
 # callback passes no event data across the boundary between SDK versions.
@@ -274,7 +296,6 @@ endif
 # Compare with the factory image, function by function and in whole scenarios.
 # T=vm runs test_diff_vm.py, and T=arm_switch the scenario test_arm_switch.py.
 # Only the complete suite writes the coverage report.
-COMPARE := SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$(OUT)/si.elf F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST)
 ONE_FILE := $(wildcard tests/diff/test_diff_$(T).py tests/scenario/test_$(T).py)
 .PHONY: diff diff-file diff-suites
 diff: $(if $(T),diff-file,diff-suites)
