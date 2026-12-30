@@ -75,6 +75,20 @@ def seek(pair, file, offset, origin=0):
     return pair.call("fseek", file, offset & 0xffffffff, origin, result=True)
 
 
+def test_first_file_allocation_failure(elf, app):
+    # Soundbox has a static FILE slot. SI uses the heap even for the first handle.
+    pair, mount = setup(elf, app)
+    available = pair.factory.read(at("heap_available"), "I")
+    for cpu in pair.both:
+        cpu.hook("malloc", lambda length, *_, m=cpu: m.events.append(length) or 0)
+    require(not open_file(pair, b"mnt/sdfile/app/btif"), "No handle without memory")
+    require(pair.factory.events == [16], "Allocate one FILE before opening the entry")
+    require(pair.factory.read(mount + REFERENCES, "I") == (1,) and
+            pair.factory.read(at("heap_available"), "I") == available,
+            "Failed open preserves the mount reference and free heap")
+    return pair.results()
+
+
 def test_vfs(elf, app):
     pair, mount = setup(elf, app)
     for cpu in pair.both:
