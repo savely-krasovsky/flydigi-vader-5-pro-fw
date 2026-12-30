@@ -687,8 +687,8 @@ def test_faults(elf, app):
     def allocation():
         pool = at("acl_rx_pool")
         pair = start((pool, 256))
-        require(pair.call("buffer_init", pool, 256, result=True) == pool, "Aligned buffer pool")
-        data = pair.call("buffer_alloc", pool, 32, result=True)
+        require(pair.call("lbuf_init", pool, 256, 4, 0, result=True) == pool, "Aligned buffer pool")
+        data = pair.call("lbuf_alloc", pool, 32, result=True)
         require(pool < data <= pool + 256 - 32, "Missing allocation for guard check")
         return pair, pool, pool + (data - pool)
 
@@ -697,18 +697,22 @@ def test_faults(elf, app):
     pool_guards = field("BufferPool.guard"), field("BufferPool.end_guard")
     buffer_guards = [field(name) - size("Buffer")
                      for name in ("Buffer.guard", "Buffer.entry.end_guard")]
-    for name in ("buffer_check", "buffer_release", "buffer_shrink", "buffer_push", "buffer_pop"):
+    for name in ("lbuf_free_check", "lbuf_free", "lbuf_realloc", "lbuf_push", "lbuf_pop"):
         for offset in (*pool_guards, *buffer_guards):
             pair, pool, data = allocation()
             args = (data,)
-            if name == "buffer_pop":
-                pair.call("buffer_push", data)
-                args = (pool,)
-            elif name == "buffer_shrink":
+            if name == "lbuf_pop":
+                pair.call("lbuf_push", data, 1)
+                args = (pool, 1)
+            elif name == "lbuf_push":
+                args = (data, 1)
+            elif name == "lbuf_free_check":
+                args = (data, 0)
+            elif name == "lbuf_realloc":
                 args = (data, 16)
             for cpu in pair.both:
                 cpu.write((pool if offset >= 0 else data) + offset, "I", 0)
-            check(pair, name, args, "buffer_fault")
+            check(pair, name, args, "p33_soft_reset")
 
     # Push rechecks both headers under the interrupt lock and after linking
     # the packet. Delay the P33 reset until each successive check fires.
@@ -718,7 +722,7 @@ def test_faults(elf, app):
             for cpu in pair.both:
                 cpu.reset_at = reset_at
                 cpu.write((pool if offset >= 0 else data) + offset, "I", 0)
-            check(pair, "buffer_push", (data,), "buffer_fault")
+            check(pair, "lbuf_push", (data, 1), "p33_soft_reset")
             head = pool + field("BufferPool.queue")
             entry = data - size("Buffer") + field("Buffer.entry")
             channels = entry + field("BufferEntry.channels")
@@ -733,13 +737,13 @@ def test_faults(elf, app):
     # The shrink guard compares the rounded request with the full block
     # including its header. The first byte above that span must reset.
     pair, pool, data = allocation()
-    span = pair.call("buffer_size", data, result=True)
+    span = pair.call("lbuf_real_size", data, result=True)
     require(span == size("Buffer") + 32, "Live block span")
-    check(pair, "buffer_shrink", (data, span + 1), "buffer_fault")
+    check(pair, "lbuf_realloc", (data, span + 1), "p33_soft_reset")
 
     pair, pool, data = allocation()
     before = pair.factory.load(pool, 256)
-    delayed(pair, "buffer_shrink", (data, span + 1), "buffer_fault")
+    delayed(pair, "lbuf_realloc", (data, span + 1), "p33_soft_reset")
     require(pair.factory.load(pool, 256) == before, "Oversized shrink changed the pool")
 
     # One past each short port, then unassigned RTC and auxiliary codes.

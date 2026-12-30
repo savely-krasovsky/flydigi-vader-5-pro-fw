@@ -1,6 +1,6 @@
 """RAM shared by the CPU and the BR23 peripherals."""
 
-from struct import unpack_from
+from struct import Struct, unpack_from
 
 from addresses import at, field, size
 from kernel import seed_scheduler
@@ -20,16 +20,17 @@ PACKET_END = field("Packet.end_guard")
 PACKET_SIZE = size("Packet")
 LIVE, RELEASED = b"\x5a"*4, b"\xa5"*4
 POOL_HIGH = field("Packet.pool") + 2
+# Soundbox has two private structs named hentry. The ACL allocator uses
+# the guarded one. Only the two guards and the pool offset identify it.
+LBUF_ENTRY = Struct("<I10xH4xI4x")
 
 
 def transmit_bits(data, offset):
     """transmit_alloc clears the five LMP actions in a reused buffer.
     Check the other three bits against the old contents of that same byte."""
-    block = offset - size("Buffer") - field("TransmitPacket.actions")
-    if (block >= size("BufferPool") and not block % 4 and
-            unpack_from("<I", data, block)[0] == 0x12345678 and
-            unpack_from("<H", data, block + field("Buffer.entry.offset"))[0] == block and
-            unpack_from("<I", data, block + field("Buffer.entry.end_guard"))[0] == 0x23456789):
+    block = offset - LBUF_ENTRY.size - field("TransmitPacket.actions")
+    if (block >= size("lbuff_head") and not block % 4 and
+            LBUF_ENTRY.unpack_from(data, block) == (0x12345678, block, 0x23456789)):
         return 0xe0
     return 0xff
 

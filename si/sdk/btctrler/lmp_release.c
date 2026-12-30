@@ -11,12 +11,11 @@
 #include "btctrler/sniff.h"
 #include "btctrler/transport.h"
 #include "btctrler/voice_port.h"
-#include "kernel/buffer.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include "kernel/task_timer.h"
-#include "kernel/trace.h"
 #include "system/os/os_api.h"
+#include "system/generic/lbuf.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -141,11 +140,6 @@ static void report_detach(LmpConnection *connection)
     }
 }
 
-static inline bool list_empty(const ListHead *head)
-{
-    return head->next == head;
-}
-
 void lmp_release_connections(void)
 {
     /* What the last packet and the events above need to get out. */
@@ -161,7 +155,7 @@ void lmp_release_connections(void)
         }
         report_detach(connection);
         RadioLink *link = connection->link;
-        if (!link || !list_empty(&link->received))
+        if (!link || link->received.next != &link->received)
             continue;
         os_time_dly(RELEASE_TICKS);
         link = connection->link;
@@ -199,9 +193,8 @@ void radio_acl_enable(RadioLink *link)
 
 void lmp_free(void *data)
 {
-    trace_caller();
-    buffer_check(data);
-    buffer_release(data);
+    lbuf_free_check(data, (uintptr_t)__builtin_return_address(0));
+    lbuf_free(data);
 }
 
 void lmp_esco_close(LmpConnection *connection, uint8_t reason)

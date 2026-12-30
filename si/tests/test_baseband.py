@@ -36,7 +36,7 @@ def test_separate_queues(radio):
         call("transmit_release", packet)
     for queue in (USER, CONTROL):
         assert call("transmit_front", queue) == 0
-    assert call("buffer_largest", EXCHANGE) == 3000
+    assert call("lbuf_free_space", EXCHANGE) == 3000
 
 
 def test_link_manager(radio):

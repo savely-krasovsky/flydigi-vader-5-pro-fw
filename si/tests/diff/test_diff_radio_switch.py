@@ -136,12 +136,12 @@ def test_radio_switch(elf, app):
                           ("radio_role_page", size("Page"))):
         for remaining in (0, request):
             pair, link = connected(elf, app, DiscoveryPort)
-            free = pair.call("buffer_largest", pool, result=True)
+            free = pair.call("lbuf_free_space", pool, result=True)
             # A split leaves a second 28-byte buffer header.
             reserve = free - (remaining + 28 if remaining else 0)
             require(reserve > 0 and pair.call("bt_malloc", reserve, result=True),
                     "Reserve the transmit pool")
-            require(pair.call("buffer_largest", pool, result=True) == remaining,
+            require(pair.call("lbuf_free_space", pool, result=True) == remaining,
                     "Free transmit capacity")
             frame = pair.read_pointer(link + field("RadioLink.frame"))
             before = pair.factory.load(frame, size("RadioFrame"))

@@ -86,7 +86,7 @@ def setup(elf, app, port=DiscoveryPort):
     pair.windows += (*TIMER_RAM, *variables("classic_device", "hci_info", "page_request",
                                             "pending_page_scan", "pending_inquiry_scan"),
                      (HOST, 1280), (READY, 80), (controller("host"), 4))
-    pair.call("buffer_init", POOL, 1024, result=True)
+    pair.call("lbuf_init", POOL, 1024, 4, 0, result=True)
     pair.call("semaphore_create", READY, 0)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", HOST)
@@ -106,12 +106,12 @@ def command(pair, opcode, data=b""):
 
 
 def event(pair):
-    item = pair.call("buffer_pop", POOL, result=True)
+    item = pair.call("lbuf_pop", POOL, 1, result=True)
     if not item:
         return None
     length, = pair.factory.read(item, "B")
     result = pair.factory.load(item+1, length)
-    pair.call("buffer_release", item)
+    pair.call("lbuf_free", item)
     return result
 
 

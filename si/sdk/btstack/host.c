@@ -14,7 +14,11 @@
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "system/os/os_api.h"
+#include "system/generic/lbuf.h"
 #include <string.h>
+
+/* Only the host task consumes queued events. */
+enum { EVENT_CHANNEL = 1 };
 
 HostState host_state;
 
@@ -31,7 +35,8 @@ static HciHost *new_host(void)
     host_state.driver->memory = arena;
     BR23_ASSERT(arena);
     memset(arena, 0, ARENA_BYTES);
-    BufferPool *events = buffer_init(host_state.driver->memory, EVENT_BYTES);
+    struct lbuff_head *events =
+        lbuf_init(host_state.driver->memory, EVENT_BYTES, sizeof(uint32_t), 0);
     host = host_state.driver;
     host->events = events;
     BR23_ASSERT(events);
@@ -69,10 +74,10 @@ int h4_write(int type, const uint8_t *packet, int size)
     uint16_t length = size;
     switch ((uint8_t)type) {
         case HCI_EVENT_PACKET: {
-            uint8_t *event = buffer_alloc(host_state.driver->events, length + 1);
+            uint8_t *event = lbuf_alloc(host_state.driver->events, length + 1);
             *event = length;
             memcpy(event + 1, packet, length);
-            buffer_push(event);
+            lbuf_push(event, EVENT_CHANNEL);
             os_taskq_post_type(stack_name, HOST_EVENT, 0, NULL);
             break;
         }
@@ -120,9 +125,9 @@ void host_task(void)
         if (task_wait(message.words) != MESSAGE_RECEIVED)
             continue;
         if (message.type == HOST_EVENT) {
-            uint8_t *packet = buffer_pop(host_state.driver->events);
+            uint8_t *packet = lbuf_pop(host_state.driver->events, EVENT_CHANNEL);
             host_event(packet + 1);
-            buffer_release(packet);
+            lbuf_free(packet);
             continue;
         }
         switch (message.type) {

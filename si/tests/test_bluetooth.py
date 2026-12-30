@@ -59,8 +59,8 @@ def test_classic_uses_receive_pool(elf):
     assert si.load(DATA, 64) == contents[:64]
     assert si.load(DATA + 80, 48) == contents[80:]
     assert si.take_calls() == (0, 0), "Classic used the system heap"
-    assert si.read(at("acl_rx_pool") + field("BufferPool.last"), "I") != (0,)
-    assert si.call("buffer_largest", at("acl_rx_pool")) == 12216
+    assert si.read(at("acl_rx_pool") + field("lbuff_head.last_addr"), "I") != (0,)
+    assert si.call("lbuf_free_space", at("acl_rx_pool")) == 12216
 
 
 def test_fields(si):

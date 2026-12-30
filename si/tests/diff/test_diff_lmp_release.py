@@ -164,7 +164,7 @@ def disconnect_audio(elf, app):
     # The second audio packet is still in the radio queue at disconnect.
     pair, link = connected(elf, app, DiscoveryPort)
     rx_pool, used = at("acl_rx_pool"), at("acl_rx_quotas", "[0].used")
-    initial = pair.call("buffer_largest", rx_pool, result=True)
+    initial = pair.call("lbuf_free_space", rx_pool, result=True)
     for cpu in pair.both:
         cpu.write(classic("audio_open"), "B", 1)
         cpu.write(classic("audio_channel"), "H", 0x41)
@@ -187,7 +187,7 @@ def disconnect_audio(elf, app):
             "Two audio packets and detach wakeup")
     require(pair.factory.read(PENDING, "II") == (PENDING, PENDING) and
             pair.factory.read(ALLOCATED, "B") == (0,), "Pending queue and frame released")
-    require(pair.call("buffer_largest", rx_pool, result=True) == initial and
+    require(pair.call("lbuf_free_space", rx_pool, result=True) == initial and
             pair.factory.read(used, "h") == (0,), "Restored RX pool and quota")
     require(event(pair) == bytes.fromhex("05 04 00 0800 13") and event(pair) == IDLE,
             "Audio disconnect notifications")

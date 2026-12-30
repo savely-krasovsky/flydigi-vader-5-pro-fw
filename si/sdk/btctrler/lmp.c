@@ -8,6 +8,7 @@
 #include "btctrler/lmp_opcode.h"
 #include "kernel/fault.h"
 #include "system/os/os_api.h"
+#include "system/generic/lbuf.h"
 #include <string.h>
 
 LmpConnection connections[BR_EDR_LINKS];
@@ -75,12 +76,12 @@ static uint8_t last_sync_handle = FIRST_SYNC_HANDLE;
 
 void lmp_dump(void)
 {
-    buffer_inspect(rx_pool());
+    lbuf_dump(rx_pool());
 }
 
 void *lmp_malloc(unsigned size)
 {
-    void *data = buffer_alloc(rx_pool(), size);
+    void *data = lbuf_alloc(rx_pool(), size);
     if (!data) {
         lmp_dump();
         return NULL;

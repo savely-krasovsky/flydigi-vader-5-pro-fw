@@ -76,7 +76,7 @@ class HostTask(Host):
                         flags, = self.read(controller("flags"), "I")
                         self.write(controller("flags"), "I", flags ^ (1 << 29))
                         self.toggle_retry = False
-        if self.handoff and self.cpu.pc == self.symbols["buffer_init"]:
+        if self.handoff and self.cpu.pc == self.symbols["lbuf_init"]:
             require(self.cpu.r[:2] == [SECOND_POOL, 512],
                     "Live arena after clearing the first pool")
             self.write(controller("host"), "I", ACTIVE_HOST)
@@ -497,7 +497,7 @@ def test_host(elf, app):
             cpu.cpu.set_reg("icfg", 0x300)
             cpu.launch()
             cpu.fail_size = failed
-            cpu.hook("buffer_init", cpu.reject_pool)
+            cpu.hook("lbuf_init", cpu.reject_pool)
             assertion = cpu.symbols["cpu_assert_debug"]
             cpu.cpu.add_breakpoint(assertion)
             cpu.stops += (assertion,)
@@ -524,7 +524,7 @@ def test_full_inbox(elf, app):
     pair.windows += ((HOST, HOST_SIZE), (POOL, 512), (PACKET, len(packet)))
     name = pair.address("stack_name")
     pair.call("task_launch", 0x1DF0000, name)
-    pair.call("buffer_init", POOL, 512, result=True)
+    pair.call("lbuf_init", POOL, 512, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", HOST)
         cpu.write(HOST, "III", POOL, POOL, 2)
@@ -553,10 +553,10 @@ def test_full_inbox(elf, app):
     # wraps to zero, but the copy uses all sixteen bits of the length.
     for cpu in pair.both:
         cpu.store(PACKET, bytes(len(packet)))
-    event = pair.call("buffer_pop", POOL, result=True)
+    event = pair.call("lbuf_pop", POOL, 1, result=True)
     require(event and pair.factory.load(event, 1+len(packet)) == b"\0"+packet, "Retained event")
-    pair.call("buffer_release", event)
-    require(not pair.call("buffer_pop", POOL, result=True), "Only events enter the FIFO")
+    pair.call("lbuf_free", event)
+    require(not pair.call("lbuf_pop", POOL, 1, result=True), "Only events enter the FIFO")
     return pair.results()
 
 
@@ -570,7 +570,7 @@ def test_inbox(elf, app):
     name = at("stack_name")
     expected = bytearray(b"\xa5"*32)
     pair.call("task_launch", 0x1DF0000, name)
-    pair.call("buffer_init", POOL, 512, result=True)
+    pair.call("lbuf_init", POOL, 512, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", HOST)
         cpu.write(controller("connection_handle"), "B", 48)

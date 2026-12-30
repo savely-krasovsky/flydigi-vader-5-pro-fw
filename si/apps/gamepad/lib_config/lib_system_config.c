@@ -1,4 +1,4 @@
-#include "kernel/fault.h"
-
-/* The SI halts in cpu_assert_debug on a failed library assertion. */
-const int config_asser = 1;
+/* The BR23 system library resets on a damaged buffer. SPI and charger
+ * assertions stop in cpu_assert_debug with interrupts masked. */
+const int config_asser = 0;
+const int config_driver_asser = 1;

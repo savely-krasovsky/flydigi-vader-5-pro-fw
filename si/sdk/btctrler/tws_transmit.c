@@ -4,7 +4,7 @@
 #include "btctrler/tws_stream.h"
 #include "btctrler/tws_transfer.h"
 #include "kernel/assert.h"
-#include "kernel/buffer.h"
+#include "system/generic/lbuf.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -21,7 +21,7 @@ _Static_assert(sizeof(Fragment) == 20 && offsetof(Fragment, clock) == 8 &&
 
 TransmitPacket *tws_tx_alloc(unsigned size)
 {
-    TransmitPacket *packet = buffer_alloc(tws_stream.tx, size + sizeof *packet);
+    TransmitPacket *packet = lbuf_alloc(tws_stream.tx, size + sizeof *packet);
     if (packet) {
         memset(packet, 0, sizeof *packet);
         packet->llid = ACL_START;
@@ -124,7 +124,7 @@ MODULE_STATE uint8_t tws_requests;
 
 unsigned tws_tx_space(void)
 {
-    return buffer_largest(tws_stream.tx);
+    return lbuf_free_space(tws_stream.tx);
 }
 
 void tws_request(unsigned task)

@@ -2,7 +2,6 @@
 #define SI_BLUETOOTH_TWS_STREAM_H
 
 #include "btctrler/tws_data.h"
-#include "kernel/buffer.h"
 
 typedef struct {
     uint8_t state;
@@ -10,7 +9,7 @@ typedef struct {
     TwsDataState data;
     ListHead pending;
     struct LmpConnection *connection;
-    BufferPool *tx;
+    struct lbuff_head *tx;
 } TwsStream;
 
 extern TwsStream tws_stream;

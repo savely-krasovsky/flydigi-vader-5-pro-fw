@@ -11,7 +11,7 @@ POOL = at("acl_rx_pool")
 
 @pytest.fixture
 def buffers(si):
-    si.call("buffer_init", POOL, 512)
+    si.call("lbuf_init", POOL, 512, 4, 0)
     return si
 
 
@@ -29,64 +29,64 @@ def pool(si):
 
 def test_channel(buffers):
     call = buffers.call
-    first = call("buffer_alloc", POOL, 10)
-    second = call("buffer_alloc", POOL, 24)
-    assert call("buffer_size", first) == 40
+    first = call("lbuf_alloc", POOL, 10)
+    second = call("lbuf_alloc", POOL, 24)
+    assert call("lbuf_real_size", first) == 40
     for ptr in (first, first, second):
-        call("buffer_push", ptr)
-    assert call("buffer_pop", POOL) == first
-    assert call("buffer_pop", POOL) == second
-    assert call("buffer_pop", POOL) == 0
+        call("lbuf_push", ptr, 1)
+    assert call("lbuf_pop", POOL, 1) == first
+    assert call("lbuf_pop", POOL, 1) == second
+    assert call("lbuf_pop", POOL, 1) == 0
     # Reading a packet keeps its place until release.
-    call("buffer_push", second)
-    call("buffer_push", first)
-    assert call("buffer_pop", POOL) == first
-    call("buffer_release", first)
-    call("buffer_release", second)
-    assert call("buffer_pop", POOL) == 0
-    assert call("buffer_largest", POOL) == 440
+    call("lbuf_push", second, 1)
+    call("lbuf_push", first, 1)
+    assert call("lbuf_pop", POOL, 1) == first
+    call("lbuf_free", first)
+    call("lbuf_free", second)
+    assert call("lbuf_pop", POOL, 1) == 0
+    assert call("lbuf_free_space", POOL) == 440
 
 
 def test_alignment_and_split_threshold(buffers):
     call = buffers.call
-    pool = call("buffer_init", POOL + 1, 256)
+    pool = call("lbuf_init", POOL + 1, 256, 4, 0)
     assert pool == POOL + 4
-    assert call("buffer_largest", pool) == 180
-    packet = call("buffer_alloc", pool, 100)
+    assert call("lbuf_free_space", pool) == 180
+    packet = call("lbuf_alloc", pool, 100)
     assert packet == pool + 72
     # A 24-byte tail cannot hold a second packet header. At 28
     # bytes it can be returned and merged with the next free block.
-    call("buffer_shrink", packet, 73)
-    assert call("buffer_size", packet) == 128
-    call("buffer_shrink", packet, 72)
-    assert call("buffer_size", packet) == 100
-    assert call("buffer_largest", pool) == 80
-    call("buffer_release", packet)
-    assert call("buffer_largest", pool) == 180
+    call("lbuf_realloc", packet, 73)
+    assert call("lbuf_real_size", packet) == 128
+    call("lbuf_realloc", packet, 72)
+    assert call("lbuf_real_size", packet) == 100
+    assert call("lbuf_free_space", pool) == 80
+    call("lbuf_free", packet)
+    assert call("lbuf_free_space", pool) == 180
 
 
 def test_tail_and_wrap(buffers):
     call = buffers.call
     assert call("receive_capacity", 100) == 3
-    first, second = (call("buffer_alloc", POOL, 100) for _ in range(2))
-    call("buffer_release", first)
-    third = call("buffer_alloc", POOL, 100)
+    first, second = (call("lbuf_alloc", POOL, 100) for _ in range(2))
+    call("lbuf_free", first)
+    third = call("lbuf_alloc", POOL, 100)
     assert third > second
-    fourth = call("buffer_alloc", POOL, 100)
+    fourth = call("lbuf_alloc", POOL, 100)
     assert first == fourth
-    call("buffer_shrink", third, 4)
-    assert call("buffer_size", third) == 32
-    assert call("buffer_largest", POOL) == 152
+    call("lbuf_realloc", third, 4)
+    assert call("lbuf_real_size", third) == 32
+    assert call("lbuf_free_space", POOL) == 152
 
 
 def test_small_tail(buffers):
     call = buffers.call
     # A remainder exactly the size of a free-list node is absorbed.
-    first = call("buffer_alloc", POOL, 428)
-    assert call("buffer_size", first) == 468
-    assert call("buffer_alloc", POOL, 1) == 0
-    call("buffer_release", first)
-    assert call("buffer_largest", POOL) == 440
+    first = call("lbuf_alloc", POOL, 428)
+    assert call("lbuf_real_size", first) == 468
+    assert call("lbuf_alloc", POOL, 1) == 0
+    call("lbuf_free", first)
+    assert call("lbuf_free_space", POOL) == 440
 
 
 def test_quota(bulk):

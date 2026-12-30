@@ -670,7 +670,7 @@ def test_events(elf, app):
     pair.windows += (*variables("hci_info", "le_info", "le_layer", "le_request_rejected",
                                 "le_accept_count"), (link, 0x800))
     pair.call("packet_pool_init", events, 512, result=True)
-    pair.call("buffer_init", pool, 512, result=True)
+    pair.call("lbuf_init", pool, 512, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(layer, "II", events, events)
         cpu.write(at("le_layer", "worker.group"), "I", at("controller_workers"))
@@ -700,10 +700,10 @@ def test_events(elf, app):
         pair.call("packet_release", event)
 
     def h4(payload):
-        event = pair.call("buffer_pop", pool, result=True)
+        event = pair.call("lbuf_pop", pool, 1, result=True)
         if payload:
             require(event and pair.factory.load(event+1, len(payload)) == payload, "HCI event")
-            pair.call("buffer_release", event)
+            pair.call("lbuf_free", event)
         else:
             require(not event, "Suppressed event")
 

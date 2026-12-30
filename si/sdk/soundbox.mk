@@ -47,6 +47,10 @@ SB_APP := -idirafter $(abspath $(PLATFORM))/include_lib
 SB_ADC := -I$(PATCHED_HEADERS)/driver/cpu/br23
 SB_DRIVERS := $(addprefix $(SB)/,cpu/br23/spi.o cpu/br23/port_wkup.o cpu/br23/adc_api.o \
               cpu/br23/charge.o apps/common/usb/usb_config.o apps/soundbox/version.o)
+# These two drivers stop on a failed ASSERT. The system library resets instead.
+SB_DRIVER_ASSERT := -Dconfig_asser=config_driver_asser
+SB_FLAGS.cpu/br23/spi := $(SB_DRIVER_ASSERT)
+SB_FLAGS.cpu/br23/charge := $(SB_DRIVER_ASSERT)
 SB_FLAGS.cpu/br23/adc_api := $(SB_ADC)
 SB_FLAGS.apps/common/usb/usb_config := -DCONFIG_RELEASE_ENABLE -idirafter $(abspath $(PLATFORM))
 SB_FLAGS.apps/soundbox/version := -DCONFIG_RELEASE_ENABLE
@@ -77,7 +81,7 @@ $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	    $(PORT_HEADERS) -MD -MP -MT $@ -c ./$*.c -o $(abspath $@)
 
 # Import only the BR23 drivers and kernel services used by SI.
-SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o init.o memory.o \
+SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o init.o memory.o lbuf.o \
                             syscfg_api.o cfg_bin.o cfg_btif.o circular_buf.o ASCII_lib.o device_api.o)
 SB_CPU_OBJECTS := $(addprefix $(SB)/,crc16.o wdt.o p33.o efuse.o gpio.o lp_timer_hw.o usb.o usb_phy.o)
 SB_RADIO := $(addprefix $(SB)/,RF.o analog.o)

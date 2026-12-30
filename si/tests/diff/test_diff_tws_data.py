@@ -208,7 +208,7 @@ def transfer(elf, app, pool_size=8192):
         cpu.write(controller("tws_tx"), "I", POOL)
         cpu.store(STATE, b"\xee"*STATE_SIZE)
     pair.windows += ((POOL, pool_size), (REPLY, 512), (CONTEXT, 4))
-    pair.call("buffer_init", POOL, pool_size, result=True)
+    pair.call("lbuf_init", POOL, pool_size, 4, 0, result=True)
     pair.call("tws_data_event", FIRST, 22, 0)
     require(pair.factory.load(STATE, STATE_SIZE) == b"\x01"+bytes(STATE_SIZE-1), "Channel reset")
     return pair
@@ -361,7 +361,7 @@ def check_completion(elf, app, *, more):
     watch_fragments(pair)
     before = [(cpu.load(0, 8), cpu.load(QUEUE, 8)) for cpu in pair.both]
     pair.windows += ((CONSUMER, 8),)
-    free = pair.call("buffer_largest", POOL, result=True)
+    free = pair.call("lbuf_free_space", POOL, result=True)
     posts = [[], []]
     detached = [[], []]
     sent = []
@@ -390,7 +390,7 @@ def check_completion(elf, app, *, more):
                 log.append(address)
                 check_list(cpu, log)
 
-        cpu.observe_call(cpu.symbols["buffer_release"], observe_release)
+        cpu.observe_call(cpu.symbols["lbuf_free"], observe_release)
         cpu.observe_call(cpu.symbols["controller_post_link"],
                          lambda link, count, event, *_, log=seen: log.append((link, count, event)))
 
@@ -441,7 +441,7 @@ def check_completion(elf, app, *, more):
     require(detached[0] == detached[1] == sent, "Release each TX packet once in order")
     check_delivery(expected, [late])
     notification(pair)
-    require(pair.call("buffer_largest", POOL, result=True) == free, "Released TX pool")
+    require(pair.call("lbuf_free_space", POOL, result=True) == free, "Released TX pool")
     for cpu, (zero, code) in zip(pair.both, before, strict=True):
         require(all(operation == "read" for operation, *_ in cpu.watch.events),
                 "Write to low RAM")
@@ -556,7 +556,7 @@ def test_retransmit(elf, app):
     # With no room for the initial response, announced data stays pending.
     for cpu in pair.both:
         cpu.store(controller("tws_rx_state"), bytes(1))
-    pair.call("buffer_init", POOL, 512, result=True)
+    pair.call("lbuf_init", POOL, 512, 4, 0, result=True)
     waiting = pending(pair, 19, 33)
     respond(pair)
     require(not packets(pair) and

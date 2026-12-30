@@ -86,7 +86,7 @@ def test_classic(elf, app):
             pair.call(name, *args, budget=150000)
             require(pair.factory.load(DATA, 128) == contents[:128] and
                     pair.factory.load(output+16, 112) == contents[144:], "Classic ABI guard")
-        largest = pair.call("buffer_largest", pool, result=True)
+        largest = pair.call("lbuf_free_space", pool, result=True)
         require(largest == 12216, "Leaked controller buffer")
     return pair.results()
 

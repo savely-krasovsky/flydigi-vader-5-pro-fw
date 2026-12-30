@@ -2,10 +2,9 @@
 #include "btctrler/bulk_pool.h"
 #include "btctrler/format.h"
 #include "btctrler/packet_type.h"
-#include "kernel/buffer_geometry.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
-#include "kernel/trace.h"
+#include "system/generic/lbuf.h"
 #include <string.h>
 
 TransmitPacket *transmit_front(ListHead *queue)
@@ -17,7 +16,7 @@ TransmitPacket *transmit_front(ListHead *queue)
 
 void transmit_shrink(TransmitPacket *packet, unsigned length)
 {
-    buffer_shrink(packet, (int)(length + sizeof *packet));
+    lbuf_realloc(packet, (int)(length + sizeof *packet));
 }
 
 void receive_limit(int link, uint8_t percent)
@@ -35,24 +34,23 @@ ReceivePacket *receive_alloc(unsigned link, unsigned size)
     LinkQuota *quota = &acl_rx_quotas[link];
     if (quota->percent && quota->used >= rx_bytes() * quota->percent / 100)
         return NULL;
-    ReceivePacket *packet = buffer_alloc(rx_pool(), size + sizeof *packet);
+    ReceivePacket *packet = lbuf_alloc(rx_pool(), size + sizeof *packet);
     if (!packet)
         return NULL;
     memset(packet, 0, sizeof *packet);
     packet->link = link;
-    quota->used = (int16_t)(quota->used + buffer_size(packet));
+    quota->used = (int16_t)(quota->used + lbuf_real_size(packet));
     return packet;
 }
 
 void receive_release(ReceivePacket *packet)
 {
     LinkQuota *quota = &acl_rx_quotas[packet->link];
-    trace_caller();
-    buffer_check(packet);
-    quota->used = (int16_t)(quota->used - buffer_size(packet));
+    lbuf_free_check(packet, (uintptr_t)__builtin_return_address(0));
+    quota->used = (int16_t)(quota->used - lbuf_real_size(packet));
     if (quota->used <= 0)
         quota->used = 0;
-    buffer_release(packet);
+    lbuf_free(packet);
 }
 
 void receive_enqueue(ListHead *queue, ReceivePacket *packet)
@@ -64,7 +62,7 @@ void receive_enqueue(ListHead *queue, ReceivePacket *packet)
 
 unsigned receive_capacity(unsigned size)
 {
-    return buffer_count_packets(rx_pool(), size);
+    return lbuf_avaliable(rx_pool(), (int)size);
 }
 
 unsigned receive_available(unsigned link, unsigned size)
@@ -86,7 +84,7 @@ unsigned receive_available(unsigned link, unsigned size)
 TransmitPacket *transmit_alloc(unsigned size)
 {
     TransmitPacket *packet;
-    while (!(packet = buffer_alloc(tx_pool(), sizeof *packet + size)))
+    while (!(packet = lbuf_alloc(tx_pool(), sizeof *packet + size)))
         semaphore_wait(&acl_tx_ready, 0);
     packet->offset = 0;
     packet->encryption_before = 0;
@@ -148,11 +146,10 @@ void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args)
 
 void transmit_release(TransmitPacket *packet)
 {
-    trace_caller();
-    buffer_check(packet);
+    lbuf_free_check(packet, (uintptr_t)__builtin_return_address(0));
     local_irq_disable();
     list_unlink(&packet->queue);
     local_irq_enable();
-    buffer_release(packet);
+    lbuf_free(packet);
     semaphore_post(&acl_tx_ready);
 }

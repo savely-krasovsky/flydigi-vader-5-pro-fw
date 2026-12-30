@@ -356,7 +356,7 @@ def check(main, component):
     si.call("task_launch", 0x1DF0210, at("stack_name"))
     si.call("task_launch", 0x1DF0200, at("controller_name"))
     host, event_pool = 0x18600, 0x18700
-    si.call("buffer_init", event_pool, 512)
+    si.call("lbuf_init", event_pool, 512, 4, 0)
     si.write(controller("host"), "I", host)
     si.write(host, "III", event_pool, event_pool, 1)
     si.write(at("hci_transport"), "I", at("h4_controller"))
@@ -374,11 +374,11 @@ def check(main, component):
     si.call("workers_run", at("controller_workers"), budget=15000)
     require(si.read(at("controller_pending"), "B") == (0,) and si.call("packet_pool_empty", pool),
             "HCI worker idle")
-    event = si.call("buffer_pop", event_pool)
+    event = si.call("lbuf_pop", event_pool, 1)
     # This simulated connection has no live radio link. HCI reports status 2.
     require(event and si.load(event, 7) == bytes.fromhex("06 0f 04 02 01 0604"),
             "Disconnect command status")
-    si.call("buffer_release", event)
+    si.call("lbuf_free", event)
     require(len(si.cycles) > model_cycles, "Pairing did not reach SPI0")
     model = entry(21, bytes(16) + bytes([130]) + bytes(15))
     mode = entry(121, b"\x53\x12\x00\x01")

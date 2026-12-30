@@ -354,7 +354,7 @@ def test_media(elf, app):
         for name in ("data", "length", "sent", "acknowledged"))
     require(pair.factory.read(controller("tws_tx"), "I") == (0,), "No media pool at startup")
     pair.windows += ((head, 8), (pool, 2048), LINK_STATE, TX_POOL)
-    pair.call("buffer_init", pool, 1024, result=True)
+    pair.call("lbuf_init", pool, 1024, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(controller("tws_tx"), "I", pool)
         cpu.write(DATA, "B", 1)

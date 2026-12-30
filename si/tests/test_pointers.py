@@ -164,23 +164,25 @@ def test_free_packet_retains_only_the_high_half_of_the_pool_pointer():
     check(released, 0xfffc, 84, released, moved=False)
 
 
-def test_only_the_actions_byte_retains_three_bits():
+def test_only_the_actions_byte_retains_three_bits(si):
     from addresses import field, size
-    from baseband import transmit_bits
+    from baseband import EXCHANGE, LBUF_ENTRY, transmit_bits
 
-    block = size("BufferPool")
-    packet = block + size("Buffer")
+    pool = si.call("lbuf_init", EXCHANGE, 512, 4, 0)
+    packet = si.call("lbuf_alloc", pool, size("TransmitPacket")) - pool
+    block = size("lbuff_head")
+    assert packet == block + LBUF_ENTRY.size
     actions = packet + field("TransmitPacket.actions")
-    data = bytearray(packet + size("TransmitPacket"))
-    pack_into("<I", data, block, 0x12345678)
-    pack_into("<H", data, block + field("Buffer.entry.offset"), block)
-    pack_into("<I", data, block + field("Buffer.entry.end_guard"), 0x23456789)
+    data = bytearray(si.load(pool, packet + size("TransmitPacket")))
+    header = LBUF_ENTRY.unpack_from(data, block)
+    assert header == (0x12345678, block, 0x23456789)
     for offset in range(len(data)):
         assert transmit_bits(data, offset) == (0xe0 if offset == actions else 0xff)
-    for name in ("guard", "entry.offset", "entry.end_guard"):
+    for byte in range(block, packet):
         changed = data.copy()
-        changed[block + field("Buffer." + name)] ^= 1
-        assert transmit_bits(changed, actions) == 0xff
+        changed[byte] ^= 1
+        intact = LBUF_ENTRY.unpack_from(changed, block) == header
+        assert transmit_bits(changed, actions) == (0xe0 if intact else 0xff)
 
 
 def test_dma_registers_do_not_translate_counts():

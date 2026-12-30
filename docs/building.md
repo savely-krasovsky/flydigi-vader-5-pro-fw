@@ -69,7 +69,9 @@ Set `APP` relative to `si/` for a different path. Build the
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
 Each application provides `btif_table` (`{{0, 0}}` for no Bluetooth slots)
 and `const int vm_max_size_config` in bytes across both banks. Align each
-bank to a flash erase unit. For a standalone build keep `si/` alongside
+bank to a flash erase unit. SI sets `config_asser = 0` to reset on corrupt
+buffers and `config_driver_asser = 1` to halt on SPI and charger assertions.
+For a standalone build keep `si/` alongside
 `tools/toolchain.env`. `make -C si` skips the repository's `local.mk`.
 Pass absolute paths in `F5_TOOLS` and `PYTHON` for custom installations.
 

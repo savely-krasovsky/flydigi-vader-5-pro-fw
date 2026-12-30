@@ -41,65 +41,65 @@ def test_buffer(elf, app):
     # An exact fit empties the list. A split leaves a free successor.
     # Both releases read the zero lock word as the predecessor's size.
     for length in (56, 4):
-        pool = pair.call("buffer_init", ObservedPool.start, ObservedPool.size,
+        pool = pair.call("lbuf_init", ObservedPool.start, ObservedPool.size, 4, 0,
                          result=True)
-        packet = pair.call("buffer_alloc", pool, length, result=True)
+        packet = pair.call("lbuf_alloc", pool, length, result=True)
         require(packet == pool + HEADER, "First pool allocation")
-        pair.call("buffer_release", packet)
+        pair.call("lbuf_free", packet)
         for machine in pair.both:
             require(machine.events == [4], f"Sentinel reads {machine.events}")
         require(pair.factory.read(POOL + size("BufferPool") + FREE_SIZE, "I") == (84,),
                 "Contiguous pool restored")
 
     rng = random.Random(0x2AC18)
-    pair.call("buffer_check", 0)
-    pair.call("buffer_release", 0)
+    pair.call("lbuf_free_check", 0, 0)
+    pair.call("lbuf_free", 0)
     for shift in range(4):
         for capacity in (128, 512, 4096):
             data = rng.randbytes(4112)
             for machine in pair.both:
                 machine.store(POOL - 4, data)
-            pool = pair.call("buffer_init", POOL + shift, capacity, result=True)
+            pool = pair.call("lbuf_init", POOL + shift, capacity, 4, 0, result=True)
             live = []
             for _ in range(160):
                 if live and rng.randrange(3):
                     ptr = rng.choice(live)
                     op = rng.randrange(6)
                     if op < 2:
-                        pair.call("buffer_release", ptr)
+                        pair.call("lbuf_free", ptr)
                         live.remove(ptr)
                     elif op == 2:
-                        pair.call("buffer_check", ptr)
+                        pair.call("lbuf_free_check", ptr, 0)
                     elif op == 3:
-                        pair.call("buffer_push", ptr)
+                        pair.call("lbuf_push", ptr, 1)
                     elif op == 4:
-                        pair.call("buffer_pop", pool, result=True)
+                        pair.call("lbuf_pop", pool, 1, result=True)
                     else:
-                        span = pair.call("buffer_size", ptr, result=True)
-                        pair.call("buffer_shrink", ptr, rng.randrange(span + 1 - size("Buffer")))
+                        span = pair.call("lbuf_real_size", ptr, result=True)
+                        pair.call("lbuf_realloc", ptr, rng.randrange(span + 1 - size("Buffer")))
                 else:
                     length = rng.choice((0, 1, 4, 7, 10, 24, 61, 113, 256, 4100))
-                    ptr = pair.call("buffer_alloc", pool, length, result=True)
+                    ptr = pair.call("lbuf_alloc", pool, length, result=True)
                     if ptr:
                         require(ptr % 4 == 0 and ptr not in live, "Pool overlap or alignment")
                         contents = rng.randbytes(length)
                         for machine in pair.both:
                             machine.store(ptr, contents)
                         live.append(ptr)
-                pair.call("buffer_largest", pool, result=True)
+                pair.call("lbuf_free_space", pool, result=True)
             for ptr in live:
-                pair.call("buffer_release", ptr)
-            maximum = pair.call("buffer_largest", pool, result=True)
+                pair.call("lbuf_free", ptr)
+            maximum = pair.call("lbuf_free_space", pool, result=True)
             require(maximum == (POOL + shift + capacity - pool - HEADER) & ~3, "Lost buffers")
 
     # A stale capacity puts the free block just outside the declared
     # pool. The trigger resumes the list scan in the emulator. A request
     # too large for the actual block must leave the list untouched.
-    pool = pair.call("buffer_init", POOL, 256, result=True)
+    pool = pair.call("lbuf_init", POOL, 256, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(pool + field("BufferPool.size"), "I", 40)
     before = pair.factory.load(pool, 256)
-    require(not pair.call("buffer_alloc", pool, 256, result=True),
+    require(not pair.call("lbuf_alloc", pool, 256, result=True),
             "Unexpected allocation after debugger trigger")
     require(pair.factory.load(pool, 256) == before, "Damaged pool changed on failed allocation")
 
@@ -107,12 +107,12 @@ def test_buffer(elf, app):
     # trigger. The emulator resumes at the next instruction. Neither a
     # bad successor nor an overlapping block may absorb the freed packet.
     for fault in ("head", "past", "overlap"):
-        pool = pair.call("buffer_init", POOL, 256, result=True)
-        first = pair.call("buffer_alloc", pool, 32, result=True)
-        packet = pair.call("buffer_alloc", pool, 32, result=True)
+        pool = pair.call("lbuf_init", POOL, 256, 4, 0, result=True)
+        first = pair.call("lbuf_alloc", pool, 32, result=True)
+        packet = pair.call("lbuf_alloc", pool, 32, result=True)
         require(first == pool + HEADER and packet == first + 32 + size("Buffer"),
                 "Adjacent pool allocations")
-        pair.call("buffer_release", first)
+        pair.call("lbuf_free", first)
         block = first - size("Buffer")
         for cpu in pair.both:
             if fault == "overlap":
@@ -120,7 +120,7 @@ def test_buffer(elf, app):
             else:
                 cpu.write(pool + FREE, "I", pool if fault == "head" else pool+260)
         before = pair.factory.load(pool, packet - size("Buffer") - pool)
-        pair.call("buffer_release", packet)
+        pair.call("lbuf_free", packet)
         require(pair.factory.load(pool, len(before)) == before, f"Changed free list after {fault}")
         require(pair.factory.read(packet - size("Buffer"), "I") == (0x01234567,),
                 "Released buffer marker")

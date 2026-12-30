@@ -1,13 +1,12 @@
 #ifndef SI_BLUETOOTH_HOST_STATE_H
 #define SI_BLUETOOTH_HOST_STATE_H
 
-#include "kernel/buffer.h"
 #include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
     void *memory;
-    BufferPool *events;
+    struct lbuff_head *events;
     uint8_t state, command;
 } HciHost;
 

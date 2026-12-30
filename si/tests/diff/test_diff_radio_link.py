@@ -64,7 +64,7 @@ def test_radio_link(elf, app):
         require(multiple == expected, "Only active non-TWS links count")
 
     def pool_space():
-        return tuple(pair.call("buffer_largest", pool, result=True)
+        return tuple(pair.call("lbuf_free_space", pool, result=True)
                      for pool in (at("acl_tx_pool"), at("acl_rx_pool")))
 
     # With only one descriptor live, also exercise a partially completed

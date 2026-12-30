@@ -106,7 +106,7 @@ def test_baseband(elf, app):
             front = pair.call("transmit_front", head, result=True)
             require(front == value, "Control queue in test mode")
         pair.call("transmit_release", control)
-        largest = pair.call("buffer_largest", EXCHANGE, result=True)
+        largest = pair.call("lbuf_free_space", EXCHANGE, result=True)
         require(largest == 3000, "TX packets leaked")
     return pair.results()
 

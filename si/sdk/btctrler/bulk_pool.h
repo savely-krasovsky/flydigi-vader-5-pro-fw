@@ -3,7 +3,6 @@
 
 #include "btctrler/btcontroller_modules.h"
 #include "btctrler/bulk.h"
-#include "kernel/buffer.h"
 #include "kernel/semaphore.h"
 
 typedef struct {
@@ -20,9 +19,9 @@ extern uint32_t acl_rx_pool_end[];
 extern LinkQuota acl_rx_quotas[BR_EDR_LINKS];
 extern Semaphore acl_tx_ready;
 
-static inline BufferPool *tx_pool(void)
+static inline struct lbuff_head *tx_pool(void)
 {
-    return (BufferPool *)acl_tx_pool;
+    return (struct lbuff_head *)acl_tx_pool;
 }
 
 static inline int rx_bytes(void)
@@ -30,9 +29,9 @@ static inline int rx_bytes(void)
     return (acl_rx_pool_end - acl_rx_pool) * (int)sizeof *acl_rx_pool;
 }
 
-static inline BufferPool *rx_pool(void)
+static inline struct lbuff_head *rx_pool(void)
 {
-    return (BufferPool *)acl_rx_pool;
+    return (struct lbuff_head *)acl_rx_pool;
 }
 
 #endif

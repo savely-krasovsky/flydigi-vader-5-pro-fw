@@ -76,6 +76,7 @@ JIELI_HEADERS = {
     "system/device/device.h",
     "system/fs/sdfile.h",
     "system/generic/circular_buf.h",
+    "system/generic/lbuf.h",
     "system/init.h",
     "system/syscfg_id.h",
     "system/timer.h",

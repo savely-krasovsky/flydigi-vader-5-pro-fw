@@ -152,7 +152,7 @@ def test_transport(elf, app):
     host, pool, message = 0x18600, 0x18700, 0x18900
     pair.windows += ((pair.pointer, 4), (controller("host_ready"), 8), (DESCRIPTOR, 0xA00))
     launch_hci_task(pair)
-    pair.call("buffer_init", pool, 512, result=True)
+    pair.call("lbuf_init", pool, 512, 4, 0, result=True)
     for machine in pair.both:
         machine.write(controller("host"), "I", host)
         machine.write(host, "III", pool, pool, 1)
@@ -177,10 +177,10 @@ def test_transport(elf, app):
     def check_event(packet):
         pair.call("task_wait", message, result=True)
         require(pair.factory.read(message, "I") == (0x400001,), "Host event message")
-        event = pair.call("buffer_pop", pool, result=True)
+        event = pair.call("lbuf_pop", pool, 1, result=True)
         require(pair.factory.load(event, 1+len(packet)) == bytes([len(packet) & 255])+packet,
                 "HCI queue length and payload")
-        pair.call("buffer_release", event)
+        pair.call("lbuf_free", event)
 
     for count in (0, 1, 5, 16, 127, 244, 248):
         for sender in ('hci_event', 'lmp_emit_event', 'hci_command_complete'):
@@ -225,12 +225,12 @@ def test_transport(elf, app):
                    0x1005: bytes.fromhex("8002 40 0a00 0800")}.get(opcode)
         if payload:
             pair.call("task_wait", message, result=True)
-            event = pair.call("buffer_pop", pool, result=True)
+            event = pair.call("lbuf_pop", pool, 1, result=True)
             packet = bytes([14, len(payload)+4, 1]) + opcode.to_bytes(2, "little") + b"\0" + payload
             require(pair.factory.load(event+1, len(packet)) == packet, "Controller reply")
-            pair.call("buffer_release", event)
+            pair.call("lbuf_free", event)
         else:
-            require(not pair.call("buffer_pop", pool, result=True), "Silent command")
+            require(not pair.call("lbuf_pop", pool, 1, result=True), "Silent command")
     return pair.results()
 
 
@@ -514,7 +514,7 @@ def test_dispatch(elf, app):
     info, host, pool = at("hci_info"), 0x18600, 0x18700
     pair.windows += ((info, size("hci_info")), (host, 0x500), (at("bt_address_text"), 18),
                      (at("connections"), size("connections")))
-    pair.call("buffer_init", pool, 1024, result=True)
+    pair.call("lbuf_init", pool, 1024, 4, 0, result=True)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", host)
         cpu.write(host, "III", pool, pool, 1)
@@ -532,12 +532,12 @@ def test_dispatch(elf, app):
         require(pair.factory.read(WORKER_READY, "BB") == (int(more), 0), "Worker readiness")
         require(pair.factory.read(at("controller_pending"), "B") == (int(more),),
                 "Controller pending")
-        event = pair.call("buffer_pop", pool, result=True)
+        event = pair.call("lbuf_pop", pool, 1, result=True)
         if expected is not None:
             require(event and pair.factory.load(event, len(expected)+1) ==
                     bytes([len(expected)])+expected,
                     f"Controller event {expected.hex()}")
-            pair.call("buffer_release", event)
+            pair.call("lbuf_free", event)
         else:
             require(not event, "Unexpected controller event")
 
