@@ -98,8 +98,8 @@ void le_radio_start(void)
     memset((void *)memory->instances, 0, sizeof memory->instances);
     le_pools.rx = packet_pool_init(memory->receive_pool, sizeof memory->receive_pool);
     le_pools.tx = packet_pool_init(memory->transmit_pool, sizeof memory->transmit_pool);
-    request_irq(IRQ_LE_EVENT, IRQ_PRIORITY, le_event_irq, 0);
-    request_irq(IRQ_LE_RX, IRQ_PRIORITY, le_rx_irq, 0);
+    request_irq(IRQ_BLE_EVENT_IDX, IRQ_PRIORITY, le_event_irq, 0);
+    request_irq(IRQ_BLE_RX_IDX, IRQ_PRIORITY, le_rx_irq, 0);
 
     LE_CONTROL |= 1u << 13;
     LE_CONTROL |= 1u << 14;

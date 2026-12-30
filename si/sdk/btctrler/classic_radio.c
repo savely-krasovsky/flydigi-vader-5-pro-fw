@@ -52,12 +52,12 @@ void classic_radio_start(void)
     radio_voice_buffers();
     radio_fill_channels(true);
     BT_COMMON_CONTROL |= COMMON_BIT_10;
-    request_irq(IRQ_CLASSIC_RX, CLASSIC_PRIORITY, classic_rx_irq, 0);
+    request_irq(IRQ_BREDR_IDX, CLASSIC_PRIORITY, classic_rx_irq, 0);
 
     BT_SLOT_TIMERS->control = ((1u << CLASSIC_TIMERS) - 1) << TIMER_ACK;
     baseband.timers_used = 0;
     memset(baseband.timers, 0, sizeof baseband.timers);
-    request_irq(IRQ_CLASSIC_CLOCK, CLASSIC_PRIORITY, classic_clock_irq, 0);
+    request_irq(IRQ_BT_CLKN_IDX, CLASSIC_PRIORITY, classic_clock_irq, 0);
 
     baseband.power.client = radio_power_register(&baseband.power, &classic_power_ops);
     baseband.power.deadline = 0;

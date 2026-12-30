@@ -26,7 +26,7 @@ static void rc_start(void)
     rc_state.average = 1;
     if (!(JL_LRCT->CON & RC_COUNT_ENABLE))
         rc_timer_enable(true);
-    request_irq(IRQ_RC_TIMER, 2, rc_timer_irq, 0);
+    request_irq(IRQ_LRCT_IDX, 2, rc_timer_irq, 0);
     rc_state.ready = rc_calibrate;
 }
 

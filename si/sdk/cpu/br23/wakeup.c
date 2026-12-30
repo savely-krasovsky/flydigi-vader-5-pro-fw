@@ -214,7 +214,7 @@ void wake_configure(const WakeConfig *config)
     input_attributes = *config->input;
     charge_attributes = *config->charge;
     JL_P33->RTC_CON |= RTC_IRQ;
-    request_irq(IRQ_RTC, 1, wake_irq, 0);
+    request_irq(IRQ_RTC_WDT_IDX, 1, wake_irq, 0);
 }
 
 void wake_clear(unsigned index)

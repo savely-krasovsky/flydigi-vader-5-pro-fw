@@ -55,7 +55,7 @@ void led_start(void)
     /* Continue setting up the strip even if the first low byte times out. */
     (void)spi_send_byte(SPI_LEDS, 0);
     os_time_dly(1);
-    request_irq(IRQ_SPI2, LED_PRIORITY, led_irq, 0);
+    request_irq(IRQ_SPI2_IDX, LED_PRIORITY, led_irq, 0);
     semaphore_create(&led_strip.ready, 1);
     animation_loop(BANK_OFF);
 }

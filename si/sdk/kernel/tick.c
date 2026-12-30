@@ -80,7 +80,7 @@ uint32_t uptime_ticks(void)
 
 void tick_start(void)
 {
-    request_irq(IRQ_TICK, 1, tick_irq, 0);
+    request_irq(IRQ_TICK_TMR_IDX, 1, tick_irq, 0);
     int rate = clk_get("sys");
     TICK_CNT = 0;
     TICK_PRD = rate / TICKS_PER_SECOND - 1;

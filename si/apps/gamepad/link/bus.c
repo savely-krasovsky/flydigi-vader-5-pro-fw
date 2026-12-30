@@ -99,7 +99,7 @@ void bus_start(void)
     memset(&main_rx, 0, sizeof main_rx);
     memset(&main_tx, 0, sizeof main_tx);
     spi_open(SPI_MAIN);
-    request_irq(IRQ_SPI1, BUS_PRIORITY, bus_dma_irq, 0);
+    request_irq(IRQ_SPI1_IDX, BUS_PRIORITY, bus_dma_irq, 0);
     spi_set_ie(SPI_MAIN, false);
     spi_disable(SPI_MAIN);
     JL_PORTC->DIR |= MISO;
