@@ -3,6 +3,7 @@
 #include "bt/serial.h"
 #include "profile/frame.h"
 #include "base/state.h"
+#include "kernel/interrupt.h"
 #include "system/connection.h"
 #include "state/report_timing.h"
 #include "state/peers.h"
@@ -20,6 +21,7 @@ static void store_write(const uint8_t *value, int length)
      * be negative. Publish the flag only after copying the last byte. */
     for (int i = 0; i < length; ++i)
         serial_write.bytes[i] = value[i];
+    irq_barrier();
     serial_received = 1;
 }
 

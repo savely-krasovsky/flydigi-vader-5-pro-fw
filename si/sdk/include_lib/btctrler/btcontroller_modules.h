@@ -5,8 +5,11 @@
 
 enum { BT_MODULE_CLASSIC = 1, BT_MODULE_LE = 2 };
 
-/* The application supplies this mask to the BR23 controller archive. */
+/* The BR23 controller and its RF libraries read these application settings. */
 extern const int config_btctler_modules;
+extern const int config_btctler_single_carrier_en;
+extern const uint8_t log_tag_const_d_Analog;
+extern const uint8_t log_tag_const_i_HCI_LMP;
 
 /* VM key for the board's 20-byte radio calibration record. */
 extern const uint16_t config_btctler_trim_id;
