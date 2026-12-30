@@ -119,6 +119,14 @@ def test_startup(elf, app):
         for device in pair.both:
             method(device)
         pair.check(method.__name__)
+    # IDLE can run again between restoring the clock and the first tick IRQ.
+    # The previous deadline is still visible during its second sleep check.
+    for device in pair.both:
+        device.write(TICKS, "I", 14)
+        device.write(DEADLINE, "I", 13)
+        device.wake()
+        require(device.read(DEADLINE, "I") == (13,), "Idle changed the overdue deadline")
+    pair.check("idle after a late wake")
     counts, coverage = pair.results()
 
     # The SI application tasks all have higher priorities. Exercise the
