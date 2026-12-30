@@ -35,9 +35,9 @@ static KERNEL_RAM(core) bool end_delays(uint32_t now)
             next_deadline = deadline;
             break;
         }
-        list_remove(&task->state);
+        uxListRemove(&task->state);
         if (task->event.list)
-            list_remove(&task->event);
+            uxListRemove(&task->event);
         MAKE_READY(task);
         if (task->priority >= running_tasks[0]->priority)
             reschedule = true;
@@ -111,8 +111,8 @@ KERNEL_RAM(core) bool scheduler_resume(void)
         Task *task = NULL;
         while (pending_ready.count) {
             task = FIRST_TASK(&pending_ready);
-            list_remove(&task->event);
-            list_remove(&task->state);
+            uxListRemove(&task->event);
+            uxListRemove(&task->state);
             MAKE_READY(task);
             if (task->priority >= running_tasks[0]->priority)
                 yield_pending = 1;
@@ -183,7 +183,7 @@ KERNEL_RAM(core) Task *task_find(const char *name)
 #define REMOVE_READY(task)                                                                         \
     do {                                                                                           \
         Task *const queued = (task);                                                               \
-        if (!list_remove(&queued->state) && !ready_lists[queued->priority].count)                  \
+        if (!uxListRemove(&queued->state) && !ready_lists[queued->priority].count)                 \
             ready_mask &= ~(1u << queued->priority);                                               \
     } while (0)
 
@@ -238,12 +238,12 @@ KERNEL_RAM(core) bool scheduler_release(Task *owner)
 static KERNEL_RAM(core) void init_lists(void)
 {
     for (unsigned i = 0; i < PRIORITIES; i++)
-        list_init(&ready_lists[i]);
-    list_init(&delay_bank_a);
-    list_init(&delay_bank_b);
-    list_init(&pending_ready);
-    list_init(&terminated_tasks);
-    list_init(&suspended_tasks);
+        vListInitialise(&ready_lists[i]);
+    vListInitialise(&delay_bank_a);
+    vListInitialise(&delay_bank_b);
+    vListInitialise(&pending_ready);
+    vListInitialise(&terminated_tasks);
+    vListInitialise(&suspended_tasks);
     delayed_tasks = &delay_bank_a;
     overflow_tasks = &delay_bank_b;
 }
@@ -286,7 +286,7 @@ KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
     task->delay_aborted = 0;
     critical_enter();
     READ_CURRENT(task);
-    if (!list_remove(&task->state)) {
+    if (!uxListRemove(&task->state)) {
         READ_CURRENT(task);
         ready_mask &= ~(1u << task->priority);
     }
@@ -294,7 +294,7 @@ KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
 
     if (allow_forever && duration == UINT32_MAX) {
         READ_CURRENT(task);
-        list_append(&suspended_tasks, &task->state);
+        vListInsertEnd(&suspended_tasks, &task->state);
         return;
     }
     uint32_t deadline = now + duration;
@@ -303,7 +303,7 @@ KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
     bool overflow = deadline < now;
     TaskList *list = overflow ? overflow_tasks : delayed_tasks;
     READ_CURRENT(task);
-    list_insert(list, &task->state);
+    vListInsert(list, &task->state);
     if (!overflow && deadline < next_deadline)
         next_deadline = deadline;
 }
@@ -312,7 +312,7 @@ KERNEL_RAM(core) void scheduler_wait(TaskList *events, uint32_t ticks)
 {
     Task *task;
     READ_CURRENT(task);
-    list_insert(events, &task->event);
+    vListInsert(events, &task->event);
     delay_current(ticks, true);
 }
 
@@ -350,10 +350,10 @@ KERNEL_RAM(core) void scheduler_remove(Task *task)
     uintptr_t identity = (uintptr_t)task;
     REMOVE_READY(task);
     if (task->event.list)
-        list_remove(&task->event);
+        uxListRemove(&task->event);
     task_sequence++;
     if (identity == (uintptr_t)running_tasks[0]) {
-        list_append(&terminated_tasks, &task->state);
+        vListInsertEnd(&terminated_tasks, &task->state);
         deleted_count++;
     } else {
         task_count--;

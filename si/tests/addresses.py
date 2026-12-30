@@ -73,6 +73,10 @@ FACTORY_NAMES = {
     "sub_wakeup_isr": "charger_input_wake",
     "sys_timer_init": "timer_clock_start",
     "usb0_g_isr": "usb_irq",
+    "uxListRemove": "list_remove",
+    "vListInitialise": "list_init",
+    "vListInsert": "list_insert",
+    "vListInsertEnd": "list_append",
 }
 
 

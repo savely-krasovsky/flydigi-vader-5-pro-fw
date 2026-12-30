@@ -43,7 +43,7 @@
     do {                                                                                           \
         Task *const queued = (task);                                                               \
         ready_mask |= 1u << queued->priority;                                                      \
-        list_append(&ready_lists[queued->priority], &queued->state);                               \
+        vListInsertEnd(&ready_lists[queued->priority], &queued->state);                            \
     } while (0)
 
 #endif

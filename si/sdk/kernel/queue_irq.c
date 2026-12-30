@@ -27,11 +27,11 @@ KERNEL_RAM(core) bool scheduler_wake(TaskList *events)
 {
     critical_enter();
     Task *task = FIRST_TASK(events);
-    list_remove(&task->event);
+    uxListRemove(&task->event);
     if (suspend_depth) {
-        list_append(&pending_ready, &task->event);
+        vListInsertEnd(&pending_ready, &task->event);
     } else {
-        list_remove(&task->state);
+        uxListRemove(&task->state);
         MAKE_READY(task);
     }
     interrupt_unlock();

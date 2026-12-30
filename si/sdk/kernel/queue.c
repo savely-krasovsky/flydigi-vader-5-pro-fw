@@ -193,8 +193,8 @@ Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue
     queue->last_read = queue->head + (queue->capacity - 1) * queue->item_size;
     queue->read_lock = QUEUE_UNLOCKED;
     queue->write_lock = QUEUE_UNLOCKED;
-    list_init(&queue->senders);
-    list_init(&queue->receivers);
+    vListInitialise(&queue->senders);
+    vListInitialise(&queue->receivers);
     interrupt_unlock();
 
     queue->type = type;

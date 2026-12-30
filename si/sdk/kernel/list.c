@@ -2,7 +2,7 @@
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
 
-KERNEL_RAM(core) unsigned list_remove(TaskNode *node)
+KERNEL_RAM(core) unsigned uxListRemove(TaskNode *node)
 {
     critical_enter();
     TaskList *list = node->list;
@@ -17,7 +17,7 @@ KERNEL_RAM(core) unsigned list_remove(TaskNode *node)
 }
 
 /* Put the new task last in the current round, before the cursor. */
-KERNEL_RAM(core) void list_append(TaskList *list, TaskNode *node)
+KERNEL_RAM(core) void vListInsertEnd(TaskList *list, TaskNode *node)
 {
     ListLink *cursor = list->cursor;
     node->link.next = cursor;
@@ -28,7 +28,7 @@ KERNEL_RAM(core) void list_append(TaskList *list, TaskNode *node)
     list->count++;
 }
 
-KERNEL_RAM(core) void list_init(TaskList *list)
+KERNEL_RAM(core) void vListInitialise(TaskList *list)
 {
     list->cursor = &list->end;
     list->end.key = UINT32_MAX;
@@ -38,7 +38,7 @@ KERNEL_RAM(core) void list_init(TaskList *list)
 }
 
 /* Delay and event lists preserve FIFO order for identical keys. */
-KERNEL_RAM(core) void list_insert(TaskList *list, TaskNode *node)
+KERNEL_RAM(core) void vListInsert(TaskList *list, TaskNode *node)
 {
     ListLink *previous;
     if (node->link.key == UINT32_MAX)

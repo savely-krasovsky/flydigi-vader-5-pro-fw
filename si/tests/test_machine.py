@@ -15,7 +15,7 @@ def test_nested_calls(elf):
     model = Machine(elf=elf)
     entries = []
     lists = [QUEUE + field("Queue.senders"), QUEUE + field("Queue.receivers")]
-    model.observe_call("list_init", lambda item, *_: entries.append(item))
+    model.observe_call("vListInitialise", lambda item, *_: entries.append(item))
     assert model.call("queue_init", *args, budget=budget) == QUEUE
     assert entries == lists
     assert model.cpu.steps == budget
@@ -31,7 +31,7 @@ def test_nested_calls(elf):
 
 def test_initial_entry_and_alias(elf):
     model = Machine(elf=elf)
-    address = model.symbols["list_init"]
+    address = model.symbols["vListInitialise"]
     entries = []
     model.observe_call(address+0x2000000, lambda *args: entries.append(args))
     for pc in (address, address+0x2000000):

@@ -17,9 +17,9 @@ _Static_assert(sizeof(TaskNode) == 20 && offsetof(TaskNode, task) == 12 &&
                    offsetof(TaskNode, list) == 16,
                "task membership");
 
-void list_init(TaskList *list);
-void list_append(TaskList *list, TaskNode *node);
-void list_insert(TaskList *list, TaskNode *node);
-unsigned list_remove(TaskNode *node);
+void vListInitialise(TaskList *list);
+void vListInsertEnd(TaskList *list, TaskNode *node);
+void vListInsert(TaskList *list, TaskNode *node);
+unsigned uxListRemove(TaskNode *node);
 
 #endif

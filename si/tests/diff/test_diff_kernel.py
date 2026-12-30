@@ -154,25 +154,25 @@ def test_kernel(elf, app):
         initial = rng.randbytes(1024)
         for machine in pair.both:
             machine.cpu.poke(LIST - 16, initial)
-        pair.call("list_init", LIST)
+        pair.call("vListInitialise", LIST)
         keys = [rng.choice((0, 1, 2, 3, 0x80000000, 0xFFFFFFFF)) for _ in range(n)]
         for i, key in enumerate(keys):
             node = ITEMS + size("TaskNode") * i
             for machine in pair.both:
                 machine.write(node, "I", key)
                 machine.write(node + field("TaskNode.task"), "I", i)
-            pair.call("list_insert", LIST, node)
+            pair.call("vListInsert", LIST, node)
         expected = sorted(range(n), key=keys.__getitem__)
         require(list(members(pair.factory, LIST)) == expected, "Delay list ordering")
         # Append and remove at and around the round-robin cursor.
         for machine in pair.both:
             machine.write(LIST + field("TaskList.cursor"), "I", ITEMS + size("TaskNode") * (n // 2))
         for i in range(n, n + 3):
-            pair.call("list_append", LIST, ITEMS + size("TaskNode") * i)
+            pair.call("vListInsertEnd", LIST, ITEMS + size("TaskNode") * i)
         nodes = list(range(n + 3))
         rng.shuffle(nodes)
         while nodes:
-            pair.call("list_remove", ITEMS + size("TaskNode") * nodes.pop(), result=True)
+            pair.call("uxListRemove", ITEMS + size("TaskNode") * nodes.pop(), result=True)
             list(members(pair.factory, LIST))
 
     for count, width in itertools.product((1, 2, 8, 255), (0, 1, 4, 23)):
@@ -187,8 +187,8 @@ def test_kernel(elf, app):
         pair.call("semaphore_create", QUEUE, count)
         pair.call("interrupt_lock")
         mask = pair.factory.cpu.get_reg("icfg")
-        pair.call("list_append", LIST, ITEMS)
-        pair.call("list_remove", ITEMS, result=True)
+        pair.call("vListInsertEnd", LIST, ITEMS)
+        pair.call("uxListRemove", ITEMS, result=True)
         require(pair.call("queue_count", QUEUE, result=True) == count, "Semaphore count")
         require(pair.call("queue_empty", QUEUE, result=True) == (not count),
                 "Semaphore empty")

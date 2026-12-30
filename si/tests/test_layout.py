@@ -154,8 +154,8 @@ def test_reset_ranges(elf, subtests):
 
 def test_flat_ram_trace(elf, binary):
     cpu = Machine(app=binary.read_bytes(), names=elf)
-    cpu.call("list_init", 0x18000)
-    offset = cpu.symbols["__ram_load"] - FLASH + cpu.at("list_init")
+    cpu.call("vListInitialise", 0x18000)
+    offset = cpu.symbols["__ram_load"] - FLASH + cpu.at("vListInitialise")
     assert offset in cpu.coverage()
 
 

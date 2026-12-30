@@ -13,30 +13,30 @@ ITEM = size("TaskNode")
 
 
 def test_task_order(si):
-    si.call("list_init", LIST)
+    si.call("vListInitialise", LIST)
     for i, key in enumerate((4, 2, 4, 0xFFFFFFFF, 0, 0xFFFFFFFF)):
         node = ITEMS + ITEM * i
         si.write(node, "I8xI", key, i)
-        si.call("list_insert", LIST, node)
+        si.call("vListInsert", LIST, node)
     assert list(members(si, LIST)) == [4, 1, 0, 2, 3, 5]
     si.write(LIST + 4, "I", ITEMS)
-    assert si.call("list_remove", ITEMS) == 5
+    assert si.call("uxListRemove", ITEMS) == 5
     assert si.read(LIST + 4, "I") == (ITEMS + ITEM,)
-    si.call("list_append", LIST, ITEMS)
+    si.call("vListInsertEnd", LIST, ITEMS)
     assert list(members(si, LIST)) == [4, 0, 1, 2, 3, 5]
     assert si.read(LOCK_DEPTH, "I") == (0,)
 
 
 def test_scheduler_ram(si, subtests):
-    for name in ("list_remove", "list_append", "update_deadline", "scheduler_tick",
+    for name in ("uxListRemove", "vListInsertEnd", "update_deadline", "scheduler_tick",
                  "scheduler_select", "scheduler_resume", "task_find", "mailbox_find",
                  "enqueue", "scheduler_wake", "queue_send_irq", "mailbox_send",
-                 "task_post_user", "task_current", "list_insert", "delay_current",
+                 "task_post_user", "task_current", "vListInsert", "delay_current",
                  "os_time_dly", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
                  "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
                  "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
                  "application_wait", "interrupt_masked", "mutex_lock", "task_current_name",
-                 "mutex_unlock", "list_init", "queue_init", "mutex_create", "task_create",
+                 "mutex_unlock", "vListInitialise", "queue_init", "mutex_create", "task_create",
                  "task_spawn", "queue_destroy", "mass_lock_destroy", "semaphore_create",
                  "semaphore_wait", "task_release", "task_delete", "os_taskq_post_type", "task_flush",
                  "task_wait"):

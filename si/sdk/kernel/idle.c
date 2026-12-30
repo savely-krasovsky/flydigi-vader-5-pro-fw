@@ -32,7 +32,7 @@ static KERNEL_RAM(idle) void reclaim_tasks(void)
             critical_enter();
             TaskNode *node = (TaskNode *)terminated_tasks.end.next;
             Task *task = node->task;
-            list_remove(&task->state);
+            uxListRemove(&task->state);
             task_count--;
             deleted_count--;
             interrupt_unlock();
