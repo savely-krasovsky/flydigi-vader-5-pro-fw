@@ -46,17 +46,17 @@ $(DRIVER_OUT)/br23_charge.o: compat/br23_charge.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
 
 USB_FLAGS := $(BR23_CPU) -isystem "$(SDK_PATH)/apps/common/usb" \
-             -DCONFIG_RELEASE_ENABLE -DTCFG_PC_ENABLE=1
+             -DCONFIG_RELEASE_ENABLE
 $(DRIVER_OUT)/usb_config.o: $(DRIVER_OUT)/apps/common/usb/usb_config.c
-	$(BR23_BUILD) -I$(abspath $(APP))/include $(USB_FLAGS) -idirafter $(abspath $(PLATFORM)) \
+	$(BR23_BUILD) -I$(abspath compat/soundbox/include) $(USB_FLAGS) -idirafter $(abspath $(PLATFORM)) \
 	    -include usb_common_def.h $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_usb.o: compat/br23_usb.c
 	$(PORT_CC) $(USB_FLAGS) -c $< -o $@
 $(DRIVER_OUT)/version.o: $(DRIVER_OUT)/apps/soundbox/version.c
-	$(BR23_BUILD) -I$(abspath $(APP))/include $(BR23_CPU) -DCONFIG_RELEASE_ENABLE $(BR23_OBJECT)
+	$(BR23_BUILD) -I$(abspath compat/soundbox/include) $(BR23_CPU) -DCONFIG_RELEASE_ENABLE $(BR23_OBJECT)
 $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/apps/debug.c
 	cd $(DRIVER_OUT) && $(BOARD_CC) -Werror -flto -fno-common -ffunction-sections -fdata-sections \
-	    -I$(abspath $(APP))/include $(BR23_CPU) $(BR23_OBJECT)
+	    -I$(abspath compat/soundbox/include) $(BR23_CPU) $(BR23_OBJECT)
 
 # Linking the entire RF module with the installed controller would pull in
 # another scheduler. Retain only the BR23 setup and the radio API SI uses.
@@ -73,19 +73,21 @@ $(SOUNDBOX_CPU): $(DRIVER_OUT)/%.bc: $(SOUNDBOX_LIB)/cpu.a
 SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
                  get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal \
                  bta_pll_bank_scan RF_mdm_init
-$(DRIVER_OUT)/br23_setup.o: compat/br23_setup.c
-	$(PORT_CC) $(BR23_CPU) -c $< -o $@
-SETUP_CONFIG := $(filter %/lib_btctrler_config.o,$(APP_CONFIG))
-$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SOUNDBOX_RF) $(SETUP_CONFIG)
-	$(BR23_BUILD) -flto -I$(abspath $(APP))/include $(BR23_CPU) \
-	    -include $(abspath $(APP))/board/br23/board_config.h \
+$(DRIVER_OUT)/br23_setup.bc: compat/br23_setup.c $(DRIVER_OUT)/.patched
+	$(PORT_CC) $(BR23_CPU) -flto -c $< -o $@
+$(DRIVER_OUT)/setup.o: $(DRIVER_OUT)/cpu/br23/setup.c $(DRIVER_OUT)/debug.o $(SOUNDBOX_RF) \
+                       $(DRIVER_OUT)/br23_setup.bc compat/soundbox/include/board_config.h \
+                       compat/soundbox/include/app_config.h
+	$(BR23_BUILD) -flto -I$(abspath compat/soundbox/include) $(BR23_CPU) \
+	    -include $(abspath compat/soundbox/include/board_config.h) \
+	    -idirafter $(abspath $(PLATFORM))/include_lib \
 	    -isystem "$(BR23_INC)/btctrler" -isystem "$(SDK_PATH)/apps/common/usb" \
-	    -isystem "$(SDK_PATH)/apps/config/include" -DPOWER_LDO15=PWR_LDO15 \
+	    -isystem "$(SDK_PATH)/apps/config/include" \
 	    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard \
 	    $(BR23_SOURCE) -o $(abspath $(@D))/setup.bc
 	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
 	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf $(addprefix -u,$(SETUP_EXPORTS)) -e setup_arch \
-	    -o $(@D)/setup.elf $(@D)/setup.bc $(SOUNDBOX_RF) $(SETUP_CONFIG) $(@D)/debug.o \
+	    -o $(@D)/setup.elf $(@D)/setup.bc $(SOUNDBOX_RF) $(@D)/br23_setup.bc $(@D)/debug.o \
 	    $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
 	$(BIN)ld -r --gc-sections -u setup_arch $(addprefix -u,$(SETUP_EXPORTS)) -o $@ $(@D)/setup.lto.o
 
@@ -100,13 +102,18 @@ BR23_REPLACED := $(addprefix $(OUT)/sdk/cpu/br23/,adc.o charger.o charger_detect
 BR23_REPLACED += $(addprefix $(OUT)/sdk/,kernel/list.o usb/config.o system/version.o)
 BR23_SYSTEM := $(SOUNDBOX_LIB)/system.a
 BR23_DRIVERS := $(addprefix $(DRIVER_OUT)/,spi.o port_wkup.o br23_shared.o adc.o \
-                charge.o br23_charge.o usb_config.o br23_usb.o br23_setup.o version.o)
+                charge.o br23_charge.o usb_config.o br23_usb.o version.o)
 $(BR23_DRIVERS) $(DRIVER_OUT)/debug.o: $(DRIVER_OUT)/.patched
 BR23_BASE := $(filter-out $(BR23_REPLACED),$(PLATFORM_OBJECTS))
 DRIVER_PLATFORM := $(subst $(OUT)/sdk/cpu/br23/osc_cap.o,$(DRIVER_OUT)/setup.o,$(BR23_BASE)) \
                    $(BR23_DRIVERS) $(SPI_PROBE)/port.o
-# Only the address of request_irq is needed here. The final link uses system.a.
-SETUP_SERVICES := $(filter-out $(DRIVER_OUT)/setup.o,$(DRIVER_PLATFORM)) $(STARTUP) $(OUT)/sdk/cpu/br23/hwi.o
+# Resolve setup_arch against BR23 services while reducing the LTO modules.
+# The final link supplies request_irq from the original system library.
+$(DRIVER_OUT)/hwi-symbols.o: $(BR23_SYSTEM)
+	$(BIN)ar p $< hwi.o | $(PI32_CLANG) $(TARGET_FLAGS) -Oz -c -x ir - -o $@
+SETUP_SERVICES := $(addprefix $(OUT)/sdk/cpu/br23/,clock.o clock_boot.o crc.o debug.o delay.o reset.o) \
+                  $(addprefix $(OUT)/sdk/kernel/,kernel.o tick.o timer_list.o) \
+                  $(LIB_DIR)/switch.o $(DRIVER_OUT)/hwi-symbols.o
 $(DRIVER_OUT)/setup.o: $(SETUP_SERVICES)
 DRIVER_SUPPORT := $(subst $(OUT)/sdk/lib/debug.o,$(DRIVER_OUT)/debug.o,$(SDK_OBJECTS)) \
                   $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
