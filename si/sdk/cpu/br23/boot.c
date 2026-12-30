@@ -1,4 +1,5 @@
 #include "driver/boot.h"
+#include "driver/cpu/br23/asm/efuse.h"
 #include "base/state.h"
 #include <string.h>
 
@@ -27,8 +28,13 @@ void boot_set_records(uint32_t start, uint32_t size)
     boot_info.vm.size = size;
 }
 
-uint16_t battery_trim(void)
+/* The loader packs the battery voltage and bandgap trim into one word. */
+uint16_t get_vbat_trim(void)
 {
-    enum { BATTERY_TRIM_MASK = 15 };
-    return boot_info.trim & BATTERY_TRIM_MASK;
+    return boot_info.trim & 0x0f;
+}
+
+uint16_t get_vbg_trim(void)
+{
+    return (boot_info.trim >> 4) & 0x3f;
 }

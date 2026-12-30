@@ -1,5 +1,5 @@
 #include "driver/charger_start.h"
-#include "driver/boot.h"
+#include "driver/cpu/br23/asm/efuse.h"
 #include "driver/br23.h"
 #include "driver/charger.h"
 #include "cpu/br23/charger_state.h"
@@ -14,7 +14,7 @@
 static uint8_t voltage_code(void)
 {
     enum { NOMINAL = CHARGE_FULL_V_4202, MAX_CODE = 15 };
-    unsigned trim = battery_trim();
+    unsigned trim = get_vbat_trim();
     if (trim == MAX_CODE)
         trim = NOMINAL;
     uint8_t target = charger_state.config->charge_full_V;
@@ -59,7 +59,7 @@ static bool detect_input(void)
 
 static void write_shadows(void)
 {
-    p33_write(P3_CHG_CON0, charger_control);
+    p33_write(P3_CHG_CON0, chg_con0);
     p33_write(P3_CHG_CON1, charger_state.control1);
     p33_write(P3_CHG_CON2, charger_state.control2);
     p33_write(P3_CHG_WKUP, charger_state.wakeup);

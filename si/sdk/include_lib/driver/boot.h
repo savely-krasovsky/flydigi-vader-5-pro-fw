@@ -71,7 +71,6 @@ const BootInfo *boot_state(void);
 void boot_set_handoff(const BootParameters *parameters, uint32_t size, uint8_t alignment);
 void boot_set_records(uint32_t start, uint32_t size);
 
-uint16_t battery_trim(void);
 void boot_accept(const BootParameters *parameters);
 
 /* The board hooks called by reset.S before the kernel starts. */

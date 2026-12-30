@@ -16,7 +16,7 @@ from timers import TIMER_RAM
 from wakeup import PIN_TABLE, WAKE_WINDOWS, bind_charger_wake
 
 
-CONTROL = ((at("charger_control"), 1), (at("wake_mask"), 1))
+CONTROL = ((at("chg_con0"), 1), (at("wake_mask"), 1))
 ANA_KEEP, KEEP_PDIO = 0x16, 1 << 6
 POWER_KEEP, POWER_LDO33 = 0, 1
 FALLING = 1 << 1
@@ -51,7 +51,7 @@ def test_charge(elf, app):
         pair.call("chg_reg_set", addr, shift, 8 - shift, 0xED)
     # Seed the shadow and the hardware with complementary values.
     # Untouched bits must come from the shadow even on a narrow update.
-    for addr, shadow in ((24, controller("charger_wakeup")), (26, at("charger_control")),
+    for addr, shadow in ((24, controller("charger_wakeup")), (26, at("chg_con0")),
                          (27, controller("charger_control1")),
                          (28, controller("charger_control2"))):
         for shift in range(8):

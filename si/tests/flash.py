@@ -50,7 +50,7 @@ DIVIDER = 0x1E0008
 CLOCK = 0x1E000C
 TIMER0 = 0x1E0400
 PLED = 0x1E5200
-CHARGER = at("charger_control")
+CHARGER = at("chg_con0")
 
 
 class Standby(Flash):

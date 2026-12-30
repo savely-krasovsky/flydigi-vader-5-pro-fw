@@ -51,6 +51,7 @@ FACTORY_NAMES = {
     "app_chip_set_osc_cap": "radio_defaults",
     "charge_full_detect_pre": "charger_sample_full",
     "charge_wakeup_isr": "charger_full_wake",
+    "chg_con0": "charger_control",
     "chg_reg_set": "charger_update",
     "clock_dump": "clock_read_status",
     "exception_irq_handler": "fault_entry",

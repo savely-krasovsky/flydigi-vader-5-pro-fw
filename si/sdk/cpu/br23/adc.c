@@ -1,6 +1,6 @@
 #include "driver/cpu/br23/asm/adc_api.h"
 #include "base/state.h"
-#include "driver/boot.h"
+#include "driver/cpu/br23/asm/efuse.h"
 #include "driver/br23.h"
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/delay.h"
@@ -222,14 +222,14 @@ static __attribute__((section(".ram_code.adc"))) INTERRUPT void adc_timer_irq(vo
 
 /* The eFuse holds the error of the reference as a sign and five bits above
  * the trim of the battery. */
-enum { TRIM_SHIFT = 4, TRIM_STEPS = 31, TRIM_NEGATIVE = 32 };
+enum { TRIM_STEPS = 31, TRIM_NEGATIVE = 32 };
 
 static const double NOMINAL_MV = 1168.0;
 static const double TRIM_STEP_MV = 3.2;
 
 static unsigned adc_bandgap_mv(void)
 {
-    unsigned trim = boot_state()->trim >> TRIM_SHIFT;
+    unsigned trim = get_vbg_trim();
     double correction = (trim & TRIM_STEPS) * TRIM_STEP_MV;
     return (unsigned)(NOMINAL_MV + (trim & TRIM_NEGATIVE ? -correction : correction));
 }

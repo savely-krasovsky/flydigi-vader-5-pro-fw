@@ -2,6 +2,7 @@
 #include "driver/cpu/br23/asm/clock.h"
 #include "driver/cpu/br23/asm/spi.h"
 #include "driver/cpu/br23/asm/adc_api.h"
+#include "driver/cpu/br23/asm/efuse.h"
 #include "field.h"
 #include <stdint.h>
 
@@ -32,6 +33,9 @@ _Static_assert(sizeof(struct clock_critical_handler) == 8 &&
                "Clock change callbacks");
 FIELD(clock_critical_handler, enter, void (*)(void), 0);
 FIELD(clock_critical_handler, exit, void (*)(void), 4);
+
+_Static_assert(_Generic(&get_vbat_trim, uint16_t (*)(void): 1, default: 0), "get_vbat_trim");
+_Static_assert(_Generic(&get_vbg_trim, uint16_t (*)(void): 1, default: 0), "get_vbg_trim");
 
 /* The channel encoding and queue depth vary by release. */
 typedef uint32_t (*AdcChannelFunction)(uint32_t);

@@ -63,7 +63,7 @@ void regulator_suspend(void)
     } else {
         PMU_CONTROL &= ~KEEP_CLOCKS;
         p33_and(P3_ANA_KEEP, (uint8_t)~KEEP_OSCILLATOR);
-        if (charger_control & CHARGE_ENABLE)
+        if (chg_con0 & CHARGE_ENABLE)
             p33_or(P3_ANA_KEEP, KEEP_CHARGER);
         else
             pled_enabled();

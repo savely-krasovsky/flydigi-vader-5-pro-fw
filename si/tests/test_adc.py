@@ -4,6 +4,13 @@ from addresses import at
 from board import controller
 
 
+def test_adc_trim(si):
+    for word in (0, 0xffff, 0xfc0f, 0x0215):
+        si.write(at("boot_info", "trim"), "H", word)
+        assert si.call("get_vbat_trim") == word & 0x0f
+        assert si.call("get_vbg_trim") == (word >> 4) & 0x3f
+
+
 def test_adc_queue(si):
     # The ninth slot holds an exclusive conversion outside the scan.
     queue = controller("adc_scan")

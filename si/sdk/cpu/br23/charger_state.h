@@ -21,6 +21,6 @@ typedef struct {
 } ChargerState;
 
 extern ChargerState charger_state;
-extern volatile uint8_t charger_control;
+extern volatile uint8_t chg_con0;
 
 #endif

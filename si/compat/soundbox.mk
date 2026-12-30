@@ -45,9 +45,9 @@ $(DRIVER_OUT)/br23_shared.o: compat/br23_shared.c
 $(DRIVER_OUT)/br23_adc.o $(DRIVER_OUT)/br23_shared.o:
 	$(PORT_CC) $(ADC_INCLUDES) -c $< -o $@
 $(DRIVER_OUT)/charge.o: $(DRIVER_OUT)/cpu/br23/charge.c
-	$(BR23_BUILD) $(BR23_CPU) -Dchg_con0=charger_control -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write \
+	$(BR23_BUILD) $(BR23_CPU) -Dp33_rx_1byte=p33_read -Dp33_tx_1byte=p33_write \
 	    -Dlocal_irq_enable=interrupt_unlock -Dlocal_irq_disable=interrupt_lock \
-	    -Dget_vbat_trim=battery_trim -Dusr_timer_del=timer_high_cancel $(BR23_OBJECT)
+	    -Dusr_timer_del=timer_high_cancel $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_charge.o: compat/br23_charge.c
 	$(PORT_CC) $(BR23_CPU) -c $< -o $@
 
