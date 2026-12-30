@@ -197,8 +197,9 @@ def check_vendor_headers(root, env):
     }
     copy_headers(kit)
     types = kit / "include_lib/system/generic/typedef.h"
+    backend = out / "sdk/storage/vm_write.o"
     command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", "SDK_HEADERS_ONLY=1",
-               f"OUT={out}", *targets]
+               f"OUT={out}", *targets, backend]
     subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
     for obj, header in targets.items():
         deps = obj.with_suffix(".d").read_text().split()
@@ -206,6 +207,11 @@ def check_vendor_headers(root, env):
                     str(kit / "include_lib/system/malloc.h")}
         assert required.issubset(deps), (obj, required.difference(deps))
         assert os.fsencode(kit) not in obj.read_bytes(), f"Vendor path in {obj}"
+    # Earphone's VM registry lacks the DMA writer and pointer reader.
+    # Use the header paired with syscfg_api.o, even when comparing other IDs.
+    deps = backend.with_suffix(".d").read_text().split()
+    assert str(SOUNDBOX / "include_lib/system/syscfg_id.h") in deps
+    assert str(kit / "include_lib/system/syscfg_id.h") not in deps
     # Earphone omits bluetooth.h. When it is present, only the command table
     # should see the vendor HCI event macros.
     header = Path("include_lib/btstack/bluetooth.h")

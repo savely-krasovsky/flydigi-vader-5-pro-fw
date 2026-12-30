@@ -1,4 +1,6 @@
+#include "base/jieli.h"
 #include "storage/vm_write.h"
+#include <system/syscfg_id.h>
 #include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
 #include "driver/flash_program.h"

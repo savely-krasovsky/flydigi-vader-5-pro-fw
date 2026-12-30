@@ -55,7 +55,7 @@ $(SB_DRIVERS) $(SB)/apps/debug.o $(SB)/cpu/br23/setup.o: $(SB)/%.o: $(STAGED)
 
 # The SI side of the driver interfaces sees both sets of declarations.
 PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_event.c \
-                cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c)
+                cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c storage/vm_write.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 $(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
 $(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := -DCONFIG_RELEASE_ENABLE

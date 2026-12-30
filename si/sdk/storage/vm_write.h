@@ -2,7 +2,6 @@
 #define SI_VM_WRITE_H
 
 #include "storage/vm.h"
-#include "system/syscfg_id.h"
 
 /* The mark can advance from VM_COPYING to VM_COPIED to VM_CURRENT with only
  * one-to-zero bit transitions. The other bank is erased after VM_COPIED. */

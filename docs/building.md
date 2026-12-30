@@ -70,9 +70,10 @@ before using it with this application.
 
 Other [AC63 releases](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 can supply board and system headers, the ROM map and the two BR23 Bluetooth
-libraries for comparison. These builds still use the installed Soundbox
-drivers and their ADC and USB headers. Check the headers first. For Earphone
-0.2.1 stop after the header build.
+libraries for comparison. The Soundbox drivers keep their ADC and USB
+headers. The VM backend uses the declarations from the same release as
+`syscfg_api.o`, while the gamepad checks record IDs against the candidate
+headers. For Earphone 0.2.1 stop after the header build.
 
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
