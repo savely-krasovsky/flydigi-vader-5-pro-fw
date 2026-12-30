@@ -5,7 +5,7 @@ from struct import pack_into, unpack_from
 from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
-from addresses import at, reference_image
+from addresses import FACTORY_NAMES, at, reference_image
 from context import RATE, TIMER
 from machine import (DATA, DATA_SIZE, FLASH, IRQ_CONTROL, MEMCMP, MEMCPY, MEMSET,
                      STRCMP, STRLEN, VECTORS, require)
@@ -85,6 +85,10 @@ def compare_initial_data(stock, cpu):
     """Compare every factory RAM object, even those now in BSS or split across modules."""
     expected = bytearray(stock[DATA - FLASH:])
     factory = reference_image()
+    # Relocations still use the original ELF names. Translate once, since
+    # task_create is both an old name and a different current name.
+    current = {old: name for name, old in FACTORY_NAMES.items()}
+    require(len(current) == len(FACTORY_NAMES), "Ambiguous factory name")
     with factory.path.open("rb") as stream:
         elf = ELFFile(stream)
         symbols = elf.get_section_by_name(".symtab")
@@ -95,16 +99,22 @@ def compare_initial_data(stock, cpu):
                 continue
             for entry in section.iter_relocations():
                 offset = entry["r_offset"]
-                target = at(symbols.get_symbol(entry["r_info_sym"]).name) + entry["r_addend"]
+                symbol = symbols.get_symbol(entry["r_info_sym"])
+                target = at(current.get(symbol.name, symbol.name)) + entry["r_addend"]
                 require(entry["r_info_type"] == ABS32 and
+                        target == symbol["st_value"] + entry["r_addend"] and
                         unpack_from("<I", expected, offset) == (target,), "Factory data pointer")
                 pack_into("<I", expected, offset, cpu.at(target))
     for name, (start, length) in factory.objects.items():
         if start < DATA_SIZE:
+            initial = expected[start:start+length]
+            if name == "memory_init.init":
+                # Soundbox reserves a word for the factory's one-byte heap flag.
+                require(length == 1, "Factory heap flag")
+                initial = initial.ljust(4, b"\0")
             if name != "runtime":
-                require(cpu.image.objects[name][1] == length, f"Size of {name}")
-            require(cpu.load(at(name), length) == expected[start:start+length],
-                    f"{name} before startup")
+                require(cpu.image.objects[name][1] == len(initial), f"Size of {name}")
+            require(cpu.load(at(name), len(initial)) == initial, f"{name} before startup")
 
 
 def prepare_loader(cpu):
