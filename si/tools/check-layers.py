@@ -59,6 +59,7 @@ SOUNDBOX = {"cpu/br23/driver_api.c", "cpu/br23/clock_init.c",
 # Public BR23 declarations supplied by the vendor SDK.
 JIELI_HEADERS = {
     "btctrler/hci_transport.h",
+    "driver/cpu/br23/asm/adc_api.h",
     "driver/cpu/br23/asm/charge.h",
     "driver/cpu/br23/asm/clock.h",
     "driver/cpu/br23/asm/gpio.h",
@@ -130,7 +131,7 @@ def sources(root, sdk, layers, app):
         for path in sorted((parent / tree).rglob("*.[chS]")):
             name = path.relative_to(parent).as_posix()
             if tree == "include_lib":
-                if name.startswith("include_lib/jieli/"):
+                if name.startswith(("include_lib/jieli/", "include_lib/patched/")):
                     continue
                 name = name.removeprefix("include_lib/")
                 public.add(name)

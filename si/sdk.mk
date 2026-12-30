@@ -138,16 +138,18 @@ endif
 
 # Publish a fresh tree on every export. No removed header or archive member
 # can leak through from a previous build. Keep the two controllers separate.
+copy_headers = (mkdir -p "$(2)" && cd "$(1)" && $(header_files) -exec cp --parents -t "$(2)" {} +)
 SDK_PACKAGE := $(OUT)/br23-sdk.tar.gz
 .PHONY: sdk
 sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
 	@mkdir -p $(OUT)
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
-	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23" "$$kit/include_lib/jieli"; \
-	    (cd "$(PLATFORM)" && find include_lib -name '*.h' \
-	        -exec cp --parents -t "$$kit" {} + && cp --parents -t "$$kit" linker/*.ld); \
+	    kit="$$root/br23-sdk"; mkdir -p "$$kit/liba/br23" "$$kit/include_lib/liba/br23"; \
+	    $(call copy_headers,$(PLATFORM)/include_lib,$$kit/include_lib); \
+	    (cd "$(PLATFORM)" && cp --parents -t "$$kit" linker/*.ld); \
 	    cp "$(ROM_SCRIPT)" "$$kit/linker/rom.ld"; \
-	    (cd "$(JIELI_HEADERS)" && $(header_files) -exec cp --parents -t "$$kit/include_lib/jieli" {} +); \
+	    $(call copy_headers,$(JIELI_HEADERS),$$kit/include_lib/jieli); \
+	    $(call copy_headers,$(PATCHED_HEADERS),$$kit/include_lib/patched); \
 	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \
 	    cp $(VENDOR_LIBS) "$$kit/include_lib/liba/br23/"; \
 	    (cd "$$kit" && $(sdk_checksums) > sdk.sha256); \

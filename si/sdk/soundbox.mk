@@ -8,14 +8,25 @@ SB_CONFIG := $(abspath $(PLATFORM))/include
 SB_SYSTEM := -isystem $(SB_INC) -isystem $(SB_INC)/system -isystem $(SB_INC)/system/generic \
              -isystem $(SB_INC)/driver/cpu/br23 -isystem $(SB_INC)/driver -isystem $(SB_INC)/driver/device
 
+# A missing staged header must never fall back to the unpatched SDK.
+STAGED := $(SB)/.patched
+ifneq ($(wildcard $(STAGED)),)
+ifneq ($(strip $(file <$(PATCHED_SUMS))),$(strip $(if $(wildcard $(PATCHED_HEADERS)),\
+        $(shell $(call header_sums,$(PATCHED_HEADERS))))))
+.PHONY: $(STAGED)
+endif
+endif
+
 # An SDK update can preserve file dates. The toolchain stamp includes the source tree.
-$(SB)/.patched: $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/series $(PATCH_LIST)
+$(STAGED): $(PATCHED_SUMS) $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/series $(PATCH_LIST)
 	@mkdir -p $(@D)
 	@set -eu; cd "$(SOUNDBOX)"; \
 	    sha256sum -c --quiet "$(abspath $(PATCHES))/SHA256SUMS"; \
 	    cp --parents -t "$(abspath $(@D))" $$(awk '/\.[ch]$$/ {print $$2}' "$(abspath $(PATCHES))/SHA256SUMS"); \
 	    cd "$(abspath $(@D))"; \
-	    for p in $(abspath $(PATCH_LIST)); do patch -s -f -F0 -p1 -r - < "$$p"; done
+	    for p in $(abspath $(PATCH_LIST)); do patch -s -f -F0 -p1 -r - < "$$p"; done; \
+	    $(call header_sums,$(PATCHED_HEADERS)) | cmp -s "$(abspath $(PATCHED_SUMS))" - || \
+	        { echo "Unexpected patched headers in $(PATCHED_HEADERS)" >&2; exit 1; }
 	@touch $@
 
 # Assertions in the stock drivers embed __FILE__ in the image. Compile from
@@ -27,7 +38,7 @@ SB_CC = $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -std=gnu11 -
         -fdebug-prefix-map=$(SOUNDBOX)/=soundbox/ -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
 SB_HEADERS := -I$(SB_CONFIG) $(SB_SYSTEM)
 SB_USB := -isystem $(SOUNDBOX)/apps/common/usb -DCONFIG_RELEASE_ENABLE
-SB_ADC := -I$(abspath $(SB))/include_lib/driver/cpu/br23
+SB_ADC := -I$(PATCHED_HEADERS)/driver/cpu/br23
 SB_DRIVERS := $(addprefix $(SB)/,cpu/br23/spi.o cpu/br23/port_wkup.o cpu/br23/adc_api.o \
               cpu/br23/charge.o apps/common/usb/usb_config.o apps/soundbox/version.o)
 $(SB)/cpu/br23/port_wkup.o: private SB_FLAGS := -include $(abspath $(PLATFORM))/include_lib/driver/port_wkup.h
@@ -35,7 +46,7 @@ $(SB)/cpu/br23/adc_api.o: private SB_FLAGS := $(SB_ADC)
 $(SB)/apps/common/usb/usb_config.o: private SB_FLAGS := $(SB_USB) -idirafter $(abspath $(PLATFORM)) -include usb_common_def.h
 $(SB)/apps/soundbox/version.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE
 $(SB)/apps/debug.o: private SB_FLAGS := -flto -fno-common
-$(SB_DRIVERS) $(SB)/apps/debug.o: $(SB)/%.o: $(SB)/.patched
+$(SB_DRIVERS) $(SB)/apps/debug.o: $(SB)/%.o: $(STAGED)
 	cd $(SB) && $(SB_CC) $(SB_FLAGS) $(SB_HEADERS) -c $*.c -o $*.o
 
 # The SI side of the driver interfaces sees both sets of declarations.
@@ -45,7 +56,7 @@ PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 $(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
 $(OUT)/sdk/cpu/br23/clock_init.o: private PORT_FLAGS := -flto
 $(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := $(SB_USB)
-$(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(SB)/.patched
+$(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
 	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS) $(SDK_FLAGS) \
 	    -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS) -MD -MP -MT $@ -c ./$*.c -o $(abspath $@)
@@ -58,7 +69,7 @@ SB_RADIO := $(addprefix $(SB)/,RF.o analog.o)
 $(SB_SYSTEM_OBJECTS): $(SB_LIB)/system.a
 $(SB_CPU_OBJECTS): $(SB_LIB)/cpu.a
 $(SB_RADIO): $(SB_LIB)/btctrler.a
-$(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS) $(SB_RADIO): $(SB)/.patched
+$(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS) $(SB_RADIO): $(STAGED)
 	$(BIN)ar p $(filter %.a,$^) $(@F) > $@
 	@test -s $@
 $(BR23_SELECTED): $(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS)
@@ -76,7 +87,7 @@ SETUP_SERVICES := $(addprefix $(OUT)/sdk/cpu/br23/,clock.o clock_boot.o crc.o de
 SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
                  get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal \
                  bta_pll_bank_scan RF_mdm_init
-$(SB)/setup.o: $(SB)/.patched $(SB)/apps/debug.o $(SB_RADIO) $(OUT)/sdk/cpu/br23/clock_init.o \
+$(SB)/setup.o: $(STAGED) $(SB)/apps/debug.o $(SB_RADIO) $(OUT)/sdk/cpu/br23/clock_init.o \
                $(SETUP_SERVICES)
 	cd $(SB) && $(SB_CC) -flto $(SB_HEADERS) -include $(SB_CONFIG)/board_config.h \
 	    -idirafter $(abspath $(PLATFORM))/include_lib -isystem $(SB_INC)/btctrler \

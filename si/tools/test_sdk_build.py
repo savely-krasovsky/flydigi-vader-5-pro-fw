@@ -110,7 +110,7 @@ def check_prebuilt(si, env):
     # Explicitly consuming the output directory must never regenerate its manifest.
     own = ["make", "-q", "libs", "BT_LIB_DIR=out/liba/br23"]
     subprocess.run(own, cwd=si, env=env, check=True)
-    for header in (si / "sdk/include_lib/base/value.h",
+    for header in (si / "sdk/include_lib/base/value.h", si / "sdk/patches/headers.sha256",
                    Path(env["SOUNDBOX"]) / "include_lib/system/generic/typedef.h"):
         saved = header.read_bytes()
         header.write_bytes(saved + b"#define NEW_FIELD 1\n")
@@ -340,7 +340,7 @@ def check_vendor_inputs(root, env):
         assert str(asm / header) in deps.split() and str(kit) not in deps, deps
 
 
-def check_driver_sources(root, env):
+def prepare_driver(root):
     # A different release can still accept the patch. Recheck the original
     # before every application, even if extraction restores the timestamps.
     si = root / "si"
@@ -351,16 +351,39 @@ def check_driver_sources(root, env):
     source.write_text(original)
     patches = si / "sdk/patches"
     patches.mkdir(parents=True)
+    header = kit / "include_lib/driver.h"
+    header.write_text("#define PIN 8\n")
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    (patches / "SHA256SUMS").write_text(f"{digest}  cpu/driver.c\n")
+    api = hashlib.sha256(header.read_bytes()).hexdigest()
+    (patches / "SHA256SUMS").write_text(f"{digest}  cpu/driver.c\n{api}  include_lib/driver.h\n")
+    (patches / "headers.sha256").write_text(f"{api}  ./driver.h\n")
     (patches / "series").write_text("pin.patch\n")
     (patches / "pin.patch").write_text(
         "--- a/cpu/driver.c\n+++ b/cpu/driver.c\n@@ -2 +2 @@\n-int pin = 8;\n+int pin = 10;\n")
-    command = ["make", "-s", f"SOUNDBOX={kit}", "out/soundbox/.patched"]
+    return source, original
+
+
+def check_driver_sources(si, env, source, original):
+    command = ["make", "-s", "out/soundbox/.patched"]
     subprocess.run(command, cwd=si, env=env, check=True)
     subprocess.run([*command, "-q"], cwd=si, env=env, check=True)
     staged = si / "out/soundbox/cpu/driver.c"
     assert source.read_text() == original and staged.read_text() == original.replace("8", "10")
+    header = si / "out/soundbox/include_lib/driver.h"
+    header.write_text("#define PIN 42\n")
+    os.utime(header, (1, 1))
+    result = subprocess.run([*command, "-q"], cwd=si, env=env)
+    assert result.returncode == 1, "corrupt staged header left the build current"
+    subprocess.run(command, cwd=si, env=env, check=True)
+    assert header.read_text() == "#define PIN 8\n"
+
+    manifest = si / "sdk/patches/headers.sha256"
+    saved = manifest.read_text()
+    manifest.write_text("0" * 64 + "  ./driver.h\n")
+    os.utime(manifest, (1, 1))
+    result = subprocess.run(command, cwd=si, env=env, capture_output=True)
+    assert result.returncode and b"Unexpected patched headers" in result.stderr, result
+    manifest.write_text(saved)
     source.write_text(original.replace("1", "2"))
     os.utime(source, (1, 1))
     result = subprocess.run(command, cwd=si, env=env, capture_output=True)
@@ -483,6 +506,7 @@ def main():
             path = si / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(f"int {path.stem};\n")
+        source, original = prepare_driver(si.parent)
         check_archives(si, env)
         check_tool_changes(si, env)
         check_public_headers(si, env)
@@ -490,9 +514,10 @@ def main():
         (sdk / "btstack/hci.c").rename(sdk / "btctrler/hci.c")
         check_archives(si, env)
         check_prebuilt(si, env)
+        check_driver_sources(si, env, source, original)
+        env["SOUNDBOX"] = str(SOUNDBOX)
         check_vendor_headers(si.parent, env)
         check_vendor_inputs(si.parent, env)
-        check_driver_sources(si.parent, env)
         check_board(env)
         check_app(env)
 

@@ -57,7 +57,7 @@ SDK_INCLUDES = -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
                -I"$(SDK_PATH)/include_lib/system/generic" -I"$(SDK_PATH)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
-check-board-abi: tests/sdk/board.c tests/sdk/clock.c tests/sdk/application.c
+check-board-abi: tests/sdk/board.c tests/sdk/clock.c tests/sdk/application.c | $(STAGED)
 	$(BOARD_CC) -I. $(PUBLIC_INCLUDES) -fsyntax-only $^
 check-sdk-headers: tests/sdk/board.c check-board-abi
 	$(if $(strip $(SDK_ROOT)),,$(error Set SDK_ROOT to the directory containing the SDK's include_lib))
@@ -169,7 +169,7 @@ check-package: $(OUT)/si.bin sdk
 	    set -- "$$vendor"/*.a; test "$$#" = 2; \
 	    for lib in $(VENDOR_LIBS); do cmp "$$lib" "$$vendor/$${lib##*/}"; done; \
 	    find "$$kit/include_lib" -path "$$kit/include_lib/jieli" -prune -o -name '*.h' -print | while read -r header; do \
-	        $(BOARD_CC) $(call sdk_headers,$$kit/include_lib,$$kit/include_lib/jieli) -Wall -Wextra -Werror \
+	        $(BOARD_CC) $(call sdk_headers,$$kit/include_lib,$$kit/include_lib/jieli,$$kit/include_lib/patched) -Wall -Wextra -Werror \
 	            -include "$$header" -x c -fsyntax-only /dev/null; \
 	    done; \
 	    mkdir "$$root/old"; ln "$$kit"/liba/br23/bt*.a "$$root/old"; \
@@ -238,10 +238,10 @@ NATIVE_SDK := $(addprefix $(NATIVE)/test_,event_queue list smp)
 NATIVE_TEST_FILES := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
 NATIVE_APP := $(filter-out $(NATIVE_SDK),$(NATIVE_TEST_FILES))
 NATIVE_TESTS := $(NATIVE_APP) $(if $(PREBUILT),,$(NATIVE_SDK))
-$(NATIVE_APP): private HOST_INCLUDES := $(APP_INCLUDES)
+$(NATIVE_APP): private HOST_INCLUDES := $(APP_INCLUDES) -iquote $(PATCHED_HEADERS)
 $(NATIVE_SDK): private HOST_INCLUDES := -iquote $(PLATFORM)
 $(NATIVE)/test_axis: $(APP)/profile/axis.c
-$(NATIVE)/test_battery: $(APP)/power/battery.c
+$(NATIVE)/test_battery: $(APP)/power/battery.c | $(STAGED)
 $(NATIVE)/test_event_queue: $(PLATFORM)/system/event_queue.c
 $(NATIVE)/test_frame: $(APP)/link/frame.c
 $(NATIVE)/test_list: $(PLATFORM)/base/list.c

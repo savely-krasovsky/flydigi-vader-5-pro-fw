@@ -97,6 +97,8 @@ JIELI_HEADERS := $(if $(PREBUILT),$(abspath $(PLATFORM))/include_lib/jieli,$(or 
 ifeq ($(wildcard $(JIELI_HEADERS)/system/generic/typedef.h),)
 $(error Missing $(JIELI_HEADERS)/system/generic/typedef.h. Run tools/setup.sh or use a complete BR23 SDK)
 endif
+PATCHED_HEADERS := $(if $(PREBUILT),$(abspath $(PLATFORM))/include_lib/patched,$(abspath $(OUT))/soundbox/include_lib)
+PATCHED_SUMS := $(if $(PREBUILT),,$(PLATFORM)/patches/headers.sha256)
 BOARD_ABI := $(if $(wildcard tests/sdk/board.c),$(OUT)/tests/sdk/board.o)
 
 # An archive unpacked over the same path may restore old modification times.
@@ -108,10 +110,13 @@ KIT_ID := $(call input_id,$(KIT_INPUTS))
 # A shared struct can change while the names of all its accessors stay the
 # same. Rebuild both sides of the interface, even after restoring old dates.
 # Hash local and vendor paths separately so a relocated kit has the same ID.
-header_files = find -L . -path ./jieli -prune -o -name '*.h'
+header_files = find -L . -path ./jieli -prune -o -path ./patched -prune -o -name '*.h'
 header_sums = (cd "$(1)" && $(header_files) -print0 | LC_ALL=C sort -z | xargs -0r sha256sum)
-public_id = { $(call header_sums,$(1)); $(call header_sums,$(2)); } | sha256sum
-PUBLIC_ID := $(firstword $(shell $(call public_id,$(PLATFORM)/include_lib,$(JIELI_HEADERS))))
+# The source tree records the expected hashes before make stages the patched
+# headers. A packaged SDK carries the resulting files themselves.
+public_id = { $(call header_sums,$(1)); $(if $(3),cat "$(3)",$(call header_sums,$(1)/patched)); \
+              $(call header_sums,$(2)); } | sha256sum
+PUBLIC_ID := $(firstword $(shell $(call public_id,$(PLATFORM)/include_lib,$(JIELI_HEADERS),$(PATCHED_SUMS))))
 TOOL_PATHS := $(strip $(abspath $(F5_TOOLS) $(PI32_CLANG) $(PLATFORM) $(JIELI_HEADERS) $(BR23_LIB)) \
                      $(KIT_ID) $(PUBLIC_ID))
 TOOLS_FILE := $(OUT)/.toolchain
@@ -145,13 +150,13 @@ APP_CONFIG := $(filter $(OUT)/$(APP)/lib_config/%,$(APP_OBJECTS))
 
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
-DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI_HEADERS)/=jieli/
+DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI_HEADERS)/=jieli/ -fdebug-prefix-map=$(PATCHED_HEADERS)/=patched/
 # Keep the same public include path for applications and the SDK itself.
 # Only the SDK compilation rule adds the directories with private headers.
 jieli_headers = -idirafter $(1) -idirafter $(1)/system -idirafter $(1)/system/generic \
                 -idirafter $(1)/driver/cpu/br23
-sdk_headers = -include $(1)/base/jieli.h -iquote $(1) $(call jieli_headers,$(2))
-PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI_HEADERS))
+sdk_headers = -include $(1)/base/jieli.h -iquote $(1) -iquote $(3) $(call jieli_headers,$(2))
+PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI_HEADERS),$(PATCHED_HEADERS))
 
 # Only the command table imports the vendor event codes. Earphone omits this header.
 ifneq ($(wildcard $(JIELI_HEADERS)/btstack/bluetooth.h),)
@@ -185,6 +190,7 @@ $(APP_CONFIG): CFLAGS += -flto
 $(APP_OBJECTS) $(BOARD_ABI): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	$(compile)
 $(APP_OBJECTS): $(APP_RULES)
+$(APP_OBJECTS) $(BOARD_ABI) $(PLATFORM_OBJECTS) $(BT_OBJECTS) $(SDK_OBJECTS): | $(STAGED)
 
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
@@ -254,7 +260,7 @@ PORT_TIDY_FLAGS := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ \
 $(PORT_LINT): private TIDY_FLAGS += $(PORT_TIDY_FLAGS)
 # The port checks both sets of declarations even when their parameter names differ.
 $(PORT_LINT): private TIDY_CHECKS := --checks=-readability-redundant-declaration,-readability-inconsistent-declaration-parameter-name
-$(PORT_LINT) compile-commands: | $(if $(PORT_SOURCES),$(SB)/.patched)
+$(LINT_TARGETS) compile-commands: | $(STAGED)
 .PHONY: lint lint-layers $(LINT_TARGETS) compile-commands
 lint: lint-layers $(LINT_TARGETS)
 lint-layers:
