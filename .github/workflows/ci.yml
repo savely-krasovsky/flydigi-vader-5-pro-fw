@@ -53,11 +53,12 @@ jobs:
           sparse-checkout: |
             /include_lib/
             /cpu/br23/maskrom_stubs.ld
-      - name: Compare the SI image built with the original SDK interfaces
+      - name: Boot SI with AC63 0.4.0 and reproduce the default image with its headers
         run: |
           make -j4 -C si check-sdk-board check-sdk-app SDK_ROOT="$GITHUB_WORKSPACE/work/ac63"
-          make -j4 TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
-          cmp out/si/si.bin out/ac63/si/si.bin
+          make -j4 verify TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
+          make -j4 TARGET=si SDK_ROOT=work/ac63 SDK_HEADERS_ONLY=1 OUT=out/ac63-headers
+          cmp out/si/si.bin out/ac63-headers/si/si.bin
           git -C work/ac63 diff --exit-code
       - name: Fetch the AC63 2.4 headers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,9 +122,17 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/**/*.[ch]
+            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/cpu/br23/maskrom_stubs.ld
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/btctrler.a
+            /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/crypto_toolbox_Ospeed.a
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/cpu.a
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/system.a
+      - name: Reproduce SI with the Soundbox headers, ROM table and libraries
+        if: matrix.part == 'si'
+        run: |
+          make -j4 TARGET=si OUT=out/soundbox \
+            SDK_ROOT=work/soundbox/AC695N_soundbox_sdk_release_0.0.6/cbp_out
+          cmp out/si/si.bin out/soundbox/si/si.bin
       - name: Compare SI with the patched Soundbox drivers against the factory image
         if: matrix.part == 'si'
         run: |

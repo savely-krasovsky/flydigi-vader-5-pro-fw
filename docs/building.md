@@ -38,6 +38,12 @@ way.
 
 ## SI and the BR23 SDK
 
+The [SI SDK](../si/sdk/) builds the platform and Bluetooth stack from source.
+The default build takes two BR23 archives from
+[AC695N Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out),
+`btctrler.a` and `crypto_toolbox_Ospeed.a`. The gamepad uses only selected
+routines from the vendor controller alongside SI's own `btctrler.a`.
+
 To build the gamepad without [`si/sdk/`](../si/sdk/), point `SDK_ROOT` at a
 separate copy of that tree or a kit made with the same compiler. Unpack each
 kit into an empty directory so old headers cannot survive an upgrade.
@@ -52,7 +58,6 @@ make TARGET=si SDK_ROOT=si/out/br23-sdk
 Make verifies the kit against `sdk.sha256`. Rebuild it as a unit.
 `liba/br23/` holds four libraries and two startup objects. Its `support.a`
 depends on micro-ecc and the vendor controller in `include_lib/liba/br23/`.
-The two vendor archives come from AC63 0.4.0 by default.
 SDK build tests and three native tests need the sources.
 
 To reuse just the SI Bluetooth pair, run `make -C si libs` and set
@@ -60,7 +65,7 @@ To reuse just the SI Bluetooth pair, run `make -C si libs` and set
 It checks their contents and the exact public headers. Rebuild an older kit
 before using it with this application.
 
-An unpacked [JieLi AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
+An unpacked Soundbox `cbp_out` or [AC63 release](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354)
 supplies GPIO, SPI, charger, power, clock, initcall, HCI transport and
 configuration headers, the ROM map and two libraries. The [adapters](../si/compat/)
 still need `si/sdk/`. Check the headers first, then try the libraries
@@ -72,9 +77,11 @@ make TARGET=si SDK_ROOT=/path/to/ac63 SDK_HEADERS_ONLY=1 OUT=out/headers
 make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
 
-CI requires the [AC63 2.4 headers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2)
-with the pinned libraries to produce the same `si.bin`. AC63 0.8.0 is the
-first release where the [Classic allocation test](../si/tests/test_bluetooth.py)
+CI reproduces the default `si.bin` with Soundbox 0.0.6 and with just the
+headers from AC63 0.4.0 or [2.4](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2).
+AC63 0.4.0 ships `crypto_toolbox_Osize.a` and produces a different image.
+AC63 0.8.0 is the first release where the
+[Classic allocation test](../si/tests/test_bluetooth.py)
 observes heap use in place of SI's receive pool. For AC63 2.1 and later add
 `ROM_SCRIPT=si/sdk/linker/rom.ld` to the last command. Their ROM maps omit
 `sfc_suspend`, which SI still calls.
@@ -104,9 +111,8 @@ from 0.5.0, 117–127 to the BLE database. Both overlap gamepad records.
 
 `check-sdk-board` compares SPI and charger settings, clock callback
 registrations and the ADC and eFuse signatures. To run the SPI driver from
-Earphone 0.2.1 (`sdk`) or
-[Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out)
-(`cbp_out`), use `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
+Earphone 0.2.1 (`sdk`) or Soundbox 0.0.6 (`cbp_out`), use
+`make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
 It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
 [pin changes](../si/compat/soundbox/spi-pins.patch) with `patch` and tests a separate
 emulator image. SPI2 must drive only PB10 because
@@ -136,10 +142,11 @@ AC63 adopted the SI channel encoding in 2.0.0 and kept ten slots.
 The boot adapter uses the three-argument `clk_voltage_init` from Soundbox.
 Earphone 0.2.1 and AC63 0.4.0 and 2.4 also require a fourth argument for VDC13.
 
-To pin new archives, update `F5_BR23_URL` and both hashes in
-[toolchain.env](../tools/toolchain.env). AC63 2.0 moved the archives from
-`include_lib/liba/br23` to `cpu/br23/liba`. Keep the original
-`work/toolchain` for the reference build. Setup replaces mismatched files.
+To pin another pair, update the `F5_BR23_*` entries together in
+[toolchain.env](../tools/toolchain.env). Use a separate directory for each
+release. AC63 2.0 moved the archives from `include_lib/liba/br23` to
+`cpu/br23/liba`. The [factory reference](../si/tools/reference.sh) still uses AC63
+0.4.0 from `work/toolchain/br23/` or downloads it into a temporary directory.
 
 ```sh
 F5_TOOLS=work/toolchain-next tools/setup.sh
