@@ -39,7 +39,7 @@
 /* The value before the first sample of the battery. */
 enum { INITIAL_BATTERY = 160 };
 enum { STARTUP_OPTION = 4 };
-enum { SYSTEM_HZ = 96000000, USB_EVENT_PRIORITY = 2 };
+enum { SYSTEM_HZ = 96000000 };
 
 static void dongle_identify(void)
 {
@@ -179,8 +179,7 @@ static int dongle_transition(struct application *app, enum app_state state, stru
     dongle_restore();
     os_time_dly(1);
 
-    event_register(USB_EVENT_PRIORITY, usb_device_dispatch);
-    usb_events_reset();
+    usbstack_init();
     controller_launch();
     while (!controller_wait_ready())
         os_time_dly(2);

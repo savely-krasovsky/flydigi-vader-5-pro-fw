@@ -21,6 +21,12 @@ class Transition(Machine):
         return super().mmio(address, width, write, value)
 
 
+def call_target(cpu, name):
+    # The CPU fetches code in RAM through its instruction alias.
+    address = cpu.symbols[name]
+    return address + 0x2000000 if address < 0x200000 else address
+
+
 @lru_cache(maxsize=12)
 def checkpoint(name, *, elf=None, app=None):
     """Run the prefix once on a separate CPU, stopping before the named call.
@@ -28,7 +34,7 @@ def checkpoint(name, *, elf=None, app=None):
     cpu = Transition(elf=elf, app=app)
     for symbol in SERVICES:
         cpu.hook(symbol, lambda *_: 0)
-    stop = cpu.symbols[name]
+    stop = call_target(cpu, name)
     intent = 0x18D00
     cpu.write(intent, "4I", 0, 1, 0, 0)
     c = cpu.cpu
@@ -57,9 +63,7 @@ def run_stage(cpu, image, after, before, *, result=0):
         cpu.store(cpu.call_stack - len(stack), stack)
     c.set_reg("rets", pc)
     c.pc = pc
-    stop = cpu.symbols[before]
-    if stop < 0x200000:
-        stop += 0x2000000
+    stop = call_target(cpu, before)
     if stop not in cpu.hooks:
         c.add_breakpoint(stop)
     cpu.events.clear()

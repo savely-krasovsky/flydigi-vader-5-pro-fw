@@ -151,6 +151,23 @@ def test_dongle(elf, app):
     return pair.results()
 
 
+def test_usb_registration(elf, app):
+    port = controller("usb_port")
+    pair = MemoryPair(elf, app, ((port, 1),), Bus)
+    for cpu in pair.both:
+        def register(priority, callback, *_, c=cpu):
+            c.events.append((priority, callback, c.read(port, "B")[0]))
+
+        cpu.write(port, "B", 1)
+        cpu.hook("event_register", register)
+        run_stage(cpu, cpu.startup_image, "os_time_dly", "controller_launch")
+        require(cpu.events == [(2, cpu.symbols["usb_device_dispatch"], 1)],
+                "Register USB before clearing the previous port")
+        require(cpu.read(port, "B") == (0,), "Reset USB port before controller launch")
+    pair.check("USB event registration")
+    return pair.results()
+
+
 def boot_model():
     class Boot(MeasurementHardware, FrameLoop, AppBoot, RadioHardware, DiscoveryPort):
         def stack_top(self):

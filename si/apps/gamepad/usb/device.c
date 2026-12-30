@@ -4,6 +4,7 @@
 #include "driver/clock.h"
 #include "driver/usb.h"
 #include "system/connection.h"
+#include "system/event.h"
 #include "state/flags.h"
 #include "usb/bus.h"
 #include "usb/interface.h"
@@ -43,17 +44,16 @@ bool usb_bus_event(unsigned event)
 MODULE_STATE uint8_t connected_port;
 
 enum { SD_INSERT, SD_REMOVE };
-enum { USB_CLOCK_HZ = 192000000 };
+enum { USB_CLOCK_HZ = 192000000, USB_EVENT_PRIORITY = 2 };
 
-static void connect(const char *port)
+static void usb_start(void)
 {
-    connected_port = port[2] - '0';
     clock_set("sys", USB_CLOCK_HZ);
     usb_mode(connected_port, USB_HID);
     mass_launch();
 }
 
-static void disconnect(void)
+static void usb_stop(void)
 {
     usb_sie_disable(connected_port);
     if (mass_notify(NULL)) {
@@ -74,7 +74,7 @@ static void card_changed(const char *name, unsigned code)
         mass_close_media();
 }
 
-void usb_device_dispatch(SystemEvent *event, void *context)
+static void usb_device_dispatch(SystemEvent *event, void *context)
 {
     (void)context;
     if (event->type != EVENT_DEVICE)
@@ -85,10 +85,11 @@ void usb_device_dispatch(SystemEvent *event, void *context)
             const char *port = (const char *)(uintptr_t)event->device.value;
             if (*port != 's')
                 return;
-            if (event->device.code == OTG_CONNECT)
-                connect(port);
-            else
-                disconnect();
+            if (event->device.code == OTG_CONNECT) {
+                connected_port = port[2] - '0';
+                usb_start();
+            } else
+                usb_stop();
             break;
         }
         case SOURCE_SD0:
@@ -102,7 +103,8 @@ void usb_device_dispatch(SystemEvent *event, void *context)
     }
 }
 
-void usb_events_reset(void)
+void usbstack_init(void)
 {
+    event_register(USB_EVENT_PRIORITY, usb_device_dispatch);
     connected_port = 0;
 }
