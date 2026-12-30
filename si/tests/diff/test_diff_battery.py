@@ -67,7 +67,7 @@ def test_battery(elf, app):
         cpu.write(controller("adc_scan.slots[1]"), "IH", REFERENCE, 1168)
         cpu.write(controller("adc_scan.slots[6]"), "IH", DIVIDER, 875)
     for channel in (REFERENCE, DIVIDER, 0, 0xffffffff):
-        pair.call("adc_sum", channel, result=True)
+        pair.call("adc_get_value", channel, result=True)
 
     def tick():
         for cpu in pair.both:
@@ -115,6 +115,18 @@ def test_battery(elf, app):
             cpu.write(controller("adc_scan.slots[1].sum"), "H", reference)
             cpu.write(controller("adc_scan.slots[6].sum"), "H", reading)
         tick()
+
+    # Divide before multiplying by four. Only trim bits 4..9 set the bandgap.
+    for trim, reference, reading, mv in ((0, 3, 1, 389), (0xffff, 3, 1, 356),
+                                         (0xfdff, 1, 65535, 1267 * 65535)):
+        for cpu in pair.both:
+            cpu.write(controller("battery_samples"), "B", 0)
+            cpu.write(TOTAL, "I", 0)
+            cpu.write(at("boot_info", "trim"), "H", trim)
+            cpu.write(controller("adc_scan.slots[1].sum"), "H", reference)
+            cpu.write(controller("adc_scan.slots[6].sum"), "H", reading)
+        tick()
+        require(pair.factory.read(TOTAL, "I") == (4 * mv,), "Quarter-scale battery conversion")
 
     # Before the first complete scan either channel may be absent.
     for has_reference, has_battery in product((False, True), repeat=2):

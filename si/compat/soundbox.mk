@@ -37,7 +37,7 @@ $(DRIVER_OUT)/port_wkup.o: $(DRIVER_OUT)/cpu/br23/port_wkup.c
 
 ADC_INCLUDES := -I$(abspath $(DRIVER_OUT))/include_lib/driver/cpu/br23 $(BR23_CPU)
 $(DRIVER_OUT)/adc.o: $(DRIVER_OUT)/cpu/br23/adc_api.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
-	$(BR23_BUILD) $(ADC_INCLUDES) -Dadc_init=adc_start -Dadc_isr=adc_irq \
+	$(BR23_BUILD) $(ADC_INCLUDES) \
 	    -Dlocal_irq_disable=interrupt_lock -Dlocal_irq_enable=interrupt_unlock \
 	    -Dp33_and_1byte=p33_and -Dp33_or_1byte=p33_or $(BR23_OBJECT)
 $(DRIVER_OUT)/br23_adc.o: compat/br23_adc.c $(DRIVER_OUT)/include_lib/driver/cpu/br23/asm/adc_api.h
@@ -102,7 +102,6 @@ DRIVER_SUPPORT := $(subst $(OUT)/sdk/lib/debug.o,$(DRIVER_OUT)/debug.o,$(SDK_OBJ
                   $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o
 $(DRIVER_OUT)/si.elf: private PLATFORM_LIB := $(DRIVER_PLATFORM)
 $(DRIVER_OUT)/si.elf: private SUPPORT_LIB := $(DRIVER_SUPPORT)
-$(DRIVER_OUT)/si.elf: private LINK += -u adc_add -u adc_next -u adc_sum
 $(DRIVER_OUT)/si.elf: private VENDOR_LIBS += --defsym=rf=radio_config
 $(DRIVER_OUT)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB) $(SUPPORT_LIB),$(LINK_INPUTS)) \
                        $(DRIVER_PLATFORM) $(DRIVER_SUPPORT) compat/soundbox.mk

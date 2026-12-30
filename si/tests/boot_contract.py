@@ -130,7 +130,7 @@ def check_board(cpu, *, usb=False):
     for line, priority, name in (
             (1, 2, "fault_entry"), (3, 1, "tick_irq"), (5, 3, "timer_clock_irq"),
             (7, 3, "adc_timer_irq"), (9, 3, "usb_irq"), (10, 1, "wake_irq"),
-            (13, 3, "port_wkup_irq_fun"), (15, 3, "bus_dma_irq"), (23, 0, "adc_irq"),
+            (13, 3, "port_wkup_irq_fun"), (15, 3, "bus_dma_irq"), (23, 0, "adc_isr"),
             (27, 2, "classic_rx_irq"), (28, 2, "classic_clock_irq"), (34, 3, "sleep_clients_irq"),
             (35, 3, "sleep_system_irq"), (38, 2, "le_rx_irq"), (39, 2, "le_event_irq"),
             (44, 3, "led_irq"), (60, 0, "context_irq")):

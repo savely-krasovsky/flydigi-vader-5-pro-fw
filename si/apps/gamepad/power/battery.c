@@ -1,5 +1,5 @@
 #include "power/battery.h"
-#include "driver/adc.h"
+#include "driver/cpu/br23/asm/adc_api.h"
 
 static BatteryState battery_values;
 
@@ -45,7 +45,8 @@ void battery_tick(void)
      * the charger to it. */
     enum { CODE_STEP = 0x20, CODE_FULL = 0x80 };
     battery_values.sample_time += 2;
-    battery_values.sum += adc_battery_mv();
+    /* The PMU presents a quarter of the battery voltage to the ADC. */
+    battery_values.sum += 4 * adc_get_voltage(AD_CH_VBAT);
     if (++battery_values.samples >= WINDOW) {
         update_level(battery_values.sum);
         battery_values.sum = 0;

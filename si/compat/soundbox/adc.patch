@@ -53,21 +53,12 @@
 -
 +#define ADC_MAX_CH 8
 
-@@ -70,2 +63,3 @@
- //
-+u32 adc_get_next_ch(u32 channel);
- u32 adc_get_value(u32 ch);
 --- a/cpu/br23/adc_api.c
 +++ b/cpu/br23/adc_api.c
 @@ -47,3 +47,2 @@
              adc_queue[i].value = 1;
 -            printf("add sample ch %x\n", ch);
              break;
-@@ -64,3 +63,3 @@
- }
--static u32 adc_get_next_ch(u32 cur_ch)
-+u32 adc_get_next_ch(u32 cur_ch)
- {
 @@ -102,3 +101,3 @@
      tmp = (adc_trim & BIT(5)) ? CENTER - tmp1 * 3.2 : CENTER + tmp1 * 3.2;
 -    adc_res = adc_res * tmp / adc_vbg;

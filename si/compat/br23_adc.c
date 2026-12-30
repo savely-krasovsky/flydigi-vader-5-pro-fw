@@ -1,7 +1,6 @@
-/* Translate the Soundbox ADC entry points used by SI. */
+/* Supply the hardware services used by the Soundbox ADC. */
 #include "jieli_types.h"
 #include "cpu/br23/power_state.h"
-#include "driver/adc.h"
 #include "driver/boot.h"
 #include <asm/adc_api.h>
 #include <asm/efuse.h>
@@ -32,24 +31,4 @@ u16 get_vbg_trim(void)
 void power_set_wvdd(u8 level)
 {
     power.weak_level = level;
-}
-
-void adc_add(uint32_t channel)
-{
-    adc_add_sample_ch(channel);
-}
-
-unsigned adc_next(int slot)
-{
-    return adc_get_next_ch(slot);
-}
-
-uint16_t adc_sum(uint32_t channel)
-{
-    return adc_get_value(channel);
-}
-
-unsigned adc_battery_mv(void)
-{
-    return adc_get_voltage(AD_CH_VBAT) * 4;
 }

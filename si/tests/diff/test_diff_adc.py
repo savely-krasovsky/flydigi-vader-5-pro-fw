@@ -50,7 +50,7 @@ class Conversions(BoardStartup):
         check_frame(self, self.call_stack, "Core ADC frame")
         require(next(self.samples, None) is None, "Unused trim samples")
         self.samples = None
-        require(self.read(VECTORS+4*READY, "I") == (self.symbols["adc_irq"],),
+        require(self.read(VECTORS+4*READY, "I") == (self.symbols["adc_isr"],),
                 "ADC vector")
         require(self.read(VECTORS+4*TICK, "I") == (self.symbols["adc_timer_irq"],),
                 "Scan vector")
@@ -84,8 +84,9 @@ def test_adc(elf, app):
     for cpu in pair.both:
         cpu.store(CHANNELS, b"\xff"*72)
         cpu.write(LAST, "H", 0x369)
+    # The factory code discards the slot index. Compare the full queue here.
     for channel in (BATTERY, REFERENCE, BATTERY, *range(10)):
-        pair.call("adc_add", channel)
+        pair.call("adc_add_sample_ch", channel)
     channels = [15 | bank << 16 | pin << 20 for bank in range(16) for pin in range(8)]
     for channel in (*range(16), *channels, 0x1000E, 0x1F, 0xFFFF, 0xFFFFF):
         previous, = pair.factory.read(LAST, "H")
@@ -104,7 +105,7 @@ def test_adc(elf, app):
         for slot in range(8):
             # The scan falls back to slot zero without checking whether it is populated.
             expected = next((i for i in range(slot+1, 8) if mask & (1 << i)), 0)
-            found = pair.call("adc_next", slot, result=True)
+            found = pair.call("adc_get_next_ch", slot, result=True)
             require(found == expected, f"ADC scan from {slot}, channel mask {mask:#x}")
     return pair.results()
 
@@ -124,7 +125,7 @@ def test_trim(elf, app):
             cpu.write(SLOT, "B", 1)
             cpu.write(at("reference_count"), "H", 7)
             cpu.start_adc(trim, samples)
-        pair.check("adc_start")
+        pair.check("adc_init")
         require(pair.factory.load(HISTORY, 128) == bytes(128), "Reset all eight ADC histories")
         require(pair.factory.read(SLOT, "B") == (1,) and
                 pair.factory.read(at("reference_count"), "H") == (7,), "Keep ADC scan phase")

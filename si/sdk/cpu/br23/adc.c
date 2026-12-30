@@ -1,4 +1,4 @@
-#include "driver/adc.h"
+#include "driver/cpu/br23/asm/adc_api.h"
 #include "base/state.h"
 #include "driver/boot.h"
 #include "driver/br23.h"
@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <string.h>
 
-enum { ADC_CHANNELS = 8, ADC_SAMPLES = 8 };
+enum { ADC_SAMPLES = 8 };
 
 typedef struct {
     uint32_t channel;
@@ -24,7 +24,7 @@ typedef struct {
 _Static_assert(sizeof(AdcChannel) == 8 && offsetof(AdcChannel, sum) == 4, "ADC scan slot");
 
 typedef struct {
-    AdcChannel slots[ADC_CHANNELS], exclusive;
+    AdcChannel slots[ADC_MAX_CH], exclusive;
 } AdcScan;
 
 _Static_assert(sizeof(AdcScan) == 72 && offsetof(AdcScan, exclusive) == 64, "ADC scan table");
@@ -32,38 +32,39 @@ _Static_assert(sizeof(AdcScan) == 72 && offsetof(AdcScan, exclusive) == 64, "ADC
 typedef struct {
     AdcScan scan;
     volatile uint16_t result;
-    uint16_t samples[ADC_CHANNELS][ADC_SAMPLES];
+    uint16_t samples[ADC_MAX_CH][ADC_SAMPLES];
     uint8_t slot;
     uint8_t weak_level;
 } AdcState;
 
 MODULE_STATE AdcState adc_state;
 
-void adc_add(uint32_t channel)
+uint32_t adc_add_sample_ch(uint32_t channel)
 {
-    for (unsigned i = 0; i < ADC_CHANNELS; i++) {
+    for (unsigned i = 0; i < ADC_MAX_CH; i++) {
         AdcChannel *slot = &adc_state.scan.slots[i];
         if (slot->channel == channel)
-            return;
+            return i;
         if (slot->channel == UINT32_MAX) {
             slot->channel = channel;
             slot->sum = 1;
-            return;
+            return i;
         }
     }
+    return ADC_MAX_CH;
 }
 
-uint16_t adc_sum(uint32_t channel)
+uint32_t adc_get_value(uint32_t channel)
 {
-    for (int i = 0; i < ADC_CHANNELS; i++)
+    for (int i = 0; i < ADC_MAX_CH; i++)
         if (adc_state.scan.slots[i].channel == channel)
             return adc_state.scan.slots[i].sum;
     return 0;
 }
 
-unsigned adc_next(int slot)
+static uint32_t adc_get_next_ch(uint32_t slot)
 {
-    for (++slot; slot < ADC_CHANNELS; ++slot)
+    for (++slot; slot < ADC_MAX_CH; ++slot)
         if (adc_state.scan.slots[slot].channel != UINT32_MAX)
             return slot;
     return 0;
@@ -73,10 +74,6 @@ enum {
     ADC_ENABLE = 1u << 4,
     ADC_CLEAR = 1u << 6,
     ADC_PENDING = 1u << 7,
-    ADC_MUX = 15,
-    ADC_BANDGAP = ADC_MUX,
-    ADC_BATTERY = (5u << 20) | ADC_MUX,
-    ADC_WEAK_SUPPLY = (7u << 20) | ADC_MUX
 };
 
 /* The gates of the analog blocks to the ADC, besides that of the PMU. */
@@ -91,11 +88,11 @@ enum {
 enum {
     MUX_SOURCE_MASK = 0xfffff,
     MUX_INPUT_SHIFT = 20,
-    MUX_PMU = ADC_MUX,
-    MUX_AUDIO = (1u << 16) | ADC_MUX,
-    MUX_PLL = (2u << 16) | ADC_MUX,
-    MUX_FM = (3u << 16) | ADC_MUX,
-    MUX_RADIO = (4u << 16) | ADC_MUX,
+    MUX_PMU = AD_CH_MUX,
+    MUX_AUDIO = (1u << 16) | AD_CH_MUX,
+    MUX_PLL = (2u << 16) | AD_CH_MUX,
+    MUX_FM = (3u << 16) | AD_CH_MUX,
+    MUX_RADIO = (4u << 16) | AD_CH_MUX,
 };
 
 /* The seven gates of the audio mux. Two of them are active high. */
@@ -111,7 +108,7 @@ enum { ADC_SETTING = 0xf06e, ADC_INPUT_SHIFT = 8, ADC_INPUT_MASK = 15 };
 
 /* The IRQ still takes the upper halfword, as in Soundbox 0.0.6.
  * With the newer mux encoding this passes 0x70 and selects PMU input 0. */
-enum { PMU_IDLE_SOURCE = ADC_WEAK_SUPPLY >> 16 };
+enum { PMU_IDLE_SOURCE = AD_CH_WVDD >> 16 };
 
 /* Battery conversions between two reference samples on this board. */
 enum { REFERENCE_INTERVAL = 20 };
@@ -177,7 +174,7 @@ uint32_t adc_sample(uint32_t channel)
     uint16_t previous = adc_state.result;
     adc_state.result = UINT16_MAX;
     uint32_t control = ADC_SETTING | (channel & ADC_INPUT_MASK) << ADC_INPUT_SHIFT;
-    if ((uint16_t)channel == ADC_MUX)
+    if ((uint16_t)channel == AD_CH_MUX)
         adc_mux(channel);
     ADC_CONTROL = control;
     ADC_CONTROL |= ADC_ENABLE;
@@ -185,7 +182,7 @@ uint32_t adc_sample(uint32_t channel)
     return previous;
 }
 
-static INTERRUPT void adc_irq(void)
+static INTERRUPT void adc_isr(void)
 {
     adc_state.result = ADC_RESULT;
     adc_select_pmu(PMU_IDLE_SOURCE);
@@ -201,12 +198,12 @@ static __attribute__((section(".ram_code.adc"))) INTERRUPT void adc_timer_irq(vo
     if (adc_state.scan.exclusive.channel != UINT32_MAX || (ADC_CONTROL & ADC_ENABLE))
         return;
 
-    uint8_t next = adc_next(adc_state.slot);
-    if (adc_state.scan.slots[next].channel == ADC_BANDGAP) {
+    uint8_t next = adc_get_next_ch(adc_state.slot);
+    if (adc_state.scan.slots[next].channel == AD_CH_LDOREF) {
         if (++reference_count >= REFERENCE_INTERVAL)
             reference_count = 0;
         else
-            next = adc_next(next);
+            next = adc_get_next_ch(next);
     }
 
     unsigned result = adc_sample(adc_state.scan.slots[next].channel);
@@ -230,9 +227,6 @@ enum { TRIM_SHIFT = 4, TRIM_STEPS = 31, TRIM_NEGATIVE = 32 };
 static const double NOMINAL_MV = 1168.0;
 static const double TRIM_STEP_MV = 3.2;
 
-/* The PMU passes a quarter of the battery voltage. */
-enum { BATTERY_RATIO = 4 };
-
 static unsigned adc_bandgap_mv(void)
 {
     unsigned trim = boot_state()->trim >> TRIM_SHIFT;
@@ -247,11 +241,10 @@ static unsigned adc_measure_mv(unsigned measured, unsigned reference)
     return divide(adc_bandgap_mv() * measured, reference);
 }
 
-unsigned adc_battery_mv(void)
+uint32_t adc_get_voltage(uint32_t channel)
 {
-    unsigned reference = adc_sum(ADC_BANDGAP);
-    unsigned battery = adc_sum(ADC_BATTERY);
-    return adc_measure_mv(battery, reference) * BATTERY_RATIO;
+    unsigned reference = adc_get_value(AD_CH_LDOREF);
+    return adc_measure_mv(adc_get_value(channel), reference);
 }
 
 enum { TRIM_SAMPLES = 10 };
@@ -272,8 +265,8 @@ static unsigned sample_sum(uint32_t channel)
 static unsigned weak_supply_mv(void)
 {
     adc_enable_pmu();
-    unsigned bandgap_sum = sample_sum(ADC_BANDGAP);
-    unsigned supply_sum = sample_sum(ADC_WEAK_SUPPLY);
+    unsigned bandgap_sum = sample_sum(AD_CH_LDOREF);
+    unsigned supply_sum = sample_sum(AD_CH_WVDD);
     return adc_measure_mv(supply_sum / TRIM_SAMPLES, bandgap_sum / TRIM_SAMPLES);
 }
 
@@ -323,7 +316,7 @@ static void close_analog_gates(void)
     PLL_CONTROL1 &= ~PLL_CONTROL1_ADC;
 }
 
-void adc_start(void)
+void adc_init(void)
 {
     close_analog_gates();
     calibrate_weak_supply();
@@ -332,12 +325,12 @@ void adc_start(void)
     memset(adc_state.samples, 0, sizeof adc_state.samples);
     ADC_CONTROL = 0;
     ADC_CONTROL = 0;
-    adc_add(ADC_BATTERY);
-    adc_add(ADC_BANDGAP);
+    adc_add_sample_ch(AD_CH_VBAT);
+    adc_add_sample_ch(AD_CH_LDOREF);
     adc_enable_pmu();
-    adc_sample(ADC_BATTERY);
+    adc_sample(AD_CH_VBAT);
     adc_state.result = 1;
-    interrupt_register(IRQ_ADC, 0, adc_irq);
+    interrupt_register(IRQ_ADC, 0, adc_isr);
     timer_user_start();
 
     int bus = clk_get("lsb");

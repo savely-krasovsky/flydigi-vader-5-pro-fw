@@ -44,6 +44,10 @@ UNUSED_SIZE = 0x4000
 
 # si-reconstruction-v1 predates the identification of these JieLi entry points.
 FACTORY_NAMES = {
+    "adc_add_sample_ch": "adc_add",
+    "adc_get_next_ch": "adc_next",
+    "adc_get_value": "adc_sum",
+    "adc_isr": "adc_irq",
     "charge_full_detect_pre": "charger_sample_full",
     "charge_wakeup_isr": "charger_full_wake",
     "chg_reg_set": "charger_update",

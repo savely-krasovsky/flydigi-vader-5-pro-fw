@@ -1,6 +1,6 @@
 /* The battery level: the average it comes from, and the gap between the
  * voltages at which it rises and falls. */
-#include "driver/adc.h"
+#include "driver/cpu/br23/asm/adc_api.h"
 #include "power/battery.h"
 #include <assert.h>
 #include <stdio.h>
@@ -9,11 +9,14 @@ enum { SAMPLES = 64, LEVELS = 5, EMPTY_MV = 3000, FULL_MV = 4200 };
 
 static unsigned voltage, ripple;
 
-/* The ripple cancels out over a window. */
-uint32_t adc_battery_mv(void)
+/* Keep the requested window average even for millivolts between ADC steps. */
+uint32_t adc_get_voltage(uint32_t channel)
 {
-    static unsigned call;
-    return ++call % 2 ? voltage + ripple : voltage - ripple;
+    static unsigned call, remainder;
+    assert(channel == AD_CH_VBAT);
+    unsigned mv = (++call % 2 ? voltage + ripple : voltage - ripple) + remainder;
+    remainder = mv % 4;
+    return mv / 4;
 }
 
 static uint8_t level_at(unsigned mv)

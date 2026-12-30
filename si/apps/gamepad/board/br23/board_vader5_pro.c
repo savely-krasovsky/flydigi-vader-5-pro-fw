@@ -1,7 +1,7 @@
 #include "board_config.h"
 #include "power.h"
 #include "user_cfg.h"
-#include "driver/adc.h"
+#include "driver/cpu/br23/asm/adc_api.h"
 #include "driver/boot.h"
 #include "driver/cpu/br23/asm/charge.h"
 #include "driver/device.h"
@@ -22,7 +22,7 @@ void board_init(void)
     gpio_start();
     power_start(&board_power);
     board_power_setup();
-    adc_start();
+    adc_init();
     user_config_load();
     devices_start();
 
