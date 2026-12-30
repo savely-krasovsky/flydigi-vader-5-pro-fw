@@ -3,6 +3,6 @@
 
 #include "profile/report.h"
 
-void mapping_controls(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay);
+void mapping_controls(Mapper *mapper, const Mapping *mapping, const FlashplayState *flashplay);
 
 #endif

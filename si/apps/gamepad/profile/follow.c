@@ -34,7 +34,7 @@ static int ease_limit(unsigned ticks)
     return ticks < 3 ? 4 : INT8_MAX;
 }
 
-static int follow_divisor(Mapper *mapper, const MappingState *state)
+static int follow_divisor(const Mapper *mapper, const MappingState *state)
 {
     int8_t modifier = (int8_t)state->modifier;
     if (modifier < 0)
@@ -50,7 +50,7 @@ static uint16_t midpoint(int16_t a, int16_t b)
     return (a + b) / 2;
 }
 
-void track_follow(Mapper *mapper, Mapping *mapping, uint8_t index, unsigned axis)
+void track_follow(Mapper *mapper, const Mapping *mapping, uint8_t index, unsigned axis)
 {
     const AxisBinding *binding = &mapping->axes[axis];
     MappingState *state = &mapper->state;

@@ -3,6 +3,6 @@
 
 #include "profile/mapping.h"
 
-void mapping_press(Mapper *mapper, Mapping *mapping, int source);
+void mapping_press(Mapper *mapper, const Mapping *mapping, int source);
 
 #endif

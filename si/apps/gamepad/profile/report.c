@@ -47,7 +47,7 @@ void flashplay_send(FlashplayState *flashplay, const uint8_t *data, unsigned len
     att_notify_input(data, length);
 }
 
-void flashplay_send_direct(Mapper *mapper, FlashplayState *flashplay)
+void flashplay_send_direct(const Mapper *mapper, FlashplayState *flashplay)
 {
     const FlashplayInput *input = &flashplay->input;
     /* Buttons belong to the sample preceding the two ROM copies.
@@ -103,7 +103,7 @@ static uint8_t release_contacts(Mapper *mapper, TouchReport *report)
     return count;
 }
 
-void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay,
+void flashplay_output(Mapper *mapper, const Mapping *mapping, FlashplayState *flashplay,
                       TouchReport *report)
 {
     MappingState *state = &mapper->state;
@@ -145,8 +145,8 @@ void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashpla
     }
 }
 
-void flashplay_status(Mapper *mapper, FlashplayState *flashplay, const uint8_t *id, uint8_t level,
-                      uint8_t major, uint8_t minor)
+void flashplay_status(const Mapper *mapper, FlashplayState *flashplay, const uint8_t *id,
+                      uint8_t level, uint8_t major, uint8_t minor)
 {
     uint8_t reply[] = {FLASHPLAY_SET_MODE,
                        FLASHPLAY_STATUS,

@@ -15,7 +15,7 @@ enum {
 /* A threshold crossing is visible before the age check. A held
  * trigger can then assert the gate again even if another sample
  * cleared it in between. */
-static inline uint8_t trigger_state(Mapper *mapper, MotionTrack *track, uint8_t axis)
+static inline uint8_t trigger_state(const Mapper *mapper, MotionTrack *track, uint8_t axis)
 {
     const MappingState *state = &mapper->state;
     volatile uint8_t *gate = &track->engaged;
@@ -44,8 +44,8 @@ static inline uint8_t trigger_state(Mapper *mapper, MotionTrack *track, uint8_t 
 }
 
 /* Take the stick's position for a contact whose button is held. */
-static void hold_position(Mapper *mapper, Mapping *mapping, MotionTrack *track, unsigned invert,
-                          uint8_t axis)
+static void hold_position(const Mapper *mapper, const Mapping *mapping, MotionTrack *track,
+                          unsigned invert, uint8_t axis)
 {
     const MappingState *state = &mapper->state;
     uint8_t triggered = trigger_state(mapper, track, axis);
@@ -77,7 +77,8 @@ static void smooth(MotionTrack *track, int8_t *x, int8_t *y, int8_t level)
     track->dy = (int16_t)*y;
 }
 
-void track_trigger(Mapper *mapper, Mapping *mapping, uint8_t index, unsigned invert, uint8_t axis)
+void track_trigger(Mapper *mapper, const Mapping *mapping, uint8_t index, unsigned invert,
+                   uint8_t axis)
 {
     const MappingState *state = &mapper->state;
     MotionTrack *track = &mapper->tracks[index];

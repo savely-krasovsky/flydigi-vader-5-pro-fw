@@ -2,7 +2,7 @@
 #include "profile/mapping.h"
 #include <stdbool.h>
 
-unsigned track_available(Mapper *mapper)
+unsigned track_available(const Mapper *mapper)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper->tracks[i];
@@ -46,7 +46,7 @@ uint8_t track_clamp(Mapper *mapper, unsigned index)
     return clipped;
 }
 
-void track_load_step(Mapper *mapper, Mapping *mapping, uint8_t index, int8_t step)
+void track_load_step(Mapper *mapper, const Mapping *mapping, uint8_t index, int8_t step)
 {
     if ((uint8_t)step >= STEP_COUNT) {
         track_release(mapper, index);

@@ -26,7 +26,7 @@ static void replace(Mapper *mapper, const ButtonBinding *binding)
     }
 }
 
-static void start_sequence(Mapper *mapper, Mapping *mapping, unsigned row)
+static void start_sequence(Mapper *mapper, const Mapping *mapping, unsigned row)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper->tracks[i];
@@ -77,7 +77,7 @@ static void lock_center(Mapper *mapper)
     track->delay = 0;
 }
 
-static void drag(Mapper *mapper, Mapping *mapping, unsigned row, int source)
+static void drag(Mapper *mapper, const Mapping *mapping, unsigned row, int source)
 {
     /* The first ticks of a drag are slowed down and cover next to nothing. */
     enum { SLOW_TICKS = 3, SHORTEST = 5 };
@@ -132,7 +132,7 @@ static bool release_holds(Mapper *mapper)
     return released;
 }
 
-static void toggle_center(Mapper *mapper, Mapping *mapping, unsigned row,
+static void toggle_center(Mapper *mapper, const Mapping *mapping, unsigned row,
                           const MotionBinding *motion)
 {
     MappingState *state = &mapper->state;
@@ -148,7 +148,7 @@ static void toggle_center(Mapper *mapper, Mapping *mapping, unsigned row,
     }
 }
 
-static void motion_action(Mapper *mapper, Mapping *mapping, unsigned row, int source)
+static void motion_action(Mapper *mapper, const Mapping *mapping, unsigned row, int source)
 {
     MappingState *state = &mapper->state;
     const MotionBinding *motion = &mapping->motion[row];
@@ -190,7 +190,7 @@ static void motion_action(Mapper *mapper, Mapping *mapping, unsigned row, int so
 }
 
 /* The press waits while a stick owns a contact that has to be lifted first. */
-static bool start_delayed(Mapper *mapper, Mapping *mapping, unsigned row)
+static bool start_delayed(Mapper *mapper, const Mapping *mapping, unsigned row)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
         if (TRACK_REPLACEABLE(mapper->tracks[i].type)) {
@@ -202,7 +202,7 @@ static bool start_delayed(Mapper *mapper, Mapping *mapping, unsigned row)
 }
 
 /* False ends the search for other bindings of the button. */
-static bool button_action(Mapper *mapper, Mapping *mapping, unsigned row,
+static bool button_action(Mapper *mapper, const Mapping *mapping, unsigned row,
                           const ButtonBinding *binding)
 {
     switch ((int8_t)binding->type) {
@@ -233,7 +233,7 @@ static bool button_action(Mapper *mapper, Mapping *mapping, unsigned row,
 
 /* Multiple entries can bind to the same edge. A matching disabled row
  * stops both scans, including the remaining motion bindings. */
-void mapping_press(Mapper *mapper, Mapping *mapping, int source)
+void mapping_press(Mapper *mapper, const Mapping *mapping, int source)
 {
     for (unsigned row = 0; row < BUTTON_BINDINGS; row++) {
         const ButtonBinding *binding = &mapping->buttons[row];

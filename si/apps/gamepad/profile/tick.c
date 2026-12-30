@@ -20,7 +20,7 @@ enum {
     DRAG_SCALE = 128
 };
 
-static bool pressed(Mapper *mapper, const MotionTrack *track)
+static bool pressed(const Mapper *mapper, const MotionTrack *track)
 {
     return mapping_active(mapper, (int8_t)track->source);
 }
@@ -175,7 +175,7 @@ static void drag(MotionTrack *track)
     track_advance(track);
 }
 
-static bool direct(Mapper *mapper, MotionTrack *track)
+static bool direct(const Mapper *mapper, MotionTrack *track)
 {
     if (!pressed(mapper, track))
         return false;
@@ -199,7 +199,7 @@ static bool tap(Mapper *mapper, MotionTrack *track)
 }
 
 /* The first ticks nudge the contact, so that it does not stand still. */
-static bool replace(Mapper *mapper, MotionTrack *track)
+static bool replace(const Mapper *mapper, MotionTrack *track)
 {
     if (!pressed(mapper, track))
         return false;
@@ -264,7 +264,7 @@ static bool motion(Mapper *mapper, MotionTrack *track, unsigned index)
     return true;
 }
 
-static void axis_switch(Mapper *mapper, Mapping *mapping, MotionTrack *track, unsigned index)
+static void axis_switch(Mapper *mapper, const Mapping *mapping, MotionTrack *track, unsigned index)
 {
     /* The first positive right-stick sample latches that stick
      * for the rest of this contact, even while activation waits. */
@@ -274,7 +274,7 @@ static void axis_switch(Mapper *mapper, Mapping *mapping, MotionTrack *track, un
                   track->triggered ? STICK_RIGHT : STICK_LEFT);
 }
 
-static bool repeat(Mapper *mapper, MotionTrack *track)
+static bool repeat(const Mapper *mapper, MotionTrack *track)
 {
     if (!pressed(mapper, track))
         return false;
@@ -317,7 +317,7 @@ static bool center_held(Mapper *mapper, MotionTrack *track, unsigned index)
     return true;
 }
 
-static bool move(Mapper *mapper, Mapping *mapping, MotionTrack *track, unsigned index)
+static bool move(Mapper *mapper, const Mapping *mapping, MotionTrack *track, unsigned index)
 {
     /* A rebind during the source check takes effect at the next dispatch. */
     int8_t type = (int8_t)track->type;
@@ -393,7 +393,7 @@ static bool move(Mapper *mapper, Mapping *mapping, MotionTrack *track, unsigned 
     }
 }
 
-void mapping_tick(Mapper *mapper, Mapping *mapping)
+void mapping_tick(Mapper *mapper, const Mapping *mapping)
 {
     MappingState *state = &mapper->state;
     for (unsigned i = 0; i < TRACK_COUNT; i++)

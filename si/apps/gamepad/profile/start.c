@@ -6,7 +6,7 @@ enum { JITTER_DIVISOR = 8 };
 
 /* A released contact still belongs to the next report. Keep the slot
  * reserved until the report producer clears its release flag. */
-void track_start_button(Mapper *mapper, Mapping *mapping, uint8_t binding, uint8_t delay)
+void track_start_button(Mapper *mapper, const Mapping *mapping, uint8_t binding, uint8_t delay)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; ++i) {
         MotionTrack *track = &mapper->tracks[i];
@@ -31,7 +31,7 @@ void track_start_button(Mapper *mapper, Mapping *mapping, uint8_t binding, uint8
     }
 }
 
-uint8_t track_start_motion(Mapper *mapper, Mapping *mapping, uint8_t binding, uint8_t delay)
+uint8_t track_start_motion(Mapper *mapper, const Mapping *mapping, uint8_t binding, uint8_t delay)
 {
     unsigned i;
     for (i = 0; i < TRACK_COUNT; ++i) {
@@ -66,7 +66,7 @@ uint8_t track_start_motion(Mapper *mapper, Mapping *mapping, uint8_t binding, ui
     return i;
 }
 
-void track_start_axis(Mapper *mapper, Mapping *mapping, uint8_t source)
+void track_start_axis(Mapper *mapper, const Mapping *mapping, uint8_t source)
 {
     unsigned axis = (uint8_t)(source - AXIS_SOURCE);
     if (axis >= AXIS_BINDINGS)

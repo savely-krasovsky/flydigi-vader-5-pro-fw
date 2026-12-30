@@ -33,7 +33,7 @@ static int16_t gyro_delta(int16_t rate, uint8_t gain)
     return (int16_t)scaled_gyro(rate, gain);
 }
 
-static inline void curved_stick(Mapper *mapper, int16_t *dx, int16_t *dy, unsigned axis,
+static inline void curved_stick(const Mapper *mapper, int16_t *dx, int16_t *dy, unsigned axis,
                                 int8_t activity)
 {
     const MappingState *state = &mapper->state;
@@ -43,8 +43,8 @@ static inline void curved_stick(Mapper *mapper, int16_t *dx, int16_t *dy, unsign
 }
 
 /* The stick is sampled before the curve. Its gains can change during the call. */
-static inline void axis_movement(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *dy,
-                                 unsigned axis, int8_t activity)
+static inline void axis_movement(const Mapper *mapper, const Mapping *mapping, int16_t *dx,
+                                 int16_t *dy, unsigned axis, int8_t activity)
 {
     curved_stick(mapper, dx, dy, axis, activity);
     const AxisBinding *binding = &mapping->axes[axis];
@@ -52,7 +52,8 @@ static inline void axis_movement(Mapper *mapper, Mapping *mapping, int16_t *dx, 
     *dy = stick_delta(*dy, binding->scale_y);
 }
 
-static inline bool read_stick(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *dy, bool held)
+static inline bool read_stick(const Mapper *mapper, const Mapping *mapping, int16_t *dx,
+                              int16_t *dy, bool held)
 {
     const MappingState *state = &mapper->state;
     const AxisBinding *right = &mapping->axes[STICK_RIGHT];
@@ -82,8 +83,8 @@ static inline void store_curve_y(volatile int16_t *dy, int16_t y)
     *dy = y;
 }
 
-static void held_motion(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *dy, Movement gyro,
-                        const MotionTrack *track)
+static void held_motion(const Mapper *mapper, const Mapping *mapping, int16_t *dx, int16_t *dy,
+                        Movement gyro, const MotionTrack *track)
 {
     if (read_stick(mapper, mapping, dx, dy, true)) {
         *dx = stick_delta(*dx, (uint8_t)track->curve_x);
@@ -96,8 +97,8 @@ static void held_motion(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *
     *dy = (int16_t)(*dy + gyro_delta(gyro.y, track->scale_y));
 }
 
-static inline void profile_stick(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *dy,
-                                 const MotionBinding *binding)
+static inline void profile_stick(const Mapper *mapper, const Mapping *mapping, int16_t *dx,
+                                 int16_t *dy, const MotionBinding *binding)
 {
     if (read_stick(mapper, mapping, dx, dy, false)) {
         *dx = stick_delta(*dx, binding->curve_x);
@@ -108,8 +109,8 @@ static inline void profile_stick(Mapper *mapper, Mapping *mapping, int16_t *dx, 
     }
 }
 
-static inline void bound_motion(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *dy,
-                                int16_t rate, const MotionBinding *binding)
+static inline void bound_motion(const Mapper *mapper, const Mapping *mapping, int16_t *dx,
+                                int16_t *dy, int16_t rate, const MotionBinding *binding)
 {
     /* A priority binding adds its curve bytes as offsets. An ordinary
      * binding uses them as gains on the selected stick. */
@@ -129,7 +130,7 @@ static inline void bound_motion(Mapper *mapper, Mapping *mapping, int16_t *dx, i
     *dx = (int16_t)(*dx + scaled_gyro(rate, binding->scale_x));
 }
 
-static const MotionBinding *select_motion(Mapper *mapper, Mapping *mapping, int16_t *dx,
+static const MotionBinding *select_motion(const Mapper *mapper, const Mapping *mapping, int16_t *dx,
                                           int16_t *dy, int16_t rate)
 {
     const MappingState *state = &mapper->state;
@@ -158,7 +159,7 @@ static const MotionBinding *select_motion(Mapper *mapper, Mapping *mapping, int1
     return NULL;
 }
 
-static bool stick_suppressed(Mapper *mapper, bool active)
+static bool stick_suppressed(const Mapper *mapper, bool active)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper->tracks[i];
@@ -193,7 +194,7 @@ static unsigned open_motion(Mapper *mapper, unsigned x, unsigned y)
 }
 
 /* Returns the ticks left of a held motion. */
-static uint8_t hold_motion(Mapper *mapper, Mapping *mapping, int16_t *dx, int16_t *dy,
+static uint8_t hold_motion(Mapper *mapper, const Mapping *mapping, int16_t *dx, int16_t *dy,
                            Movement gyro)
 {
     MappingState *state = &mapper->state;
@@ -222,7 +223,7 @@ typedef struct {
     Movement movement;
 } Motion;
 
-static void move_stick(Mapper *mapper, Mapping *mapping, Motion *motion, unsigned axis)
+static void move_stick(const Mapper *mapper, const Mapping *mapping, Motion *motion, unsigned axis)
 {
     const MappingState *state = &mapper->state;
     if (mapping->axes[axis].type != MAP_MOTION || state->activity[axis] <= 0)
@@ -237,7 +238,7 @@ static void move_stick(Mapper *mapper, Mapping *mapping, Motion *motion, unsigne
 }
 
 /* What the bindings and sticks make of a sample. */
-static Motion read_motion(Mapper *mapper, Mapping *mapping, Movement gyro)
+static Motion read_motion(const Mapper *mapper, const Mapping *mapping, Movement gyro)
 {
     int16_t dx = 0, dy = 0;
     Motion motion = {.active = false};
@@ -270,7 +271,7 @@ static void finish_held(Mapper *mapper, uint8_t cooldown, int16_t dx, int16_t dy
     state->motion_dy = dy;
 }
 
-void mapping_motion(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay)
+void mapping_motion(Mapper *mapper, const Mapping *mapping, const FlashplayState *flashplay)
 {
     MappingState *state = &mapper->state;
     /* Read both axes before publishing either one. The movement uses

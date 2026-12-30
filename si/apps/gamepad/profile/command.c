@@ -63,7 +63,7 @@ static uint8_t checksum(const uint8_t *data, unsigned length)
     return sum;
 }
 
-static inline void report_status(Mapper *mapper, FlashplayState *flashplay)
+static inline void report_status(const Mapper *mapper, FlashplayState *flashplay)
 {
     uint8_t level = sample_battery();
     uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
@@ -165,8 +165,8 @@ static void upload(Mapping *mapping, unsigned offset, const uint8_t *data)
     }
 }
 
-static void send_profile(Mapping *mapping, FlashplayState *flashplay, const ProfileBlock *block,
-                         unsigned offset)
+static void send_profile(const Mapping *mapping, FlashplayState *flashplay,
+                         const ProfileBlock *block, unsigned offset)
 {
     FlashplayReply reply;
     reply[offsetof(ProfileBlock, command)] = PROFILE_DATA;

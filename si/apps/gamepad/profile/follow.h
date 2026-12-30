@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-void track_follow(Mapper *mapper, Mapping *mapping, uint8_t index, unsigned axis);
+void track_follow(Mapper *mapper, const Mapping *mapping, uint8_t index, unsigned axis);
 void track_ease(Mapper *mapper, uint8_t index, unsigned axis);
 
 #endif

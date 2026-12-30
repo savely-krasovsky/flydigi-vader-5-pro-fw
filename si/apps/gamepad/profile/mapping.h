@@ -234,8 +234,8 @@ typedef struct {
 void mapping_clear(Mapper *mapper, Mapping *mapping);
 void mapping_validate(Mapper *mapper, Mapping *mapping);
 /* The contact handlers compare this byte with the pressed code, 1. */
-uint8_t mapping_bank(Mapper *mapper, uint8_t source);
-uint8_t mapping_active(Mapper *mapper, int8_t source);
+uint8_t mapping_bank(const Mapper *mapper, uint8_t source);
+uint8_t mapping_active(const Mapper *mapper, int8_t source);
 
 void mapping_reset(Mapper *mapper, Mapping *mapping,
                    int (*random_bytes)(uint8_t *output, uint8_t length));

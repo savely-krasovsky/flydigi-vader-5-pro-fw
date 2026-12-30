@@ -66,11 +66,11 @@ typedef struct {
     volatile uint32_t feedback_buttons;
 } FlashplayState;
 
-void flashplay_status(Mapper *mapper, FlashplayState *flashplay, const uint8_t *id, uint8_t level,
-                      uint8_t major, uint8_t minor);
-void flashplay_output(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay,
+void flashplay_status(const Mapper *mapper, FlashplayState *flashplay, const uint8_t *id,
+                      uint8_t level, uint8_t major, uint8_t minor);
+void flashplay_output(Mapper *mapper, const Mapping *mapping, FlashplayState *flashplay,
                       TouchReport *report);
 void flashplay_send(FlashplayState *flashplay, const uint8_t *data, unsigned length);
-void flashplay_send_direct(Mapper *mapper, FlashplayState *flashplay);
+void flashplay_send_direct(const Mapper *mapper, FlashplayState *flashplay);
 
 #endif

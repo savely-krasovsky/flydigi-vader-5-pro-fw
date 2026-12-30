@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
-void track_trigger(Mapper *mapper, Mapping *mapping, uint8_t index, unsigned invert, uint8_t axis);
+void track_trigger(Mapper *mapper, const Mapping *mapping, uint8_t index, unsigned invert,
+                   uint8_t axis);
 
 #endif

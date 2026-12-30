@@ -58,7 +58,8 @@ static Position position(const MotionTrack *track, uint8_t orientation)
         }                                                                                          \
     } while (0)
 
-uint8_t flashplay_contacts(Mapper *mapper, Mapping *mapping, TouchReport *report, unsigned filter)
+uint8_t flashplay_contacts(Mapper *mapper, const Mapping *mapping, TouchReport *report,
+                           unsigned filter)
 {
     MappingState *state = &mapper->state;
     report->reserved = 0;

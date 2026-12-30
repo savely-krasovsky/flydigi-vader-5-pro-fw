@@ -36,7 +36,7 @@ static inline bool chord_released(Mapper *mapper, Chord *chord, uint8_t first_ho
     return true;
 }
 
-static inline uint32_t chord_buttons(Mapper *mapper, Mapping *mapping, uint32_t buttons,
+static inline uint32_t chord_buttons(Mapper *mapper, const Mapping *mapping, uint32_t buttons,
                                      uint8_t source, Chord *chord)
 {
     uint8_t first_key = chord->first;
@@ -95,7 +95,7 @@ static inline uint32_t chord_buttons(Mapper *mapper, Mapping *mapping, uint32_t 
     return buttons;
 }
 
-static inline void buttons_update(Mapper *mapper, Mapping *mapping, uint32_t buttons)
+static inline void buttons_update(Mapper *mapper, const Mapping *mapping, uint32_t buttons)
 {
     MappingState *state = &mapper->state;
     for (unsigned i = 0; i < BUTTON_SOURCES; i++) {
@@ -123,7 +123,7 @@ static inline void buttons_update(Mapper *mapper, Mapping *mapping, uint32_t but
     state->buttons = buttons;
 }
 
-static inline bool blocks_follow(Mapper *mapper, unsigned axis)
+static inline bool blocks_follow(const Mapper *mapper, unsigned axis)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &mapper->tracks[i];
@@ -147,7 +147,7 @@ static inline bool blocks_follow(Mapper *mapper, unsigned axis)
 
 /* Follow and ease both return true when the current hold must decay.
  * Starting or blocking a track updates the timer directly. */
-static inline bool follow_axis(Mapper *mapper, Mapping *mapping, unsigned axis)
+static inline bool follow_axis(Mapper *mapper, const Mapping *mapping, unsigned axis)
 {
     MappingState *state = &mapper->state;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
@@ -178,7 +178,7 @@ static inline bool follow_axis(Mapper *mapper, Mapping *mapping, unsigned axis)
     return true;
 }
 
-static inline uint8_t press_direction(Mapper *mapper, Mapping *mapping, uint8_t previous,
+static inline uint8_t press_direction(Mapper *mapper, const Mapping *mapping, uint8_t previous,
                                       unsigned bit)
 {
     uint8_t mask = 1u << bit;
@@ -187,7 +187,7 @@ static inline uint8_t press_direction(Mapper *mapper, Mapping *mapping, uint8_t 
     return mask;
 }
 
-static inline void direction_buttons(Mapper *mapper, Mapping *mapping, unsigned axis)
+static inline void direction_buttons(Mapper *mapper, const Mapping *mapping, unsigned axis)
 {
     const MappingState *state = &mapper->state;
     /* The right stick owns sources 64..67, the left 68..71. */
@@ -219,7 +219,7 @@ static inline void direction_buttons(Mapper *mapper, Mapping *mapping, unsigned 
     *last = mask;
 }
 
-static inline bool ease_right(Mapper *mapper, Mapping *mapping, uint8_t moving)
+static inline bool ease_right(Mapper *mapper, const Mapping *mapping, uint8_t moving)
 {
     /* A held stick and a running track independently inhibit the start.
      * Keep the previous activity byte until after scanning all tracks. */
@@ -239,7 +239,7 @@ static inline bool ease_right(Mapper *mapper, Mapping *mapping, uint8_t moving)
     return true;
 }
 
-void mapping_controls(Mapper *mapper, Mapping *mapping, FlashplayState *flashplay)
+void mapping_controls(Mapper *mapper, const Mapping *mapping, const FlashplayState *flashplay)
 {
     const FlashplayInput *input = &flashplay->input;
     MappingState *state = &mapper->state;

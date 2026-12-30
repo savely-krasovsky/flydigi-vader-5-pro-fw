@@ -29,14 +29,14 @@ void mapping_reset(Mapper *mapper, Mapping *mapping,
     mapping_index(mapper, mapping);
 }
 
-uint8_t mapping_bank(Mapper *mapper, uint8_t source)
+uint8_t mapping_bank(const Mapper *mapper, uint8_t source)
 {
     if (source >= BANK_WORDS * BANK_BITS)
         return false;
     return ((1u << source % BANK_BITS) & mapper->state.bank[source / BANK_BITS]) != 0;
 }
 
-uint8_t mapping_active(Mapper *mapper, int8_t source)
+uint8_t mapping_active(const Mapper *mapper, int8_t source)
 {
     /* The bank uses unsigned indices. Ordinary controls pass signed
      * source IDs and reserve negative values for unbound controls. */

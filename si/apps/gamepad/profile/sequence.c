@@ -3,7 +3,7 @@
 #include "profile/mapping.h"
 #include "profile/track.h"
 
-static void follow_stick(Mapper *mapper, MotionTrack *track, unsigned axis, bool reverse)
+static void follow_stick(const Mapper *mapper, MotionTrack *track, unsigned axis, bool reverse)
 {
     const MappingState *state = &mapper->state;
     int8_t x = state->x[axis], y = state->y[axis];
@@ -27,7 +27,7 @@ static void follow_stick(Mapper *mapper, MotionTrack *track, unsigned axis, bool
     track->y = track->target_y + y * track->scale_y / GAIN_DIVISOR;
 }
 
-void track_sequence(Mapper *mapper, Mapping *mapping, unsigned index, unsigned type)
+void track_sequence(Mapper *mapper, const Mapping *mapping, unsigned index, unsigned type)
 {
     MotionTrack *track = &mapper->tracks[index];
     if (mapping_active(mapper, (int8_t)track->cancel) == 1) {
