@@ -9,7 +9,7 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 | `make -j4 check` | All four images, and the link between the two Telink ones |
 | `make check TARGET=main` | One image: `main`, `controller`, `dongle` or `si` |
 | `make check TARGET=dongle T=update K=reply` | One test file of an image, and its tests by name |
-| `make -j16 diff` | The main MCU and the SI [against the factory images](#against-the-factory-image) |
+| `make -j16 diff` | [Main](#against-the-factory-image) and [SI](#the-si-companion) against their factory images |
 | `make -j4 lint` | clang-tidy, [Main](../main/README.md#layers) and [SI](../si/README.md#layers) layer checks, GCC's analyzer for Main |
 | `make format-check` | Formatting |
 

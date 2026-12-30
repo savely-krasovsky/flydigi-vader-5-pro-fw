@@ -16,9 +16,10 @@ make -j4 check TARGET=si
 make -j4 diff TARGET=si
 ```
 
-The tag `si-reconstruction-v1` reproduces the factory application byte for byte.
-[Current tests](../docs/testing.md#the-si-companion) compare behaviour against
-the application [rebuilt from that tag](tools/reference.sh). The original
+The current build links two [Soundbox 0.0.6 archives](../docs/building.md#si-and-the-br23-sdk).
+[The tests](../docs/testing.md#the-si-companion) compare its behaviour with
+the factory application [rebuilt byte for byte](tools/reference.sh) from
+`si-reconstruction-v1` using AC63 0.4.0. The original
 container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chip_V3605.ufw`
 (SHA-256 `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53`).
 

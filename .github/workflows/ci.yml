@@ -127,17 +127,12 @@ jobs:
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/crypto_toolbox_Ospeed.a
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/cpu.a
             /AC695N_soundbox_sdk_release_0.0.6/cbp_out/include_lib/liba/br23/system.a
-      - name: Reproduce SI with the Soundbox headers, ROM table and libraries
+      - name: Reproduce SI and test the driver patches with the same Soundbox kit
         if: matrix.part == 'si'
         run: |
-          make -j4 TARGET=si OUT=out/soundbox \
-            SDK_ROOT=work/soundbox/AC695N_soundbox_sdk_release_0.0.6/cbp_out
-          cmp out/si/si.bin out/soundbox/si/si.bin
-      - name: Compare SI with the patched Soundbox drivers against the factory image
-        if: matrix.part == 'si'
-        run: |
-          make -j4 -C si check-sdk-drivers diff-sdk-drivers OUT="$GITHUB_WORKSPACE/out/si" \
+          make -j4 -C si image check-sdk-drivers diff-sdk-drivers OUT="$GITHUB_WORKSPACE/out/soundbox/si" \
             SDK_ROOT="$GITHUB_WORKSPACE/work/soundbox/AC695N_soundbox_sdk_release_0.0.6/cbp_out"
+          cmp out/si/si.bin out/soundbox/si/si.bin
           changes=$(git -C work/soundbox status --porcelain)
           test -z "$changes"
 

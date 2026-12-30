@@ -60,7 +60,7 @@ catch instruction fetches from flash while the SFC is off.
 Link order sets the order of early initialization. The crystal settings
 must precede the event dispatcher and the SDFILE mount.
 [The layout tests](../si/tests/test_layout.py) check the linked tables.
-The [two Bluetooth archives](building.md#si-and-the-br23-sdk) need
+SI's [own `btstack.a` and `btctrler.a`](building.md#si-and-the-br23-sdk) need
 `--whole-archive` because some objects register TWS channels without
 exporting a symbol.
 

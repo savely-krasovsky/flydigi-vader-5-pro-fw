@@ -51,8 +51,9 @@ Relative paths start where Make runs.
 
 ```sh
 make -C si sdk
-tar xzf si/out/br23-sdk.tar.gz -C si/out
-make TARGET=si SDK_ROOT=si/out/br23-sdk
+kit=$(mktemp -d)
+tar xzf si/out/br23-sdk.tar.gz -C "$kit"
+make TARGET=si SDK_ROOT="$kit/br23-sdk"
 ```
 
 Make verifies the kit against `sdk.sha256`. Rebuild it as a unit.
@@ -118,12 +119,13 @@ It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
 emulator image. SPI2 must drive only PB10 because
 [M6 and Y use PB8 and PB9](../si/apps/gamepad/board/br23/io.c).
 
-To test the [Soundbox 0.0.6 patches](../si/compat/soundbox/series) together, point
-`SDK_ROOT` at the same release's `cbp_out`, with `btctrler.a`, `cpu.a` and `system.a`
-in `include_lib/liba/br23/`.
+To test the [Soundbox 0.0.6 patches](../si/compat/soundbox/series), use the
+release's `cbp_out` with `cpu.a` and `system.a` alongside the two BR23 archives.
+Include `image` in the same invocation so both builds use the release's
+headers, ROM table and libraries.
 
 ```sh
-make -j4 -C si check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out
+make -j4 -C si image check-sdk-drivers diff-sdk-drivers SDK_ROOT=/path/to/cbp_out OUT=out/soundbox
 ```
 
 The build checks and patches copies under `OUT/tests/soundbox`. It links the

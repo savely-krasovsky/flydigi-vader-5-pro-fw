@@ -30,8 +30,8 @@ trap 'rm -rf "$tmp"' EXIT
 git archive -o "$tmp/si.tar" "$tag" si
 tar -xf "$tmp/si.tar" -C "$tmp"
 # The tag downloads missing files and checks all five hashes. Seed its
-# directory with matching local copies so an SDK upgrade cannot replace
-# the reference inputs and an unchanged installation works offline.
+# directory with matching local copies. An installation that still has
+# the AC63 pair in br23/ can reproduce the reference offline.
 lib=$tmp/work/si/lib
 mkdir -p "$lib/micro-ecc"
 for part in br23/btctrler.a br23/crypto_toolbox_Osize.a \
