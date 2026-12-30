@@ -134,7 +134,7 @@ def sources(root, sdk, layers, app):
         for path in sorted((parent / tree).rglob("*.[chS]")):
             name = path.relative_to(parent).as_posix()
             if tree == "include_lib":
-                if name.startswith(("include_lib/jieli/", "include_lib/patched/")):
+                if name.startswith("include_lib/jieli/"):
                     continue
                 name = name.removeprefix("include_lib/")
                 public.add(name)

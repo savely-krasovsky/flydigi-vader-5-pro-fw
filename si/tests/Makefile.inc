@@ -168,9 +168,11 @@ check-package: $(OUT)/si.bin sdk
 	    vendor="$$kit/include_lib/liba/br23"; \
 	    set -- "$$vendor"/*.a; test "$$#" = 2; \
 	    for lib in $(VENDOR_LIBS); do cmp "$$lib" "$$vendor/$${lib##*/}"; done; \
-	    find "$$kit/include_lib" -path "$$kit/include_lib/jieli" -prune -o -name '*.h' -print | while read -r header; do \
-	        $(BOARD_CC) $(call sdk_headers,$$kit/include_lib,$$kit/include_lib/jieli,$$kit/include_lib/patched) -Wall -Wextra -Werror \
-	            -include "$$header" -x c -fsyntax-only /dev/null; \
+	    { (cd "$$kit/include_lib" && $(header_files) -print); \
+	      $(if $(PATCHED_SUMS),sed 's|^[0-9a-f]*  |jieli/|' "$(PATCHED_SUMS)";) \
+	    } | while read -r header; do \
+	        $(BOARD_CC) $(call sdk_headers,$$kit/include_lib,$$kit/include_lib/jieli) -Wall -Wextra -Werror \
+	            -include "$$kit/include_lib/$$header" -x c -fsyntax-only /dev/null; \
 	    done; \
 	    mkdir "$$root/old"; ln "$$kit"/liba/br23/bt*.a "$$root/old"; \
 	    touch "$$kit/include_lib/retired.h"; \
@@ -238,7 +240,7 @@ NATIVE_SDK := $(addprefix $(NATIVE)/test_,list smp)
 NATIVE_TEST_FILES := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
 NATIVE_APP := $(filter-out $(NATIVE_SDK),$(NATIVE_TEST_FILES))
 NATIVE_TESTS := $(NATIVE_APP) $(if $(PREBUILT),,$(NATIVE_SDK))
-$(NATIVE_APP): private HOST_INCLUDES := $(APP_INCLUDES) -iquote $(PATCHED_HEADERS)
+$(NATIVE_APP): private HOST_INCLUDES := $(APP_INCLUDES) -iquote $(or $(PATCHED_HEADERS),$(JIELI_HEADERS))
 $(NATIVE_SDK): private HOST_INCLUDES := -iquote $(PLATFORM)
 $(NATIVE)/test_axis: $(APP)/profile/axis.c
 $(NATIVE)/test_battery: $(APP)/power/battery.c | $(STAGED)

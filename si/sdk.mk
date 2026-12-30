@@ -149,7 +149,7 @@ sdk: $(SDK_LIBS) $(VENDOR_LIBS) $(ROM_SCRIPT) $(BOARD_ABI)
 	    (cd "$(PLATFORM)" && cp --parents -t "$$kit" linker/*.ld); \
 	    cp "$(ROM_SCRIPT)" "$$kit/linker/rom.ld"; \
 	    $(call copy_headers,$(JIELI_HEADERS),$$kit/include_lib/jieli); \
-	    $(call copy_headers,$(PATCHED_HEADERS),$$kit/include_lib/patched); \
+	    $(if $(PATCHED_HEADERS),$(call copy_headers,$(PATCHED_HEADERS),$$kit/include_lib/jieli);) \
 	    cp $(SDK_LIBS) "$$kit/liba/br23/"; \
 	    cp $(VENDOR_LIBS) "$$kit/include_lib/liba/br23/"; \
 	    (cd "$$kit" && $(sdk_checksums) > sdk.sha256); \
