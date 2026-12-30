@@ -2,7 +2,7 @@
 #include "cpu/br23/charger_state.h"
 #include "driver/p33.h"
 
-uint8_t charger_control = CHARGE_ENABLE | CHARGE_BANDGAP;
+volatile uint8_t charger_control = CHARGE_ENABLE | CHARGE_BANDGAP;
 
 /* Wake IRQs and timer callbacks share these register shadows. Reload the
  * updated byte for the transfer. Reading P33 itself would include live
