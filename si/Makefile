@@ -40,7 +40,8 @@ TARGET_FLAGS := -target pi32v2 -mcpu=r3
 PI32_HEADERS := -isystem $(realpath $(BIN)../include) \
     -fdebug-prefix-map=$(realpath $(BIN)../..)/=./work/toolchain/jieli-linux-toolchains-$(F5_JIELI_VERSION)/
 DEBUG_FLAGS := -g -Xclang -fdebug-compilation-dir -Xclang si -fdebug-prefix-map=$(abspath $(PLATFORM))/=sdk/
-DEBUG_FLAGS += -fdebug-prefix-map=$(JIELI_HEADERS)/=jieli/ $(if $(PATCHED_HEADERS),-fdebug-prefix-map=$(PATCHED_HEADERS)/=patched/)
+# The binary kit merges the staged and vendor headers in this directory.
+DEBUG_FLAGS += $(foreach dir,$(JIELI_HEADERS) $(PATCHED_HEADERS),-fdebug-prefix-map=$(dir)/=sdk/include_lib/jieli/)
 # Keep the same public include path for applications and the SDK itself.
 # Only the SDK compilation rule adds the directories with private headers.
 jieli_headers = -idirafter $(1) -idirafter $(1)/system -idirafter $(1)/system/generic \
