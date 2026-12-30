@@ -1,5 +1,5 @@
 #include "system/application.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/heap.h"
 #include "kernel/queue.h"
 #include "kernel/semaphore.h"
@@ -152,7 +152,7 @@ int start_app(struct intent *intent)
         return application_switch(intent);
     Semaphore *done = malloc(sizeof *done);
     if (!done)
-        p33_reset();
+        p33_soft_reset();
     semaphore_create(done, 0);
     int args[REQUEST_WORDS] = {
         [REQUEST_KIND] = APP_REQUEST,

@@ -1,4 +1,5 @@
 #include "driver/power.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "cpu/br23/power_state.h"
@@ -24,7 +25,7 @@ PowerState power;
 
 void power_reset(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }
 
 uint32_t power_timeout(ListHead *head)
@@ -239,7 +240,7 @@ void power_start(const PowerConfig *config)
 /* Wake acknowledgements remain callable while flash is suspended. */
 #pragma code_seg(".ram_code.power")
 
-void p33_reset(void)
+void p33_soft_reset(void)
 {
     P33_CON_SET(P3_PR_PWR, P33_FIELD(PMU_RESET), 1);
 }

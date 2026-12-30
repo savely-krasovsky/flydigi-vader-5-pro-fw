@@ -4,7 +4,7 @@
 #include "cpu/br23/flash_state.h"
 #include "cpu/br23/nor_spi.h"
 #include "driver/nor.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/mutex.h"
 #include <string.h>
 
@@ -49,7 +49,7 @@ unsigned flash_capacity_blocks(int exponent)
 
 void flash_reset(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }
 
 /* The last byte of the JEDEC id is the logarithm of the size in bytes. */

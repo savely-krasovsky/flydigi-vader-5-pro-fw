@@ -1,15 +1,8 @@
 #include "base/jieli.h"
-#include "driver/p33.h"
 #include "driver/spi.h"
 #include "kernel/fault.h"
 
 _Static_assert(SPI_MAX_IO_GROUP == 2, "Expected the two BR23 SPI groups");
-
-/* The older ASSERT macro also links the release-mode reset path. */
-void p33_soft_reset(void)
-{
-    p33_reset();
-}
 
 enum { SPI_ENABLE = 1u << 0 };
 

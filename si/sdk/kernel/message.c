@@ -1,5 +1,5 @@
 #include "kernel/message.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
 #include "kernel/mailbox.h"
@@ -48,7 +48,7 @@ KERNEL_RAM(core) void task_flush(void)
             MessageHeader header;
             take_message(queue, &header, words);
             if (remaining <= header.count)
-                p33_reset();
+                p33_soft_reset();
             remaining -= 1 + header.count;
             cancel_callback(words, header.type);
         }

@@ -1,6 +1,6 @@
 #include "usb/interface.h"
 #include "base/state.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "usb/descriptor.h"
 #include "usb/usb_state.h"
 #include <string.h>
@@ -25,7 +25,7 @@ unsigned usb_configuration(unsigned port, uint8_t *output)
     for (int i = 0; i < USB_INTERFACES && parts[i]; ++i) {
         unsigned size = parts[i](port, next, &interfaces);
         if (!size) {
-            p33_reset();
+            p33_soft_reset();
             return 0;
         }
         next += size;

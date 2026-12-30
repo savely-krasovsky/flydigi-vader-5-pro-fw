@@ -121,7 +121,7 @@ def test_vm(elf, app):
 
         machine.store(machine.call_stack - 80, b"?" * 80)
         machine.hook("norflash_ioctl", query)
-        machine.hook("p33_reset",
+        machine.hook("p33_soft_reset",
                      lambda *_, cpu=machine: cpu.events.append(("reset",)))
     pair.call("vm_start", result=True)
     require(pair.factory.events == [("partition", bytes(16)), ("reset",)]

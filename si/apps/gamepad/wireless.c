@@ -1,7 +1,7 @@
 #include "task_state.h"
 #include "btstack/host.h"
 #include "app_charge.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "link/mode.h"
 #include "bluetooth_events.h"
 #include "state/cable.h"
@@ -15,7 +15,7 @@
 
 static void pairing_reset(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }
 
 /* Both the standalone PAIR command and SELECT with a pairing action

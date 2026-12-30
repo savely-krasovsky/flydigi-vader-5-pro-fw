@@ -27,6 +27,6 @@ def test_rtc_bank(elf):
 def test_reset(elf):
     si = Board(elf=elf)
     si.p33.regs[0xA0] = 0xA5
-    si.call("p33_reset")
+    si.call("p33_soft_reset")
     assert si.events == [("reset",)]
     assert si.p33.regs[0xA0] == 0xB5

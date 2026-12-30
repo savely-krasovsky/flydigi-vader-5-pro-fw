@@ -68,7 +68,7 @@ class UsbIrq(UsbPort):
         super().__init__(**kwargs)
         self.next_address = None
         self.pending_address = None
-        self.hook("p33_reset", lambda *_: self.events.append("reset"))
+        self.hook("p33_soft_reset", lambda *_: self.events.append("reset"))
         self.hook("os_time_dly",
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook("bluetooth_disconnect",

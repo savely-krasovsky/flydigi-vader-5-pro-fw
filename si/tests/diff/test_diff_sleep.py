@@ -63,7 +63,7 @@ def failed_registration(pair):
             return 1
 
         cpu.hook("malloc", deny)
-        cpu.hook("p33_reset", reset)
+        cpu.hook("p33_soft_reset", reset)
         cpu.hook("sleep_timer_rearm",
                  lambda *_, cpu=cpu: cpu.events.append(("rearm", irq_state(cpu))))
 

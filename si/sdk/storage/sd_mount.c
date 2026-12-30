@@ -1,7 +1,7 @@
 #include "storage/sd_path.h"
 #include "storage/sd_mount.h"
 #include "driver/flash.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "storage/sdfile.h"
 #include <stddef.h>
 #include <string.h>
@@ -25,7 +25,7 @@ int sd_start(void)
         (const struct sdfile_file_head *)(map.mapped + sizeof *app);
     for (;; ++volume) {
         if (volume->index) {
-            p33_reset();
+            p33_soft_reset();
             return SDFILE_VM_NOT_FIND;
         }
         if (!sd_name_compare("vm", volume->name))

@@ -405,7 +405,7 @@ def test_faults(elf, app):
         ("pvPortMalloc", (960 * PAGE,), "page_map_fault"),
         ("stack_allocate", (481 * PAGE,), "allocation_fault"),
         ("stack_fault", (), "stack_fault"),
-        ("update_restart", (0,), "p33_reset"),
+        ("update_restart", (0,), "p33_soft_reset"),
     )
 
     def start(*windows):
@@ -518,7 +518,7 @@ def test_faults(elf, app):
         ops, = cpu.read(cpu.symbols["device_node_begin"] + field("DeviceNode.ops"), "I")
         init, = cpu.read(ops + field("DeviceOps.init"), "I")
         cpu.hook(init, lambda n, arg, *_, m=cpu: m.events.append((n, arg)) or -1)
-    check(pair, "devices_start", (), "p33_reset")
+    check(pair, "devices_start", (), "p33_soft_reset")
     for cpu in pair.both:
         node = cpu.symbols["device_node_begin"]
         config, = cpu.read(node + field("DeviceNode.config"), "I")
@@ -531,7 +531,7 @@ def test_faults(elf, app):
         cpu.hook("event_register", lambda *_: 1)
         cpu.hook("malloc",
                  lambda length, *_, m=cpu: m.events.append(length) or 0)
-    check(pair, "app_core_init", (), "p33_reset")
+    check(pair, "app_core_init", (), "p33_soft_reset")
     for cpu in pair.both:
         require(cpu.events == [size("Queue")], "Completion semaphore allocation")
 
@@ -608,7 +608,7 @@ def test_faults(elf, app):
                 "Enqueue message header")
         for cpu in pair.both:
             cpu.reset_at = stop
-        check(pair, "task_flush", (), "p33_reset")
+        check(pair, "task_flush", (), "p33_soft_reset")
         require(pair.factory.read(queue + field("Queue.count"), "I") == (0,),
                 "Partial record consumed")
         require(all(cpu.resets == stop for cpu in pair.both), "Reset count after partial record")

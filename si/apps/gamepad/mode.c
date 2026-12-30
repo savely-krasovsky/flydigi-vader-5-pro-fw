@@ -1,6 +1,6 @@
 #include "driver/boot.h"
 #include "app_charge.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "link/mode.h"
 #include "settings/settings.h"
 #include "state/connection_policy.h"
@@ -41,5 +41,5 @@ void mode_select(Group group, Action action)
 
 void mode_reset(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }

@@ -94,7 +94,7 @@ class Bluetooth(Host):
 
     def launch(self):
         self.start_stacks()
-        self.hook("p33_reset", lambda *_: self.event("reset"))
+        self.hook("p33_soft_reset", lambda *_: self.event("reset"))
         self.hook("usb_disable", self.detach)
 
         def send(*args):

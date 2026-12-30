@@ -1,5 +1,5 @@
 #include "kernel/task_config.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/context.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
@@ -41,7 +41,7 @@ KERNEL_RAM(core) const char *task_current_name(void)
 
 static void task_launch_failed(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }
 
 void task_launch(TaskEntry entry, const char *name)

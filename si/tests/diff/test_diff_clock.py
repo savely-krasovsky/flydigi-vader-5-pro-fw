@@ -109,7 +109,7 @@ def test_clock(elf, app):
         raise ChipReset
 
     for cpu in pair.both:
-        cpu.hook("p33_reset", reset)
+        cpu.hook("p33_soft_reset", reset)
         try:
             cpu.call("clock_plan", 192*MHZ, 0)
         except ChipReset:

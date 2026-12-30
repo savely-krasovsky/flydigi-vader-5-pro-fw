@@ -1,4 +1,4 @@
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "driver/usb.h"
 #include "usb/bus.h"
 #include "usb/config.h"
@@ -97,7 +97,7 @@ static void bus_events(UsbDevice *device, unsigned events)
         usb_read_power(0);
         if (usb_bus_event(INTRUSB_RESET_BABBLE)) {
             usb_state.idle = 0;
-            p33_reset();
+            p33_soft_reset();
         }
         usb_state.idle = 0;
     }
@@ -105,7 +105,7 @@ static void bus_events(UsbDevice *device, unsigned events)
         usb_resume();
         usb_state.idle = 0;
         if (usb_bus_event(INTRUSB_RESUME))
-            p33_reset();
+            p33_soft_reset();
     }
     if (events & INTRUSB_SUSPEND) {
         usb_bus_event(INTRUSB_SUSPEND);

@@ -1,7 +1,7 @@
 #include "usb/standard.h"
 #include "usb/app_device.h"
 #include "usb/app_hid.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "driver/usb.h"
 #include "state/cable.h"
 #include "system/connection.h"
@@ -29,7 +29,7 @@ static inline void reset_mode(void)
     if (connection_state()->disconnect_pending)
         usb_release_radio();
     os_time_dly(1);
-    p33_reset();
+    p33_soft_reset();
 }
 
 static void set_configuration(void)

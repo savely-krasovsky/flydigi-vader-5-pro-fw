@@ -120,6 +120,7 @@ FACTORY_NAMES = {
     "p33_buf": "p33_transfer",
     "p33_or_1byte": "p33_or",
     "p33_rx_1byte": "p33_read",
+    "p33_soft_reset": "p33_reset",
     "p33_tx_1byte": "p33_write",
     "port_wkup_irq_fun": "bus_port_irq",
     "power_set_mode": "regulator_select",

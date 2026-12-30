@@ -111,7 +111,7 @@ def test_standard(elf, app):
     for cpu in pair.both:
         cpu.write(DEVICE + field("UsbDevice.buffer"), "I", WORK)
         cpu.write(controller("endpoints"), "I", STATE)
-        for symbol in ("p33_reset", "os_time_dly", "bluetooth_disconnect"):
+        for symbol in ("p33_soft_reset", "os_time_dly", "bluetooth_disconnect"):
             def observe(arg, *_, c=cpu, name=symbol):
                 c.events.append((name, arg if name == "os_time_dly" else None))
                 if name == "os_time_dly" and replacement is not None:
@@ -138,7 +138,7 @@ def test_standard(elf, app):
         request(0x80, 6, 0x100, length=length)
         reset = (length == 8 and mode != 18) or (length == 64 and pending)
         expected = ([("bluetooth_disconnect", None)] if connected else []) + [
-            ("os_time_dly", 1), ("p33_reset", None)]
+            ("os_time_dly", 1), ("p33_soft_reset", None)]
         require(pair.factory.events == (expected if reset else []), "USB mode detection")
 
     # The mode detection delay can yield to another EP0 SETUP. The string
@@ -202,7 +202,7 @@ def test_standard(elf, app):
 def test_config(elf, app):
     pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (DATA, 640)), Endpoint)
     for cpu in pair.both:
-        cpu.hook("p33_reset", lambda *_, c=cpu: c.events.append("reset"))
+        cpu.hook("p33_soft_reset", lambda *_, c=cpu: c.events.append("reset"))
 
     # Registration accepts one more slot than descriptor generation.
     # The first flash word changes on slot five and survives a table clear.

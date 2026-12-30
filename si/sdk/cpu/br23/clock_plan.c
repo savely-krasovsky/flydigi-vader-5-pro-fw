@@ -1,5 +1,6 @@
 #include "cpu/br23/clock_plan.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 
 const uint8_t system_voltage[CLOCK_PROFILES] = {SYSVDD_VOL_SEL_105V, SYSVDD_VOL_SEL_108V,
                                                 SYSVDD_VOL_SEL_114V, SYSVDD_VOL_SEL_120V};
@@ -96,7 +97,7 @@ void clock_plan(unsigned source, unsigned hz)
 {
     /* A zero request resets the chip through P33 before any division. */
     if (!hz)
-        p33_reset();
+        p33_soft_reset();
     const ClockLimits *limits = &clock_limits[clock_profile];
     source_divider = clock_divider(source, limits->source, MAX_SMALL_DIVIDER);
     source_rate = source / (source_divider + 1);

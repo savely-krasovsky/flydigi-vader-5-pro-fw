@@ -1,5 +1,6 @@
 #include "cpu/br23/sleep_clock.h"
 #include "driver/br23.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "cpu/br23/p33_bus.h"
 #include "cpu/br23/power_state.h"
 #include "cpu/br23/rc_state.h"
@@ -63,7 +64,7 @@ void rc_calibrate(void)
         return;
     unsigned period = rc_state.period;
     if (!period)
-        p33_reset();
+        p33_soft_reset();
     /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): the reset ends this */
     unsigned hz = ((uint64_t)RC_PERIODS << rc_state.source) * PLL_HZ / period;
     rc_state.frequency = hz;

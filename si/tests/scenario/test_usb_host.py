@@ -111,7 +111,7 @@ class Host(TimedInputLoop):
         self.resets = 0
         self.waits = []
         self.told = 0
-        self.hook("p33_reset", self.reset)
+        self.hook("p33_soft_reset", self.reset)
 
     def guard(self):
         """Before a request that may restart the chip. No tick follows it.

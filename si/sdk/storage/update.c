@@ -1,5 +1,5 @@
 #include "storage/update.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/heap.h"
 #include "kernel/task_config.h"
 #include "kernel/task_timer.h"
@@ -69,7 +69,7 @@ int update_ack(int error)
 void update_restart(void *argument)
 {
     (void)argument;
-    p33_reset();
+    p33_soft_reset();
 }
 
 int update_complete(int error)

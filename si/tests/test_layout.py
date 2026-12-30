@@ -227,7 +227,7 @@ def test_ram_code_stays_in_ram(elf):
         ram = {name for start, length, name in functions
                if base <= start and start + length <= base + len(data)}
         pmu = {"p33_buf", "p33_and_1byte", "p33_or_1byte", "p33_rx_1byte", "p33_tx_1byte",
-               "P33_CON_SET", "p33_reset", "local_irq_disable", "local_irq_enable"}
+               "P33_CON_SET", "p33_soft_reset", "local_irq_disable", "local_irq_enable"}
         assert pmu <= ram
         callers = set()
         for record in elf.get_section_by_name(".rela.ram_code").iter_relocations():

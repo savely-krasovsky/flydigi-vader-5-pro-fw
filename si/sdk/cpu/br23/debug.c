@@ -1,6 +1,6 @@
 #include "cpu/br23/debug.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include <string.h>
 
 /* BR23 locks the debug registers on each write of the same key.
@@ -77,7 +77,7 @@ enum {
  * board resets immediately, without a diagnostic console. */
 void fault_reset(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }
 
 static void enable_traps(void)

@@ -45,7 +45,7 @@ def test_p33(elf, app):
         for width in range(1, 9):
             for shift in range(9 - width):
                 pair.call("P33_CON_SET", addr, shift, width, 0xB3)
-        pair.call("p33_reset")
+        pair.call("p33_soft_reset")
         pair.call("power_reset")
         pair.call("wdt_clear")
     for level in range(256):
@@ -64,7 +64,7 @@ def test_p33(elf, app):
 
 
 def test_regulator(elf, app):
-    # Observe the DCDC reset request on the wire. As for p33_reset above,
+    # Observe the DCDC reset request on the wire. As for p33_soft_reset above,
     # let the CPU finish the register sequence in the model.
     pair = PowerPair(elf, app)
     pmu = 0x1E3E00

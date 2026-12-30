@@ -1,7 +1,7 @@
 #include "system/event_registry.h"
 #include "base/list.h"
 #include "base/system_config.h"
-#include "driver/p33.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/heap.h"
 #include "kernel/task_config.h"
 #include "system/event.h"
@@ -52,5 +52,5 @@ early_initcall(event_start);
 
 void event_abort(void)
 {
-    p33_reset();
+    p33_soft_reset();
 }
