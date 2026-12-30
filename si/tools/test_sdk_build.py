@@ -491,6 +491,37 @@ def check_driver_sources(si, env, source, original):
     assert result.returncode and b"cpu/driver.c: FAILED" in result.stdout, result
 
 
+def check_task_archive(root, env):
+    # Both probes must read the requested SDK even after an in-place
+    # upgrade with old file dates. Only build their extraction rule.
+    ar = Path(env["PI32_CLANG"]).with_name("ar")
+    kit, out = root / "Task SDK", root / "tasks-out"
+    sdk = os.path.relpath(kit, ROOT / "si")
+    target = out / "tests/sdk-tasks/tasks.o"
+
+    def extract(goal):
+        return subprocess.run(["make", "-s", f"PLATFORM={PLATFORM}", f"OUT={out}",
+                               f"SDK_ROOT={sdk}", f"MAKECMDGOALS={goal}", str(target)],
+                              cwd=ROOT / "si", env=env, capture_output=True, text=True)
+
+    legacy = kit / "include_lib/liba/br23/system.a"
+    current = kit / "cpu/br23/liba/system.a"
+    for archive, member, goal in ((legacy, "tasks.o", "check-sdk-tasks"),
+                                  (current, "tasks.c.o", "diff-sdk-tasks")):
+        archive.parent.mkdir(parents=True)
+        obj = root / member
+        obj.write_text(member)
+        subprocess.run([ar, "rcs", archive, obj], env=env, check=True)
+        os.utime(archive, (1, 1))
+        if archive == current:
+            result = extract(goal)
+            assert result.returncode and "Mixed BR23 archives" in result.stderr, result.stderr
+            legacy.unlink()
+        result = extract(goal)
+        assert result.returncode == 0, result.stderr
+        assert target.read_bytes() == obj.read_bytes()
+
+
 def check_board(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "BR23 SDK"
@@ -639,6 +670,7 @@ def main():
         env["SOUNDBOX"] = str(SOUNDBOX)
         check_vendor_headers(si.parent, env)
         check_vendor_inputs(si.parent, env)
+        check_task_archive(si.parent, env)
         check_board(env)
         check_app(env)
 

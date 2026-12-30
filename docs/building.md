@@ -81,9 +81,10 @@ Pass absolute paths in `F5_TOOLS` and `PYTHON` for custom installations.
 
 ### Trying another release
 
-Compare the board and application first, then the headers alone. Stop there
-for Earphone 0.2.1. The last command also tries the ROM map, controller
-routines and toolbox from [AC63](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354).
+Compare the board and application first, then the headers and scheduler
+separately. The last command also tries the ROM map, controller routines
+and toolbox from [AC63](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354).
+Skip that command for Earphone 0.2.1.
 The application uses the candidate's task and OS headers. The
 [kernel bindings](../si/sdk/soundbox.mk) keep the private FreeRTOS types
 that match Soundbox `queue.o`. The drivers keep their ADC, USB and user timer interfaces.
@@ -93,8 +94,15 @@ records and configuration IDs separately.
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
 make TARGET=si SDK_ROOT=/path/to/ac63 SDK_HEADERS_ONLY=1 OUT=out/headers
+make -C si check-sdk-tasks diff-sdk-tasks SDK_ROOT=/path/to/ac63
 make check diff TARGET=si SDK_ROOT=/path/to/ac63 OUT=out/candidate
 ```
+
+The two scheduler targets substitute only `tasks.o` or `tasks.c.o` from
+`system.a` in a separate image. `check-sdk-tasks` checks RAM placement, boot
+and communication with Main. `diff-sdk-tasks` compares the scheduler with
+[factory SI](architecture.md#si). Soundbox 0.0.6 passes the
+first target and fails the second, including on late wake.
 
 CI reproduces the default `si.bin` with the headers from AC63 0.4.0 and
 [2.4](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/0438c86a899f830f0682e946a131798eed3343b2).

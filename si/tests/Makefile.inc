@@ -106,23 +106,44 @@ check-sdk-spi-driver: $(SPI_PROBE)/si.elf $(SPI_PROBE)/si.bin $(SPI_PROBE)/si.la
 	SI_REFERENCE_ELF="$(REF_ELF)" SI_ELF=$< $(PYTEST) tests/diff/test_diff_bus.py tests/diff/test_diff_lighting.py
 
 ifeq ($(PREBUILT),)
-# Exercise the same OS calls and PI32v2 port with Soundbox's scheduler.
-# SI allows a late wake and a failed idle task allocation. Soundbox asserts on both.
+# Only the scheduler comes from the candidate SDK. Read it on every probe
+# because replacing system.a can preserve its modification time.
 TASK_PROBE := $(OUT)/tests/sdk-tasks
+TASK_KIT := $(if $(strip $(SDK_ROOT)),$(SDK_PATH),$(SOUNDBOX))
 TASK_PLATFORM := $(filter-out $(call sdk_objects,$(PLATFORM)/kernel/tasks.c),$(PLATFORM_MEMBERS))
-$(TASK_PROBE)/tasks.o: $(SB_LIB)/system.a $(STAGED)
+$(TASK_PROBE)/tasks.o: FORCE | $(STAGED)
 	@mkdir -p $(@D)
-	$(BIN)ar p $< $(@F) > $@
+	@set -eu; \
+	    lib="$(TASK_KIT)/include_lib/liba/br23/system.a"; \
+	    newer="$(TASK_KIT)/cpu/br23/liba/system.a"; \
+	    if test -f "$$newer"; then \
+	        test ! -f "$$lib" || { echo "Mixed BR23 archives: $$lib and $$newer" >&2; exit 1; }; \
+	        lib=$$newer; \
+	    fi; \
+	    member=$$($(BIN)ar t "$$lib" | awk '/^tasks(\.c)?\.o$$/'); \
+	    case "$$member" in tasks.o|tasks.c.o) ;; \
+	        *) echo "Expected one tasks.o or tasks.c.o in $$lib" >&2; exit 1;; esac; \
+	    $(BIN)ar p "$$lib" "$$member" > $@
 	@test -s $@
 $(TASK_PROBE)/si.elf: private PLATFORM_LIB := $(TASK_PLATFORM)
 $(TASK_PROBE)/si.elf: private BR23_SELECTED += $(TASK_PROBE)/tasks.o
 $(TASK_PROBE)/si.elf: $(APP_OBJECTS) $(filter-out $(PLATFORM_LIB),$(LINK_INPUTS)) $(TASK_PLATFORM) \
                       $(TASK_PROBE)/tasks.o tests/Makefile.inc
 	$(call link,$(APP_OBJECTS))
-.PHONY: check-sdk-tasks
-check-sdk-tasks: $(TASK_PROBE)/si.elf $(TASK_PROBE)/si.bin $(TASK_PROBE)/si.layout.json $(REF_LAYOUT) | $(EMU) main-elf
+TASK_IMAGE := $(addprefix $(TASK_PROBE)/,si.elf si.bin si.layout.json)
+TASK_RAM := tests/test_layout.py::test_ram_code_stays_in_ram
+.PHONY: check-sdk-tasks diff-sdk-tasks
+check-sdk-tasks: $(TASK_IMAGE) $(REF_LAYOUT) | $(EMU) main-elf
+	SI_ELF=$< $(PYTEST) tests/test_kernel.py::test_scheduler_ram $(TASK_RAM)
 	$(COMPARE) tests/image/test_boot.py tests/main/test_exchange.py::test_scheduled_exchange \
 	    tests/scenario/test_arm_switch.py tests/scenario/test_charger_home.py $(PARALLEL)
+
+# Soundbox 0.0.6 asserts on late wake and idle task allocation failure.
+# Keep those comparisons separate from the boot and exchange checks.
+TASK_SUITES := kernel tasks context idle
+diff-sdk-tasks: $(TASK_IMAGE) $(REF_LAYOUT) | $(EMU)
+	$(COMPARE) $(TASK_SUITES:%=tests/diff/test_diff_%.py) tests/diff/test_diff_startup.py $(PARALLEL)
+	SI_ELF=$< $(PYTEST) $(TASK_SUITES:%=tests/test_%.py) $(TASK_RAM) $(PARALLEL)
 endif
 
 # Exercise the task table, startup intent and REGISTER_APPLICATION. The idle

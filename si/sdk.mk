@@ -12,7 +12,7 @@ $(error SDK_HEADERS_ONLY=1 needs SDK_ROOT pointing to a JieLi release)
 endif
 endif
 SDK_PROBES := check-sdk-app check-sdk-board check-sdk-headers check-sdk-spi check-sdk-charge check-sdk-clock
-SDK_PROBES += check-sdk-spi-driver
+SDK_PROBES += check-sdk-spi-driver check-sdk-tasks diff-sdk-tasks
 ifneq ($(and $(strip $(SDK_ROOT)),$(filter-out $(SDK_PROBES),$(or $(MAKECMDGOALS),all))),)
 KIT := $(abspath $(SDK_ROOT))
 ifneq ($(words $(KIT)),1)
