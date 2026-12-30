@@ -22,7 +22,7 @@ SLEEP_TIMERS = Stage(0x2b0, "sleep_timer_start")
 BOARD_POWER = Stage(0x314, "board_power_setup")
 ADC_SETUP = Stage(0x372, "adc_init")
 CONFIGURATION = Stage(0x5be, "user_config_load")
-DEVICES = Stage(0x7a0, "devices_start")
+DEVICES = Stage(0x7a0, "devices_init")
 # Frame of app_core in the factory image.
 FRAME = 320
 

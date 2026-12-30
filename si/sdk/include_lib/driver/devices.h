@@ -16,7 +16,4 @@ _Static_assert(sizeof(struct device) == 20 && offsetof(struct device, ref) == 0 
                    offsetof(struct device, ops) == 8,
                "device handle");
 
-extern const struct dev_node device_node_begin[], device_node_end[];
-void devices_start(void);
-
 #endif

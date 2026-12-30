@@ -27,7 +27,7 @@ class PowerCycle(Usb, Records):
             require(self.read(POWER + offset, "I") == (self.symbols[name],), name)
 
     def enable_sleep(self):
-        self.call("devices_start", budget=30000)
+        self.call("devices_init", budget=30000)
         self.write(DEVICE, "B", 41)
         self.write(USB_IDLE, "I", 1)
         self.write(at("power", "overhead"), "4I", 20, 1, 129, 610)

@@ -518,7 +518,7 @@ def test_faults(elf, app):
         ops, = cpu.read(cpu.symbols["device_node_begin"] + field("DeviceNode.ops"), "I")
         init, = cpu.read(ops + field("DeviceOps.init"), "I")
         cpu.hook(init, lambda n, arg, *_, m=cpu: m.events.append((n, arg)) or -1)
-    check(pair, "devices_start", (), "p33_soft_reset")
+    check(pair, "devices_init", (), "p33_soft_reset")
     for cpu in pair.both:
         node = cpu.symbols["device_node_begin"]
         config, = cpu.read(node + field("DeviceNode.config"), "I")

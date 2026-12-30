@@ -37,7 +37,7 @@ void board_init(void)
     board_power_setup();
     adc_init();
     user_config_load();
-    devices_start();
+    devices_init();
 
     /* Both supply paths select LDO15, but the board still reads the charger. */
     (void)get_charge_online_flag();

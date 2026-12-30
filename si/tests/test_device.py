@@ -11,7 +11,7 @@ def test_registry(elf):
     assert si.read(ops + field("device_operations.init"), "I") == (si.symbols["charge_init"],)
     assert config == si.at(BOARD_CHARGER)
     si.prepare([1] * 20, 9)
-    si.call("devices_start", budget=30000)
+    assert si.call("devices_init", budget=30000) == 0
     assert si.read(ONLINE, "BB") == (1, 1)
 
 

@@ -88,6 +88,7 @@ FACTORY_NAMES = {
     "dev_open": "device_open",
     "device_node_begin": "devices",
     "device_node_end": "devices_end",
+    "devices_init": "devices_start",
     "exception_irq_handler": "fault_entry",
     "fclose": "file_close",
     "fget_attrs": "file_attributes",
