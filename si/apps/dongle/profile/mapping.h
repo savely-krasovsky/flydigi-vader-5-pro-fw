@@ -115,7 +115,8 @@ typedef struct {
 enum { KEEP_BUTTON = 0x80 };
 
 typedef struct {
-    uint8_t first, second, active;
+    uint8_t first, second;
+    volatile uint8_t active;
 } Chord;
 
 enum { AUXILIARY_BINDINGS = 3, BANK_BITS = 32, BANK_WORDS = 4 };
@@ -176,9 +177,11 @@ typedef struct {
     union {
         struct {
             uint16_t ticks;
-            uint8_t delay, engaged;
+            uint8_t delay;
+            volatile uint8_t engaged;
         };
-        struct {
+        /* Loading a step publishes activation and age as separate halfwords. */
+        volatile struct {
             uint16_t ticks, activation;
         } timing;
     };

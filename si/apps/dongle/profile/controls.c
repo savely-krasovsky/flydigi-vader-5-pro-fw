@@ -54,7 +54,7 @@ static inline uint32_t chord_buttons(Mapper *mapper, const Mapping *mapping, uin
      * counter or the latch according to the pass-through bits. */
     const volatile uint8_t *key = &mapper->hold_ticks[first];
     uint8_t first_hold = *key;
-    uint8_t active = ((const volatile Chord *)chord)->active;
+    uint8_t active = chord->active;
 
     /* Withhold both keys for the three-tick window unless one passes through. */
     if (!((first_key | second_key) & KEEP_BUTTON)) {
@@ -84,7 +84,7 @@ static inline uint32_t chord_buttons(Mapper *mapper, const Mapping *mapping, uin
             return buttons;
         chord->active = 1;
         mapping_press(mapper, mapping, source);
-        active = ((const volatile Chord *)chord)->active;
+        active = chord->active;
     }
     if (active == 1) {
         if (!(first_key & KEEP_BUTTON))
@@ -107,7 +107,7 @@ static inline void buttons_update(Mapper *mapper, const Mapping *mapping, uint32
     }
     unsigned source = BUTTON_SOURCES;
     for (size_t i = 0; i < sizeof mapper->chords / sizeof(Chord); i++)
-        buttons = chord_buttons(mapper, mapping, buttons, source++, (Chord *)&mapper->chords + i);
+        buttons = chord_buttons(mapper, mapping, buttons, source++, &mapper->chords[i]);
 
     for (unsigned key = 0; key < BUTTON_SOURCES; key++) {
         uint8_t source = key;
@@ -192,9 +192,9 @@ static inline void direction_buttons(Mapper *mapper, const Mapping *mapping, uns
     const MappingState *state = &mapper->state;
     /* The right stick owns sources 64..67, the left 68..71. */
     unsigned group = 1 - axis;
-    uint8_t *last = &mapper->axis_directions[group];
+    volatile uint8_t *last = &mapper->axis_directions[group];
     if (state->activity[axis] < DIRECTION_ACTIVITY) {
-        *(volatile uint8_t *)last = 0;
+        *last = 0;
         return;
     }
     uint8_t direction = axis_direction(state->filtered_x[axis], state->filtered_y[axis]);

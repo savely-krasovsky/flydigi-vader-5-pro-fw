@@ -18,8 +18,7 @@ enum {
 static inline uint8_t trigger_state(const Mapper *mapper, MotionTrack *track, uint8_t axis)
 {
     const MappingState *state = &mapper->state;
-    volatile uint8_t *gate = &track->engaged;
-    uint8_t triggered = *gate;
+    uint8_t triggered = track->engaged;
     if (triggered)
         return triggered;
     if (track->type == MAP_THRESHOLD && track->threshold) {
@@ -30,15 +29,15 @@ static inline uint8_t trigger_state(const Mapper *mapper, MotionTrack *track, ui
         /* A missed threshold leaves any intervening press intact. */
         if (state->magnitude[axis] > track->threshold) {
             triggered = 1;
-            *gate = 1;
+            track->engaged = 1;
         }
         if (track->ticks > THRESHOLD_TICKS) {
             triggered = 1;
-            *gate = 1;
+            track->engaged = 1;
         }
     } else if (state->activity[axis] > 0) {
         triggered = 1;
-        *gate = 1;
+        track->engaged = 1;
     }
     return triggered;
 }

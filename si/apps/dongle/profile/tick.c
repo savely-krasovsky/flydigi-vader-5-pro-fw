@@ -227,7 +227,7 @@ static void tap_on_release(Mapper *mapper, MotionTrack *track, unsigned index)
         track->active = 1;
         age = 0;
         /* Publish zero before counting the first released frame. */
-        ((volatile MotionTrack *)track)->ticks = age;
+        track->timing.ticks = age;
     } else {
         age = track->ticks;
         if (age >= RELEASE_TICKS) {

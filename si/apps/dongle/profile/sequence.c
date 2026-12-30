@@ -15,8 +15,7 @@ static void follow_stick(const Mapper *mapper, MotionTrack *track, unsigned axis
      * pending profile update. */
     const volatile int8_t *magnitudes = state->magnitude;
     int8_t magnitude = magnitudes[axis];
-    volatile MotionTrack *control = track;
-    if (!control->engaged && state->activity[axis] > 0)
+    if (!track->engaged && state->activity[axis] > 0)
         track->engaged = 1;
     if (track->engaged)
         axis_limit(track->ticks, magnitude, &x, &y);

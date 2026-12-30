@@ -67,9 +67,8 @@ void track_load_step(Mapper *mapper, const Mapping *mapping, uint8_t index, int8
     track->active = 0;
     /* Clear both activation bytes in one store before resetting the
      * age. A contact reader can observe the state between those writes. */
-    volatile MotionTrack *control = track;
-    control->timing.activation = 0;
-    control->timing.ticks = 0;
+    track->timing.activation = 0;
+    track->timing.ticks = 0;
 
     int32_t dx = 0;
     int32_t dy = 0;
