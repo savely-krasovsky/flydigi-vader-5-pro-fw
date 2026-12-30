@@ -69,6 +69,8 @@ and [H4 receiver and host task](../si/apps/dongle/btstack.c).
 Set `APP` relative to `si/` for a different path. Build the
 [monitor](../si/tests/link/minimal/) with
 `make -C si APP=tests/link/minimal OUT=out/minimal image`.
+Keep the [library settings](../si/tests/link/minimal/log_config/lib_system_config.c)
+in the application's `log_config/` directory so the SDK can read them during LTO.
 Each application provides `btif_table` (`{{0, 0}}` for no Bluetooth slots)
 and `const int vm_max_size_config` in bytes across both banks. Align each
 bank to a flash erase unit. SI sets `config_asser = 0` to reset on corrupt
