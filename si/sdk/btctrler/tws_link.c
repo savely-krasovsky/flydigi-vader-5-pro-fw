@@ -48,7 +48,13 @@ int tws_link_build(LmpConnection *connection, void *output, int option)
     state->supervision =
         classic_clock_elapsed(start, radio_native_clock()) / SUPERVISION_UNIT_SLOTS;
     memcpy(state->channels, link->channel_map, sizeof state->channels);
-    memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
+    /* Read each volatile halfword once for both bytes of the TWS state. */
+    const volatile uint16_t *words = link->frame->key;
+    for (unsigned i = 0; i < sizeof frame->key / sizeof *words; ++i) {
+        uint16_t word = words[i];
+        state->key[2 * i] = word;
+        state->key[2 * i + 1] = word >> 8;
+    }
     state->offset = 0;
     state->phase = 0;
     state->reserved = 0;
@@ -106,7 +112,7 @@ int tws_link_exchange(LmpConnection *connection, void *data, int length, void *r
     radio_frame_edr(link->frame, state->edr);
     uint8_t rx = state->rx_enabled, tx = state->tx_enabled;
     radio_frame_encryption(link->frame, rx, tx);
-    memcpy((void *)link->frame->key, state->key, sizeof state->key);
+    radio_frame_key(link->frame, state->key);
     int32_t now = (int32_t)radio_native_clock();
     int32_t elapsed = state->supervision * SUPERVISION_UNIT_SLOTS;
     if (now >= elapsed && classic_clock_ahead(now - elapsed, link->supervision_start))

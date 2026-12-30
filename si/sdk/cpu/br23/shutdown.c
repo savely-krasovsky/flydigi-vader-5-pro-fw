@@ -11,8 +11,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-/* All registers of the radio and audio analog blocks. */
-enum { WIRELESS_ANALOG_BYTES = 244 };
+_Static_assert(sizeof(JL_ANA_TypeDef) == 244, "BR23 analog register block");
 
 enum { MAX_OFF_ATTEMPTS = 100 };
 
@@ -35,7 +34,8 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
     for (;;) {
         JL_CLOCK->CLK_CON0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
         JL_CLOCK->CLK_CON0 &= ~CLOCK_MAIN_OSCILLATOR;
-        memset((void *)WIRELESS_ANALOG, 0, WIRELESS_ANALOG_BYTES);
+        /* The ROM clears the entire analog block on each power-off attempt. */
+        memset(JL_ANA, 0, sizeof *JL_ANA);
         JL_ADC->CON = 0;
         JL_ADC->CON = 0;
         JL_USB->CON0 = 0;

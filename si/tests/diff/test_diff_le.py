@@ -1119,8 +1119,13 @@ def radio_pair(elf, app, model=LePort, *, pair_type=RadioPair):
 
 def slot_pair(elf, app, model=LePort, *, pair_type=RadioPair):
     pair = radio_pair(elf, app, model, pair_type=pair_type)
+    instances = at("le_controller", "exchange.instances")
+    length = size("LeExchange.instances")
+    for cpu in pair.both:
+        cpu.store(instances, b"\xff" * length)
     pair.call("le_radio_start", budget=20000)
     for cpu in pair.both:
+        require(cpu.load(instances, length) == bytes(length), "LE instance table cleared")
         handlers = cpu.at("le_rx_irq"), cpu.at("le_event_irq")
         require(cpu.read(VECTORS+38*4, "II") == handlers, "LE vectors")
         require((cpu.regs[LE_BASE], cpu.regs[LE_END]) == (cpu.at(EXCHANGE), cpu.at(ACTIVE_SLOTS)),

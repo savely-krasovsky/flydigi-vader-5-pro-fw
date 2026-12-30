@@ -4,7 +4,6 @@
 #include "btctrler/le_slot.h"
 #include "btctrler/packet_pool.h"
 #include "driver/br23.h"
-#include <string.h>
 
 /* A blocked radio gets this instead of a number of free slots. */
 enum { HELD_SLOT = 0x55aa };
@@ -95,7 +94,8 @@ void le_radio_start(void)
     LeExchange *memory = &le_controller.exchange;
     BT_LE_BASE = (uintptr_t)memory;
     BT_LE_END = (uintptr_t)(memory + 1);
-    memset((void *)memory->instances, 0, sizeof memory->instances);
+    for (unsigned i = 0; i < LE_INSTANCES; ++i)
+        memory->instances[i] = 0;
     le_pools.rx = packet_pool_init(memory->receive_pool, sizeof memory->receive_pool);
     le_pools.tx = packet_pool_init(memory->transmit_pool, sizeof memory->transmit_pool);
     request_irq(IRQ_BLE_EVENT_IDX, IRQ_PRIORITY, le_event_irq, 0);

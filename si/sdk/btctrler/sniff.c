@@ -48,8 +48,7 @@ SniffConnection *sniff_open(LmpConnection *connection)
         }
         memset(connection->sniff, 0, sizeof *connection->sniff);
         connection->sniff->timer = slot_timer_allocate();
-        volatile uint8_t *mode_flags = &connection->link->mode_flags;
-        *mode_flags &= ~MODE_UNSNIFF_SENT;
+        connection->link->mode_flags &= ~MODE_UNSNIFF_SENT;
         if (primary_sniff)
             secondary_sniff = connection;
         else
