@@ -138,6 +138,10 @@ $(if $(filter main si,$(1)),diff-$(1): | $(call asked,build verify check,$(1)))
 endef
 $(foreach image,$(CHOSEN),$(eval $(call take_turns,$(image))))
 
+# These SI goals also stage and patch the Soundbox headers.
+lint-si: | $(filter compile-commands,$(GOALS))
+build-si verify-si check-si diff-si: | $(filter compile-commands,$(GOALS)) $(call asked,lint,si)
+
 build-main:
 	+$(MAIN_MAKE) all
 verify-main:
