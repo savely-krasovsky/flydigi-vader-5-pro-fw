@@ -1,5 +1,6 @@
 #include "kernel/sleep.h"
 #include "driver/power.h"
+#include "driver/cpu/br23/asm/wdt.h"
 #include "kernel/idle.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
@@ -32,7 +33,7 @@ uint32_t sleep_timeout(void *context)
     if (state == SLEEP_ABORT)
         return 0;
     if (state == SLEEP_INDEFINITE) {
-        watchdog_set(0);
+        wdt_close();
         return POWER_FOREVER;
     }
     return ticks * TICK_US;

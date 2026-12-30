@@ -33,9 +33,6 @@ void power_set_source(uint8_t source);
 uint8_t power_sleep_clock(void);
 
 void power_reset(void);
-void watchdog_command(uint8_t mask);
-void watchdog_feed(void);
-void watchdog_set(uint8_t value);
 uint32_t power_timeout(ListHead *head);
 void power_sleep(void);
 void power_request_sleep(void);

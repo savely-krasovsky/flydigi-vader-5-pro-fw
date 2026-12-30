@@ -17,7 +17,7 @@ enum {
 };
 
 /* P3_WDT_CON and P3_PR_PWR */
-enum { WATCHDOG_ENABLE = 1u << 4, WATCHDOG_CLEAR = 1u << 6, PMU_RESET = 1u << 4 };
+enum { WATCHDOG_CLEAR = 1u << 6, PMU_RESET = 1u << 4 };
 
 /* The shift and the width that P33_CON_SET() takes, from the mask of a field. */
 #define P33_FIELD(mask) (unsigned)__builtin_ctz(mask), (unsigned)__builtin_popcount(mask)

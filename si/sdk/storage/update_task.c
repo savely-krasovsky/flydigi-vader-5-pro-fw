@@ -1,6 +1,6 @@
 #include "storage/update_task.h"
 #include "driver/flash.h"
-#include "driver/power.h"
+#include "driver/cpu/br23/asm/wdt.h"
 #include "kernel/message.h"
 #include "storage/update.h"
 #include "storage/update_flash.h"
@@ -91,7 +91,7 @@ static int verify(void)
     uint8_t reads = 0;
     if (updater.session->compute) {
         while (remaining) {
-            watchdog_feed();
+            wdt_clear();
             uint16_t length = updater.session->capacity;
             if (remaining < length)
                 length = remaining;

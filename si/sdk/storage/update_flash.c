@@ -3,7 +3,7 @@
 #include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
 #include "driver/nor.h"
-#include "driver/power.h"
+#include "driver/cpu/br23/asm/wdt.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include "kernel/log.h"
@@ -38,7 +38,7 @@ static void erase_blocks(uint32_t address, unsigned blocks)
     if (blocks)
         UPDATE_INFO("Erase blocks at %x, size %x", address, blocks * FLASH_BLOCK_BYTES);
     for (unsigned i = 0; i < blocks; i++) {
-        watchdog_feed();
+        wdt_clear();
         flash_erase(FLASH_BLOCK, address);
         address += FLASH_BLOCK_BYTES;
         if (i + 1 < blocks)
@@ -51,7 +51,7 @@ static void erase_sectors(uint32_t address, unsigned sectors)
     if (sectors)
         UPDATE_INFO("Erase sectors at %x, size %x", address, sectors * FLASH_SECTOR_BYTES);
     for (unsigned i = 0; i < sectors; i++) {
-        watchdog_feed();
+        wdt_clear();
         flash_erase(FLASH_SECTOR, address);
         address += FLASH_SECTOR_BYTES;
         if (i + 1 < sectors)
@@ -64,7 +64,7 @@ static void erase_pages(uint32_t address, unsigned pages)
     if (pages)
         UPDATE_INFO("Erase pages at %x, size %x", address, pages * FLASH_PAGE_BYTES);
     for (unsigned i = 0; i < pages; i++) {
-        watchdog_feed();
+        wdt_clear();
         flash_erase(FLASH_PAGE, address);
         address += FLASH_PAGE_BYTES;
     }
@@ -83,7 +83,7 @@ void update_erase(uint32_t start, unsigned length)
         unsigned bytes = remaining * FLASH_PAGE_BYTES;
         UPDATE_INFO("Align pages at %x, size %x", address, bytes < length ? bytes : length);
         for (unsigned i = 0; i < remaining; i++) {
-            watchdog_feed();
+            wdt_clear();
             flash_erase(FLASH_PAGE, address);
             address += FLASH_PAGE_BYTES;
             length = length >= FLASH_PAGE_BYTES ? length - FLASH_PAGE_BYTES : 0;
@@ -96,7 +96,7 @@ void update_erase(uint32_t start, unsigned length)
     if (sector && length >= FLASH_SECTOR_BYTES) {
         unsigned remaining = FLASH_BLOCK_BYTES / FLASH_SECTOR_BYTES - sector;
         for (unsigned i = 0; i < remaining; i++) {
-            watchdog_feed();
+            wdt_clear();
             flash_erase(FLASH_SECTOR, address);
             address += FLASH_SECTOR_BYTES;
             length -= FLASH_SECTOR_BYTES;

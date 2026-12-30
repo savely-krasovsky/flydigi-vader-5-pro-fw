@@ -24,7 +24,21 @@
 -    return 0;
 -}
  early_initcall(app_chip_set_osc_cap);
-@@ -189,9 +172,11 @@
+@@ -162,8 +145,11 @@
+     memset(stack_magic0, 0x5a, sizeof(stack_magic0));
+
+
+-    wdt_init(WDT_4S);
+-    /* wdt_close(); */
++    /* SI starts the timer directly. Soundbox wdt_init also sets the IRQ bit. */
++    wdt_disable();
++    wdt_close();
++    p33_tx_1byte(P3_WDT_CON, WDT_4S);
++    wdt_enable();
+
+     clk_voltage_init(TCFG_CLOCK_MODE, SYSVDD_VOL_SEL_126V, TCFG_LOWPOWER_POWER_SEL);
+
+@@ -189,9 +175,11 @@
  #endif
 
 

@@ -27,21 +27,6 @@ void power_reset(void)
     p33_reset();
 }
 
-void watchdog_command(uint8_t mask)
-{
-    p33_or_1byte(P3_WDT_CON, mask);
-}
-
-void watchdog_feed(void)
-{
-    watchdog_command(WATCHDOG_CLEAR);
-}
-
-void watchdog_set(uint8_t value)
-{
-    p33_tx_1byte(P3_WDT_CON, value);
-}
-
 uint32_t power_timeout(ListHead *head)
 {
     uint32_t limit = UINT32_MAX;

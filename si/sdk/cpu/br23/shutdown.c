@@ -1,6 +1,7 @@
 #include "driver/shutdown.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
+#include "driver/cpu/br23/asm/wdt.h"
 #include "cpu/br23/power_state.h"
 #include "cpu/br23/sfc.h"
 #include "cpu/br23/wake_source.h"
@@ -84,7 +85,7 @@ uint8_t shutdown_prepare(void)
     if (power.power_off)
         power.power_off();
     wake_pins_configure(active_wake);
-    p33_and_1byte(P3_WDT_CON, (uint8_t)~WATCHDOG_ENABLE);
+    wdt_disable();
     FLASH_KEEP(0);
     VCM_DET_EN(0);
     CHARGE_EN(0);

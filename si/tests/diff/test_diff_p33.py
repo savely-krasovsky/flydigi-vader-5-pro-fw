@@ -47,6 +47,7 @@ def test_p33(elf, app):
                 pair.call("P33_CON_SET", addr, shift, width, 0xB3)
         pair.call("p33_reset")
         pair.call("power_reset")
+        pair.call("wdt_clear")
     for level in range(256):
         pair.call("standby_voltage", level)
         require(pair.factory.p33.regs[0x75] == (0x17 | ((level & 7) << 5)), "WLDO06 level")

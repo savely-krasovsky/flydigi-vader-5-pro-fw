@@ -71,6 +71,7 @@ JIELI_HEADERS = {
     "driver/cpu/br23/asm/power_interface.h",
     "driver/cpu/br23/asm/spi.h",
     "driver/cpu/br23/asm/usb.h",
+    "driver/cpu/br23/asm/wdt.h",
     "driver/device/usb/usb_phy.h",
     "system/device/device.h",
     "system/generic/circular_buf.h",

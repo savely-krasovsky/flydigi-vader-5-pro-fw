@@ -4,7 +4,6 @@
 #include <stdint.h>
 
 void setup_arch(void);
-void wdt_init(uint8_t timeout);
 void reset_source_dump(void);
 uint8_t power_reset_source_dump(void);
 

@@ -1,5 +1,5 @@
 #include "usb/transfer.h"
-#include "driver/power.h"
+#include "driver/cpu/br23/asm/wdt.h"
 #include "driver/usb.h"
 #include "kernel/task_config.h"
 #include "usb/mass_state.h"
@@ -39,7 +39,7 @@ void mass_read(uint32_t sector, uint16_t remaining)
 
     uint8_t bank = 0;
     while (remaining) {
-        watchdog_feed();
+        wdt_clear();
         mass_stage(sector, count, mass_state.storage->buffer + bank * BANK_SIZE);
         sector += count;
         remaining -= count;
@@ -78,7 +78,7 @@ void mass_write(uint32_t sector, uint16_t remaining)
     transfer->task = task_current_name();
     mass_stage(sector, BANK_COUNT(remaining), mass_state.storage->buffer);
     while (remaining) {
-        watchdog_feed();
+        wdt_clear();
         uint32_t residue = mass_state.storage->reply.residue;
         /* A depleted CSW residue ends the write without stalling EP1
          * or replacing the previously recorded media error. */

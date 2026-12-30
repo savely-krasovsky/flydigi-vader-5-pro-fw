@@ -171,6 +171,7 @@ FACTORY_NAMES = {
     "vListInsert": "list_insert",
     "vListInsertEnd": "list_append",
     "vPortFree": "heap_release",
+    "wdt_clear": "watchdog_feed",
     "zalloc": "heap_zero",
 }
 

@@ -17,7 +17,7 @@ from test_diff_clock import ClockPort
 from test_diff_reset import load_image, reset
 
 MMU_ENABLE, TABLE_WRITE = 1, 1 << 4
-PMU_CON1 = 0x31
+PMU_CON1, WDT_CON = 0x31, 0x80
 KEY = 0x101044
 FLASH_END = 0x101070
 WINDOWS = (*POOL_WINDOWS, (STACKS, size("Stacks")), (SCHEDULER, 56), (READY, 268))
@@ -165,12 +165,14 @@ def boot_order(cpu):
     """Observe the live boundaries between memory, clocks and interrupt setup."""
     calls = []
     # Count only input arguments. Unused registers can differ between images.
-    arguments = {"watchdog_set": 1, "watchdog_command": 1, "clock_enable_scaling": 0,
-                 "clock_start": 0, "clock_dump": 0, "request_irq": 2,
+    arguments = {"p33_and_1byte": 2, "p33_tx_1byte": 2, "p33_or_1byte": 2,
+                 "clock_enable_scaling": 0, "clock_start": 0, "clock_dump": 0, "request_irq": 2,
                  "sys_timer_init": 0, "tick_timer_init": 0}
 
     def observe(name, *args):
-        if name == "watchdog_set" and not args[0]:
+        if name.startswith("p33_") and args[0] != WDT_CON:
+            return
+        if name == "p33_tx_1byte" and not args[1]:
             require(cpu.read(at("memory_ready"), "B") == (1,) and
                     cpu.regs[MMU] & (MMU_ENABLE | TABLE_WRITE) == MMU_ENABLE,
                     "MMU ready before watchdog")
