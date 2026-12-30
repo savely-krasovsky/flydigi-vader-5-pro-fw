@@ -40,14 +40,14 @@ static bool is_suppressed(const SystemEvent *event)
     return suppressed;
 }
 
-void event_post(const SystemEvent *event)
+void event_post(SystemEvent *event)
 {
     if (!events.queue && event_queue_create())
         return;
     if (event->type == EVENT_KEY && is_suppressed(event))
         return;
     /* A full ring still wakes the consumer. */
-    if (cbuf_write(events.queue, (void *)event, sizeof *event) != sizeof *event)
+    if (cbuf_write(events.queue, event, sizeof *event) != sizeof *event)
         trace_caller();
     if (events.ready)
         os_sem_post(events.ready);

@@ -51,8 +51,8 @@ void flash_cache_drop(const void *address, unsigned length);
 
 int norflash_open(const char *name, struct device **device, void *arg);
 int norflash_read(struct device *device, void *data, unsigned size, uint32_t offset);
-int norflash_write(struct device *device, void *data, unsigned size, uint32_t offset);
-int norflash_dma_write(struct device *device, void *data, unsigned size, uint32_t offset);
+int norflash_write(struct device *device, const void *data, unsigned size, uint32_t offset);
+int norflash_dma_write(struct device *device, const void *data, unsigned size, uint32_t offset);
 int norflash_ioctl(struct device *device, unsigned command, uintptr_t argument);
 
 /* The VM and updater use the SFC argument order (address before length). */

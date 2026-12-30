@@ -33,10 +33,11 @@ static int sample_start(void)
 
 platform_initcall(sample_start);
 
-static int sample_init(const struct dev_node *node, void *config)
+static int sample_init(const struct dev_node *node, void *context)
 {
     (void)node;
-    sample_levels = config;
+    const uint16_t **levels = context;
+    *levels = sample_table;
     return 0;
 }
 
@@ -46,7 +47,7 @@ static uint8_t sample_idle(void)
 }
 
 static const struct device_operations sample_ops = {.init = sample_init};
-REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, (void *)sample_table};
+REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, &sample_levels};
 REGISTER_LP_TARGET(sample_target) = {"sample", sample_idle};
 
 static int sample_transition(struct application *app, enum app_state state, struct intent *intent)

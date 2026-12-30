@@ -53,7 +53,7 @@ PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI
 
 CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=gnu11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
-          -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \
+          -Wall -Wextra -Wmissing-prototypes -Wcast-qual -Werror $(PUBLIC_INCLUDES) \
           $(PI32_HEADERS)
 
 # Clang records the input name verbatim in STT_FILE. Compile from each

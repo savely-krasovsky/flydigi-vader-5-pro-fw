@@ -9,13 +9,13 @@ unsigned sfc_read(void *data, uint32_t offset, unsigned size)
 
 unsigned sfc_write(const void *data, uint32_t offset, unsigned size)
 {
-    norflash_write(NULL, (void *)data, size, offset);
+    norflash_write(NULL, data, size, offset);
     return size;
 }
 
 unsigned sfc_dma_write(const void *data, uint32_t offset, unsigned size)
 {
-    norflash_dma_write(NULL, (void *)data, size, offset);
+    norflash_dma_write(NULL, data, size, offset);
     return size;
 }
 

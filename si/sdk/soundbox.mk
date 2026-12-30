@@ -81,7 +81,7 @@ PORT_FLAGS.$(PLATFORM)/storage/sd_mount.c := -DCONFIG_RELEASE_ENABLE -Werror=dat
 PORT_HEADERS := -include base/jieli.h -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS)
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
-	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS.$<) $(SDK_FLAGS) \
+	$(SB_CC) -Wall -Wextra -Wmissing-prototypes -Wcast-qual $(PORT_FLAGS.$<) $(SDK_FLAGS) \
 	    $(PORT_HEADERS) -MD -MP -MT $@ -c ./$*.c -o $(abspath $@)
 
 # Import only the BR23 drivers and kernel services used by SI.

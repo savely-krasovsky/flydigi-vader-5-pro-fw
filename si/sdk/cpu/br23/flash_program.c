@@ -32,13 +32,13 @@ static int program_pages(const void *data, unsigned size, uint32_t offset, bool 
     return (int)size;
 }
 
-int norflash_write(struct device *device, void *data, unsigned size, uint32_t offset)
+int norflash_write(struct device *device, const void *data, unsigned size, uint32_t offset)
 {
     (void)device;
     return program_pages(data, size, offset, false);
 }
 
-int norflash_dma_write(struct device *device, void *data, unsigned size, uint32_t offset)
+int norflash_dma_write(struct device *device, const void *data, unsigned size, uint32_t offset)
 {
     (void)device;
     return program_pages(data, size, offset, true);

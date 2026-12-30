@@ -53,6 +53,6 @@ typedef void (*EventHandler)(SystemEvent *, void *);
 uint16_t register_sys_event_handler(int type, uint8_t priority, void *context,
                                     EventHandler callback);
 void event_task(void *arg);
-void event_post(const SystemEvent *event);
+void event_post(SystemEvent *event);
 
 #endif
