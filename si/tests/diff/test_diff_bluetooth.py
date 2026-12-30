@@ -106,10 +106,9 @@ def test_bigint(elf, app):
 
     # LTO in the factory and Osize builds splits the first argument on
     # export. Ospeed keeps the original pointer to the complete integer.
-    link_map = elf.with_suffix(".map").read_text()
-    by_pointer = "/crypto_toolbox_Ospeed.a(bigint.o)" in link_map
-    require(by_pointer != ("/crypto_toolbox_Osize.a(bigint.o)" in link_map),
-            "Expected one BR23 toolbox in the link map")
+    toolbox = pair.rebuilt.image.layout.get("toolbox")
+    require(toolbox in ("crypto_toolbox_Ospeed.a", "crypto_toolbox_Osize.a"),
+            "Rebuild the layout with the linked BR23 toolbox name")
 
     def read_number(value):
         # The linked importer always consumes sixteen big-endian bytes.
@@ -138,7 +137,7 @@ def test_bigint(elf, app):
             require(count == 4, "Restored word count")
             export = "bi_wirte_to_byte"
             split = count, number + words, source+16
-            rebuilt = (number, source+16) if by_pointer else split
+            rebuilt = (number, source+16) if toolbox == "crypto_toolbox_Ospeed.a" else split
             pair.factory.call(export, *split)
             pair.rebuilt.call(export, *rebuilt)
             pair.check(export)

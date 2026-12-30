@@ -9,7 +9,9 @@ and that of the image under test otherwise.
 Makefile.inc writes the types and variables of each ELF beside it as
 <name>.layout.json, because reading the debug information takes seconds:
 
-    python tests/addresses.py out/application.elf out/application.layout.json
+    python tests/addresses.py out/app.elf out/app.layout.json [toolbox.a]
+
+Make also records the linked BR23 toolbox for calls whose ABI depends on LTO.
 
 The variables of factory_state.py exist only in the factory image. An Address
 within one of them means the same in both: a Machine finds each field of it
@@ -495,5 +497,7 @@ def size(name):
 if __name__ == "__main__":
     with open(sys.argv[1], "rb") as source:
         types = Types(ELFFile(source))
-    Path(sys.argv[2]).write_text(json.dumps(
-        dict(records=types.records, variables=types.variables), separators=(",", ":")))
+    layout = dict(records=types.records, variables=types.variables)
+    if len(sys.argv) > 3:
+        layout["toolbox"] = sys.argv[3]
+    Path(sys.argv[2]).write_text(json.dumps(layout, separators=(",", ":")))

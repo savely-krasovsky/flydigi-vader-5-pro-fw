@@ -29,7 +29,7 @@ main-elf:
 # The tests name symbols and struct fields. These list the fields of each ELF
 # beside it, see tests/addresses.py.
 %.layout.json: %.elf tests/addresses.py
-	$(PYTHON) tests/addresses.py $< $@
+	$(PYTHON) tests/addresses.py $< $@ $(BR23_TOOLBOX)
 REF_ELF := $(REF:.bin=.elf)
 REF_LAYOUT := $(REF:.bin=.layout.json)
 $(REF_LAYOUT): $(REF) tests/addresses.py
