@@ -31,7 +31,8 @@ def test_platform_archive(elf):
     assert sorted(members) == [
         "ASCII_lib.o", "RF.o", "analog.o", "authentication.o", "cfg_bin.o", "cfg_btif.o",
         "circular_buf.o", "crc16.o", "device_api.o",
-        "efuse.o", "gpio.o", "hwi.o", "init.o", "lbuf.o", "list.o", "lp_timer_hw.o", "memory.o",
+        "efuse.o", "gpio.o", "hwi.o", "init.o", "lbuf.o", "list.o", "lp_timer_hw.o",
+        "main.o", "memory.o", "misc_hw.o",
         "p33.o", "queue.o", "rtc.o", "syscfg_api.o", "task.o", "usb.o", "usb_phy.o", "wdt.o",
     ]
 

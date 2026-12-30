@@ -1,5 +1,4 @@
 #include "kernel/idle.h"
-#include "driver/p33.h"
 #include "driver/power.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
@@ -50,10 +49,8 @@ static KERNEL_RAM(idle) void idle_run(void *arg)
         if (ready_lists[0].count > 1)
             vPortYield();
 
-        /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
-        __asm__ volatile("idle" ::: "memory");
-        /* Keep this access in RAM after wakeup. wdt_clear() runs from flash. */
-        p33_or_1byte(P3_WDT_CON, WATCHDOG_CLEAR);
+        vApplicationIdleHook();
+
         /* A tick or wakeup can shorten the idle period before the
          * scheduler is suspended. Only the second check commits to sleep. */
         if (idle_ticks() >= MIN_SLEEP_TICKS) {

@@ -5,6 +5,7 @@
 
 typedef enum { SLEEP_ABORT, SLEEP_TIMED, SLEEP_INDEFINITE } SleepState;
 
+void vApplicationIdleHook(void);
 uint32_t idle_ticks(void);
 SleepState idle_state(void);
 uint32_t idle_sleep_ticks(void);

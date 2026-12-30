@@ -16,8 +16,8 @@ enum {
     WAKE_BY_L5DEM = 1u << 2
 };
 
-/* P3_WDT_CON and P3_PR_PWR */
-enum { WATCHDOG_CLEAR = 1u << 6, PMU_RESET = 1u << 4 };
+/* P3_PR_PWR */
+enum { PMU_RESET = 1u << 4 };
 
 /* The shift and the width that P33_CON_SET() takes, from the mask of a field. */
 #define P33_FIELD(mask) (unsigned)__builtin_ctz(mask), (unsigned)__builtin_popcount(mask)
