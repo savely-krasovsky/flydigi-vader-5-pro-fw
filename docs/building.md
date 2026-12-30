@@ -101,7 +101,8 @@ LE devices and radio calibration there. AC63 assigns 116 to RTC trim and,
 from 0.5.0, 117–127 to the BLE database. Both overlap gamepad records.
 
 `check-sdk-board` compares SPI and charger settings, clock callback
-registrations and ADC signatures. To run the SPI driver from Earphone 0.2.1 (`sdk`) or
+registrations and the ADC and eFuse signatures. To run the SPI driver from
+Earphone 0.2.1 (`sdk`) or
 [Soundbox 0.0.6](https://github.com/luo-developer/hello-world/tree/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out)
 (`cbp_out`), use `make -C si check-sdk-spi-driver SDK_ROOT=/path/to/sdk`.
 It enables SPI2 in a copy of `cpu/br23/spi.c`, applies the
@@ -124,9 +125,10 @@ the RF crystal setter.
 
 Use this image in the emulator only. SI keeps the internal charger off.
 Rebuild ADC clients with the patched header. SI uses eight scan slots and
-VBAT channel `0x50000f`. Stock Soundbox uses ten and `0x5000f`. The boot adapter uses
-the three-argument `clk_voltage_init` from Soundbox. Earphone 0.2.1 and AC63
-0.4.0 and 2.4 also require a fourth argument for VDC13.
+VBAT channel `0x50000f`. Stock Soundbox uses ten slots and `0x5000f`.
+AC63 adopted the SI channel encoding in 2.0.0 and kept ten slots.
+The boot adapter uses the three-argument `clk_voltage_init` from Soundbox.
+Earphone 0.2.1 and AC63 0.4.0 and 2.4 also require a fourth argument for VDC13.
 
 To pin new archives, update `F5_BR23_URL` and both hashes in
 [toolchain.env](../tools/toolchain.env). AC63 2.0 moved the archives from
