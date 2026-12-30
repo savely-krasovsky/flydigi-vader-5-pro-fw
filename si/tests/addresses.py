@@ -42,7 +42,7 @@ UNUSED = 0x4000000
 UNUSED_SIZE = 0x4000
 
 
-# si-reconstruction-v1 predates the identification of these JieLi entry points.
+# si-reconstruction-v1 predates the identification of these JieLi symbols.
 FACTORY_NAMES = {
     "adc_add_sample_ch": "adc_add",
     "adc_get_next_ch": "adc_next",
@@ -186,6 +186,10 @@ class Image:
         if self.is_reference:
             for current, original in FACTORY_NAMES.items():
                 symbols[current] = symbols[original]
+                # RAM comparisons walk objects by name. Give each range one
+                # name so the loader checks its size and initial bytes once.
+                if original in objects:
+                    objects[current] = objects.pop(original)
         return symbols, {k: v for k, v in objects.items() if v}
 
     @property
