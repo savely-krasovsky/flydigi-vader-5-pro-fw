@@ -24,10 +24,11 @@ SDFILE_ROOT = 0x1E00000
 APP_OFFSET, CONFIG_SIZE, PROTECTED_END = 0x3000, 0x370, 0x39000
 
 
-def check_geometry(symbols, length):
+def check_geometry(symbols, length, *, development=False):
     """Check the load addresses and return those of the RAM image and its size."""
-    development = symbols.get("__relocate_cfg", 0)
-    require(development in (0, 1), "Unexpected cfg_tool.bin relocation mode")
+    require(symbols["__relocate_cfg"] == development, "Unexpected cfg_tool.bin relocation mode")
+    require(symbols["__ram_start"] == 0 and symbols["__external_size"] == 0,
+            "SI loads only internal RAM at zero")
     # cfg_tool.bin follows the factory application.
     limit = (SDFILE_ROOT + PROTECTED_END - APP_OFFSET - CONFIG_SIZE if development
              else DATA + DATA_SIZE)
@@ -40,9 +41,9 @@ def check_geometry(symbols, length):
     return load, ram_size
 
 
-def check_flat(elf, symbols, image):
+def check_flat(elf, symbols, image, *, development=False):
     require(elf["e_entry"] == symbols["si_reset"] == FLASH, "Image reset vector")
-    load, ram_size = check_geometry(symbols, len(image))
+    load, ram_size = check_geometry(symbols, len(image), development=development)
     # The stack has 16-byte guards at either end, then the loader handoff.
     guard = (ram_size + 31) & -32
     top = guard + 16 + 2048

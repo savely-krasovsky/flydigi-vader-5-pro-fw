@@ -11,14 +11,14 @@ from test_diff_dongle import boot_model, boot_pointers, check_hci, compare_state
 from test_diff_reset import copied_zeros
 
 
-def load_flat(elf, binary):
+def load_flat(elf, binary, *, development=False):
     """Verify the flash and RAM content before booting the flat file."""
     image = binary.read_bytes()
     with elf.open("rb") as stream:
         obj = ELFFile(stream)
         symbols = {s.name: s["st_value"] for s in
                    obj.get_section_by_name(".symtab").iter_symbols() if s.name}
-        check_flat(obj, symbols, image)
+        check_flat(obj, symbols, image, development=development)
         for name, start, size in copied_zeros(obj, symbols["__ram_size"]):
             offset = symbols["__ram_load"] - FLASH + start
             require(image[offset:offset + size] == bytes(size), f"{name} in the RAM load image")

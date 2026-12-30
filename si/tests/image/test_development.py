@@ -19,22 +19,26 @@ def check_limits(symbols):
     # Removing code can move the RAM copy before its original load address.
     load = DATA + DATA_SIZE - ram_size - 4
     trial = dict(symbols, __ram_load=load, __flash_end=load, __external_load=load + ram_size)
-    check_geometry(trial, load + ram_size - FLASH)
+    check_geometry(trial, load + ram_size - FLASH, development=True)
+    # A development ELF cannot authorize a larger slot for a normal boot,
+    # even when this particular image fits before the original cfg_tool.bin.
+    with pytest.raises(AssertionError, match="relocation mode"):
+        check_geometry(trial, load + ram_size - FLASH)
     # Check the last legal word and the next one for each flash layout.
     for development, growth in ((0, 0), (1, 2164)):
         load = DATA + DATA_SIZE - ram_size + growth
         trial = dict(symbols, __relocate_cfg=development, __ram_load=load,
                      __flash_end=load, __external_load=load + ram_size,
                      __flash_limit=load + ram_size)
-        check_geometry(trial, load + ram_size - FLASH)
+        check_geometry(trial, load + ram_size - FLASH, development=development)
         for key in ("__ram_load", "__flash_end", "__external_load"):
             trial[key] += 4
         with pytest.raises(AssertionError, match="BR23 RAM load"):
-            check_geometry(trial, load + ram_size - FLASH + 4)
+            check_geometry(trial, load + ram_size - FLASH + 4, development=development)
         # A linker limit one word too high would accept the same overflow.
         trial["__flash_limit"] += 4
         with pytest.raises(AssertionError, match="Flash limit"):
-            check_geometry(trial, load + ram_size - FLASH + 4)
+            check_geometry(trial, load + ram_size - FLASH + 4, development=development)
 
 
 def sleep_window(cpu):
@@ -60,8 +64,7 @@ def select_sample(cpu, enable):
 
 
 def test_development_image(elf, binary):
-    image, symbols = load_flat(elf, binary)
-    require(symbols["__relocate_cfg"] == 1, "Development profile")
+    image, symbols = load_flat(elf, binary, development=True)
     check_limits(symbols)
     link = at("sample_app", "entry")
     timer = symbols["static_hi_timer_begin"]
