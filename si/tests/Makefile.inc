@@ -52,7 +52,8 @@ BOARD_CC := $(PROBE_CC) -std=c11
 # The SPI probe compiles in its output directory. Make's abspath splits
 # a quoted SDK name such as "BR23 SDK" into two paths.
 SDK_PATH := $(if $(filter /%,$(firstword $(SDK_ROOT))),,$(CURDIR)/)$(SDK_ROOT)
-SDK_INCLUDES = -I"$(SDK_PATH)" -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
+# Match the firmware's include_lib search paths even after an in-place update.
+SDK_INCLUDES = -I"$(SDK_PATH)/include_lib" -I"$(SDK_PATH)/include_lib/system" \
                -I"$(SDK_PATH)/include_lib/system/generic" -I"$(SDK_PATH)/include_lib/driver/cpu/br23"
 BOARD_CHECKS := check-sdk-spi check-sdk-charge check-sdk-clock
 .PHONY: check-board-abi check-sdk-headers check-sdk-board $(BOARD_CHECKS)
@@ -75,7 +76,7 @@ $(BOARD_CHECKS): check-sdk-%: | check-sdk-headers
 	$(BOARD_CC) $(SDK_INCLUDES) -c $< -o $(OUT)/board-check/$*.sdk.o
 	cmp $(OUT)/board-check/$*.o $(OUT)/board-check/$*.sdk.o
 
-# Soundbox 0.0.6 ships the Earphone 0.2.1 driver with SPI2 switched off.
+# Only SPI2_ENABLE differs between Soundbox 0.0.6 and Earphone 0.2.1 spi.c.
 # Recompile on every probe, including after an in-place SDK replacement.
 SPI_PROBE := $(OUT)/tests/sdk-spi
 $(SPI_PROBE)/spi.o: compat/soundbox/spi-pins.patch FORCE | check-sdk-spi

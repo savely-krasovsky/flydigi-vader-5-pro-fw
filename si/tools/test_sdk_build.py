@@ -355,6 +355,10 @@ def check_board(env):
                 assert result.returncode == 0, result.stdout
 
         compare()
+        # A leftover header at the SDK root must not mask an updated declaration.
+        stale = sdk / "btctrler/hci_transport.h"
+        stale.parent.mkdir()
+        shutil.copyfile(hci, stale)
         # Packet types are passed as int, even though the H4 prefix takes one byte.
         source = hci.read_text()
         hci.write_text(source.replace("(*handler)(int,", "(*handler)(uint8_t,"))
