@@ -74,6 +74,7 @@ JIELI_HEADERS = {
     "driver/cpu/br23/asm/wdt.h",
     "driver/device/usb/usb_phy.h",
     "system/device/device.h",
+    "system/fs/sdfile.h",
     "system/generic/circular_buf.h",
     "system/init.h",
     "system/syscfg_id.h",
@@ -106,7 +107,7 @@ def directory_of(name, layers, public=()):
             return "kernel"
         if name == "system/device/device.h":
             return "driver"
-        if name == "system/syscfg_id.h":
+        if name in ("system/fs/sdfile.h", "system/syscfg_id.h"):
             return "storage"
         if name.split("/", 1)[0] in BLUETOOTH:
             return "include_lib"

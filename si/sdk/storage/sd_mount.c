@@ -16,14 +16,15 @@ int sd_start(void)
     memset(&sd_image, 0, sizeof sd_image);
     const FlashMap map = boot_state()->map;
     sd_image.map = map;
-    const SdEntry *app = (const SdEntry *)map.mapped;
+    const struct sdfile_file_head *app = (const struct sdfile_file_head *)map.mapped;
     sd_image.app = app;
-    sd_image.resources = (const SdEntry *)(map.mapped + app->size);
+    sd_image.resources = (const struct sdfile_file_head *)(map.mapped + app->len);
 
     /* The last entry is never the one that is looked for. */
-    const SdEntry *volume = (const SdEntry *)(map.mapped + sizeof *app);
+    const struct sdfile_file_head *volume =
+        (const struct sdfile_file_head *)(map.mapped + sizeof *app);
     for (;; ++volume) {
-        if (volume->last) {
+        if (volume->index) {
             p33_reset();
             return SDFILE_VM_NOT_FIND;
         }
@@ -31,7 +32,7 @@ int sd_start(void)
             break;
     }
 
-    boot_set_records(volume->start, volume->size);
+    boot_set_records(volume->addr, volume->len);
     flash_open(NULL);
     norflash_ioctl(NULL, FLASH_CONFIGURE, (uintptr_t)boot_state());
     unsigned capacity = 0;

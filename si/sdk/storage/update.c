@@ -156,7 +156,7 @@ bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
         return false;
     }
     session = updater.session;
-    session->base += sizeof(SdEntry);
+    session->base += sizeof(struct sdfile_file_head);
     session->written = 0;
     session->chunk_size = 0;
     semaphore_create(&session->ready, 0);

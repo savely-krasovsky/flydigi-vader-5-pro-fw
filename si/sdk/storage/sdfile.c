@@ -6,13 +6,6 @@
 #include <stdbool.h>
 #include <string.h>
 
-_Static_assert(sizeof(SDFILE) == sizeof(SdFile) &&
-                   offsetof(SDFILE, head) == offsetof(SdFile, entry),
-               "SDFILE context");
-_Static_assert(sizeof(struct sdfile_file_head) == sizeof(SdEntry) &&
-                   SDFILE_NAME_LEN == SD_NAME_SIZE,
-               "SDFILE records");
-
 SdImage sd_image;
 const char sdfile_name[] = "sdfile";
 
@@ -39,15 +32,15 @@ static int sd_read(FILE *file, void *data, unsigned length)
 {
     if (!file || !file->private_data)
         return 0;
-    SdFile *state = file->private_data;
-    unsigned position = state->position;
-    unsigned size = state->entry.size;
+    SDFILE *state = file->private_data;
+    unsigned position = state->fptr;
+    unsigned size = state->head.len;
     /* The copy comes before the limit, so it can run past the end of the file. */
-    memcpy(data, (const void *)(state->entry.start + position), length);
+    memcpy(data, (const void *)(state->head.addr + position), length);
     unsigned left = size - position;
     if (length > left)
         length = left;
-    state->position += length;
+    state->fptr += length;
     return (int)length;
 }
 
@@ -64,11 +57,11 @@ static int sd_write(FILE *file, void *data, unsigned length)
 {
     if (!file || !file->private_data)
         return 0;
-    SdFile *state = file->private_data;
-    unsigned left = state->entry.size - state->position;
+    SDFILE *state = file->private_data;
+    unsigned left = state->head.len - state->fptr;
     if (length > left)
         length = left;
-    uint32_t offset = sdfile_cpu_addr2flash_addr(state->entry.start + state->position);
+    uint32_t offset = sdfile_cpu_addr2flash_addr(state->head.addr + state->fptr);
     unsigned unit =
         boot_state()->vm.alignment == ERASE_BY_PAGE ? FLASH_PAGE_BYTES : FLASH_SECTOR_BYTES;
     /* Check everything before the first page is written. */
@@ -85,23 +78,23 @@ static int sd_write(FILE *file, void *data, unsigned length)
     } while (at < offset + length);
     unsigned written = flash_write_at(data, length, offset);
     if (written == length)
-        state->position += length;
+        state->fptr += length;
     return (int)written;
 }
 
 static int sd_seek(FILE *file, int offset, int origin)
 {
     if (file && file->private_data) {
-        SdFile *state = file->private_data;
+        SDFILE *state = file->private_data;
         switch (origin) {
             case SEEK_SET:
-                state->position = offset;
+                state->fptr = offset;
                 break;
             case SEEK_CUR:
-                state->position += offset;
+                state->fptr += offset;
                 break;
             case SEEK_END:
-                state->position = state->entry.size - offset;
+                state->fptr = state->head.len - offset;
                 break;
             default:
                 break;
@@ -112,24 +105,24 @@ static int sd_seek(FILE *file, int offset, int origin)
 
 static int sd_length(FILE *file)
 {
-    SdFile *state = file ? file->private_data : NULL;
-    return state ? (int)state->entry.size : 0;
+    SDFILE *state = file ? file->private_data : NULL;
+    return state ? (int)state->head.len : 0;
 }
 
 static int sd_tell(FILE *file)
 {
-    SdFile *state = file ? file->private_data : NULL;
-    return state ? (int)state->position : 0;
+    SDFILE *state = file ? file->private_data : NULL;
+    return state ? (int)state->fptr : 0;
 }
 
 static int sd_get_name(FILE *file, uint8_t *name, int length)
 {
     if (!file || !file->private_data)
         return 0;
-    SdFile *state = file->private_data;
-    if (length > SD_NAME_SIZE)
-        length = SD_NAME_SIZE;
-    memcpy(name, state->entry.name, length);
+    SDFILE *state = file->private_data;
+    if (length > SDFILE_NAME_LEN)
+        length = SDFILE_NAME_LEN;
+    memcpy(name, state->head.name, length);
     return length;
 }
 
@@ -143,11 +136,11 @@ static int sd_close(FILE *file)
 static int sd_attributes(FILE *file, struct vfs_attr *attributes)
 {
     if (file && file->private_data) {
-        SdFile *state = file->private_data;
-        if ((state->entry.flags & SD_TYPE_MASK) == SD_DIRECTORY)
+        SDFILE *state = file->private_data;
+        if ((state->head.attr & SD_TYPE_MASK) == SD_DIRECTORY)
             attributes->attr |= F_ATTR_DIR;
-        attributes->fsize = state->entry.size;
-        attributes->sclust = state->entry.start;
+        attributes->fsize = state->head.len;
+        attributes->sclust = state->head.addr;
     }
     return 0;
 }

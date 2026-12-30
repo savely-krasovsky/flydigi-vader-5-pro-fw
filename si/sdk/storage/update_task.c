@@ -31,11 +31,11 @@ static unsigned round_sector(unsigned length)
 static bool first_entry_is_good(const Update *session)
 {
     uint16_t chip = boot_state()->chip_id;
-    SdEntry first;
+    struct sdfile_file_head first;
     memcpy(&first, session->buffer, sizeof first);
     update_transform(chip, &first, 0);
     uint16_t crc = update_header_crc(&first.data_crc);
-    return crc == first.header_crc;
+    return crc == first.head_crc;
 }
 
 /* Erase whole sectors up to the end of the chunk. */
@@ -115,15 +115,15 @@ static int verify(void)
 static void erase_marked_files(void)
 {
     uint16_t chip = boot_state()->chip_id;
-    SdEntry *entry = (SdEntry *)updater.session->buffer;
+    struct sdfile_file_head *entry = (struct sdfile_file_head *)updater.session->buffer;
     update_read(entry, updater.session->base + sizeof *entry, UPDATE_BUFFER);
     for (unsigned offset = sizeof *entry;; offset += sizeof *entry) {
         update_transform(chip, entry, offset);
         if (update_validate(entry))
             break;
-        if ((entry->flags & SD_ABSOLUTE) && !(entry->alignment & 3))
-            update_erase(entry->start, entry->size);
-        if (entry->last)
+        if ((entry->attr & SD_ABSOLUTE) && !(entry->res & 3))
+            update_erase(entry->addr, entry->len);
+        if (entry->index)
             break;
         entry++;
     }

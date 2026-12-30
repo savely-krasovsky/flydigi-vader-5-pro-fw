@@ -30,7 +30,7 @@ uint16_t update_crc(uint16_t crc, const void *data, uint16_t length)
 
 uint16_t update_header_crc(const void *body)
 {
-    return CRC16(body, sizeof(SdEntry) - sizeof(uint16_t));
+    return CRC16(body, sizeof(struct sdfile_file_head) - sizeof(uint16_t));
 }
 
 static void erase_blocks(uint32_t address, unsigned blocks)
@@ -143,16 +143,16 @@ unsigned update_round(unsigned length)
 
 uint16_t update_entry_crc(const void *body)
 {
-    return CRC16(body, sizeof(SdEntry) - sizeof(uint16_t));
+    return CRC16(body, sizeof(struct sdfile_file_head) - sizeof(uint16_t));
 }
 
-int update_validate(const SdEntry *entry)
+int update_validate(const struct sdfile_file_head *entry)
 {
     enum { BAD_CRC = -1, NO_ENTRY = -2 };
     if (!entry)
         return NO_ENTRY;
     uint16_t crc = update_entry_crc(&entry->data_crc);
-    return entry->header_crc == crc ? 0 : BAD_CRC;
+    return entry->head_crc == crc ? 0 : BAD_CRC;
 }
 
 /* The seed of each chunk depends on its offset in words. */
@@ -170,7 +170,8 @@ static void transform_chunks(uint16_t seed, uint8_t *data, uint16_t remaining, u
 
 void update_transform(uint16_t seed, void *header, uint32_t offset)
 {
-    transform_chunks(seed, header, sizeof(SdEntry), offset, sizeof(SdEntry));
+    transform_chunks(seed, header, sizeof(struct sdfile_file_head), offset,
+                     sizeof(struct sdfile_file_head));
 }
 
 uint32_t update_base(void)
@@ -181,7 +182,7 @@ uint32_t update_base(void)
 void update_find_directory(void)
 {
     updater.directory = 0;
-    SdEntry probe;
+    struct sdfile_file_head probe;
     unsigned count = sizeof directory_offsets / sizeof *directory_offsets;
     for (unsigned i = 0; i < count; i++) {
         unsigned offset = directory_offsets[i];
@@ -196,19 +197,20 @@ void update_find_directory(void)
 
 void update_read_alignment(void)
 {
-    SdEntry root;
+    struct sdfile_file_head root;
     flash_read_at(&root, sizeof root, updater.directory);
     if (!update_validate(&root))
-        updater.alignment = root.alignment;
+        updater.alignment = root.res;
 }
 
 enum { PRIMARY = 1u << 0, SECONDARY = 1u << 1, BOTH = PRIMARY | SECONDARY };
 
-static bool find_images(const SdEntry *entry, SdEntry *primary, SdEntry *secondary)
+static bool find_images(const struct sdfile_file_head *entry, struct sdfile_file_head *primary,
+                        struct sdfile_file_head *secondary)
 {
     uint8_t i, found = 0;
     for (i = 0; i < UPDATE_BUFFER / sizeof *entry; i++) {
-        if (entry->header_crc != update_entry_crc(&entry->data_crc))
+        if (entry->head_crc != update_entry_crc(&entry->data_crc))
             break;
         if (!memcmp(entry->name, primary_image, sizeof primary_image)) {
             memcpy(primary, entry, sizeof *primary);
@@ -233,16 +235,16 @@ bool update_select_image(uint8_t *buffer, uint32_t *base, uint32_t *size)
     uint16_t offset = 0;
     while (offset < UPDATE_BUFFER) {
         update_transform(UINT16_MAX, buffer + offset, 0);
-        offset += sizeof(SdEntry);
+        offset += sizeof(struct sdfile_file_head);
     }
 
-    SdEntry primary, secondary;
-    if (!find_images((SdEntry *)buffer, &primary, &secondary))
+    struct sdfile_file_head primary, secondary;
+    if (!find_images((struct sdfile_file_head *)buffer, &primary, &secondary))
         return false;
-    uint32_t start = primary.start;
+    uint32_t start = primary.addr;
     if (base)
-        *base = update_base() > start ? primary.size : secondary.size;
+        *base = update_base() > start ? primary.len : secondary.len;
     if (size)
-        *size = secondary.start - primary.start;
+        *size = secondary.addr - primary.addr;
     return true;
 }

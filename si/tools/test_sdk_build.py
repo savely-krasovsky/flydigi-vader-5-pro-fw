@@ -186,6 +186,7 @@ def check_vendor_headers(root, env):
         out / "sdk/kernel/tick.o": asm / "clock.h",
         out / "sdk/storage/update_flash.o": asm / "wdt.h",
         out / "sdk/kernel/timer_list.o": kit / "include_lib/system/timer.h",
+        out / "sdk/storage/update_task.o": kit / "include_lib/system/fs/sdfile.h",
         out / "sdk/storage/vm.o": asm / "crc16.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/cpu/br23/wake_source.o": asm / "power/p33.h",

@@ -19,6 +19,6 @@ void update_transform(uint16_t seed, void *header, uint32_t offset);
 uint16_t update_crc(uint16_t crc, const void *data, uint16_t length);
 uint16_t update_header_crc(const void *body);
 uint16_t update_entry_crc(const void *body);
-int update_validate(const SdEntry *entry);
+int update_validate(const struct sdfile_file_head *entry);
 
 #endif

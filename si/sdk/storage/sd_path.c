@@ -4,12 +4,6 @@
 #include <stdbool.h>
 #include <string.h>
 
-enum {
-    BAD_HEADER = -251,
-    BAD_DIRECTORY = -254,
-    NOT_FOUND = -255,
-};
-
 static void uppercase(char *name, unsigned size)
 {
     while (size--) {
@@ -25,7 +19,7 @@ const char *sd_path_component(const char *path, char *name)
         ++path;
     const char *end = strchr(path, '/');
     int length = end ? (int)(end - path) : (int)strlen(path);
-    int copied = length < SD_NAME_SIZE ? length : SD_NAME_SIZE - 1;
+    int copied = length < SDFILE_NAME_LEN ? length : SDFILE_NAME_LEN - 1;
     memcpy(name, path, copied);
     name[copied] = 0;
     uppercase(name, copied);
@@ -59,12 +53,12 @@ static int match_name(const char *actual, const char *wanted, uint8_t length)
 
 int sd_name_compare(const char *name, const char *pattern)
 {
-    char actual[SD_NAME_SIZE + 1] = {0}, wanted[SD_NAME_SIZE + 1] = {0};
-    memcpy(actual, name, SD_NAME_SIZE);
-    memcpy(wanted, pattern, SD_NAME_SIZE);
-    uppercase(actual, SD_NAME_SIZE);
-    uppercase(wanted, SD_NAME_SIZE);
-    return match_name(actual, wanted, SD_NAME_SIZE);
+    char actual[SDFILE_NAME_LEN + 1] = {0}, wanted[SDFILE_NAME_LEN + 1] = {0};
+    memcpy(actual, name, SDFILE_NAME_LEN);
+    memcpy(wanted, pattern, SDFILE_NAME_LEN);
+    uppercase(actual, SDFILE_NAME_LEN);
+    uppercase(wanted, SDFILE_NAME_LEN);
+    return match_name(actual, wanted, SDFILE_NAME_LEN);
 }
 
 uint32_t sd_mapped_address(uint32_t offset)
@@ -74,15 +68,15 @@ uint32_t sd_mapped_address(uint32_t offset)
 
 enum { MAX_BAD_ENTRIES = 32 };
 
-static int scan_child(uint32_t start, SdEntry *result, const char *name)
+static int scan_child(uint32_t start, struct sdfile_file_head *result, const char *name)
 {
-    const SdEntry *record = (const SdEntry *)start + 1;
+    const struct sdfile_file_head *record = (const struct sdfile_file_head *)start + 1;
     /* Only entries with a bad CRC count. */
     int retries = MAX_BAD_ENTRIES;
-    SdEntry entry;
+    struct sdfile_file_head entry;
     while (retries > 0) {
         memcpy(&entry, record, sizeof entry);
-        if (CRC16(&entry.data_crc, sizeof entry - sizeof entry.header_crc) != entry.header_crc) {
+        if (CRC16(&entry.data_crc, sizeof entry - sizeof entry.head_crc) != entry.head_crc) {
             --retries;
             ++record;
             continue;
@@ -92,71 +86,71 @@ static int scan_child(uint32_t start, SdEntry *result, const char *name)
             return 0;
         }
         ++record;
-        if (entry.last)
+        if (entry.index)
             return 1;
     }
-    return BAD_DIRECTORY;
+    return SDFILE_FILE_NOT_EXIST;
 }
 
-static int find_child(SdFile *file, const SdFile *parent, const char *name)
+static int find_child(SDFILE *file, const SDFILE *parent, const char *name)
 {
-    int result = scan_child(parent->entry.start, &file->entry, name);
+    int result = scan_child(parent->head.addr, &file->head, name);
     if (result)
         return result;
-    if (file->entry.flags & SD_ABSOLUTE)
-        file->entry.start = sd_mapped_address(file->entry.start);
+    if (file->head.attr & SD_ABSOLUTE)
+        file->head.addr = sd_mapped_address(file->head.addr);
     else
-        file->entry.start += parent->entry.start;
+        file->head.addr += parent->head.addr;
     return 0;
 }
 
-static int find_resource(SdEntry *result, const char *name)
+static int find_resource(struct sdfile_file_head *result, const char *name)
 {
-    const SdEntry *record = sd_image.resources;
+    const struct sdfile_file_head *record = sd_image.resources;
     for (;;) {
-        SdEntry entry;
+        struct sdfile_file_head entry;
         memcpy(&entry, record, sizeof entry);
-        if (CRC16(&entry.data_crc, sizeof entry - sizeof entry.header_crc) != entry.header_crc)
-            return BAD_HEADER;
+        if (CRC16(&entry.data_crc, sizeof entry - sizeof entry.head_crc) != entry.head_crc)
+            return SDFILE_DATA_CRC_ERR;
         if (!sd_name_compare(entry.name, name)) {
             memcpy(result, &entry, sizeof entry);
-            result->start = (uintptr_t)record;
+            result->addr = (uintptr_t)record;
             return 0;
         }
-        record = (const SdEntry *)((uintptr_t)record + entry.size);
-        if (entry.last)
-            return NOT_FOUND;
+        record = (const struct sdfile_file_head *)((uintptr_t)record + entry.len);
+        if (entry.index)
+            return SDFILE_DIR_NOT_EXIST;
     }
 }
 
-static int open_application(SdFile *file, const char *path)
+static int open_application(SDFILE *file, const char *path)
 {
-    char name[SD_NAME_SIZE + 1] = {0};
-    SdFile root;
-    memcpy(&root.entry, sd_image.app, sizeof root.entry);
-    root.entry.start = sd_image.map.mapped;
+    char name[SDFILE_NAME_LEN + 1] = {0};
+    SDFILE root;
+    memcpy(&root.head, sd_image.app, sizeof root.head);
+    root.head.addr = sd_image.map.mapped;
     sd_path_component(path, name);
     return find_child(file, &root, name);
 }
 
-static int open_resource(SdFile *file, const char *path)
+static int open_resource(SDFILE *file, const char *path)
 {
-    SdFile folder;
-    char name[SD_NAME_SIZE + 1] = {0};
+    SDFILE folder;
+    char name[SDFILE_NAME_LEN + 1] = {0};
     const char *child = sd_path_component(path, name);
     if (*child) {
-        int result = find_resource(&folder.entry, name);
+        int result = find_resource(&folder.head, name);
         if (result)
             return result;
-        if ((folder.entry.flags & SD_TYPE_MASK) != SD_DIRECTORY)
-            return NOT_FOUND;
+        if ((folder.head.attr & SD_TYPE_MASK) != SD_DIRECTORY)
+            return SDFILE_DIR_NOT_EXIST;
         sd_path_component(child, name);
         return find_child(file, &folder, name);
     }
-    int result = find_resource(&file->entry, name);
+    int result = find_resource(&file->head, name);
     if (!result) {
-        file->entry.start += sizeof(SdEntry);
-        file->entry.size -= sizeof(SdEntry);
+        file->head.addr += sizeof(struct sdfile_file_head);
+        file->head.len -= sizeof(struct sdfile_file_head);
     }
     return result;
 }
@@ -165,8 +159,8 @@ int sd_open(FILE *file, const char *path, const char *mode)
 {
     (void)mode;
     if (!path)
-        return BAD_DIRECTORY;
-    SdFile *state = malloc(sizeof *state);
+        return SDFILE_FILE_NOT_EXIST;
+    SDFILE *state = malloc(sizeof *state);
     if (!state)
         return 0;
     memset(state, 0, sizeof *state);

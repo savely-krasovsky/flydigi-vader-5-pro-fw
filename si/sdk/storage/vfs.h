@@ -1,10 +1,8 @@
 #ifndef SI_VFS_H
 #define SI_VFS_H
 
-#define VFS_ENABLE     1
-#define USE_SDFILE_NEW 1
-#define SDFILE_STORAGE 0
 #include "base/jieli.h"
+#include "storage/sdfile.h"
 #include <system/os/os_api.h>
 #include <system/fs/fs.h>
 
