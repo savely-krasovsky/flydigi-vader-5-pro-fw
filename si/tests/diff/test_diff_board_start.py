@@ -76,16 +76,23 @@ class BoardStartup(Startup, BootPort):
         pass
 
     def setup_board(self):
-        self.boot()
+        # SI leaves both oscillator loads clear until the early board callback.
+        caps = at("rf") + 2
         startup = []
+        self.observe_call("clock_enable_scaling",
+                          lambda *_: startup.append(("voltage", self.read(caps, "BB"))))
         self.observe_call("app_version_check", lambda *_: startup.append("version"))
         self.observe_call("sdfile_version", lambda flag, *_: startup.append(("sdfile", flag)))
-        self.observe_call("app_chip_set_osc_cap", lambda *_: startup.append("radio"))
+        self.observe_call("app_chip_set_osc_cap",
+                          lambda *_: startup.append(("radio", self.read(caps, "BB"))))
+        self.boot()
         self.call_stack = self.cpu.get_reg("sp")
         end = stage(self, ADC_SETUP)
         self.cpu.add_breakpoint(end)
         require(self.resume(self.cpu.pc, 900000, (end,)) == end, "Board setup")
-        require(startup == ["version", ("sdfile", 1), "radio"], "Check SDFILE before early services")
+        require(startup == [("voltage", (0, 0)), "version", ("sdfile", 1), ("radio", (0, 0))],
+                "Check SDFILE after clock setup and before oscillator trim")
+        require(self.read(caps, "BB") == (4, 4), "Board oscillator loads before ADC setup")
         check_frame(self, self.call_stack, "Core board frame")
         for line, name in ((34, "sleep_clients_irq"), (35, "sleep_system_irq")):
             require(self.read(VECTORS+4*line, "I") == (self.symbols[name],), name)
