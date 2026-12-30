@@ -220,6 +220,21 @@ def test_transfers(elf, app):
                        for (a, _), before, after in zip(windows, original, linked)]
         require(responses[0] == responses[1], f"Upload mismatch after {frame[:7]!r}")
 
+    # Start a task-side transfer between two chunks of a colour upload.
+    # The final SPI1 IRQ can replace the SPI2 source before its completion.
+    first, last = chunks(0x33, b"\xff" * 30)
+    transfer(first)
+    for machine in (factory, rebuilt):
+        machine.store(INPUT, bytes(30))
+        machine.call("led_upload", INPUT, 30, budget=10000)
+        require(machine.tokens == 0 and machine.waveform == b"\xc0" * 240 + b"\0",
+                "Task started a black LED frame")
+    transfer(last)
+    for machine in (factory, rebuilt):
+        require(machine.tokens == 1 and machine.waveform == b"\xfc" * 240 + b"\0",
+                "SPI1 replaced the outstanding LED frame before the only SPI2 completion")
+    counts["overlapping LED transfers"] += 1
+
     for n, m in ((320, 30), (319, 30), (321, 31), (400, 100), (401, 101), (320, 29)):
         pattern = rng.randbytes(n)
         colors = rng.randbytes(m)

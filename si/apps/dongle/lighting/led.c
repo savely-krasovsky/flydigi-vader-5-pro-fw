@@ -61,8 +61,8 @@ void led_start(void)
 
 void led_submit(void)
 {
-    /* Expand before waiting. The in-flight transfer owns led_dma until
-     * the completion interrupt posts the semaphore. */
+    /* The task waits for SPI2 completion. A colour upload from the SPI1
+     * IRQ gets OS_ERR_PEND_ISR and can replace an in-flight frame. */
     uint8_t pulses[sizeof led_strip.leds][CHANNEL_BITS];
     const uint8_t *channels = (const uint8_t *)led_strip.leds;
     for (unsigned i = 0; i < sizeof led_strip.leds; ++i)

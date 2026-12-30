@@ -80,6 +80,11 @@ change and still do the same, which is what the tests are for.
 
 ## The SI companion
 
+`make verify TARGET=si` keeps `cfg_tool.bin` at its factory offset and
+[boots twice](../si/tests/nor_boot.py) on an emulated NOR chip. Only the VM and
+BTIF sectors may change on first boot. A restart must issue no writes or erases.
+The emulator supplies the bootloader handoff.
+
 On Linux, `make check TARGET=si` boots the image from reset in
 [the patched PI32v2 emulator](../si/tools/emulator.py) and connects Main in
 Unicorn at the SPI and GPIO registers. It also runs native tests and boots
@@ -95,6 +100,9 @@ using [field mappings](../si/tests/factory_state.py). Try `T=arm_switch` for one
 The [SPI tests](../si/tests/scenario/test_spi_sampling.py) compare replies
 when inputs change just before or after each image samples them. Main
 waits a fixed time for the reply. Checking that deadline requires hardware.
+Also test [colour uploads](../si/tests/diff/test_diff_lighting.py) during
+animation. The SPI1 interrupt can overwrite a pending SPI2 frame. The emulator
+samples the DMA buffer at launch, so it cannot show which LEDs see the change.
 
 Known differences include an extra lock so Main reads both motor levels
 together, separate storage for USB callback slot 5 and the flash reference count,
