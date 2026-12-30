@@ -434,6 +434,8 @@ def check_driver_sources(si, env, source, original):
     subprocess.run(command, cwd=si, env=env, check=True)
     subprocess.run([*command, "-q"], cwd=si, env=env, check=True)
     staged = si / "out/soundbox/cpu/driver.c"
+    header = si / "out/soundbox/include_lib/driver.h"
+    header_mtime = header.stat().st_mtime_ns
     assert source.read_text() == original and staged.read_text() == original.replace("8", "10")
     staged.write_text("int pin = 42;\n")
     os.utime(staged, (1, 1))
@@ -444,13 +446,25 @@ def check_driver_sources(si, env, source, original):
         assert result.returncode == 1, "stale staged source left the build current"
         subprocess.run(command, cwd=si, env=env, check=True)
         assert staged.read_text() == original.replace("8", "10")
-    header = si / "out/soundbox/include_lib/driver.h"
-    header.write_text("#define PIN 42\n")
-    os.utime(header, (1, 1))
-    result = subprocess.run([*command, "-q"], cwd=si, env=env)
-    assert result.returncode == 1, "corrupt staged header left the build current"
-    subprocess.run(command, cwd=si, env=env, check=True)
-    assert header.read_text() == "#define PIN 8\n"
+        assert header.stat().st_mtime_ns == header_mtime, "repair of a C file touched an unchanged header"
+
+    # A header repaired during a parallel build must reach its users on the first run.
+    (si / "apps/other/pin.c").write_text('#include "driver.h"\nint pin = PIN;\n')
+    obj = si / "out/apps/other/pin.o"
+    build = ["make", "-s", "-j2", "APP_CASE=other", obj.relative_to(si)]
+    subprocess.run(build, cwd=si, env=env, check=True)
+    for missing in (False, True):
+        if missing:
+            (si / "out/soundbox/.patched").unlink()
+        previous = obj.stat().st_mtime_ns
+        header.write_text("#define PIN 42\n")
+        os.utime(header, (1, 1))
+        result = subprocess.run([*command, "-q"], cwd=si, env=env)
+        assert result.returncode == 1, "corrupt staged header left the build current"
+        subprocess.run(build, cwd=si, env=env, check=True)
+        assert header.read_text() == "#define PIN 8\n"
+        assert obj.stat().st_mtime_ns > previous, "stale object after header repair"
+        subprocess.run([*build, "-q"], cwd=si, env=env, check=True)
 
     manifest = si / "sdk/patches/headers.sha256"
     saved = manifest.read_text()

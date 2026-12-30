@@ -10,11 +10,11 @@ SB_SYSTEM := -isystem $(SB_INC) -isystem $(SB_INC)/system -isystem $(SB_INC)/sys
 # Verify the patched sources before reusing a previous build. Include the
 # entire header list so a stray header cannot shadow an SDK declaration.
 STAGED := $(SB)/.patched
-ifneq ($(wildcard $(STAGED)),)
-ifneq ($(strip $(file <$(PATCHED_SUMS))),$(strip $(shell cd "$(SB)" && \
+ifneq ($(strip $(file <$(PATCHED_SUMS))),$(strip $(shell cd "$(SB)" 2>/dev/null && \
         sha256sum -c --status .patched 2>/dev/null && $(call header_sums,$(PATCHED_HEADERS)))))
 .PHONY: $(STAGED)
-endif
+# Make must recheck a repaired header before deciding whether to rebuild its users.
+$(PATCHED_HEADERS)/%.h: $(STAGED) ;
 endif
 
 # An SDK update can preserve file dates. The toolchain stamp includes the source tree.
@@ -23,12 +23,16 @@ $(STAGED): $(PATCHED_SUMS) $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/ser
 	@set -eu; cd "$(SOUNDBOX)"; \
 	    sha256sum -c --quiet "$(abspath $(PATCHES))/SHA256SUMS"; \
 	    inputs=$$(awk '/\.[ch]$$/ {print $$2}' "$(abspath $(PATCHES))/SHA256SUMS"); \
-	    cp --parents -t "$(abspath $(@D))" $$inputs; \
-	    cd "$(abspath $(@D))"; \
+	    dst="$(abspath $(@D))"; tmp=$$(mktemp -d "$$dst/.stage.XXXXXX"); \
+	    trap 'rm -rf "$$tmp"' EXIT; \
+	    cp --parents -t "$$tmp" $$inputs; cd "$$tmp"; \
 	    for p in $(abspath $(PATCH_LIST)); do patch -s -f -F0 -p1 -r - < "$$p"; done; \
+	    for f in $$inputs; do \
+	        cmp -s "$$f" "$$dst/$$f" || cp --parents -t "$$dst" "$$f"; \
+	    done; \
 	    $(call header_sums,$(PATCHED_HEADERS)) | cmp -s "$(abspath $(PATCHED_SUMS))" - || \
 	        { echo "Unexpected patched headers in $(PATCHED_HEADERS)" >&2; exit 1; }; \
-	    sha256sum $$inputs > .patched
+	    sha256sum $$inputs > "$$dst/.patched"
 
 # Assertions in the stock drivers embed __FILE__ in the image. Compile from
 # the staged SDK so the strings are relative to its root on every machine.
