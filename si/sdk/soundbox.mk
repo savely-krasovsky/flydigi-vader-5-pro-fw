@@ -60,14 +60,15 @@ PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_e
                 cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c storage/vm_write.c \
                 storage/file.c storage/vfs.c storage/sd_mount.c storage/sd_path.c storage/sdfile.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
-$(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
-$(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := -DCONFIG_RELEASE_ENABLE
+PORT_FLAGS.$(PLATFORM)/cpu/br23/driver_api.c := $(SB_ADC)
+PORT_FLAGS.$(PLATFORM)/usb/allocation.c := -DCONFIG_RELEASE_ENABLE
 # MODULE_VERSION_EXPORT includes the build date in non-release logs.
-$(OUT)/sdk/storage/sd_mount.o: private PORT_FLAGS := -DCONFIG_RELEASE_ENABLE -Werror=date-time
+PORT_FLAGS.$(PLATFORM)/storage/sd_mount.c := -DCONFIG_RELEASE_ENABLE -Werror=date-time
+PORT_HEADERS := -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS)
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
-	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS) $(SDK_FLAGS) \
-	    -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS) -MD -MP -MT $@ -c ./$*.c -o $(abspath $@)
+	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS.$<) $(SDK_FLAGS) \
+	    $(PORT_HEADERS) -MD -MP -MT $@ -c ./$*.c -o $(abspath $@)
 
 # Import only the BR23 drivers and kernel services used by SI.
 SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o init.o memory.o \

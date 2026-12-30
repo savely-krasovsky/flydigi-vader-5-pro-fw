@@ -144,8 +144,8 @@ LINT_TARGETS := $(addprefix lint/,$(SDK_LINTED) $(APP_SOURCES))
 $(addprefix lint/,$(APP_SOURCES)): private TIDY_FLAGS += $(APP_INCLUDES)
 $(addprefix lint/,$(SDK_LINTED)): private TIDY_FLAGS += -iquote $(PLATFORM)
 PORT_LINT := $(addprefix lint/,$(PORT_SOURCES))
-PORT_TIDY_FLAGS := $(SB_DEFINES) $(SB_ADC) $(SB_HEADERS) -DCONFIG_RELEASE_ENABLE
-$(PORT_LINT): private TIDY_FLAGS += $(PORT_TIDY_FLAGS)
+port_tidy_flags = $(call tidy_flags) $(SB_DEFINES) $(PORT_FLAGS.$(1)) -iquote $(PLATFORM) $(PORT_HEADERS)
+$(PORT_LINT): private TIDY_FLAGS = $(call port_tidy_flags,$*)
 # The port checks both sets of declarations even when their parameter names differ.
 $(PORT_LINT): private TIDY_CHECKS := --checks=-readability-redundant-declaration,-readability-inconsistent-declaration-parameter-name
 $(LINT_TARGETS) compile-commands: | $(STAGED)
@@ -175,7 +175,7 @@ lint/$(APP)/bt/sdp_database.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert
 compile-commands:
 	@$(PYTHON) -B ../tools/compile-commands.py si $(filter-out $(PORT_SOURCES),$(SDK_LINTED)) -- \
 	    $(TIDY_FLAGS) -iquote $(PLATFORM) \
-	    $(if $(PORT_SOURCES),--next $(PORT_SOURCES) -- $(TIDY_FLAGS) -iquote $(PLATFORM) $(PORT_TIDY_FLAGS)) \
+	    $(foreach src,$(PORT_SOURCES),--next $(src) -- $(call port_tidy_flags,$(src))) \
 	    $(foreach name,$(patsubst $(SB)/%.o,%,$(SB_OBJECTS)),\
 	        --next $(SB)/$(name).c -- $(call tidy_flags) $(SB_DEFINES) $(call sb_flags,$(name))) \
 	    --next $(APP_SOURCES) -- $(TIDY_FLAGS) $(APP_INCLUDES)
