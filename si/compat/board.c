@@ -1,3 +1,4 @@
+#include "btctrler/hci_transport.h"
 #include "driver/cpu/br23/asm/charge.h"
 #include "driver/cpu/br23/asm/power_interface.h"
 #include "driver/cpu/br23/asm/clock.h"
@@ -50,3 +51,14 @@ _Static_assert(_Generic(&adc_pmu_detect_en, void (*)(uint32_t): 1, default: 0),
 _Static_assert(_Generic(&adc_pmu_ch_select, void (*)(uint32_t): 1, default: 0),
                "adc_pmu_ch_select");
 _Static_assert(_Generic(&power_set_wvdd, void (*)(uint8_t): 1, default: 0), "power_set_wvdd");
+
+/* The in-process H4 link uses the first seven slots. */
+_Static_assert(sizeof(hci_transport_t) == 40 && _Alignof(hci_transport_t) == 4, "HCI transport");
+typedef void (*PacketHandler)(int, const uint8_t *, int);
+TYPE_FIELD(hci_transport_t, name, const char *, 0);
+TYPE_FIELD(hci_transport_t, init, void (*)(const void *), 4);
+TYPE_FIELD(hci_transport_t, open, int (*)(void), 8);
+TYPE_FIELD(hci_transport_t, close, int (*)(void), 12);
+TYPE_FIELD(hci_transport_t, register_packet_handler, void (*)(PacketHandler), 16);
+TYPE_FIELD(hci_transport_t, can_send_packet_now, int (*)(uint8_t), 20);
+TYPE_FIELD(hci_transport_t, send_packet, int (*)(int, const uint8_t *, int), 24);

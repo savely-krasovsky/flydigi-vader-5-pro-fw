@@ -316,6 +316,10 @@ def check_board(env):
         sdk = Path(root) / "BR23 SDK"
         headers = Path("include_lib/driver/cpu/br23/asm")
         shutil.copytree(PLATFORM / headers, sdk / headers)
+        transport = Path("include_lib/btctrler/hci_transport.h")
+        hci = sdk / transport
+        hci.parent.mkdir()
+        shutil.copyfile(PLATFORM / transport, hci)
         clock = sdk / headers / "clock.h"
         original = clock.read_text()
         relative = os.path.relpath(sdk, ROOT / "si")
@@ -331,6 +335,11 @@ def check_board(env):
                 assert result.returncode == 0, result.stdout
 
         compare()
+        # Packet types are passed as int, even though the H4 prefix takes one byte.
+        source = hci.read_text()
+        hci.write_text(source.replace("(*handler)(int,", "(*handler)(uint8_t,"))
+        compare("hci_transport_t.register_packet_handler")
+        hci.write_text(source)
         power = sdk / headers / "power_interface.h"
         source = power.read_text()
         power.write_text(source.replace("power_set_wvdd(uint8_t", "power_set_wvdd(uint32_t"))
