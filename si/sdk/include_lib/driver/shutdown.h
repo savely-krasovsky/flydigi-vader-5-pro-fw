@@ -9,6 +9,4 @@ _Noreturn void shutdown_power_off(void);
 /* Provided by the board, which knows the USB device. */
 void board_disconnect_usb(void);
 
-uint8_t wake_sources(void);
-
 #endif

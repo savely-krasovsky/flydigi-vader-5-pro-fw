@@ -4,11 +4,11 @@
 #include "driver/p33.h"
 #include "cpu/br23/power_state.h"
 #include "cpu/br23/regulator_sleep.h"
-#include "driver/shutdown.h"
 #include "cpu/br23/sleep_clock.h"
 #include "cpu/br23/sleep_source.h"
 #include "cpu/br23/sleep_timer.h"
 #include "cpu/br23/standby.h"
+#include "cpu/br23/wake_source.h"
 #include "driver/wake_timer.h"
 #include "driver/wakeup.h"
 #include "system/malloc.h"
@@ -99,7 +99,7 @@ static void system_sleep(void)
         SYSVDD_VOL_SEL(SYSVDD_VOL_SEL_120V);
     enter_standby(duration);
 
-    uint8_t wake = wake_sources();
+    uint8_t wake = power_wakeup_exit();
     if (__hw_nv_timer_is_runnig(1)) {
         /* On early wake the board saw the planned duration, but the
          * scheduler only advances by the elapsed time. */

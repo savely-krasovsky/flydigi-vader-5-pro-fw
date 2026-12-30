@@ -72,11 +72,6 @@ __attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(vo
     }
 }
 
-uint8_t wake_sources(void)
-{
-    return collect_sources();
-}
-
 /* The next stage runs with interrupts masked until the supply drops. */
 uint8_t shutdown_prepare(void)
 {
@@ -115,5 +110,5 @@ uint8_t shutdown_prepare(void)
     p33_tx_1byte(P3_LRC_CON0, 0);
     p33_tx_1byte(P3_LRC_CON1, 0);
     WLDO06_EN(0);
-    return wake_sources();
+    return power_wakeup_exit();
 }

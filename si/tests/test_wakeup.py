@@ -16,7 +16,7 @@ def test_profile(elf):
     assert si.regs[0x1E5008] & (1 << 15)
     assert si.regs[0x1E5100] & 64
     si.p33.regs.update({0x93: 6, 0xA8: 2})
-    assert si.call("wake_sources") == 2
+    assert si.call("power_wakeup_exit") == 2
 
 
 def test_wakeup_port(elf):
@@ -30,7 +30,7 @@ def test_wakeup_port(elf):
         assert si.load(PIN_TABLE, 32) == b"\xa5" * 12 + port + b"\xa5" * 16
         assert si.p33.regs[0x91] & 8 == edge << 3
     si.p33.regs.update({0x93: 8, 0xA8: 2})
-    assert si.call("wake_sources") == 2
+    assert si.call("power_wakeup_exit") == 2
 
 
 def test_enable_order(elf):

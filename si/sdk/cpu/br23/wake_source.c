@@ -30,7 +30,7 @@ static uint8_t acknowledge_pins(void)
     return attributes;
 }
 
-unsigned collect_sources(void)
+uint8_t power_wakeup_exit(void)
 {
     uint8_t source = p33_rx_1byte(P3_WKUP_SRC);
     uint8_t attributes = 0;

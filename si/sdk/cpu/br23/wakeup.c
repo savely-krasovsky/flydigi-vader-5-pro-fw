@@ -196,7 +196,7 @@ static void acknowledge_rtc(void)
 static INTERRUPT void wake_irq(void)
 {
     if (JL_P33->RTC_CON & RTC_PENDING) {
-        collect_sources();
+        power_wakeup_exit();
         acknowledge_rtc();
     }
     for (unsigned i = 0; i < OTHERS; i++)

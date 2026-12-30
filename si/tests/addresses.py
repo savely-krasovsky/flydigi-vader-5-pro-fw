@@ -152,6 +152,7 @@ FACTORY_NAMES = {
     "physics_mem": "page_pool",
     "port_wkup_irq_fun": "bus_port_irq",
     "power_set_mode": "regulator_select",
+    "power_wakeup_exit": "wake_sources",
     "power_wakeup_index_enable": "wake_enable",
     "prvIsQueueEmpty": "queue_empty",
     "prvUnlockQueue": "queue_unlock",

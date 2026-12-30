@@ -49,7 +49,7 @@ def test_charger(elf, app):
             on_input, on_full = cpu.read(CHARGER_WAKE, "2I")
             cpu.write(CHARGER_WAKE, "2I", on_full if inputs else 0, on_input if full else 0)
             cpu.p33.regs.update({0xA8: source, 0xA9: 7})
-        pair.call("collect_sources", result=True)
+        pair.call("power_wakeup_exit", stage="collect_sources", result=True)
         for addr, expected in ((INPUT_TIMER, source & 8 and inputs),
                                (FULL_TIMER, source & 64 and full)):
             require(bool(pair.factory.read(addr, "I")[0]) == bool(expected),
@@ -250,7 +250,7 @@ def test_wakeup(elf, app):
         sub = rng.randrange(8)
         for device in pair.both:
             device.p33.regs.update({0xA8: source, 0xA9: sub, 0x93: flags})
-        pair.call("wake_sources", result=True)
+        pair.call("power_wakeup_exit", result=True)
     for source in range(256):
         for device in pair.both:
             device.regs[RTC] = 0x11 | (source & 0xE0)
@@ -264,7 +264,7 @@ def test_wakeup(elf, app):
     for device in pair.both:
         device.p33.regs[0xA8] = 0x80
         core = device.cpu
-        core.pc = device.symbols["wake_sources"]
+        core.pc = device.symbols["power_wakeup_exit"]
         core.set_reg("sp", device.call_stack)
         core.set_reg("rets", RETURN)
         require(device.run(1024) == 1024 and core.status == OK, "Wake diagnostic")
