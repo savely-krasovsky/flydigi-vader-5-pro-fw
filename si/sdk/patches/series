@@ -1,6 +1,6 @@
 spi2.patch
 spi-pins.patch
-crystal.patch
+setup.patch
 adc.patch
 charge.patch
 port-wkup.patch

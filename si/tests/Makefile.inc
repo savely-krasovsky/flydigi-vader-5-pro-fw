@@ -116,7 +116,12 @@ check-sdk-app: $(addsuffix .c,$(APP_PROBES)) tests/sdk/application.c
 
 # Boot the flat file that the loader starts.
 .PHONY: verify
-verify: $(IMAGE) | $(EMU)
+ifeq ($(PREBUILT),)
+$(OUT)/tests/stock-rf.o: $(SB)/RF.o
+	@mkdir -p $(@D)
+	$(PI32_CLANG) $(TARGET_FLAGS) -Oz -c -x ir $< -o $@
+endif
+verify: $(IMAGE) $(if $(PREBUILT),,$(OUT)/tests/stock-rf.o) | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_boot.py $(if $(PREBUILT),,tests/image/test_soundbox.py)
 
 # T names a file of any of these but native, K tests of the first two. verify has

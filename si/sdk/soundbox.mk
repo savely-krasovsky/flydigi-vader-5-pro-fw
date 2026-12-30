@@ -46,7 +46,11 @@ $(SB)/cpu/br23/adc_api.o: private SB_FLAGS := $(SB_ADC)
 $(SB)/apps/common/usb/usb_config.o: private SB_FLAGS := $(SB_USB) -idirafter $(abspath $(PLATFORM)) -include usb_common_def.h
 $(SB)/apps/soundbox/version.o: private SB_FLAGS := -DCONFIG_RELEASE_ENABLE
 $(SB)/apps/debug.o: private SB_FLAGS := -flto -fno-common
-$(SB_DRIVERS) $(SB)/apps/debug.o: $(SB)/%.o: $(STAGED)
+$(SB)/cpu/br23/setup.o: private SB_FLAGS := -Werror=date-time -include $(SB_CONFIG)/board_config.h \
+    -idirafter $(abspath $(PLATFORM))/include_lib -isystem $(SB_INC)/btctrler \
+    -isystem $(SOUNDBOX)/apps/common/usb -isystem $(SOUNDBOX)/apps/config/include \
+    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard
+$(SB_DRIVERS) $(SB)/apps/debug.o $(SB)/cpu/br23/setup.o: $(SB)/%.o: $(STAGED)
 	cd $(SB) && $(SB_CC) $(SB_FLAGS) $(SB_HEADERS) -c $*.c -o $*.o
 
 # The SI side of the driver interfaces sees both sets of declarations.
@@ -54,7 +58,6 @@ PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_e
                 cpu/br23/spi_gpio.c cpu/br23/clock_init.c usb/allocation.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 $(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
-$(OUT)/sdk/cpu/br23/clock_init.o: private PORT_FLAGS := -flto
 $(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := $(SB_USB)
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
@@ -65,36 +68,18 @@ $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 SB_SYSTEM_OBJECTS := $(addprefix $(SB)/,list.o hwi.o init.o memory.o circular_buf.o ASCII_lib.o device_api.o)
 SB_CPU_OBJECTS := $(addprefix $(SB)/,p33.o efuse.o gpio.o usb.o usb_phy.o)
 SB_RADIO := $(addprefix $(SB)/,RF.o analog.o)
+SB_MEMBERS := $(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS) $(SB_RADIO) $(SB)/authentication.o
 $(SB_SYSTEM_OBJECTS): $(SB_LIB)/system.a
 $(SB_CPU_OBJECTS): $(SB_LIB)/cpu.a
 $(SB_RADIO): $(SB_LIB)/btctrler.a
-$(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS) $(SB_RADIO): $(STAGED)
-	$(BIN)ar p $(filter %.a,$^) $(@F) > $@
+# AC63 2.4 preserves the .c suffix on object names.
+$(SB)/authentication.o: private SB_MEMBER = $(filter authentication.o authentication.c.o,\
+    $(shell $(BIN)ar t $(filter %.a,$^)))
+$(SB)/authentication.o: $(BR23_LIB)/btctrler.a
+$(SB_MEMBERS): $(STAGED)
+	$(BIN)ar p $(filter %.a,$^) "$(or $(SB_MEMBER),$(@F))" > $@
 	@test -s $@
-$(BR23_SELECTED): $(SB_SYSTEM_OBJECTS) $(SB_CPU_OBJECTS)
+$(BR23_SELECTED): $(SB_MEMBERS)
 	@mkdir -p $(@D)
 	$(RM) $@
 	$(BIN)ar rcsD $@ $^
-
-# Keep just the oscillator, PLL and modem entry points from the controller.
-# Resolve startup against SI services without bundling a second scheduler.
-$(SB)/hwi-symbols.o: $(SB)/hwi.o
-	cd $(@D) && $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -Oz -c -x ir $(<F) -o $(@F)
-SETUP_SERVICES := $(addprefix $(OUT)/sdk/cpu/br23/,clock.o clock_boot.o crc.o debug.o delay.o reset.o) \
-                  $(addprefix $(OUT)/sdk/kernel/,kernel.o tick.o timer_list.o) \
-                  $(LIB_DIR)/switch.o $(SB)/hwi-symbols.o
-SETUP_EXPORTS := __initcall_app_chip_set_osc_cap bt_set_osc_cap bt_max_pwr_set bt_pll_para \
-                 get_bt_osc_offset_flag bt_osc_offset_set get_bta_pll_bank read_bt_osc_internal \
-                 bta_pll_bank_scan RF_mdm_init
-$(SB)/setup.o: $(STAGED) $(SB)/apps/debug.o $(SB_RADIO) $(OUT)/sdk/cpu/br23/clock_init.o \
-               $(SETUP_SERVICES)
-	cd $(SB) && $(SB_CC) -flto $(SB_HEADERS) -include $(SB_CONFIG)/board_config.h \
-	    -idirafter $(abspath $(PLATFORM))/include_lib -isystem $(SB_INC)/btctrler \
-	    -isystem $(SOUNDBOX)/apps/common/usb -isystem $(SOUNDBOX)/apps/config/include \
-	    -Dstack_magic=__irq_stack_guard -Dstack_magic0=__irq_stack_upper_guard \
-	    -c cpu/br23/setup.c -o setup.bc
-	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-	    --plugin-opt=obj-path=$(@D)/setup.lto.o -u rf $(addprefix -u,$(SETUP_EXPORTS)) -e setup_arch \
-	    -o $(@D)/setup.elf $(@D)/setup.bc $(SB_RADIO) $(OUT)/sdk/cpu/br23/clock_init.o \
-	    $(@D)/apps/debug.o $(addprefix -R,$(SETUP_SERVICES)) $(BIN)../lib/r3/libc.a
-	$(BIN)ld -r --gc-sections -u setup_arch $(addprefix -u,$(SETUP_EXPORTS)) -o $@ $(@D)/setup.lto.o

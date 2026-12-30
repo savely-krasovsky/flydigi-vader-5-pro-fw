@@ -214,8 +214,8 @@ define link
 $(LINK) $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME) -T $(ROM_SCRIPT) -T flash.ld \
     -T $(PLATFORM)/linker/image.ld -Map $(@:.elf=.map) -o $@ \
     --whole-archive $(PLATFORM_LIB) --no-whole-archive $(filter-out $(APP_CONFIG),$(1)) \
-    --whole-archive $(BT_LIBS) $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) --no-whole-archive $(VENDOR_LIBS) \
-    $(if $(BR23_SELECTED),--whole-archive $(BR23_SELECTED) --no-whole-archive)
+    --whole-archive $(BT_LIBS) $(STARTUP) $(APP_CONFIG) $(SUPPORT_LIB) $(BR23_SELECTED) \
+    --no-whole-archive $(BR23_LIB)/$(BR23_TOOLBOX)
 $(PYTHON) tools/relocations.py $@
 endef
 

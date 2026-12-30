@@ -285,6 +285,18 @@ def check_vendor_inputs(root, env):
     objects = {out / "sdk/kernel/tick.o": "clock.h", out / "apps/gamepad/board/br23/spi.o": "spi.h"}
     script.write_text("rom_entry = 1;\n")
     os.utime(script, (1, 1))
+    # The BR23 controller can retain the source suffix in its object names.
+    member = out / "soundbox/authentication.o"
+    for filename in ("authentication.o", "authentication.c.o"):
+        payload = root / filename
+        payload.write_text(filename)
+        (libs / controller).unlink()
+        ar = Path(env["PI32_CLANG"]).with_name("ar")
+        subprocess.run([ar, "rcs", libs / controller, payload], env=env, check=True)
+        os.utime(libs / controller, (1, 1))
+        subprocess.run([*make, board, member], cwd=ROOT / "si", env=env, check=True)
+        assert member.read_text() == filename
+
     subprocess.run([*command, board, *objects], cwd=ROOT / "si", env=env, check=True)
     subprocess.run([*command, board, *objects, "-q"], cwd=ROOT / "si", env=env, check=True)
     # Replacing only the map at the same path needs a new link, but the

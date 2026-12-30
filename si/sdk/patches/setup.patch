@@ -1,0 +1,31 @@
+--- a/cpu/br23/setup.c
++++ b/cpu/br23/setup.c
+@@ -94,9 +94,4 @@
+ {
+-#ifdef CONFIG_DEBUG_ENABLE
+-    log_flush();
+     local_irq_disable();
+     while (1);
+-#else
+-    cpu_reset();
+-#endif
+ }
+@@ -133,9 +128,9 @@
+ int app_chip_set_osc_cap(void)
+ {
+     u8 cap_l, cap_r;
+-    cap_l = 0x0a;
+-    cap_r = 0x0a;
+-    fm_set_osc_cap(cap_l, cap_r);
++    cap_l = 0x04;
++    cap_r = 0x04;
++
+     bt_set_osc_cap(cap_l, cap_r); ///电容 0~0x0f
+     return 0;
+ }
+@@ -192,3 +187,5 @@
++#ifdef CONFIG_DEBUG_ENABLE
+     printf("\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n");
+     printf("         setup_arch %s %s \n", __DATE__, __TIME__);
+     printf("\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n");
++#endif

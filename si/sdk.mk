@@ -6,7 +6,7 @@ STARTUP := $(addprefix $(LIB_DIR)/,switch.o reset.o)
 BT_ROOT := $(if $(strip $(BT_LIB_DIR)),$(abspath $(BT_LIB_DIR)),$(LIB_DIR))
 BT_LIBS := $(addprefix $(BT_ROOT)/,btstack.a btctrler.a)
 BT_MANIFEST := $(BT_ROOT)/bluetooth.sha256
-BR23_SELECTED := $(if $(PREBUILT),$(wildcard $(LIB_DIR)/br23.a),$(LIB_DIR)/br23.a)
+BR23_SELECTED := $(LIB_DIR)/br23.a
 SDK_LIBS := $(BR23_SELECTED) $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
 
 # These two BR23 libraries contain PI32v2 LLVM IR. The vendor controller
@@ -41,8 +41,7 @@ DIRS := base cpu/br23 driver usb kernel system storage
 PLATFORM_SOURCES := $(wildcard $(addprefix $(PLATFORM)/,$(addsuffix /*.c,$(DIRS))))
 PLATFORM_SOURCES := $(filter-out $(PORT_SOURCES),$(PLATFORM_SOURCES))
 PLATFORM_OBJECTS := $(call sdk_objects,$(PLATFORM_SOURCES))
-PLATFORM_MEMBERS := $(SB)/setup.o $(PLATFORM_OBJECTS) $(SB_DRIVERS) \
-                    $(filter-out $(OUT)/sdk/cpu/br23/clock_init.o,$(PORT_OBJECTS))
+PLATFORM_MEMBERS := $(SB)/cpu/br23/setup.o $(PLATFORM_OBJECTS) $(SB_DRIVERS) $(PORT_OBJECTS)
 $(PLATFORM_LIB): $(PLATFORM_MEMBERS)
 
 ifneq ($(strip $(BT_LIB_DIR)),)

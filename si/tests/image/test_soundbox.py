@@ -7,7 +7,7 @@ from elftools.elf.elffile import ELFFile
 
 def test_shared_radio_config(elf, si):
     # The RF object in the RAM load image must be the table from the SDK.
-    with (elf.parent / "soundbox/setup.elf").open("rb") as stream:
+    with (elf.parent / "tests/stock-rf.o").open("rb") as stream:
         original = ELFFile(stream)
         symbol, = original.get_section_by_name(".symtab").get_symbol_by_name("rf")
         section = original.get_section(symbol["st_shndx"])
@@ -24,5 +24,7 @@ def test_platform_archive(elf):
     # Keep SI's port and timer services even if another SDK symbol becomes unresolved.
     link_map = elf.with_suffix(".map").read_text()
     members = re.findall(r"^.+/br23\.a\(([^()]+)\)$", link_map, re.MULTILINE)
-    assert sorted(members) == ["ASCII_lib.o", "circular_buf.o", "device_api.o", "efuse.o", "gpio.o",
-                               "hwi.o", "init.o", "list.o", "memory.o", "p33.o", "usb.o", "usb_phy.o"]
+    assert sorted(members) == [
+        "ASCII_lib.o", "RF.o", "analog.o", "authentication.o", "circular_buf.o", "device_api.o",
+        "efuse.o", "gpio.o", "hwi.o", "init.o", "list.o", "memory.o", "p33.o", "usb.o", "usb_phy.o",
+    ]
