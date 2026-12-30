@@ -1,4 +1,4 @@
-/* Adapt the Soundbox clock and CRC setup to the SI platform. */
+/* Adapt the Soundbox clock setup to the SI platform. */
 #include "base/jieli.h"
 #include <asm/clock.h>
 #include <asm/power_interface.h>
@@ -6,9 +6,6 @@
 #include "cpu/br23/clock_boot.h"
 #include "driver/clock.h"
 #include "kernel/fault.h"
-
-/* BR23 uses normal modulation for both Bluetooth transports. */
-const int config_btctler_single_carrier_en = 0;
 
 void clk_voltage_init(u8 mode, u8 voltage, u8 regulator)
 {

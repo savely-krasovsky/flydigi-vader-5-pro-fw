@@ -13,5 +13,3 @@ _Static_assert(offsetof(struct usb_ep_addr_t, ep_taddr) == 8 &&
                    offsetof(struct usb_ep_addr_t, ep_tsize) == 72 &&
                    offsetof(struct usb_ep_addr_t, ep_rsize) == 88,
                "BR23 endpoint state");
-
-const char log_tag_const_d_USB = 0;

@@ -17,9 +17,6 @@
 #include "system/syscfg_id.h"
 #include <string.h>
 
-/* Zero turns the messages off. */
-const uint8_t log_tag_const_d_Analog = 0;
-
 static void radio_restore_offset(void)
 {
     enum { LIMIT = 200 };

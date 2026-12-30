@@ -7,6 +7,8 @@
 #include "system/app_core.h"
 #include "system/syscfg_id.h"
 
+const int config_btctler_single_carrier_en = 0;
+const char log_tag_const_i_CHARGE = 0;
 const int vm_max_size_config = 8 * 1024;
 const struct btif_item btif_table[] = {{0, 0}};
 

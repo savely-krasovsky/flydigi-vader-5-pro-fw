@@ -14,9 +14,6 @@
 #include "system/os/os_api.h"
 #include <string.h>
 
-/* The SDK reads this to see whether its channel of the log is on. */
-const uint8_t log_tag_const_i_HCI_LMP = 0;
-
 volatile uint8_t controller_pending = 0;
 
 #pragma bss_seg(".hci_controller_bss")

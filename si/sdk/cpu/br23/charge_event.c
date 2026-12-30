@@ -16,8 +16,6 @@ _Static_assert(CHARGE_EVENT_CHARGE_START == CHARGE_START &&
                    CHARGE_EVENT_LDO5V_IN == CHARGE_INPUT && CHARGE_EVENT_LDO5V_OFF == CHARGE_OFF,
                "Soundbox charger events");
 
-const char log_tag_const_i_CHARGE = 0;
-
 void power_wakeup_set_wakeup_io(uint8_t index, struct port_wakeup *port)
 {
     WakePin pin = {port->pullup_down_enable, port->edge, port->attribute, port->iomap};
