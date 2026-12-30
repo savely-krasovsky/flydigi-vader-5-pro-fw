@@ -123,7 +123,7 @@ int mass_shutdown(void)
 
 KERNEL_RAM(core) void mass_lock_destroy(void)
 {
-    queue_destroy(&mass_state.lock);
+    vQueueDelete(&mass_state.lock);
 }
 
 enum { GET_MAX_LUN = 0xfe, BULK_RESET = 0xff };

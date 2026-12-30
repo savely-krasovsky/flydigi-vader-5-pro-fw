@@ -88,6 +88,66 @@ KERNEL_RAM(core) bool scheduler_select(void)
     return true;
 }
 
+/* Soundbox queues use the SI port so the software interrupt waits until
+ * the outermost interrupt lock has been released. */
+KERNEL_RAM(core) void vPortYield(void)
+{
+    critical_enter();
+    if (scheduler_select() && running_tasks[0] != selected_tasks[0])
+        __asm__ volatile("swi 0" ::: "memory");
+    local_irq_enable();
+}
+
+KERNEL_RAM(core) void vTaskMissedYield(void)
+{
+    yield_pending = 1;
+}
+
+KERNEL_RAM(core) BaseType_t xTaskGetSchedulerState(void)
+{
+    enum { SUSPENDED, NOT_STARTED, RUNNING };
+    if (!scheduler_running)
+        return NOT_STARTED;
+    return suspend_depth ? SUSPENDED : RUNNING;
+}
+
+KERNEL_RAM(core) void *pvTaskIncrementMutexHeldCount(void)
+{
+    Task *owner;
+    READ_CURRENT(owner);
+    if (owner) {
+        READ_CURRENT(owner);
+        owner->mutexes++;
+    }
+    READ_CURRENT(owner);
+    return owner;
+}
+
+KERNEL_RAM(core) BaseType_t xTaskRemoveFromEventList(const TaskList *events)
+{
+    critical_enter();
+    Task *task = FIRST_TASK(events);
+    uxListRemove(&task->event);
+    if (suspend_depth) {
+        vListInsertEnd(&pending_ready, &task->event);
+    } else {
+        uxListRemove(&task->state);
+        MAKE_READY(task);
+    }
+    local_irq_enable();
+
+    unsigned priority = task->priority;
+    Task *current;
+    READ_CURRENT(current);
+    bool preempt = false;
+    if (priority > current->priority) {
+        preempt = true;
+        yield_pending = 1;
+    }
+    update_deadline();
+    return preempt;
+}
+
 /* Publish the incoming task before acknowledging the software IRQ. */
 void scheduler_switched(void)
 {
@@ -95,14 +155,14 @@ void scheduler_switched(void)
     SOFT_CLEAR_PENDING = 1;
 }
 
-KERNEL_RAM(core) void scheduler_suspend(void)
+KERNEL_RAM(core) void vTaskSuspendAll(void)
 {
     /* The corresponding resume releases this nested interrupt mask. */
     critical_enter();
     suspend_depth++;
 }
 
-KERNEL_RAM(core) bool scheduler_resume(void)
+KERNEL_RAM(core) BaseType_t xTaskResumeAll(void)
 {
     bool yielded = false;
     kernel_assert(suspend_depth != 0);
@@ -129,7 +189,7 @@ KERNEL_RAM(core) bool scheduler_resume(void)
             deferred_ticks = 0;
         }
         if (yield_pending) {
-            PORT_YIELD();
+            vPortYield();
             yielded = true;
         }
     }
@@ -160,7 +220,7 @@ static KERNEL_RAM(core) Task *find_in_list(TaskList *list, const char *name)
 
 KERNEL_RAM(core) Task *task_find(const char *name)
 {
-    scheduler_suspend();
+    vTaskSuspendAll();
     Task *task;
     unsigned i = PRIORITIES;
     do {
@@ -176,7 +236,7 @@ KERNEL_RAM(core) Task *task_find(const char *name)
         task = find_in_list(&suspended_tasks, name);
     if (!task)
         task = find_in_list(&terminated_tasks, name);
-    scheduler_resume();
+    xTaskResumeAll();
     return task;
 }
 
@@ -190,8 +250,9 @@ KERNEL_RAM(core) Task *task_find(const char *name)
 /* The high bit of the sort key of an event says that the key has another use. */
 enum { EVENT_KEY_IN_USE = 1u << 31 };
 
-KERNEL_RAM(core) void scheduler_inherit(Task *owner)
+KERNEL_RAM(core) void vTaskPriorityInherit(void *holder)
 {
+    Task *owner = holder;
     critical_enter();
     if (owner) {
         unsigned priority = owner->priority;
@@ -216,8 +277,9 @@ KERNEL_RAM(core) void scheduler_inherit(Task *owner)
     local_irq_enable();
 }
 
-KERNEL_RAM(core) bool scheduler_release(Task *owner)
+KERNEL_RAM(core) BaseType_t xTaskPriorityDisinherit(void *holder)
 {
+    Task *owner = holder;
     if (!owner)
         return false;
     Task *current;
@@ -248,12 +310,12 @@ static KERNEL_RAM(core) void init_lists(void)
     overflow_tasks = &delay_bank_b;
 }
 
-KERNEL_RAM(core) void timeout_start(Timeout *timer)
+KERNEL_RAM(core) void vTaskSetTimeOutState(Timeout *timer)
 {
     STAMP_TIMEOUT(timer);
 }
 
-KERNEL_RAM(core) bool timeout_expired(Timeout *timer, uint32_t *remaining)
+KERNEL_RAM(core) BaseType_t xTaskCheckForTimeOut(Timeout *timer, uint32_t *remaining)
 {
     critical_enter();
     uint32_t now = scheduler_ticks;
@@ -269,7 +331,7 @@ KERNEL_RAM(core) bool timeout_expired(Timeout *timer, uint32_t *remaining)
         expired = wrapped || now - timer->start >= *remaining;
         if (!expired) {
             *remaining -= now - timer->start;
-            timeout_start(timer);
+            vTaskSetTimeOutState(timer);
         }
     }
     local_irq_enable();
@@ -308,7 +370,7 @@ KERNEL_RAM(core) void delay_current(uint32_t duration, bool allow_forever)
         next_deadline = deadline;
 }
 
-KERNEL_RAM(core) void scheduler_wait(TaskList *events, uint32_t ticks)
+KERNEL_RAM(core) void vTaskPlaceOnEventList(TaskList *events, uint32_t ticks)
 {
     Task *task;
     READ_CURRENT(task);
@@ -338,7 +400,7 @@ KERNEL_RAM(core) void scheduler_add(Task *task)
     if (scheduler_running) {
         READ_CURRENT(current);
         if (current->priority < task->priority)
-            PORT_YIELD();
+            vPortYield();
     }
 }
 
@@ -362,7 +424,7 @@ KERNEL_RAM(core) void scheduler_remove(Task *task)
     }
     if (scheduler_running && identity == (uintptr_t)running_tasks[0]) {
         kernel_assert(!suspend_depth);
-        PORT_YIELD();
+        vPortYield();
     }
     local_irq_enable();
 }

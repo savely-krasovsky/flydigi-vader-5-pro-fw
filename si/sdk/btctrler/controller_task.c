@@ -45,8 +45,7 @@ typedef struct {
 
 _Static_assert(sizeof(ControllerMessage) == 64 && offsetof(ControllerMessage, arguments) == 4,
                "Controller mailbox frame");
-_Static_assert(offsetof(Semaphore, head) == 0 && sizeof(void *) == sizeof(uint32_t),
-               "Controller ready message");
+_Static_assert(sizeof(void *) == sizeof(int), "Controller ready message");
 
 static void process(const ControllerMessage *message)
 {

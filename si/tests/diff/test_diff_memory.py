@@ -606,7 +606,7 @@ def test_faults(elf, app):
         queue = pair.call("mailbox_find", task, result=True)
         require(task and queue, "Mailbox missing before flush")
         pair.windows += ((queue, size("Queue") + size("TaskInbox")),)
-        require(pair.call("queue_send", queue, name + 12, result=True),
+        require(pair.call("xQueueGenericSend", queue, name + 12, 0, 0, result=True),
                 "Enqueue message header")
         for cpu in pair.both:
             cpu.reset_at = stop

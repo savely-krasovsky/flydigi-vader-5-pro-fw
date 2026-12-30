@@ -4,7 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void *pvPortMalloc(size_t bytes);
-void vPortFree(void *allocation);
+#include "system/os/FreeRTOS/FreeRTOS.h"
 
 #endif

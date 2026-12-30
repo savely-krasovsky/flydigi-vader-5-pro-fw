@@ -115,7 +115,7 @@ check-sdk-app: $(addsuffix .c,$(APP_PROBES)) tests/sdk/application.c
 	$(BOARD_CC) -I. $(SDK_APP_FLAGS) -fsyntax-only tests/sdk/application.c
 	@set -e; for src in $(APP_PROBES); do \
 	    obj="$(OUT)/board-check/$${src##*/}"; \
-	    $(BOARD_CC) $(APP_INCLUDES) -I$(PLATFORM)/include_lib -c $$src.c -o "$$obj.o"; \
+	    $(BOARD_CC) $(APP_INCLUDES) $(PUBLIC_INCLUDES) -c $$src.c -o "$$obj.o"; \
 	    $(BOARD_CC) $(APP_INCLUDES) $(SDK_APP_FLAGS) -idirafter $(PLATFORM)/include_lib \
 	        -c $$src.c -o "$$obj.sdk.o"; \
 	    cmp "$$obj.o" "$$obj.sdk.o"; \

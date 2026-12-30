@@ -111,7 +111,7 @@ def test_tasks(elf, app):
         if mode == 2:
             pair.call("vPortFree", task)
     # The board creates caller-owned queues. Exercise both ownership
-    # policies of queue_destroy on a real heap-backed semaphore, handing
+    # policies of vQueueDelete on a real heap-backed semaphore, handing
     # over the allocation explicitly in the dynamic case.
     for dynamic in (False, True):
         available, = pair.factory.read(at("heap_available"), "I")
@@ -123,7 +123,7 @@ def test_tasks(elf, app):
                     "Caller-owned semaphore")
             if dynamic:
                 machine.write(sem + field("Queue.is_static"), "B", 0)
-        pair.call("queue_destroy", sem)
+        pair.call("vQueueDelete", sem)
         if not dynamic:
             require(pair.factory.read(sem + field("Queue.type"), "B") == (0,),
                     "Cleared queue type")
@@ -182,7 +182,7 @@ def test_tasks(elf, app):
             cpu.write(key, "I", owner)
             cpu.events.append(owner)
 
-        machine.observe_call("queue_destroy", reassign)
+        machine.observe_call("vQueueDelete", reassign)
     pair.call("os_task_del", NAME, budget=20000)
     for machine in pair.both:
         require(machine.events == [owner] and machine.read(LOCK_DEPTH, "I") == (0,),
@@ -261,8 +261,11 @@ def test_messages(elf, app):
     # Each word is copied from the caller's byte buffer, even when it
     # begins partway through a naturally aligned word.
     for offset in range(4):
-        for i in range(8):
+        for i in range(7):
             require(send(0x400000 + i, i, 0, 8, offset=offset) == 0, "Send")
+        # Four words remain. The count has to include the header.
+        require(send(0x400007, 7, 0, 8, 9, offset=offset) == 21, "No room for header")
+        require(send(0x400007, 7, 0, 8, offset=offset) == 0, "Exact fit")
         require(send(0x400008) == 21, "Queue full")
         pair.call("task_cancel", NAME, 0x400003, result=True, budget=50000)
         pair.call("task_cancel", NAME, 0x400003, result=True, budget=50000)

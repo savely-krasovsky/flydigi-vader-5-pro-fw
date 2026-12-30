@@ -10,13 +10,13 @@ from machine import MEMCPY, RETURN, Machine
 def test_nested_calls(elf):
     args = (3, 8, STORAGE, QUEUE, 0)
     reference = Machine(elf=elf)
-    assert reference.call("queue_init", *args) == QUEUE
+    assert reference.call("xQueueGenericCreateStatic", *args) == QUEUE
     budget = reference.cpu.steps
     model = Machine(elf=elf)
     entries = []
     lists = [QUEUE + field("Queue.senders"), QUEUE + field("Queue.receivers")]
     model.observe_call("vListInitialise", lambda item, *_: entries.append(item))
-    assert model.call("queue_init", *args, budget=budget) == QUEUE
+    assert model.call("xQueueGenericCreateStatic", *args, budget=budget) == QUEUE
     assert entries == lists
     assert model.cpu.steps == budget
     assert model.load(QUEUE, size("Queue")) == reference.load(QUEUE, size("Queue"))
@@ -25,7 +25,7 @@ def test_nested_calls(elf):
 
     entries.clear()
     with pytest.raises(AssertionError, match="Execution budget exhausted"):
-        model.call("queue_init", *args, budget=budget-1)
+        model.call("xQueueGenericCreateStatic", *args, budget=budget-1)
     assert entries == lists
 
 
@@ -42,7 +42,7 @@ def test_initial_entry_and_alias(elf):
 
 def test_conflicts(elf):
     model = Machine(elf=elf)
-    address = model.symbols["queue_init"]
+    address = model.symbols["xQueueGenericCreateStatic"]
     model.observe_call(address, lambda *_: None)
     for entry in (address, address+0x2000000):
         with pytest.raises(AssertionError, match="Conflicting hook"):

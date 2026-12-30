@@ -11,9 +11,9 @@
 /* Take a message from the queue. Words that do not fit stay in it. */
 static KERNEL_RAM(core) void take_message(Queue *queue, MessageHeader *header, uint32_t *words)
 {
-    queue_receive(queue, header, 0, false);
+    xQueueGenericReceive(queue, header, 0, false);
     for (int i = 0; i < header->count && i < MESSAGE_ARGUMENTS; i++)
-        queue_receive(queue, &words[i], 0, false);
+        xQueueGenericReceive(queue, &words[i], 0, false);
 }
 
 /* Give the sender of a callback an error, and wake it. */
@@ -39,10 +39,10 @@ int os_taskq_post_type(const char *name, int type, int argc, int *argv)
 KERNEL_RAM(core) void task_flush(void)
 {
     critical_enter();
-    Task *task = task_current();
+    Task *task = xTaskGetCurrentTaskHandle();
     Queue *queue = task ? mailbox_find(task) : NULL;
     if (queue) {
-        int remaining = (int)queue_count(queue);
+        int remaining = (int)uxQueueMessagesWaiting(queue);
         while (remaining) {
             uint32_t words[MESSAGE_ARGUMENTS];
             MessageHeader header;
@@ -70,14 +70,14 @@ KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
 
     /* Rotate retained messages exactly once, preserving their order. */
     MessageResult result = MESSAGE_NOT_FOUND;
-    unsigned remaining = queue_count(queue);
+    unsigned remaining = uxQueueMessagesWaiting(queue);
     while (remaining) {
         take_message(queue, &header, words);
         remaining -= 1 + header.count;
         if (header.type != type) {
-            queue_send(queue, &header);
+            xQueueGenericSend(queue, &header, 0, queueSEND_TO_BACK);
             for (int i = 0; i < header.count; i++)
-                queue_send(queue, &words[i]);
+                xQueueGenericSend(queue, &words[i], 0, queueSEND_TO_BACK);
         } else {
             result = MESSAGE_OK;
             cancel_callback(words, type);

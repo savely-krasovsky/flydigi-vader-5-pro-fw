@@ -1,15 +1,17 @@
 #include "kernel/semaphore.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
-#include "kernel/queue_irq.h"
-#include "kernel/scheduler_port.h"
-#include "kernel/scheduler_state.h"
+#include "kernel/queue.h"
+#include "kernel/scheduler.h"
 
 KERNEL_RAM(core) void semaphore_create(Semaphore *sem, unsigned count)
 {
-    Queue *queue = queue_init(UINT8_MAX, 0, NULL, sem, QUEUE_COUNTING);
-    if (queue)
-        queue->count = count;
+    /* SI initializes uxMessagesWaiting before publication, even above the post
+     * limit. The Soundbox counting constructor asserts on such a count and
+     * uxQueueMessagesSet opens a second interrupt window. */
+    _Static_assert(offsetof(StaticSemaphore_t, uxDummy4) == 56, "BR23 uxMessagesWaiting");
+    if (xQueueGenericCreateStatic(UINT8_MAX, 0, NULL, sem, queueQUEUE_TYPE_COUNTING_SEMAPHORE))
+        sem->uxDummy4[0] = count;
 }
 
 KERNEL_RAM(core) WaitResult semaphore_wait(Semaphore *sem, unsigned ticks)
@@ -18,27 +20,16 @@ KERNEL_RAM(core) WaitResult semaphore_wait(Semaphore *sem, unsigned ticks)
         return WAIT_IN_INTERRUPT;
     if (!ticks)
         ticks = UINT32_MAX;
-    return queue_receive(sem, NULL, ticks, false) == QUEUE_RECEIVED ? WAIT_OK : WAIT_TIMEOUT;
+    return xQueueGenericReceive(sem, NULL, ticks, false) == pdPASS ? WAIT_OK : WAIT_TIMEOUT;
 }
 
-/* An interrupt changes the count directly, as there is no item to store. */
 KERNEL_RAM(core) void semaphore_post(Semaphore *sem)
 {
     if (!interrupt_active()) {
-        queue_send(sem, NULL);
+        xQueueGenericSend(sem, NULL, 0, queueSEND_TO_BACK);
         return;
     }
-
-    critical_enter();
-    unsigned count = sem->count;
-    if (count < sem->capacity) {
-        int8_t lock = sem->write_lock;
-        sem->count = count + 1;
-        if (lock != QUEUE_UNLOCKED)
-            sem->write_lock = (int8_t)(lock + 1);
-        else if (sem->receivers.count)
-            scheduler_wake(&sem->receivers);
-    }
-    local_irq_enable();
-    PORT_YIELD();
+    /* SI also yields when the semaphore was already full. */
+    xQueueGiveFromISR(sem, NULL);
+    vPortYield();
 }

@@ -14,7 +14,7 @@ from tools.relocations import LONG_JUMP_23M2, destination
 # flash cannot fetch: they start or end something, or a fault stops the system.
 CALLS_FLASH = {
     "adc_timer_irq", "exception_irq_handler", "idle_run", "mailbox_attach", "mailbox_detach",
-    "mmu_extend", "mmu_map", "mmu_trim", "mmu_unmap", "nor_enter", "queue_destroy",
+    "mmu_extend", "mmu_map", "mmu_trim", "mmu_unmap", "nor_enter", "vQueueDelete",
     "scheduler_start", "shutdown_power_off", "stack_switch", "xTaskCreate",
     "os_current_task", "task_release",
 }

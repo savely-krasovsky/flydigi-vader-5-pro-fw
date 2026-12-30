@@ -28,18 +28,22 @@ def test_task_order(si):
 
 
 def test_scheduler_ram(si, subtests):
-    for name in ("uxListRemove", "vListInsertEnd", "update_deadline", "scheduler_tick",
-                 "scheduler_select", "scheduler_resume", "task_find", "mailbox_find",
-                 "enqueue", "scheduler_wake", "queue_send_irq", "mailbox_send",
-                 "task_post_user", "task_current", "vListInsert", "delay_current",
-                 "os_time_dly", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
-                 "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
-                 "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
-                 "application_wait", "interrupt_masked", "os_mutex_pend", "os_current_task",
-                 "os_mutex_post", "vListInitialise", "queue_init", "os_mutex_create", "xTaskCreate",
-                 "os_task_create", "queue_destroy", "mass_lock_destroy", "semaphore_create",
-                 "semaphore_wait", "task_release", "os_task_del", "os_taskq_post_type", "task_flush",
-                 "task_wait"):
+    for name in (
+        "application_wait", "delay_current", "interrupt_masked", "mailbox_find", "mailbox_receive",
+        "mailbox_send", "mass_lock_destroy", "os_current_task", "os_mutex_create", "os_mutex_pend",
+        "os_mutex_post", "os_task_create", "os_task_del", "os_taskq_post_type", "os_time_dly",
+        "prvCopyDataFromQueue", "prvCopyDataToQueue", "prvIsQueueEmpty", "prvUnlockQueue",
+        "pvTaskIncrementMutexHeldCount", "scheduler_select", "scheduler_tick", "semaphore_create",
+        "semaphore_post", "semaphore_wait", "task_find", "task_flush", "task_post_user",
+        "task_release", "task_wait", "update_deadline", "uxListRemove", "uxQueueMessagesWaiting",
+        "uxQueueSpacesAvailable", "vListInitialise", "vListInsert", "vListInsertEnd", "vPortYield",
+        "vQueueDelete", "vTaskMissedYield", "vTaskPlaceOnEventList", "vTaskSetTimeOutState",
+        "xQueueCreateMutexStatic", "xQueueGenericCreateStatic", "xQueueGenericReceive",
+        "xQueueGenericSend", "xQueueGenericSendFromISR", "xQueueGiveFromISR",
+        "xQueueGiveMutexRecursive", "xQueueReceiveFromISR", "xQueueTakeMutexRecursive",
+        "xTaskCheckForTimeOut", "xTaskCreate", "xTaskGetCurrentTaskHandle",
+        "xTaskRemoveFromEventList", "xTaskResumeAll",
+    ):
         with subtests.test(name=name):
             address = si.symbols[name]
             assert address >= si.symbols["__ram_code_start"]
@@ -47,7 +51,7 @@ def test_scheduler_ram(si, subtests):
 
 
 def test_static_queue(si):
-    assert si.call("queue_init", 3, 8, STORAGE, QUEUE, 0) == QUEUE
+    assert si.call("xQueueGenericCreateStatic", 3, 8, STORAGE, QUEUE, 0) == QUEUE
     assert si.read(QUEUE, "4I") == (STORAGE, STORAGE + 24, STORAGE, STORAGE + 16)
     assert si.read(QUEUE + COUNT, "3IbbB") == (0, 3, 8, -1, -1, 1)
     assert list(members(si, QUEUE + SENDERS)) == []
@@ -83,7 +87,7 @@ def test_wrap(si):
     idle, task = seed_scheduler(si, now=MAX - 1)
     si.call("os_time_dly", 3)
     switch(si)
-    assert si.call("task_current") == idle
+    assert si.call("xTaskGetCurrentTaskHandle") == idle
     assert si.call("scheduler_tick") == 0
     assert si.call("scheduler_tick") == 0
     assert si.read(WRAPS, "I") == (1,)
@@ -96,31 +100,31 @@ def test_forever_is_an_event_wait_only(si):
     for allow_forever, destination in ((False, OVERFLOW), (True, SUSPENDED)):
         _, task = seed_scheduler(si, now=17)
         si.write(task + field("Task.delay_aborted"), "B", 1)
-        si.call("scheduler_suspend")
+        si.call("vTaskSuspendAll")
         si.call("delay_current", MAX, int(allow_forever))
         assert si.read(task + field("Task.delay_aborted"), "B") == (0,)
         assert si.read(task + field("Task.state"), "I") == (0 if allow_forever else 16,)
         assert list(members(si, destination)) == [task]
         assert si.read(DEADLINE, "I") == (MAX,)
         assert si.read(LOCK_DEPTH, "I") == (1,)
-        si.call("scheduler_resume")
+        si.call("xTaskResumeAll")
         assert si.read(LOCK_DEPTH, "I") == (0,)
 
 
 def test_deferred_wakeup(si):
     idle, task = seed_scheduler(si)
     empty(si, LIST)
-    si.call("scheduler_wait", LIST, MAX)
+    si.call("vTaskPlaceOnEventList", LIST, MAX)
     si.call("os_time_dly", 0)
     switch(si)
-    assert si.call("task_current") == idle
-    si.call("scheduler_suspend")
-    assert si.call("scheduler_wake", LIST) == 1
+    assert si.call("xTaskGetCurrentTaskHandle") == idle
+    si.call("vTaskSuspendAll")
+    assert si.call("xTaskRemoveFromEventList", LIST) == 1
     assert list(members(si, PENDING_READY)) == [task]
     assert list(members(si, SUSPENDED)) == [task]
-    assert si.call("scheduler_resume") == 1
+    assert si.call("xTaskResumeAll") == 1
     switch(si)
-    assert si.call("task_current") == task
+    assert si.call("xTaskGetCurrentTaskHandle") == task
     assert list(members(si, PENDING_READY)) == []
     assert list(members(si, SUSPENDED)) == []
     assert si.read(LOCK_DEPTH, "I") == (0,)
@@ -131,31 +135,31 @@ def test_isr_does_not_consume(si):
     si.call("semaphore_create", QUEUE, 1)
     si.cpu.set_reg("icfg", 0x208)
     assert si.call("semaphore_wait", QUEUE, 0) == 3
-    assert si.call("queue_count", QUEUE) == 1
+    assert si.call("uxQueueMessagesWaiting", QUEUE) == 1
     for _ in range(260):
         si.call("semaphore_post", QUEUE)
-    assert si.call("queue_count", QUEUE) == 255
+    assert si.call("uxQueueMessagesWaiting", QUEUE) == 255
     si.cpu.set_reg("icfg", 0x300)
     assert si.call("semaphore_wait", QUEUE, 0) == 0
-    assert si.call("queue_count", QUEUE) == 254
+    assert si.call("uxQueueMessagesWaiting", QUEUE) == 254
 
 
 def test_fifo_wrap_and_peek(si):
-    si.call("queue_init", 2, 4, STORAGE, QUEUE, 0)
+    si.call("xQueueGenericCreateStatic", 2, 4, STORAGE, QUEUE, 0)
     src, dest = STORAGE + 32, STORAGE + 64
     si.write(src, "3I", 10, 11, 12)
-    assert si.call("queue_send", QUEUE, src) == 1
-    assert si.call("queue_send", QUEUE, src + 4) == 1
-    assert si.call("queue_send", QUEUE, src + 8) == 0
-    assert si.call("queue_receive", QUEUE, dest, 0, 1) == 1
+    assert si.call("xQueueGenericSend", QUEUE, src, 0, 0) == 1
+    assert si.call("xQueueGenericSend", QUEUE, src + 4, 0, 0) == 1
+    assert si.call("xQueueGenericSend", QUEUE, src + 8, 0, 0) == 0
+    assert si.call("xQueueGenericReceive", QUEUE, dest, 0, 1) == 1
     assert si.read(dest, "I") == (10,)
-    assert si.call("queue_count", QUEUE) == 2
-    assert si.call("queue_receive", QUEUE, dest, 0, 0) == 1
-    assert si.call("queue_send", QUEUE, src + 8) == 1
+    assert si.call("uxQueueMessagesWaiting", QUEUE) == 2
+    assert si.call("xQueueGenericReceive", QUEUE, dest, 0, 0) == 1
+    assert si.call("xQueueGenericSend", QUEUE, src + 8, 0, 0) == 1
     for expected in (11, 12):
-        assert si.call("queue_receive", QUEUE, dest, 0, 0) == 1
+        assert si.call("xQueueGenericReceive", QUEUE, dest, 0, 0) == 1
         assert si.read(dest, "I") == (expected,)
-    assert si.call("queue_receive", QUEUE, dest, 0, 0) == 0
+    assert si.call("xQueueGenericReceive", QUEUE, dest, 0, 0) == 0
 
 
 def test_owner_and_nested_lock(si):
@@ -166,7 +170,11 @@ def test_owner_and_nested_lock(si):
         assert si.read(QUEUE + RECURSION, "I") == (depth,)
         assert si.read(owner + field("Task.mutexes"), "I") == (1,)
     si.write(RUNNING, "I", other)
-    si.call("os_mutex_post", QUEUE)
+    assert si.call("os_mutex_post", QUEUE) == 0
+    assert si.read(QUEUE + RECURSION, "I") == (3,)
+    si.cpu.set_reg("icfg", 0x100)
+    assert si.call("os_mutex_post", QUEUE) == 3
+    si.cpu.set_reg("icfg", 0x300)
     assert si.read(QUEUE + RECURSION, "I") == (3,)
     si.write(RUNNING, "I", owner)
     for depth in (2, 1, 0):

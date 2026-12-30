@@ -2,6 +2,7 @@
 #define SI_TASK_H
 
 #include "kernel/list.h"
+#include "system/os/FreeRTOS/FreeRTOS.h"
 
 enum { TASK_NAME_SIZE = 12, PRIORITIES = 8 };
 
@@ -34,7 +35,7 @@ int xTaskCreate(TaskEntry entry, const char *name, uint16_t words, void *arg, un
                 Task **handle);
 const char *os_current_task_rom(void);
 void task_release(Task *task);
-Task *task_current(void);
+void *xTaskGetCurrentTaskHandle(void);
 /* Defined in scheduler.c, as the search walks its lists. */
 Task *task_find(const char *name);
 

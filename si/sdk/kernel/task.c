@@ -62,7 +62,7 @@ int os_task_create(TaskEntry entry, void *arg, uint8_t priority, uint32_t words,
     return 0;
 }
 
-KERNEL_RAM(core) Task *task_current(void)
+KERNEL_RAM(core) void *xTaskGetCurrentTaskHandle(void)
 {
     Task *task;
     READ_CURRENT(task);
@@ -71,7 +71,7 @@ KERNEL_RAM(core) Task *task_current(void)
 
 KERNEL_RAM(core) const char *os_current_task_rom(void)
 {
-    Task *task = task_current();
+    Task *task = xTaskGetCurrentTaskHandle();
     if (!task)
         READ_CURRENT(task);
     /* The empty slot before startup resolves to the string at RAM offset 8. */
@@ -81,12 +81,12 @@ KERNEL_RAM(core) const char *os_current_task_rom(void)
 KERNEL_RAM(core) void os_time_dly(int time_tick)
 {
     if (time_tick) {
-        scheduler_suspend();
+        vTaskSuspendAll();
         delay_current(time_tick, false);
-        if (scheduler_resume())
+        if (xTaskResumeAll())
             return;
     }
-    PORT_YIELD();
+    vPortYield();
 }
 
 KERNEL_RAM(core) void task_release(Task *task)

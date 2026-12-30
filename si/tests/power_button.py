@@ -32,7 +32,7 @@ def observe_queues(cpu):
         events.append(("post", current(), cpu.load(name, 12).split(b"\0")[0], command))
 
     def dequeue(queue, *_):
-        # Observe the actual FIFO head before queue_receive_irq advances it.
+        # Observe the actual FIFO head before xQueueReceiveFromISR advances it.
         head, end, _, last = cpu.read(queue, "4I")
         count, capacity, width = cpu.read(queue + field("Queue.count"), "3I")
         require((capacity, width) == (192, 4), "User and main task mailbox")
@@ -41,7 +41,7 @@ def observe_queues(cpu):
         events.append(("take", current(), count, header >> 8))
 
     cpu.observe_call("os_taskq_post_type", post)
-    cpu.observe_call("queue_receive_irq", dequeue)
+    cpu.observe_call("xQueueReceiveFromISR", dequeue)
     cpu.observe_call("shutdown_signal",
                      lambda *_: events.append(("signal", current())))
     cpu.observe_call("shutdown_power_off",

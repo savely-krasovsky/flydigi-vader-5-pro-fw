@@ -3,6 +3,7 @@
 
 #include "kernel/message.h"
 #include "kernel/queue.h"
+#include "kernel/task.h"
 
 typedef struct {
     unsigned count : 8;

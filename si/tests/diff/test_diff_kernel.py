@@ -180,7 +180,9 @@ def test_kernel(elf, app):
         for machine in pair.both:
             machine.cpu.poke(QUEUE - 8, data)
         kind = 2 if not width else 0
-        pair.call("queue_init", count, width, STORAGE, QUEUE, kind, result=True)
+        # The tag ignores storage for a counter. FreeRTOS requires NULL.
+        storage = STORAGE if width else LinkedAddress(STORAGE, 0)
+        pair.call("xQueueGenericCreateStatic", count, width, storage, QUEUE, kind, result=True)
     # Queue inspection and list removal often run under a caller's lock.
     # Only the outermost exit may restore interrupts.
     for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
@@ -189,8 +191,8 @@ def test_kernel(elf, app):
         mask = pair.factory.cpu.get_reg("icfg")
         pair.call("vListInsertEnd", LIST, ITEMS)
         pair.call("uxListRemove", ITEMS, result=True)
-        require(pair.call("queue_count", QUEUE, result=True) == count, "Semaphore count")
-        require(pair.call("queue_empty", QUEUE, result=True) == (not count),
+        require(pair.call("uxQueueMessagesWaiting", QUEUE, result=True) == count, "Semaphore count")
+        require(pair.call("prvIsQueueEmpty", QUEUE, result=True) == (not count),
                 "Semaphore empty")
         require(pair.factory.read(LOCK_DEPTH, "I") == (1,) and
                 pair.factory.cpu.get_reg("icfg") == mask, "Outer interrupt mask")
@@ -218,7 +220,7 @@ def test_scheduler(elf, app):
     for priorities in ((0,), (0, 1), (0, 1, 1), (0, 7, 7, 7), tuple(range(8))):
         for machine in pair.both:
             seed_scheduler(machine, priorities)
-        pair.call("task_current", result=True)
+        pair.call("xTaskGetCurrentTaskHandle", result=True)
         for _ in range(2 * len(priorities)):
             pair.call("scheduler_select", result=True)
         for name in (b"thread0", b"thread1", b"thread2", b"thread7", b"", b"thread"):
@@ -226,11 +228,11 @@ def test_scheduler(elf, app):
                 machine.write(TIMER, "12s", name)
             pair.call("task_find", TIMER, result=True)
         for _ in range(2):
-            pair.call("scheduler_suspend")
+            pair.call("vTaskSuspendAll")
             pair.call("scheduler_select", result=True)
             pair.call("scheduler_tick", result=True)
         for _ in range(2):
-            pair.call("scheduler_resume", result=True)
+            pair.call("xTaskResumeAll", result=True)
 
     for start, delta, budget, abort in itertools.product(
             (0, 0xFFFFFFFD, MAX), (0, 1, 3, 10, 1 << 32), (1, 3, 10, MAX), (0, 1)):
@@ -238,11 +240,11 @@ def test_scheduler(elf, app):
             tasks = seed_scheduler(machine, now=start)
             machine.write(tasks[-1] + ABORTED, "B", abort)
             machine.write(TIMER + 8, "I", budget)
-        pair.call("timeout_start", TIMER)
+        pair.call("vTaskSetTimeOutState", TIMER)
         for machine in pair.both:
             machine.write(TICKS, "I", (start + delta) & MAX)
             machine.write(WRAPS, "I", (start + delta) >> 32)
-        pair.call("timeout_expired", TIMER, TIMER + 8, result=True)
+        pair.call("xTaskCheckForTimeOut", TIMER, TIMER + 8, result=True)
 
     # Exercise the two delay lists and the special event-only infinite wait
     # while another ready task may still own the same priority bit.
@@ -251,7 +253,7 @@ def test_scheduler(elf, app):
         for machine in pair.both:
             running = seed_scheduler(machine, priorities, now=start)[-1]
             machine.write(running + ABORTED, "B", 1)
-        pair.call("scheduler_suspend")
+        pair.call("vTaskSuspendAll")
         pair.call("delay_current", duration, forever)
         require(pair.factory.read(running + ABORTED, "B") == (0,), "Delay abort flag reset")
 
@@ -263,18 +265,18 @@ def test_scheduler(elf, app):
         if action == "sleep":
             pair.call("os_time_dly", duration)
         else:
-            pair.call("scheduler_suspend")
-            pair.call("scheduler_wait", LIST, duration)
-            pair.call("scheduler_resume", result=True)
+            pair.call("vTaskSuspendAll")
+            pair.call("vTaskPlaceOnEventList", LIST, duration)
+            pair.call("xTaskResumeAll", result=True)
             pair.call("os_time_dly", 0)
         for machine in pair.both:
             switch(machine)
         if action == "defer":
-            pair.call("scheduler_suspend")
+            pair.call("vTaskSuspendAll")
         if action in ("wake", "defer"):
-            pair.call("scheduler_wake", LIST, result=True)
+            pair.call("xTaskRemoveFromEventList", LIST, result=True)
         if action == "defer":
-            pair.call("scheduler_resume", result=True)
+            pair.call("xTaskResumeAll", result=True)
         for _ in range(5):
             pair.call("scheduler_tick", result=True)
     return pair.results()
@@ -286,9 +288,9 @@ def test_send(elf, app):
         seed_scheduler(device)
         device.store(STORAGE + 96, b"from task   ")
         device.store(STORAGE + 192, b"from IRQ    ")
-    pair.call("queue_init", 2, 12, STORAGE, QUEUE, 0, result=True)
-    pair.call("queue_send", QUEUE, STORAGE + 96, result=True)
-    pair.call("queue_send_irq", QUEUE, STORAGE + 192, 0)
+    pair.call("xQueueGenericCreateStatic", 2, 12, STORAGE, QUEUE, 0, result=True)
+    pair.call("xQueueGenericSend", QUEUE, STORAGE + 96, 0, 0, result=True)
+    pair.call("xQueueGenericSendFromISR", QUEUE, STORAGE + 192, 0, 0)
     for device in pair.both:
         require(device.load(STORAGE, 24) == b"from task   from IRQ    ", "Posted messages")
     return pair.results()
@@ -303,7 +305,7 @@ def test_queues(elf, app):
         for machine in pair.both:
             seed_scheduler(machine)
             machine.cpu.poke(QUEUE - 8, initial)
-        pair.call("queue_init", capacity, width, STORAGE, QUEUE, 0, result=True)
+        pair.call("xQueueGenericCreateStatic", capacity, width, STORAGE, QUEUE, 0, result=True)
         expected = []
         for i in range(50):
             action = rng.randrange(5)
@@ -312,25 +314,25 @@ def test_queues(elf, app):
                 machine.cpu.poke(source, data)
             if action < 2:
                 if action == 0:
-                    result = pair.call("queue_send", QUEUE, source, result=True)
+                    result = pair.call("xQueueGenericSend", QUEUE, source, 0, 0, result=True)
                     require(result == (len(expected) < capacity), "Queue full")
                 else:
-                    pair.call("queue_send_irq", QUEUE, source, preempt)
+                    pair.call("xQueueGenericSendFromISR", QUEUE, source, preempt, 0)
                 if len(expected) < capacity:
                     expected.append(data)
             else:
                 if action == 2:
-                    pair.call("queue_receive_irq", QUEUE, target)
+                    pair.call("xQueueReceiveFromISR", QUEUE, target, 0)
                 else:
-                    result = pair.call("queue_receive", QUEUE, target, 0,
+                    result = pair.call("xQueueGenericReceive", QUEUE, target, 0,
                                        int(action == 4), result=True)
                     require(result == bool(expected), "Queue empty")
                 if expected:
                     require(pair.factory.cpu.peek(target, width) == expected[0], "FIFO order")
                     if action != 4:
                         expected.pop(0)
-            pair.call("queue_empty", QUEUE, result=True)
-            count = pair.call("queue_count", QUEUE, result=True)
+            pair.call("prvIsQueueEmpty", QUEUE, result=True)
+            count = pair.call("uxQueueMessagesWaiting", QUEUE, result=True)
             require(count == len(expected), "Queue length")
 
     for flags, tokens, ticks in itertools.product((0x300, 0x100, 0x201, 0x280),
@@ -377,32 +379,32 @@ def test_queues(elf, app):
             # A preceding IRQ receive may have left the same word here.
             machine.write(source, "I", 0xC0FFEE)
             machine.write(target, "I", 0xDEADBEEF)
-        pair.call("queue_init", 1, 4, STORAGE, QUEUE, 0, result=True)
+        pair.call("xQueueGenericCreateStatic", 1, 4, STORAGE, QUEUE, 0, result=True)
         if receiving:
-            pair.call("queue_send", QUEUE, source, result=True)
-        pair.call("scheduler_suspend")
-        pair.call("scheduler_wait", QUEUE + (SENDERS if receiving else RECEIVERS), duration)
-        pair.call("scheduler_resume", result=True)
+            pair.call("xQueueGenericSend", QUEUE, source, 0, 0, result=True)
+        pair.call("vTaskSuspendAll")
+        pair.call("vTaskPlaceOnEventList", QUEUE + (SENDERS if receiving else RECEIVERS), duration)
+        pair.call("xTaskResumeAll", result=True)
         pair.call("os_time_dly", 0)
         for machine in pair.both:
             switch(machine)
         require(pair.factory.read(RUNNING, "I") == (idle,), "Task did not block")
         if suspended:
-            pair.call("scheduler_suspend")
+            pair.call("vTaskSuspendAll")
         if operation == "task_receive":
-            require(pair.call("queue_receive", QUEUE, target, 0, 0, result=True) == 1,
+            require(pair.call("xQueueGenericReceive", QUEUE, target, 0, 0, result=True) == 1,
                     "Task received the only queued item")
         elif receiving:
-            pair.call("queue_receive_irq", QUEUE, target)
+            pair.call("xQueueReceiveFromISR", QUEUE, target, 0)
         else:
-            pair.call("queue_send_irq", QUEUE, source, preempt if notify else 0)
+            pair.call("xQueueGenericSendFromISR", QUEUE, source, preempt if notify else 0, 0)
         if receiving:
             require(pair.factory.read(target, "I") == (0xC0FFEE,), "Copied the queued item")
         require(list(members(pair.factory, PENDING_READY)) == ([waiting] if suspended else []),
                 "Deferred queue wakeup")
         require(pair.factory.read(preempt, "I") == (int(notify),), "Preemption request")
         if suspended:
-            pair.call("scheduler_resume", result=True)
+            pair.call("xTaskResumeAll", result=True)
         elif operation != "task_receive":
             pair.call("os_time_dly", 0)
         for machine in pair.both:
@@ -414,34 +416,34 @@ def test_queues(elf, app):
     for receiving, transfers in itertools.product((False, True), (1, 2, 3)):
         for machine in pair.both:
             idle, low, high = seed_scheduler(machine, (0, 3, 6))
-        pair.call("queue_init", 3, 4, STORAGE, QUEUE, 0, result=True)
+        pair.call("xQueueGenericCreateStatic", 3, 4, STORAGE, QUEUE, 0, result=True)
         if not receiving:
             for _ in range(3):
-                pair.call("queue_send", QUEUE, source, result=True)
+                pair.call("xQueueGenericSend", QUEUE, source, 0, 0, result=True)
         waiters = QUEUE + (RECEIVERS if receiving else SENDERS)
         for task in (high, low):
             require(pair.factory.read(RUNNING, "I") == (task,), "Blocking task")
-            pair.call("scheduler_suspend")
-            pair.call("scheduler_wait", waiters, MAX)
-            pair.call("scheduler_resume", result=True)
+            pair.call("vTaskSuspendAll")
+            pair.call("vTaskPlaceOnEventList", waiters, MAX)
+            pair.call("xTaskResumeAll", result=True)
             pair.call("os_time_dly", 0)
             for machine in pair.both:
                 switch(machine)
-        pair.call("scheduler_suspend")
+        pair.call("vTaskSuspendAll")
         for machine in pair.both:
             machine.write(QUEUE + READ_LOCK, "bb", 0, 0)
         for _ in range(transfers):
             if receiving:
-                pair.call("queue_send_irq", QUEUE, source, 0)
+                pair.call("xQueueGenericSendFromISR", QUEUE, source, 0, 0)
             else:
-                pair.call("queue_receive_irq", QUEUE, target)
+                pair.call("xQueueReceiveFromISR", QUEUE, target, 0)
         require(list(members(pair.factory, waiters)) == [high, low], "Locked waiters")
-        pair.call("queue_unlock", QUEUE)
+        pair.call("prvUnlockQueue", QUEUE)
         require(pair.factory.read(QUEUE + READ_LOCK, "bb") == (-1, -1), "Released queue locks")
         require(list(members(pair.factory, PENDING_READY)) == [high, low][:transfers],
                 "Pending wake order")
         require(pair.factory.read(RUNNING, "I") == (idle,), "Preemption before resume")
-        pair.call("scheduler_resume", result=True)
+        pair.call("xTaskResumeAll", result=True)
         for machine in pair.both:
             switch(machine)
         require(pair.factory.read(RUNNING, "I") == (high,), "First woken task")
@@ -449,12 +451,12 @@ def test_queues(elf, app):
     for lock in (-1, 0, 1, 126, 127):
         for machine in pair.both:
             seed_scheduler(machine)
-        pair.call("queue_init", 4, 4, STORAGE, QUEUE, 0, result=True)
+        pair.call("xQueueGenericCreateStatic", 4, 4, STORAGE, QUEUE, 0, result=True)
         for machine in pair.both:
             machine.write(QUEUE + READ_LOCK, "bb", lock, lock)
-        pair.call("queue_send_irq", QUEUE, source, 0)
-        pair.call("queue_receive_irq", QUEUE, target)
-        pair.call("queue_unlock", QUEUE)
+        pair.call("xQueueGenericSendFromISR", QUEUE, source, 0, 0)
+        pair.call("xQueueReceiveFromISR", QUEUE, target, 0)
+        pair.call("prvUnlockQueue", QUEUE)
     return pair.results()
 
 

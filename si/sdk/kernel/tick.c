@@ -17,7 +17,7 @@ INTERRUPT void tick_irq(void)
     TICK_CON |= TICK_CLEAR;
     os_ticks++;
     if (scheduler_tick())
-        PORT_YIELD();
+        vPortYield();
 }
 
 void tick_stop(void)

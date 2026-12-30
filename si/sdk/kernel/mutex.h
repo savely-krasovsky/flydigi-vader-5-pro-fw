@@ -3,7 +3,7 @@
 
 #include "kernel/queue.h"
 
-typedef Queue Mutex;
+typedef StaticSemaphore_t Mutex;
 
 int os_mutex_create(Mutex *mutex);
 int os_mutex_pend(Mutex *mutex, int timeout);

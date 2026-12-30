@@ -88,7 +88,7 @@ def test_blocking(elf, app):
     source, peek, target = STORAGE + 8, STORAGE + 12, STORAGE + 16
     for machine in (factory, rebuilt):
         machine.prepare((0, 1, 7))
-        machine.call("queue_init", 1, 4, STORAGE, QUEUE, 0)
+        machine.call("xQueueGenericCreateStatic", 1, 4, STORAGE, QUEUE, 0)
         machine.write(source, "III", 0x12345678, 0, 0)
         machine.start()
         machine.take_calls()
@@ -109,23 +109,23 @@ def test_blocking(elf, app):
 
     # Two tasks block on the same empty FIFO. The first delivery wakes the
     # reader peeking at its head, which in turn wakes the consuming reader.
-    run("queue_receive", (QUEUE, peek, MAX, 1), low)
-    run("queue_receive", (QUEUE, target, 5, 0), idle)
-    run("queue_send", (QUEUE, source), high, 1)
+    run("xQueueGenericReceive", (QUEUE, peek, MAX, 1), low)
+    run("xQueueGenericReceive", (QUEUE, target, 5, 0), idle)
+    run("xQueueGenericSend", (QUEUE, source, 0, 0), high, 1)
     require(factory.read(peek, "II") == (0x12345678, 0), "Popped during peek")
     run("os_time_dly", (1,), low, 1)
     require(factory.read(target, "I") == (0x12345678,), "Pending queue receiver")
     run("delay expired", None, high)
-    run("queue_send", (QUEUE, source), high, 1)
-    run("queue_send", (QUEUE, source), high, 0)
-    run("queue_receive", (QUEUE, target, 0, 0), high, 1)
+    run("xQueueGenericSend", (QUEUE, source, 0, 0), high, 1)
+    run("xQueueGenericSend", (QUEUE, source, 0, 0), high, 0)
+    run("xQueueGenericReceive", (QUEUE, target, 0, 0), high, 1)
     # Expiring a blocked receive must leave the destination untouched
     # and unlink the waiter, whether it would have consumed or peeked.
     for peek_only in (0, 1):
         sentinel = 0xfeedbeef ^ peek_only
         for machine in (factory, rebuilt):
             machine.write(target, "I", sentinel)
-        run("queue_receive", (QUEUE, target, 2, peek_only), low)
+        run("xQueueGenericReceive", (QUEUE, target, 2, peek_only), low)
         run("waiting for data", None, low)
         run("receive timeout", None, high, 0)
         require(factory.read(target, "I") == (sentinel,), "Timed out receive copied data")
@@ -134,10 +134,10 @@ def test_blocking(elf, app):
     # both peeks finish before the consuming reader releases the slot.
     for machine in (factory, rebuilt):
         machine.write(STORAGE+4, "4I", 0, 0xC0FFEE, 0, 0)
-    run("queue_receive", (QUEUE, peek, MAX, 1), low)
-    run("queue_receive", (QUEUE, target, MAX, 0), idle)
-    run("queue_send_irq", (QUEUE, source, 0), idle)
-    run("queue_receive", (QUEUE, STORAGE+4, 0, 1), high, 1)
+    run("xQueueGenericReceive", (QUEUE, peek, MAX, 1), low)
+    run("xQueueGenericReceive", (QUEUE, target, MAX, 0), idle)
+    run("xQueueGenericSendFromISR", (QUEUE, source, 0, 0), idle)
+    run("xQueueGenericReceive", (QUEUE, STORAGE+4, 0, 1), high, 1)
     require(factory.read(STORAGE+4, "4I") == (0xC0FFEE, 0xC0FFEE, 0xC0FFEE, 0),
             "Two peeks before the waiting consumer runs")
     run("os_time_dly", (1,), low, 1)
@@ -152,19 +152,19 @@ def test_blocking(elf, app):
     for machine in (factory, rebuilt):
         machine.write(source, "I", 0xA551)
         cpu = machine.cpu
-        suspend = machine.symbols["scheduler_suspend"]
+        suspend = machine.symbols["vTaskSuspendAll"]
         stops = (suspend, suspend + 0x2000000)
         for address in stops:
             cpu.add_breakpoint(address)
         cpu.set_reg("rets", cpu.pc)
         for i, arg in enumerate((QUEUE, target, 5, 0)):
             cpu.set_reg(i, arg)
-        cpu.pc = machine.symbols["queue_receive"]
+        cpu.pc = machine.symbols["xQueueGenericReceive"]
         require(machine.resume(cpu.pc, 5000, stops) in stops, "Wait preparation")
         for address in stops:
             cpu.del_breakpoint(address)
     run("wake sender", None, high)
-    run("queue_send", (QUEUE, source), high, 1)
+    run("xQueueGenericSend", (QUEUE, source, 0, 0), high, 1)
     run("os_time_dly", (1,), low, 1)
     require(factory.read(target, "I") == (0xA551,), "Reader rechecks queue after preemption")
     run("wake sender", None, high)

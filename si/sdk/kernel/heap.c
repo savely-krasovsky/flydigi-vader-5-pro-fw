@@ -68,15 +68,15 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
     block->size |= ALLOCATED;
 }
 
-void *pvPortMalloc(size_t bytes)
+void *pvPortMalloc(size_t xSize)
 {
     critical_enter();
     if (!heap_end)
         heap_init();
     /* A request that fills its last word gets one more. One of zero bytes
      * still takes a block. */
-    if (!(bytes & ALLOCATED)) {
-        unsigned size = bytes + HEADER;
+    if (!(xSize & ALLOCATED)) {
+        unsigned size = xSize + HEADER;
         size += sizeof(uint32_t) - size % sizeof(uint32_t);
         if (size && size <= heap_available) {
             Block *previous = &free_list;
@@ -120,11 +120,11 @@ static uintptr_t join_next(Block *block, Block *next, unsigned bytes, uintptr_t 
 /* The free list is in the order of the addresses. When adjacent blocks join,
  * one or two headers go away. Their page returns to the MMU if no part of the
  * next allocation or of the header that stays is in it. */
-void vPortFree(void *allocation)
+void vPortFree(void *pv)
 {
-    if (!allocation)
+    if (!pv)
         return;
-    Block *block = (Block *)((uint8_t *)allocation - HEADER);
+    Block *block = (Block *)((uint8_t *)pv - HEADER);
     block->size &= ~ALLOCATED;
     critical_enter();
     unsigned bytes = block->size;

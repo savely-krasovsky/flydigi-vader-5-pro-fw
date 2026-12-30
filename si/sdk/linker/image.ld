@@ -30,7 +30,7 @@ SECTIONS
         INCLUDE linker/registries.ld
     }
     .rodata ALIGN(4) : {
-        *(.rodata .rodata.* .bt_stack_const .ble_att_const .crypto_const)
+        *(.rodata .rodata.* .os_str .bt_stack_const .ble_att_const .crypto_const)
         *(.classic_lmp_auth_const .classic_lmp_const .uECC_const)
     }
     __flash_end = ALIGN(4);

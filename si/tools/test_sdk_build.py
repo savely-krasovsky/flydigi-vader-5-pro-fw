@@ -559,7 +559,8 @@ def check_board(env):
 def check_app(env):
     with tempfile.TemporaryDirectory() as root:
         sdk = Path(root) / "Application SDK"
-        shutil.copytree(PLATFORM / "include_lib", sdk / "include_lib",
+        copy_headers(sdk)
+        shutil.copytree(PLATFORM / "include_lib", sdk / "include_lib", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("liba", "*.a"))
         command = ["make", "-s", "check-sdk-app", f"PLATFORM={PLATFORM}",
                    f"SDK_ROOT={sdk}", f"OUT={root}/out"]

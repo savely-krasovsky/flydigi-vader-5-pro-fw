@@ -33,7 +33,7 @@ from zlib import crc32
 from elftools.elf.elffile import ELFFile
 
 from factory_state import VARIABLES
-from sdk.soundbox import BOOT, RF, driver_storage
+from sdk.soundbox import BOOT, QUEUE, RF, driver_storage
 
 SCALARS = {"DW_TAG_base_type", "DW_TAG_enumeration_type"}
 QUALIFIERS = {"DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_restrict_type"}
@@ -126,9 +126,9 @@ FACTORY_NAMES = {
     "os_mutex_create": "mutex_create",
     "os_mutex_pend": "mutex_lock",
     "os_mutex_post": "mutex_unlock",
-    "os_taskq_post_type": "task_post",
     "os_task_create": "task_spawn",
     "os_task_del": "task_delete",
+    "os_taskq_post_type": "task_post",
     "os_time_dly": "task_delay",
     "p33_and_1byte": "p33_and",
     "p33_buf": "p33_transfer",
@@ -139,6 +139,8 @@ FACTORY_NAMES = {
     "port_wkup_irq_fun": "bus_port_irq",
     "power_set_mode": "regulator_select",
     "power_wakeup_index_enable": "wake_enable",
+    "prvIsQueueEmpty": "queue_empty",
+    "prvUnlockQueue": "queue_unlock",
     "pvPortMalloc": "heap_allocate",
     "read_bt_osc_internal": "radio_read_trim",
     "request_irq": "interrupt_register",
@@ -170,6 +172,8 @@ FACTORY_NAMES = {
     "syscfg_read": "records_read",
     "syscfg_tools_init": "records_start",
     "syscfg_write": "records_write",
+    "task_create": "task_launch",
+    "task_kill": "task_terminate",
     "tws_sync_channel_begin": "tws_channels",
     "usb0_g_isr": "usb_irq",
     "usb_clr_intr_rxe": "usb_disable_rx",
@@ -188,16 +192,28 @@ FACTORY_NAMES = {
     "usb_set_intr_txe": "usb_enable_tx",
     "usb_write_csr0": "usb_control_write",
     "usb_write_intr_usbe": "usb_enable_events",
-    "task_create": "task_launch",
-    "task_kill": "task_terminate",
     "usr_timer_del": "timer_high_cancel",
     "uxListRemove": "list_remove",
+    "uxQueueMessagesWaiting": "queue_count",
     "vListInitialise": "list_init",
     "vListInsert": "list_insert",
     "vListInsertEnd": "list_append",
     "vPortFree": "heap_release",
+    "vQueueDelete": "queue_destroy",
+    "vTaskPlaceOnEventList": "scheduler_wait",
+    "vTaskSetTimeOutState": "timeout_start",
+    "vTaskSuspendAll": "scheduler_suspend",
     "wdt_clear": "watchdog_feed",
+    "xQueueGenericCreateStatic": "queue_init",
+    "xQueueGenericReceive": "queue_receive",
+    "xQueueGenericSend": "queue_send",
+    "xQueueGenericSendFromISR": "queue_send_irq",
+    "xQueueReceiveFromISR": "queue_receive_irq",
+    "xTaskCheckForTimeOut": "timeout_expired",
     "xTaskCreate": "task_create",
+    "xTaskGetCurrentTaskHandle": "task_current",
+    "xTaskRemoveFromEventList": "scheduler_wake",
+    "xTaskResumeAll": "scheduler_resume",
     "zalloc": "heap_zero",
 }
 
@@ -522,10 +538,16 @@ class Image:
             self.resolved[key] = self.symbols[symbol] + offset
         return self.resolved[key]
 
+    def record_path(self, name):
+        record, _, path = name.partition(".")
+        if record == "Queue" and not self.is_reference:
+            return "QueueDefinition", QUEUE[path] if path else ""
+        return record, path
+
     @cache
     def field(self, name):
         """The offset of "Record.field"."""
-        record, _, path = name.partition(".")
+        record, path = self.record_path(name)
         if any(other.startswith(record + "<") for other in self.layout["records"]):
             raise KeyError(f"Several files have a {record} of their own")
         return self.follow([0, record], path)[0]
@@ -533,7 +555,7 @@ class Image:
     @cache
     def size(self, name):
         """The size of "Record", of "Record.field" or of a variable."""
-        record, _, path = name.partition(".")
+        record, path = self.record_path(name)
         records, variables = self.layout["records"], self.layout["variables"]
         kind = [records[record]["size"], record] if record in records else variables[record]
         return self.follow(kind, path)[1][0]

@@ -1,7 +1,6 @@
 #include "kernel/mailbox.h"
 #include "base/list.h"
 #include "kernel/heap.h"
-#include "kernel/queue_irq.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
 #include "kernel/semaphore.h"
@@ -42,8 +41,8 @@ KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
 {
     Mailbox *mail = malloc(sizeof *mail + size);
     mail->owner = (uintptr_t)*handle;
-    queue_init(size / (int)sizeof *mail->words, sizeof *mail->words, (uint8_t *)mail->words,
-               &mail->queue, QUEUE_TASK);
+    xQueueGenericCreateStatic(size / (int)sizeof *mail->words, sizeof *mail->words,
+                              (uint8_t *)mail->words, &mail->queue, queueQUEUE_TYPE_BASE);
     critical_enter();
     ListHead *first = mailboxes.next;
     first->previous = &mail->link;
@@ -55,7 +54,7 @@ KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
 
 KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, Queue *queue)
 {
-    queue_destroy(queue);
+    vQueueDelete(queue);
     critical_enter();
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
         Mailbox *mail = (Mailbox *)link;
@@ -88,21 +87,17 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
     }
 
     MessageHeader header = {.count = count, .type = type};
-    critical_enter();
-    unsigned space = queue->capacity - queue->count;
-    local_irq_enable();
+    unsigned space = uxQueueSpacesAvailable(queue);
     if (space < 1 + count) {
         local_irq_enable();
         return MESSAGE_FULL;
     }
-    /* Not used: a post always yields. */
-    unsigned preempt;
-    queue_send_irq(queue, &header, &preempt);
+    xQueueGenericSendFromISR(queue, &header, NULL, queueSEND_TO_BACK);
     const uint8_t *payload = args;
     for (int i = 0; i < (int)count; i++)
-        queue_send_irq(queue, payload + i * sizeof(uint32_t), &preempt);
+        xQueueGenericSendFromISR(queue, payload + i * sizeof(uint32_t), NULL, queueSEND_TO_BACK);
     local_irq_enable();
-    PORT_YIELD();
+    vPortYield();
     return MESSAGE_OK;
 }
 
@@ -143,22 +138,22 @@ KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
     /* A new task can run before os_task_create() has made its queue. */
     enum { ATTACH_POLL_TICKS = 2 };
     uint32_t *message = buffer;
-    Task *task = task_current();
+    Task *task = xTaskGetCurrentTaskHandle();
     Queue *queue;
     while (!(queue = mailbox_find(task)))
         os_time_dly(ATTACH_POLL_TICKS);
 
     MessageHeader header;
-    while (queue_receive(queue, &header, UINT32_MAX, true)) {
+    while (xQueueGenericReceive(queue, &header, UINT32_MAX, true)) {
         critical_enter();
-        if (!queue_count(queue)) {
+        if (!uxQueueMessagesWaiting(queue)) {
             local_irq_enable();
             continue;
         }
-        queue_receive_irq(queue, &header);
+        xQueueReceiveFromISR(queue, &header, NULL);
         message[0] = header.type;
         for (int i = 0; i < header.count; i++)
-            queue_receive_irq(queue, &message[1 + i]);
+            xQueueReceiveFromISR(queue, &message[1 + i], NULL);
         local_irq_enable();
         if ((message[0] & TYPE_MASK) != MESSAGE_CALLBACK)
             return MESSAGE_RECEIVED;

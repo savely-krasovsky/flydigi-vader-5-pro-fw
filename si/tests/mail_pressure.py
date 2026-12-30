@@ -154,7 +154,7 @@ def compare(elf, app):
         cpu.set_reg("rets", cpu.pc)
         cpu.set_reg(0, STORAGE)
         cpu.pc = machine.symbols["task_wait"]
-        peek = machine.symbols["queue_receive"]
+        peek = machine.symbols["xQueueGenericReceive"]
         stops = (peek, peek + 0x2000000)
         for address in stops:
             cpu.add_breakpoint(address)

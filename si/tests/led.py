@@ -44,7 +44,7 @@ class Lights(Bus):
 
     @property
     def tokens(self):
-        return self.read(controller("led_ready.count"), "I")[0]
+        return self.read(READY + field("Queue.count"), "I")[0]
 
     def mmio(self, address, width, write, value):
         if self.priming and address == LED_SPI and not write:

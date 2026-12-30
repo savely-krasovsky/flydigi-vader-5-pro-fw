@@ -1,7 +1,22 @@
 #ifndef SI_LIST_H
 #define SI_LIST_H
 
-#include "kernel/queue_types.h"
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct ListLink ListLink;
+
+/* The sentinel has links and a sort key but no owner. */
+struct ListLink {
+    uint32_t key;
+    ListLink *next, *previous;
+};
+
+typedef struct {
+    unsigned count;
+    ListLink *cursor;
+    ListLink end;
+} TaskList;
 
 typedef struct Task Task;
 

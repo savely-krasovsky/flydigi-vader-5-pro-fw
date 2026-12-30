@@ -27,7 +27,7 @@ KERNEL_RAM(idle) uint32_t idle_ticks(void)
 static KERNEL_RAM(idle) void reclaim_tasks(void)
 {
     while (deleted_count) {
-        scheduler_suspend();
+        vTaskSuspendAll();
         if (terminated_tasks.count) {
             critical_enter();
             TaskNode *node = (TaskNode *)terminated_tasks.end.next;
@@ -38,7 +38,7 @@ static KERNEL_RAM(idle) void reclaim_tasks(void)
             local_irq_enable();
             task_release(task);
         }
-        scheduler_resume();
+        xTaskResumeAll();
     }
 }
 
@@ -48,7 +48,7 @@ static KERNEL_RAM(idle) void idle_run(void *arg)
     for (;;) {
         reclaim_tasks();
         if (ready_lists[0].count > 1)
-            PORT_YIELD();
+            vPortYield();
 
         /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
         __asm__ volatile("idle" ::: "memory");
@@ -57,11 +57,11 @@ static KERNEL_RAM(idle) void idle_run(void *arg)
         /* A tick or wakeup can shorten the idle period before the
          * scheduler is suspended. Only the second check commits to sleep. */
         if (idle_ticks() >= MIN_SLEEP_TICKS) {
-            scheduler_suspend();
+            vTaskSuspendAll();
             kernel_assert(next_deadline >= scheduler_ticks);
             if (idle_ticks() >= MIN_SLEEP_TICKS)
                 power_sleep();
-            scheduler_resume();
+            xTaskResumeAll();
         }
     }
 }

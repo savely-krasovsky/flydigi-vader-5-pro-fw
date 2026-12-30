@@ -32,6 +32,22 @@ COUNTERS = {
     "full_samples": "charge_full_detect_pre.charge_full_cnt",
     "full_retry": "charge_full_detect_pre.charge_no_full_cnt",
 }
+# FreeRTOS stores the mutex holder in the tail slot and reuses the read cursor
+# for the recursion depth. Look up offsets in queue.o's private type.
+QUEUE = {
+    "capacity": "uxLength",
+    "count": "uxMessagesWaiting",
+    "holder": "pcTail",
+    "is_static": "ucStaticallyAllocated",
+    "last_read": "u.pcReadFrom",
+    "read_lock": "cRxLock",
+    "receivers": "xTasksWaitingToReceive",
+    "receivers.count": "xTasksWaitingToReceive.uxNumberOfItems",
+    "recursion": "u.uxRecursiveCallCount",
+    "senders": "xTasksWaitingToSend",
+    "type": "ucQueueType",
+    "write_lock": "cTxLock",
+}
 RF = {
     "ldo": "ldos",
     "bias": "hcs12v",
