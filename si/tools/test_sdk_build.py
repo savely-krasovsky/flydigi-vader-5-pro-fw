@@ -508,6 +508,17 @@ def check_board(env):
         power.write_text(source.replace("power_set_wvdd(u8", "power_set_wvdd(u32"))
         compare("power_set_wvdd")
         power.write_text(source)
+        # A different current code changes the programmed threshold without changing the layout.
+        charge = sdk / headers / "charge.h"
+        source = charge.read_text()
+        charge.write_text(source + "\n#undef CHARGE_FULL_mA_15\n#define CHARGE_FULL_mA_15 5\n")
+        compare("Charger settings")
+        charge.write_text(source)
+        device = sdk / "include_lib/system/device/device.h"
+        source = device.read_text()
+        device.write_text(source.replace("sec(.device)", "sec(.wrong_section)"))
+        compare("charge.sdk.o differ")
+        device.write_text(source)
         clock.write_text(original.replace("int clk_get(", "unsigned clk_get("))
         compare("clk_get")
         clock.write_text("struct clock_critical_handler { void (*exit)(void); void (*enter)(void); };\n")
