@@ -4,7 +4,6 @@
 #include "bt/link.h"
 #include "bt/report.h"
 #include "bt/start.h"
-#include "bt/state.h"
 #include "task_state.h"
 #include "user.h"
 #include "btstack/commands.h"
@@ -31,8 +30,6 @@
 #include "settings/settings.h"
 #include "system/os/os_api.h"
 #include <stdbool.h>
-
-BluetoothWork bluetooth_work;
 
 /* Bits of link_flags(). */
 enum { ALTERNATE_WAKE = 1u << 22, WAKE_CHANGED = 1u << 24 };

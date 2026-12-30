@@ -1,5 +1,5 @@
 #include "bt/report.h"
-#include "bt/state.h"
+#include "base/state.h"
 #include "btstack/hid_input.h"
 #include "input/reports.h"
 #include "kernel/heap.h"
@@ -16,6 +16,11 @@
 #include <stddef.h>
 
 enum { INTERVAL_MIN = 2, INTERVAL_MAX = 4 };
+
+/* Counts the passes of the report loop for a console while the interval is
+ * below INTERVAL_MIN: every second pass waits a tick more. */
+MODULE_STATE uint8_t switch_divider;
+
 /* The packets the controller may hold, and the limit of the count of
  * reports that were skipped for that. */
 enum { IN_FLIGHT_MAX = 2, OUTSTANDING_MAX = 6 };
@@ -40,7 +45,7 @@ void report_delay(void)
         os_time_dly(1);
         int32_t timeout = report_timing()->timeout;
         report_set_timeout(timeout ? (int32_t)((uint32_t)timeout - 1) : 0);
-        if (mode_state()->mode == MODE_SWITCH && !(++bluetooth_work.switch_divider & 1))
+        if (mode_state()->mode == MODE_SWITCH && !(++switch_divider & 1))
             os_time_dly(1);
     }
     if (connection_policy()->wireless_ready && report_timing()->paused &&

@@ -1,7 +1,7 @@
 #include "bt/start.h"
 #include "bt/link.h"
-#include "bt/state.h"
 #include "task_state.h"
+#include "base/state.h"
 #include "app_charge.h"
 #include "input/gamepad.h"
 #include "state/connection_policy.h"
@@ -18,6 +18,9 @@ enum { RESUME_LINK = 2 };
 enum { ALTERNATE_OPTION = 10 };
 /* Home was held for this long before its release. */
 enum { PRESS_TICKS = 3 };
+
+/* The action of the stored mode record that this start has taken. */
+MODULE_STATE uint8_t restored_action;
 
 static void restore_connection(bool request)
 {
@@ -111,13 +114,13 @@ static void select_startup(void)
 
 void bluetooth_start(void)
 {
-    bluetooth_work.restored_action = 0;
+    restored_action = 0;
     const ModeRecord *saved = settings_load_mode();
     if (saved) {
         mode_state_set_mode(saved->mode);
-        bluetooth_work.restored_action = saved->action;
+        restored_action = saved->action;
         settings_clear_mode();
-        switch (bluetooth_work.restored_action) {
+        switch (restored_action) {
             case PENDING_PAIR:
                 restore_pairing();
                 break;
