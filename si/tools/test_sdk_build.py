@@ -225,31 +225,55 @@ def check_vendor_headers(root, env):
 
 
 def check_vendor_inputs(root, env):
+    # Inspect the exact link prerequisites without installing either SDK.
+    def check_pair(build, *paths, error=None):
+        result = subprocess.run([*build, "-f", "Makefile", "-f", "-", "pair"], cwd=ROOT / "si",
+                                env=env, text=True, capture_output=True,
+                                input="pair: $(VENDOR_LIBS)\n\t@echo $(abspath $+)\n")
+        if error:
+            assert result.returncode and error in result.stderr, result.stderr
+        else:
+            assert result.returncode == 0, result.stderr
+            assert tuple(map(Path, result.stdout.split())) == paths, result.stdout
+
     # AC63 2.x ships its archives in cpu/br23. Switching ROM maps must
     # relink even when the selected map is older than the previous image.
     kit, out = root / "stock", root / "out"
     libs = kit / "cpu/br23/liba"
     libs.mkdir(parents=True)
-    archives = ("btctrler.a", "crypto_toolbox_Osize.a")
-    for name in archives:
+    controller, size, speed = "btctrler.a", "crypto_toolbox_Osize.a", "crypto_toolbox_Ospeed.a"
+    for name in (controller, size):
         (libs / name).touch()
-    local = ["make", "-s", f"PLATFORM={PLATFORM}", f"OUT={out}"]
+
+    # The factory build may still have its own AC63 pair in the old directory.
+    tools = root / "installed"
+    old, installed = tools / "br23", tools / "br23-soundbox"
+    for directory, toolbox in ((old, size), (installed, speed)):
+        directory.mkdir(parents=True)
+        for name in (controller, toolbox):
+            (directory / name).touch()
+    local = ["make", "-s", f"PLATFORM={PLATFORM}", f"OUT={out}", f"F5_TOOLS={tools}",
+             f"F5_BR23_DIR={installed.name}", f"F5_BR23_TOOLBOX={speed}"]
     make = [*local, f"SDK_ROOT={kit}"]
     # Both builds use the installed archives. An upgrade in place can
     # preserve timestamps older than the objects built from that pair.
-    installed = root / "installed/br23"
-    installed.mkdir(parents=True)
-    for name in archives:
-        (installed / name).touch()
-    relative = os.path.relpath(installed.parent, ROOT / "si")
-    for build in (local, [*make, "SDK_HEADERS_ONLY=1"]):
-        stamp = [*build, f"F5_TOOLS={installed.parent}", out / ".toolchain"]
-        for name in archives:
+    relative = os.path.relpath(tools, ROOT / "si")
+    headers = [*make, "SDK_HEADERS_ONLY=1"]
+    for build in (local, headers):
+        check_pair(build, installed / controller, installed / speed)
+        check_pair([*build, f"F5_BR23_TOOLBOX={size}"], error=f"Missing {installed / size}")
+        check_pair([*build, f"F5_BR23_DIR={old.name}", f"F5_BR23_TOOLBOX={size}"],
+                   old / controller, old / size)
+        stamp = [*build, out / ".toolchain"]
+        for name in (controller, speed):
             subprocess.run(stamp, cwd=ROOT / "si", env=env, check=True)
             subprocess.run([*stamp, "-q", f"F5_TOOLS={relative}"], cwd=ROOT / "si", env=env, check=True)
             os.utime(installed / name, (1, 1))
             result = subprocess.run([*stamp, "-q"], cwd=ROOT / "si", env=env)
             assert result.returncode == 1, f"missed replacement of installed {name}"
+            (installed / name).unlink()
+            check_pair(build, error=f"Missing {installed / name}")
+            (installed / name).touch()
 
     command = [*make, str(out / ".sources")]
     script = root / "board.ld"
@@ -274,25 +298,38 @@ def check_vendor_inputs(root, env):
     assert result.returncode == 1, "selecting another ROM map left the old link current"
 
     # An older release used include_lib. Even one leftover archive makes
-    # the version of the installed pair ambiguous.
+    # the version of the external pair ambiguous.
     legacy = kit / "include_lib/liba/br23"
     legacy.mkdir(parents=True)
 
-    def reject_mixed():
-        result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
-        assert result.returncode and b"Mixed BR23 archives" in result.stderr, result.stderr
-
-    for name in archives:
+    check_pair(make, libs / controller, libs / size)
+    for name in (controller, size, speed):
         (legacy / name).touch()
-        reject_mixed()
+        check_pair(make, error="Mixed BR23 archives")
         (legacy / name).unlink()
-    for name in archives:
+    for name in (controller, size):
         (legacy / name).touch()
-    reject_mixed()
-    subprocess.run([*command, "SDK_HEADERS_ONLY=1"], cwd=ROOT / "si", env=env, check=True)
-    for name in archives:
+    check_pair(make, error="Mixed BR23 archives")
+    check_pair(headers, installed / controller, installed / speed)
+    for name in (controller, size):
         (libs / name).unlink()
-    subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
+    check_pair(make, legacy / controller, legacy / size)
+
+    # Soundbox and AC63 0.4 use the same directory but different toolboxes.
+    (legacy / speed).touch()
+    check_pair(make, error="Mixed BR23 archives")
+    (legacy / size).unlink()
+    check_pair(make, legacy / controller, legacy / speed)
+    (legacy / speed).rename(libs / speed)
+    check_pair(make, error="Mixed BR23 archives")
+    (libs / speed).unlink()
+    check_pair(make, error="Missing BR23 archives")
+    (legacy / controller).unlink()
+    check_pair(make, error="Missing BR23 archives")
+    (legacy / size).touch()
+    check_pair(make, error="Missing BR23 archives")
+    (legacy / speed).touch()
+    check_pair(make, error="BR23 archives")
 
     # Return to SI in two steps. Updating the toolchain for the tick leaves
     # the SPI dependency file naming headers in a directory that is gone.

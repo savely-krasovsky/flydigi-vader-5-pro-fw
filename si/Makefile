@@ -22,9 +22,6 @@ OUT ?= out
 # Interface comparisons need just the candidate headers. Building an image
 # takes the complete platform, including its reset code and linker scripts.
 PLATFORM := sdk
-BR23_LIB := $(F5_TOOLS)/br23
-BR23_FILES := btctrler.a crypto_toolbox_Osize.a
-VENDOR_LIBS = $(addprefix $(BR23_LIB)/,$(BR23_FILES))
 DEPFLAGS := -MMD -MP
 SDK_HEADERS_ONLY ?= 0
 ifneq ($(SDK_HEADERS_ONLY),0)
@@ -60,9 +57,29 @@ ifneq ($(PREBUILT),)
 ifneq ($(wildcard $(PLATFORM)/kernel/reset.S),)
 $(error Mixed SI sources and binary SDK in $(PLATFORM). Unpack br23-sdk into a separate directory)
 endif
-BR23_LIB := $(PLATFORM)/include_lib/liba/br23
+BR23_DIRS := $(PLATFORM)/include_lib/liba/br23
 KIT_INPUTS := $(PLATFORM)
+endif
+
+# A kit must supply one complete pair. Soundbox ships the speed build,
+# AC63 the size build. Neither may be left over from a previous unpack.
+ifneq ($(BR23_DIRS),)
+BR23_FILES := btctrler.a crypto_toolbox_Osize.a crypto_toolbox_Ospeed.a
+BR23_ARCHIVES := $(foreach d,$(BR23_DIRS),$(wildcard $(addprefix $(d)/,$(BR23_FILES))))
+BR23_LIB := $(sort $(patsubst %/,%,$(dir $(BR23_ARCHIVES))))
+BR23_TOOLBOX := $(notdir $(filter-out %/btctrler.a,$(BR23_ARCHIVES)))
+ifneq ($(or $(word 2,$(BR23_LIB)),$(word 2,$(BR23_TOOLBOX))),)
+$(error Mixed BR23 archives in $(BR23_LIB). Unpack one release into an empty directory)
+endif
+ifneq ($(words $(BR23_ARCHIVES)),2)
+$(error Missing BR23 archives under $(KIT)$(if $(JIELI),. Set SDK_HEADERS_ONLY=1 to keep the installed pair))
+endif
 else
+BR23_LIB := $(F5_TOOLS)/$(F5_BR23_DIR)
+BR23_TOOLBOX := $(F5_BR23_TOOLBOX)
+endif
+VENDOR_LIBS := $(addprefix $(BR23_LIB)/,btctrler.a $(BR23_TOOLBOX))
+ifeq ($(PREBUILT),)
 # A source build can use installed libraries even with external headers.
 KIT_INPUTS += $(abspath $(wildcard $(VENDOR_LIBS)))
 endif

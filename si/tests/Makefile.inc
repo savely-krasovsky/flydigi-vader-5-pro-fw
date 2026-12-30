@@ -170,6 +170,9 @@ check-package: $(OUT)/si.bin sdk
 	    $(call package_image,$(APP),$(SDK_PACKAGE)); \
 	    cmp "$<" "$$root/consumer/out/si.bin"; \
 	    kit="$$root/br23-sdk"; \
+	    vendor="$$kit/include_lib/liba/br23"; \
+	    set -- "$$vendor"/*.a; test "$$#" = 2; \
+	    for lib in $(VENDOR_LIBS); do cmp "$$lib" "$$vendor/$${lib##*/}"; done; \
 	    find "$$kit/include_lib" -name '*.h' | while read -r header; do \
 	        $(BOARD_CC) -iquote "$$kit/include_lib" -Wall -Wextra -Werror \
 	            -include "$$header" -x c -fsyntax-only /dev/null; \

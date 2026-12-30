@@ -104,6 +104,13 @@ def test_bigint(elf, app):
 
     pair = KernelPair(elf, app, Pool.windows, model=Pool)
 
+    # LTO in the factory and Osize builds splits the first argument on
+    # export. Ospeed keeps the original pointer to the complete integer.
+    link_map = elf.with_suffix(".map").read_text()
+    by_pointer = "/crypto_toolbox_Ospeed.a(bigint.o)" in link_map
+    require(by_pointer != ("/crypto_toolbox_Osize.a(bigint.o)" in link_map),
+            "Expected one BR23 toolbox in the link map")
+
     def read_number(value):
         # The linked importer always consumes sixteen big-endian bytes.
         for cpu in pair.both:
@@ -125,12 +132,16 @@ def test_bigint(elf, app):
                 "Shifted word contents")
 
         if expected:
-            # The compiler removes the unused context from bi_lshift and
-            # splits the integer into a word count and pointer on export.
+            # The compiler removes the unused context from bi_lshift.
             pair.call("bi_lshift", number, shift)
             count, = pair.factory.read(number + field("bigint.size"), "H")
             require(count == 4, "Restored word count")
-            pair.call("bi_wirte_to_byte", count, number + words, source+16)
+            export = "bi_wirte_to_byte"
+            split = count, number + words, source+16
+            rebuilt = (number, source+16) if by_pointer else split
+            pair.factory.call(export, *split)
+            pair.rebuilt.call(export, *rebuilt)
+            pair.check(export)
             require(pair.factory.load(source+16, 16) == (expected << shift).to_bytes(16, "big"),
                     "Export after dropping low bits")
 

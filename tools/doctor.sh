@@ -75,8 +75,8 @@ if [ "${OS:-}" != Windows_NT ]; then
             ok "$1 in $F5_TOOLS"
         fi
     }
-    library br23/crypto_toolbox_Osize.a "$F5_BR23_TOOLBOX_SHA256"
-    library br23/btctrler.a "$F5_BR23_CONTROLLER_SHA256"
+    library "$F5_BR23_DIR/$F5_BR23_TOOLBOX" "$F5_BR23_TOOLBOX_SHA256"
+    library "$F5_BR23_DIR/btctrler.a" "$F5_BR23_CONTROLLER_SHA256"
     library micro-ecc/uECC.c "$F5_UECC_C_SHA256"
     library micro-ecc/uECC.h "$F5_UECC_H_SHA256"
 fi

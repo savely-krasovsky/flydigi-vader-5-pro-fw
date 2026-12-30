@@ -8,7 +8,7 @@ BT_LIBS := $(addprefix $(BT_ROOT)/,btstack.a btctrler.a)
 BT_MANIFEST := $(BT_ROOT)/bluetooth.sha256
 SDK_LIBS := $(PLATFORM_LIB) $(BT_LIBS) $(BT_MANIFEST) $(STARTUP) $(SUPPORT_LIB)
 
-# These two AC63 libraries contain PI32v2 LLVM IR. The vendor controller
+# These two BR23 libraries contain PI32v2 LLVM IR. The vendor controller
 # contributes only selected routines. SI has a controller of its own.
 $(filter-out $(wildcard $(VENDOR_LIBS)),$(VENDOR_LIBS)):
 	$(error Missing $@. Check SDK_ROOT or run tools/setup.sh)

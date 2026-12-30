@@ -37,14 +37,6 @@ ifneq ($(SDK_HEADERS_ONLY),1)
 # AC63 moved the BR23 archives to cpu/br23 in 2.0. After an upgrade in
 # place either directory can contain files from the previous release.
 BR23_DIRS := $(JIELI_HEADERS)/liba/br23 $(JIELI)/cpu/br23/liba
-BR23_ARCHIVES := $(foreach d,$(BR23_DIRS),$(wildcard $(addprefix $(d)/,$(BR23_FILES))))
-BR23_LIB := $(sort $(patsubst %/,%,$(dir $(BR23_ARCHIVES))))
-ifneq ($(word 2,$(BR23_LIB)),)
-$(error Mixed BR23 archives in $(BR23_LIB). Unpack one release into an empty directory)
-endif
-ifneq ($(words $(BR23_ARCHIVES)),2)
-$(error Missing BR23 archives under $(JIELI). Set SDK_HEADERS_ONLY=1 to keep the installed pair)
-endif
 # AC63 2.1 moved sfc_suspend into cpu.a. The SI flash driver still uses the
 # mask ROM entry, so a board can supply its own map with the new libraries.
 JIELI_ROM := $(abspath $(or $(ROM_SCRIPT),$(JIELI)/cpu/br23/maskrom_stubs.ld))
