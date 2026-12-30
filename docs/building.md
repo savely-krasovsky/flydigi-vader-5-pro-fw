@@ -62,6 +62,8 @@ Rebuild the kit as a unit. Make checks `sdk.sha256`. The SDK build tests
 and native list and SMP tests require sources. To reuse just the SI Bluetooth
 pair, run `make -C si libs` and set `BT_LIB_DIR=si/out/liba/br23`. Keep
 `bluetooth.sha256` with the archives to verify their contents and public headers.
+The application supplies the [HCI commands](../si/apps/dongle/hci_cmds.c)
+and [H4 receiver and host task](../si/apps/dongle/btstack.c).
 
 `APP_CASE` selects a directory in `si/apps/` and defaults to `dongle`.
 Set `APP` relative to `si/` for a different path. Build the

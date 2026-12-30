@@ -8,9 +8,7 @@
 #include "btstack/host_state.h"
 #include "btstack/le_session.h"
 #include "btstack/product.h"
-#include "kernel/task_config.h"
 #include "system/connection.h"
-#include "system/os/os_api.h"
 
 /* The events the controller reports, one bit each: all that the
  * specification defines. */
@@ -164,9 +162,4 @@ void host_advertise(void)
         /* A disconnection during the command starts the sequence again. */
         step = ++le_session.advertising_step;
     }
-}
-
-void host_start(void)
-{
-    os_taskq_post_type(stack_name, HOST_START, 0, NULL);
 }

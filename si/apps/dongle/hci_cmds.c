@@ -20,9 +20,6 @@ static const char advertising_data[] = "1LV";
 static const char handle_key[] = "HP";
 #pragma const_seg()
 
-const char handle_four_words[] = "H2222";
-const char opcode_only[] = "1";
-
 const hci_cmd_t create_connection = {0x0405, create_fields};
 
 const hci_cmd_t hci_commands[HCI_DESCRIPTOR_COUNT] = {

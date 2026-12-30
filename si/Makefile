@@ -50,11 +50,6 @@ sdk_headers = -include $(1)/base/jieli.h -iquote $(1) $(if $(3),-iquote $(3) -iq
               $(call jieli_headers,$(2))
 PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI_HEADERS),$(PATCHED_HEADERS))
 
-# Only the command table imports the vendor event codes. Earphone omits this header.
-ifneq ($(wildcard $(JIELI_HEADERS)/btstack/bluetooth.h),)
-$(OUT)/sdk/btstack/commands.o: private PUBLIC_INCLUDES := \
-    $(call jieli_headers,$(JIELI_HEADERS)) -idirafter $(abspath $(PLATFORM))/include_lib
-endif
 CFLAGS = $(TARGET_FLAGS) -Oz $(DEBUG_FLAGS) -std=gnu11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Wmissing-prototypes -Werror $(PUBLIC_INCLUDES) \

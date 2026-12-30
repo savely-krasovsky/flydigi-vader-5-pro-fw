@@ -69,6 +69,7 @@ typedef enum {
     HCI_DESCRIPTOR_COUNT
 } CommandIndex;
 
+/* The application supplies the command descriptors used by its host. */
 extern const hci_cmd_t create_connection;
 extern const hci_cmd_t hci_commands[HCI_DESCRIPTOR_COUNT];
 extern const char opcode_only[];

@@ -2,7 +2,6 @@
 #include "bt/connect.h"
 #include "bt/task.h"
 #include "task_state.h"
-#include "btstack/host_init.h"
 #include "link/board.h"
 #include "system/connection.h"
 #include "state/connection_policy.h"

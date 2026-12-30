@@ -37,6 +37,11 @@ def check_archives(si, env):
         members = subprocess.check_output([ar, "t", archive], text=True, env=env)
         expected = sorted(p.stem + ".o" for p in (si / "sdk" / name).glob("*.c"))
         assert members.splitlines() == expected, (archive, members, expected)
+        # A different application supplies its own command table and H4 transport.
+        symbols = subprocess.check_output([ar.with_name("nm"), "-g", "--defined-only", archive],
+                                          text=True, env=env)
+        defined = {line.split()[-1] for line in symbols.splitlines() if line.strip()}
+        assert not defined.intersection({"hci_commands", "create_connection", "h4_write", "host_task"})
 
 
 def check_tool_changes(si, env):
@@ -232,14 +237,17 @@ def check_vendor_headers(root, env):
     vendor, local = kit / header, PLATFORM / header
     source = vendor.read_text()
     vendor.unlink()
-    table, sender = (out / f"sdk/btstack/{name}.o" for name in ("commands", "hci"))
-    compile_host = [*command, table, sender]
+    table = out / "apps/dongle/hci_cmds.o"
+    sender = out / "sdk/btstack/hci.o"
+    receiver = out / "apps/dongle/btstack.o"
+    compile_host = [*command, table, sender, receiver]
     subprocess.run(compile_host, cwd=ROOT / "si", env=env, check=True)
     assert str(local) in table.with_suffix(".d").read_text()
     vendor.write_text(source)
     subprocess.run(compile_host, cwd=ROOT / "si", env=env, check=True)
     assert str(vendor) in table.with_suffix(".d").read_text()
-    assert str(local) in sender.with_suffix(".d").read_text()
+    for obj in (sender, receiver):
+        assert str(local) in obj.with_suffix(".d").read_text()
     # A wider opcode fits into the padding before the format pointer.
     vendor.write_text(source.replace("uint16_t    opcode", "uint32_t    opcode"))
     os.utime(vendor, (1, 1))

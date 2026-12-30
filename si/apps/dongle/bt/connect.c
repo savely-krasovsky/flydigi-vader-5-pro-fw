@@ -1,4 +1,5 @@
 #include "bt/connect.h"
+#include "bt/task.h"
 #include "link/board.h"
 #include "btctrler/bytes.h"
 #include "btctrler/hci_codes.h"

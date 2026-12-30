@@ -9,6 +9,9 @@
 #include <stdarg.h>
 #include <string.h>
 
+const char handle_four_words[] = "H2222";
+const char opcode_only[] = "1";
+
 MODULE_STATE HciSend send_packet;
 
 void hci_set_sender(HciSend send)

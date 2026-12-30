@@ -5,5 +5,7 @@
 enum { CONNECT_INTERVAL = 25 };
 
 void bluetooth_task(void);
+void host_start(void);
+void host_task(void);
 
 #endif

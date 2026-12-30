@@ -4,7 +4,12 @@
 #include "btstack/channels.h"
 #include <stdint.h>
 
-void host_task(void);
+void host_open(void);
+/* Queue a copy of a controller event. The host task consumes one per notification.
+ * An ACL packet is handed over directly and returned to its original link pool. */
+void host_queue_event(const uint8_t *packet, uint16_t length);
+void host_receive_event(void);
+void host_receive_acl(uint8_t *packet, uint16_t length);
 
 /* SI sends over the H4 transport registered by the controller. */
 unsigned bluetooth_disconnect(void);
