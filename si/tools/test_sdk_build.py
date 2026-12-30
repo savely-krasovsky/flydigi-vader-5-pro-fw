@@ -199,10 +199,16 @@ def check_vendor_headers(root, env):
         out / "sdk/btctrler/transport.o": hci,
     }
     copy_headers(kit)
+    # Earphone exposes the static timer registry but omits the SI user timer API.
+    timer = kit / "include_lib/system/timer.h"
+    lines = timer.read_text().splitlines(keepends=True)
+    declarations = ("u16 usr_timer_add(", "void usr_timer_del(")
+    timer.write_text("".join(line for line in lines if not line.startswith(declarations)))
     types = kit / "include_lib/system/generic/typedef.h"
-    # AC63 changes the VFS layout. Earphone lacks two VM calls. Keep these
-    # backends on their original headers when comparing public interfaces.
+    # AC63 changes the VFS layout. Earphone also lacks two VM calls. Keep
+    # these backends on the headers required by Soundbox.
     backends = {
+        out / "sdk/kernel/timer.o": "system/timer.h",
         out / "sdk/storage/vm_write.o": "system/syscfg_id.h",
         out / "sdk/storage/sd_path.o": "system/fs/fs.h",
         out / "sdk/storage/sd_mount.o": "system/generic/version.h",

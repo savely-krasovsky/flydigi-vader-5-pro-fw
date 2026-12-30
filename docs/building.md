@@ -78,8 +78,9 @@ Pass absolute paths in `F5_TOOLS` and `PYTHON` for custom installations.
 Compare the board and application first, then the headers alone. Stop there
 for Earphone 0.2.1. The last command also tries the ROM map, controller
 routines and toolbox from [AC63](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354).
-The Soundbox drivers, ADC and USB headers, VFS and VM interfaces stay paired
-with their original implementations.
+The Soundbox drivers keep their ADC, USB and user timer interfaces.
+VFS and VM retain their Soundbox layouts. SI checks the candidate's SDFILE
+records and configuration IDs separately.
 
 ```sh
 make -C si check-sdk-board check-sdk-app SDK_ROOT=/path/to/ac63
@@ -114,7 +115,7 @@ Preserve these SI settings across upgrades.
 - **Storage.** SI uses 16 KiB and 128 VM keys, as in
   [HID and gamebox](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/apps/app_cfg#L413-L504).
   The [Soundbox project](https://github.com/luo-developer/hello-world/blob/210421ef34c415cb9301f5787b6ddaf01642e3cd/AC695N_soundbox_sdk_release_0.0.6/cbp_out/AC695N_soundbox.cbp#L46-L47)
-  sets 64 KiB and 256 keys. SI also needs [VFS](../si/sdk/storage/vfs.h)
+  sets 64 KiB and 256 keys. SI also needs [VFS](../si/sdk/storage/sdfile.h)
   enabled with no static file pool. Keep the [record IDs](../si/apps/gamepad/include/records.h).
   Earphone uses 93 and 104 for audio settings. AC63 uses 116 for the RTC
   and, since 0.5.0, 117–127 for BLE.

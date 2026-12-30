@@ -1,3 +1,4 @@
+#include "base/jieli.h"
 #include "kernel/timer.h"
 #include "kernel/timer_list.h"
 #include "kernel/timer_state.h"
