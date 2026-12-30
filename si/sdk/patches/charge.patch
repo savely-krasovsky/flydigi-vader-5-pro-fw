@@ -1,6 +1,10 @@
 --- a/cpu/br23/charge.c
 +++ b/cpu/br23/charge.c
-@@ -10,4 +10,6 @@
+@@ -7,7 +7,9 @@
+ #include "asm/power_interface.h"
+ /*#include "power/power_hw.h"*/
+-#include "system/event.h"
++#include "asm/cpu.h"
  #include "asm/efuse.h"
  #include "gpio.h"
 +
@@ -34,7 +38,21 @@
 -
      __this->charge_online_flag = 0;
 
-@@ -217,34 +207,11 @@
+@@ -209,42 +199,19 @@
+ void charge_event_to_user(u8 event)
+ {
+-    struct sys_event e;
+-    e.type = SYS_DEVICE_EVENT;
+-    e.arg  = (void *)DEVICE_EVENT_FROM_CHARGE;
+-    e.u.dev.event = event;
+-    e.u.dev.value = 0;
+-    sys_event_notify(&e);
++    if (event > CHARGE_EVENT_LDO5V_OFF) {
++        cpu_assert_debug();
++        return;
++    }
++    /* The application builds the SI device event. */
++    charger_notify((ChargeEvent)event);
  }
 
 -static void set_charge_wkup_source(u8 source)
