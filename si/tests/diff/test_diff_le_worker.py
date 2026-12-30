@@ -13,7 +13,7 @@ from test_diff_le import (EVENTS, EXCHANGE, LAYER, PAYLOAD, RADIOS, RX_POOL, SEC
 from test_diff_le_adv import LOCAL, PEER, prepare_advertising
 from test_diff_le_link import connect_request, start_advertising
 from test_diff_le_packet import FEATURES, INFO, RANDOM, RadioRecords, reply
-from test_diff_le_rx import descriptor, enable_rx, interrupt, receive_buffer
+from test_diff_le_rx import RX_IRQ, descriptor, enable_rx, interrupt, receive_buffer
 
 WORKER = at("le_layer", "worker")
 DEFAULTS, INITIAL = at("le_suggested_tx_octets"), at("le_initial_tx_octets")
@@ -66,13 +66,18 @@ def connect(pair):
     return link
 
 
-def frame(pair, llid, data, bank=0):
+def prepare_frame(pair, llid, data, bank):
     for cpu in pair.both:
         cpu.write(le_radio("frame.rx_toggle"), "H", bank)
         cpu.write(le_radio(f"frame.rx{bank}_control"), "B", 1)
         packet = receive_buffer(cpu, bank)
         descriptor(cpu, bank, 0x101, 0, (len(data) << 8) | llid)
         cpu.store(packet + field("LeReceive.payload"), data)
+    return packet
+
+
+def frame(pair, llid, data, bank=0):
+    packet = prepare_frame(pair, llid, data, bank)
     interrupt(pair)
     return packet
 
@@ -95,6 +100,39 @@ def test_le_worker(elf, app):
             f"Link release {events}")
     require(pair.factory.read(SLOTS, "I") == (0,), "Radio slot retained")
     require(pair.factory.read(at("le_layer", "handles"), "HB") == (0, 254), "Released registry")
+    return pair.results()
+
+
+def test_rx_during_wait(elf, app):
+    from test_diff_hci import launch_hci_task
+
+    pair = start(elf, app)
+    connect(pair)
+    launch_hci_task(pair, controller=True)
+
+    def receive_wake():
+        require(pair.call("task_wait", PAYLOAD, result=True) == 13 and
+                pair.factory.read(PAYLOAD, "I") == (0xff,), "Controller wake message")
+
+    pair.call("worker_wake", WORKER)
+    receive_wake()
+    prepare_frame(pair, 2, b"abcd", 0)
+    for cpu in pair.both:
+        # The interrupted worker and the IRQ need separate stacks.
+        cpu.cpu.set_reg("ssp", cpu.call_stack - 128)
+
+        def before_wait(*_, machine=cpu):
+            # RETI returns to the same entry, with the worker ready again.
+            if machine.read(WORKER_READY, "B") == (0,):
+                machine.cpu.irq_line(RX_IRQ, 1)
+
+        cpu.observe_call("controller_wait", before_wait)
+        cpu.observe_call("le_rx_irq", lambda *_, core=cpu.cpu: core.irq_line(RX_IRQ, 0))
+
+    # The factory clears pending after this IRQ even though an ACL is waiting.
+    require(not run(pair, True), "RX arrived after the last worker pass")
+    receive_wake()
+    require(pair.factory.read(at("controller_pending"), "B") == (0,), "Wait cleared pending")
     return pair.results()
 
 
