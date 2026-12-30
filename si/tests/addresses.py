@@ -103,6 +103,7 @@ FACTORY_NAMES = {
     "musb_read_usb": "usb_read",
     "musb_write_index": "usb_select",
     "musb_write_usb": "usb_write",
+    "mutex": "crc_lock",
     "norflash_ioctl": "flash_control",
     "os_mutex_create": "mutex_create",
     "os_mutex_pend": "mutex_lock",

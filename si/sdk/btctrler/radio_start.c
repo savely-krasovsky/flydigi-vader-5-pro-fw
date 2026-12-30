@@ -12,7 +12,7 @@
 #include "btctrler/radio_tx_dc.h"
 #include "btctrler/radio_tx_iq.h"
 #include "driver/br23.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "driver/delay.h"
 #include "system/syscfg_id.h"
 #include <string.h>

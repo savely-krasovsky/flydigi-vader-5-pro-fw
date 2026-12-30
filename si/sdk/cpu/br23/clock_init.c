@@ -5,7 +5,6 @@
 #include <asm/power/p33.h>
 #include "cpu/br23/clock_boot.h"
 #include "driver/clock.h"
-#include "driver/crc.h"
 #include "kernel/fault.h"
 
 /* BR23 uses normal modulation for both Bluetooth transports. */
@@ -24,12 +23,5 @@ int clk_early_init(u8 input, u32 crystal_hz, u32 system_hz)
         system_hz != board_clocks.system_hz)
         cpu_assert_debug();
     clock_start();
-    return 0;
-}
-
-int __crc16_mutex_init(void);
-int __crc16_mutex_init(void)
-{
-    crc_start();
     return 0;
 }

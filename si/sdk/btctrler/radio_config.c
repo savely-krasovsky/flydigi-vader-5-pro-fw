@@ -3,7 +3,7 @@
 #include "btctrler/le_scheduler.h"
 #include "btctrler/radio_setup.h"
 #include "driver/clock.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "system/syscfg_id.h"
 
 void radio_set_clock(unsigned frequency)

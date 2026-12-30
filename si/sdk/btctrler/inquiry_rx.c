@@ -10,7 +10,7 @@
 #include "btctrler/radio_link.h"
 #include "btctrler/slots.h"
 #include "driver/br23.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include <string.h>
 
 /* An inquiry repeats one train for 2.56 s. */

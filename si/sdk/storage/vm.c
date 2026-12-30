@@ -1,6 +1,6 @@
 #include "storage/vm.h"
 #include "driver/boot.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
 #include "kernel/interrupt.h"
 #include "storage/header.h"

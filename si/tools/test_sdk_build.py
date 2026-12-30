@@ -171,7 +171,7 @@ def check_vendor_headers(root, env):
         out / "apps/gamepad/board/br23/spi.o": asm / "spi.h",
         out / "apps/gamepad/board/br23/charge.o": asm / "charge.h",
         out / "sdk/kernel/tick.o": asm / "clock.h",
-        out / "sdk/cpu/br23/crc.o": asm / "crc16.h",
+        out / "sdk/storage/sd_path.o": asm / "crc16.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/cpu/br23/wake_source.o": asm / "power/p33.h",
         out / "sdk/system/init.o": kit / "include_lib/system/init.h",

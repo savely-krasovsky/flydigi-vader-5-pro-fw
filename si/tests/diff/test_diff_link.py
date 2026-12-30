@@ -13,7 +13,7 @@ from machine import require
 WINDOWS = [(at(name), size(name)) for name in (
     "runtime", "sniff_window", "board", "firmware_revision", "main_rx", "main_tx", "next_mode",
     "tws_repeats", "tws_esco_countdown")]
-WINDOWS += [(at("pattern_buffer"), 8), (at("crc_lock"), 8), (CONTROLLER, 5008),
+WINDOWS += [(at("pattern_buffer"), 8), (at("mutex"), 8), (CONTROLLER, 5008),
             (INPUT - 8, 48), (BUFFER - 8, 432)]
 
 

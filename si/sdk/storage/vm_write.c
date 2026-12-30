@@ -1,5 +1,5 @@
 #include "storage/vm_write.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
 #include "driver/flash_program.h"
 #include "kernel/heap.h"

@@ -1,6 +1,6 @@
 #include "system/event.h"
 #include "base/list.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/mailbox.h"

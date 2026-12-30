@@ -1,5 +1,5 @@
 #include "storage/sd_path.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "kernel/heap.h"
 #include "storage/sdfile.h"
 #include <stdbool.h>

@@ -1,6 +1,6 @@
 #include "storage/update_flash.h"
 #include "driver/br23.h"
-#include "driver/crc.h"
+#include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
 #include "driver/nor.h"
 #include "driver/power.h"
