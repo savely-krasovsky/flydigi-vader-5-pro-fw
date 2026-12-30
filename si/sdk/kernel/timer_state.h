@@ -12,7 +12,7 @@ typedef struct {
 extern TimerQueues timer_queues;
 /* The normal timers count the ticks of the scheduler, the other two queues
  * those of the hardware timer. */
-extern volatile uint32_t jiffies, high_ticks;
+extern volatile uint32_t jiffies, usr_jiffies;
 
 typedef struct {
     volatile uint16_t next_id;

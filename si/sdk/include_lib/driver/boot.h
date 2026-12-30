@@ -44,17 +44,6 @@ _Static_assert(sizeof(BootInfo) == 40 && offsetof(BootInfo, map) == 16 &&
                    offsetof(BootInfo, trim) == 30 && offsetof(BootInfo, address) == 32,
                "bootloader handoff");
 
-typedef struct {
-    const struct SdEntry *image;
-    FlashMap map;
-    uint16_t chip_id, trim;
-    BootAddress address;
-} BootParameters;
-
-_Static_assert(sizeof(BootParameters) == 24 && offsetof(BootParameters, chip_id) == 12 &&
-                   offsetof(BootParameters, address) == 16,
-               "boot parameters");
-
 /* Service mode is requested by Main or by the USB maintenance command. */
 static inline _Noreturn void board_boot_service(void)
 {
@@ -68,10 +57,7 @@ static inline _Noreturn void board_boot_service(void)
 
 /* What the loader handed over, and the partition of the records. */
 const BootInfo *boot_state(void);
-void boot_set_handoff(const BootParameters *parameters, uint32_t size, uint8_t alignment);
 void boot_set_records(uint32_t start, uint32_t size);
-
-void boot_accept(const BootParameters *parameters);
 
 /* The board hooks called by reset.S before the kernel starts. */
 void board_early_init(void);

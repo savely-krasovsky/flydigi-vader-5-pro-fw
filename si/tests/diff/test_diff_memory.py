@@ -531,7 +531,7 @@ def test_faults(elf, app):
         cpu.hook("event_register", lambda *_: 1)
         cpu.hook("malloc",
                  lambda length, *_, m=cpu: m.events.append(length) or 0)
-    check(pair, "application_start", (), "p33_reset")
+    check(pair, "app_core_init", (), "p33_reset")
     for cpu in pair.both:
         require(cpu.events == [size("Queue")], "Completion semaphore allocation")
 

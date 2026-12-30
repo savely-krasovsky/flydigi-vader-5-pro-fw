@@ -134,14 +134,14 @@ static void dispatch_queue(ListHead *head)
         Timer *timer = (Timer *)link;
         link = link->next;
         if (!timer->cancelled) {
-            if ((int32_t)high_ticks < (int32_t)timer->deadline)
+            if ((int32_t)usr_jiffies < (int32_t)timer->deadline)
                 continue;
             local_irq_enable();
             if (timer->callback)
                 timer->callback(timer->argument);
             local_irq_disable();
             if (!timer->once) {
-                timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
+                timer->deadline = usr_jiffies + timer->interval / HIGH_TICK_MS;
                 continue;
             }
         }
@@ -154,11 +154,11 @@ static void dispatch_queue(ListHead *head)
 void timer_high_dispatch(void)
 {
     for (StaticTimer *timer = static_hi_timer_begin; timer < static_hi_timer_end; ++timer) {
-        if ((int32_t)high_ticks < (int32_t)timer->deadline)
+        if ((int32_t)usr_jiffies < (int32_t)timer->deadline)
             continue;
         if (timer->callback)
             timer->callback(timer->argument);
-        timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
+        timer->deadline = usr_jiffies + timer->interval / HIGH_TICK_MS;
     }
     local_irq_disable();
     dispatch_queue(&timer_queues.high);

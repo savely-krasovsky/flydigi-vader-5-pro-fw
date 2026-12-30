@@ -8,7 +8,7 @@ static Timer *new_high_timer(void *argument, TimerCallback callback, uint32_t ms
     Timer *timer = timer_new(argument, callback, ms, once);
     if (!timer)
         return NULL;
-    timer->deadline = high_ticks + ms / HIGH_TICK_MS;
+    timer->deadline = usr_jiffies + ms / HIGH_TICK_MS;
     timer_assign_owner(timer);
     return timer;
 }

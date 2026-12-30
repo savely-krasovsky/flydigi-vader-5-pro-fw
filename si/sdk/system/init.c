@@ -1,24 +1,10 @@
-#include "driver/boot.h"
 #include "kernel/init.h"
 #include "kernel/kernel.h"
 #include "system/application.h"
 
-static void run_initcalls(const initcall_t *begin, const initcall_t *end)
-{
-    for (const initcall_t *service = begin; service < end; ++service)
-        (*service)();
-}
-
 void app_core(void)
 {
-    app_version_check();
-    run_initcalls(system_services, system_services_end);
-    run_initcalls(storage_services, storage_services_end);
-    board_init();
-    run_initcalls(initcall_begin, initcall_end);
-    run_initcalls(module_initcall_begin, module_initcall_end);
-    run_initcalls(late_initcall_begin, late_initcall_end);
-    application_start();
+    app_task_init();
 
     TaskInbox inbox;
     for (;;)

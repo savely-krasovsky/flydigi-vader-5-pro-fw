@@ -35,7 +35,7 @@ def setup(elf, app, model=BootPort):
                                   (FLASH_DEVICE, size("Device")),
                                   (DISPATCHER, size("EventDispatcher")), (MAPPED, 0x4000),
                                   (at("rf"), 32)), model)
-    pair.call("boot_accept", PARAMETERS)
+    pair.call("boot_info_init", PARAMETERS)
     require(pair.factory.read(at("boot_info", "map"), "IIIHH8s") ==
             (BASE, MAPPED, 0x6000, 0x1234, 0x3210, bytes(range(8))), "Boot parameter block")
     return pair

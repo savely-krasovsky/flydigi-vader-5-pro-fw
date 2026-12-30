@@ -176,7 +176,7 @@ int start_app(struct intent *intent)
     return result;
 }
 
-void application_start(void)
+void app_core_init(void)
 {
     active_apps.previous = active_apps.next = &active_apps;
     mutex_create(&app_state.lock);

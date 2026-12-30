@@ -19,12 +19,6 @@ int app_version_check(void);
 
 extern const VersionFunction lib_version_begin[], lib_version_end[];
 
-extern const initcall_t system_services[];
-extern const initcall_t storage_services[];
-
-extern const initcall_t system_services_end[], storage_services_end[];
-extern const initcall_t initcall_begin[], initcall_end[];
-extern const initcall_t module_initcall_begin[], module_initcall_end[];
-extern const initcall_t late_initcall_begin[], late_initcall_end[];
+void app_task_init(void);
 
 #endif

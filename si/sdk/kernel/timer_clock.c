@@ -12,7 +12,6 @@ TimerQueues timer_queues = {
     .normal = {&timer_queues.normal, &timer_queues.normal},
     .user = {&timer_queues.user, &timer_queues.user},
 };
-volatile uint32_t high_ticks = 10;
 
 /* The dividers in the order of their codes in the control register, which does
  * not go up. The first one with a usable period is taken. */
@@ -42,7 +41,7 @@ INTERRUPT void timer_clock_irq(void)
 {
     TIMER1->control |= TIMER_CLEAR;
     timer_clock.subsecond++;
-    high_ticks++;
+    usr_jiffies++;
     timer_high_dispatch();
     if (timer_clock.countdown)
         timer_clock.countdown--;

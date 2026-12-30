@@ -6,7 +6,7 @@
 
 extern struct application applications[], applications_end[];
 
-void application_start(void);
+void app_core_init(void);
 void application_message(const Message *message);
 int application_switch(struct intent *intent);
 

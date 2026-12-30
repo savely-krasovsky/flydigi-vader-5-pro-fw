@@ -111,7 +111,7 @@ class AppPair(EventPair):
         self.call("event_start", result=True, budget=30000)
         for cpu in self.both:
             cpu.write(RUNNING, "I", owner)
-        self.call("application_start", budget=50000)
+        self.call("app_core_init", budget=50000)
         require(self.factory.events == [(0, None), (1, 1)], "Initial dongle transition")
         self.owner = owner
         self.queue, = self.factory.read(at("events", "queue"), "I")
@@ -205,7 +205,7 @@ def test_application(elf, app):
 
 
 class RemoteStart(Machine):
-    """Run application_start outside app_core with scripted scheduler replies."""
+    """Run app_core_init outside app_core with scripted scheduler replies."""
 
     SEQUENCE = controller("app_sequence")
 
@@ -230,7 +230,7 @@ class RemoteStart(Machine):
         self.steps = list(steps)
         self.sequence = 0xFFFE
         self.write(self.SEQUENCE, "H", self.sequence)
-        self.call("application_start")
+        self.call("app_core_init")
         require(not self.steps, "Incomplete submission")
         require(self.read(self.SEQUENCE, "H") == ((self.sequence+1) & 0xFFFF,), "Final sequence")
         require(("free" in self.events) == (len(steps) > 1), "Semaphore lifetime")

@@ -7,6 +7,13 @@ ADC = {
     "scan": "adc_queue",
     "samples": "adc_samples",
 }
+BOOT = {
+    "vm.alignment": "vm.align",
+    "vm.start": "vm.vm_saddr",
+    "map": "sfc",
+    "trim": "trim_value",
+    "address": "mac",
+}
 CHARGER = {
     "config": "data",
     "online": "charge_online_flag",

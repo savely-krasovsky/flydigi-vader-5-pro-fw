@@ -357,7 +357,7 @@ RUNTIME = variable(0x2960, 48, "", {
     "le_signal_id": (2, 1, "le_signal_id"),
     "main_version": (4, 2, "version_of_main"),
     "jiffies": (8, 4, "jiffies"),
-    "high_ticks": (12, 4, "high_ticks"),
+    "high_ticks": (12, 4, "usr_jiffies"),
     "timers": (16, 24, "timer_queues"),
     "activities": (40, 8, "radio_activities"),
 })

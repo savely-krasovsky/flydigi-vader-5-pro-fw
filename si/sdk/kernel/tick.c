@@ -9,8 +9,6 @@
 #include "kernel/scheduler_state.h"
 #include "kernel/timer_state.h"
 
-volatile uint32_t jiffies = 10;
-
 volatile uint32_t os_ticks;
 
 INTERRUPT void tick_irq(void)

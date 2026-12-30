@@ -56,14 +56,14 @@ def test_boot_registries(si):
     assert symbols["applications_end"] == symbols["idle_app"] + 32
     assert symbols["memory_ready"] == symbols["applications_end"]
     assert symbols["device_node_end"] - symbols["device_node_begin"] == 12
-    for table, *callbacks in (("system_services", "app_chip_set_osc_cap", "event_start", "sd_start"),
-                              ("storage_services", "records_start")):
-        start = symbols[table]
+    for table, *callbacks in (("early_initcall", "app_chip_set_osc_cap", "event_start", "sd_start"),
+                              ("platform_initcall", "records_start")):
+        start = symbols[table + "_begin"]
         assert symbols[table + "_end"] - start == 4 * len(callbacks)
         assert si.read(start, f"{len(callbacks)}I") == tuple(symbols[name] for name in callbacks)
     for stage, previous in (("initcall", "lib_version_end"),
-                            ("late_initcall", "system_services_end"),
-                            ("module_initcall", "storage_services_end")):
+                            ("late_initcall", "early_initcall_end"),
+                            ("module_initcall", "platform_initcall_end")):
         assert symbols[stage + "_begin"] == symbols[previous]
         assert symbols[stage + "_end"] == symbols[stage + "_begin"]
 

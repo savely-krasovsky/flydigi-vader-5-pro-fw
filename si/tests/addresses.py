@@ -32,7 +32,7 @@ from zlib import crc32
 from elftools.elf.elffile import ELFFile
 
 from factory_state import VARIABLES
-from sdk.soundbox import RF, driver_storage
+from sdk.soundbox import BOOT, RF, driver_storage
 
 SCALARS = {"DW_TAG_base_type", "DW_TAG_enumeration_type"}
 QUALIFIERS = {"DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_restrict_type"}
@@ -55,6 +55,8 @@ FACTORY_NAMES = {
     "adc_idle": "user_tick",
     "adc_isr": "adc_irq",
     "app_chip_set_osc_cap": "radio_defaults",
+    "app_core_init": "application_start",
+    "boot_info_init": "boot_accept",
     "bt_osc_offset_set": "radio_adjust_offset",
     "cbuf_init": "event_queue_init",
     "cbuf_read": "event_dequeue",
@@ -432,6 +434,8 @@ class Image:
 
     def storage(self, symbol, path):
         """The actual variable and field in this build of the SDK."""
+        if path and symbol == "boot_info" and self.layout["variables"][symbol][1] == "_boot_info":
+            return symbol, BOOT.get(path, path)
         if path and symbol == "rf" and self.layout["variables"][symbol][1].startswith("common_rf_param"):
             return symbol, RF.get(path, path)
         if path and symbol not in self.symbols and not self.is_reference:

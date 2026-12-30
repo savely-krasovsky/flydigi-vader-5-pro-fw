@@ -5,7 +5,7 @@
     .globl si_reset
     .type si_reset,@function
 si_reset:
-    call boot_accept
+    call boot_info_init
     sp = __irq_stack_top
     ssp = __irq_stack_top
 
