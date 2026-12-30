@@ -8,8 +8,6 @@
 #include "kernel/interrupt.h"
 #include <string.h>
 
-extern const struct clock_critical_handler clock_clients[], clock_clients_end[];
-
 void pll_apply_dividers(void)
 {
     enum { CORE = 0xff, BUS_SHIFT = 8, BUS = 7, SOURCE_SHIFT = 12, SOURCE = 7 };
@@ -28,9 +26,11 @@ void clock_set(const char *name, unsigned hz)
     if (strcmp(name, "sys") != 0 || requested_rate == hz)
         return;
 
-    for (const struct clock_critical_handler *client = clock_clients;
-         (uintptr_t)client < (uintptr_t)clock_clients_end; ++client)
+    const struct clock_critical_handler *client;
+    list_for_each_loop_clock_critical(client)
+    {
         client->enter();
+    }
     if (pll_rate && clock_prepare(hz)) {
         critical_enter();
         JL_CLOCK->CLK_CON0 &= ~CLOCK_TEST_SOURCE;
@@ -42,9 +42,10 @@ void clock_set(const char *name, unsigned hz)
         JL_CLOCK->CLK_CON0 |= CLOCK_MAIN_SELECT;
         local_irq_enable();
     }
-    for (const struct clock_critical_handler *client = clock_clients;
-         (uintptr_t)client < (uintptr_t)clock_clients_end; ++client)
+    list_for_each_loop_clock_critical(client)
+    {
         client->exit();
+    }
     p33_rx_1byte(P3_ANA_CON9);
     p33_rx_1byte(P3_ANA_CON6);
     requested_rate = hz;

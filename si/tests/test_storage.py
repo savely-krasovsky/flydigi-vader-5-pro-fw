@@ -63,9 +63,9 @@ def test_file_system_registry(routing):
         None, "sd_get_name", None, "sd_close", None, None, None, None,
         None, None, "sd_attributes", None, None,
     )
-    start = symbols["file_systems"]
+    start = symbols["vfs_ops_begin"]
     assert start == symbols["sdfile_ops"]
-    assert symbols["file_systems_end"] - start == 4 * len(operations)
+    assert symbols["vfs_ops_end"] - start == 4 * len(operations)
     assert routing.read(start, "25I") == tuple(symbols[name] if name else 0 for name in operations)
 
 

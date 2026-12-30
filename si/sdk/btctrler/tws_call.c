@@ -30,7 +30,7 @@ _Static_assert(sizeof(CallRequest) == 16 && offsetof(CallRequest, id) == 4 &&
                    offsetof(CallRequest, delay) == 12 && sizeof(SyncCall) == 8,
                "TWS synchronous call");
 
-extern const SyncCall tws_calls_begin[], tws_calls_end[];
+extern const SyncCall tws_sync_call_begin[], tws_sync_call_end[];
 static uint8_t tws_call_sequence;
 
 int tws_call_build(LmpConnection *link, void *output, int option)
@@ -57,7 +57,7 @@ void tws_call_receive(LmpConnection *link, void *data, int length)
         tws_call_sequence = request->sequence;
         int32_t slots = classic_clock_elapsed(0, request->delay);
         uint32_t id = request->id;
-        for (const SyncCall *call = tws_calls_begin; call < tws_calls_end; ++call) {
+        for (const SyncCall *call = tws_sync_call_begin; call < tws_sync_call_end; ++call) {
             if (call->id != id)
                 continue;
             if (call->callback) {

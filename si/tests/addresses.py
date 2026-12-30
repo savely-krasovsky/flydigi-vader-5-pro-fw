@@ -100,6 +100,8 @@ FACTORY_NAMES = {
     "list_link_tail": "list_add_tail",
     "local_irq_disable": "interrupt_lock",
     "local_irq_enable": "interrupt_unlock",
+    "lp_target_begin": "targets",
+    "lp_target_end": "idle_targets_end",
     "musb_read_usb": "usb_read",
     "musb_write_index": "usb_select",
     "musb_write_usb": "usb_write",
@@ -141,6 +143,7 @@ FACTORY_NAMES = {
     "syscfg_read": "records_read",
     "syscfg_tools_init": "records_start",
     "syscfg_write": "records_write",
+    "tws_sync_channel_begin": "tws_channels",
     "usb0_g_isr": "usb_irq",
     "usb_clr_intr_rxe": "usb_disable_rx",
     "usb_clr_intr_txe": "usb_disable_tx",
@@ -317,6 +320,7 @@ class Image:
             # is the variable named radio_config in the tagged ELF.
             records = layout["records"]
             records["device_operations"] = records["DeviceOps"]
+            records["lp_target"] = records["IdleTarget"]
             variables = layout["variables"]
             for current, original in FACTORY_NAMES.items():
                 if original in variables:

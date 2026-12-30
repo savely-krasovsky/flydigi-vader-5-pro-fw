@@ -26,26 +26,11 @@ SECTIONS
         KEEP(*(.text.si_reset))
         *(.text .text.* .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
         *(.gpio_ram .spi_code .bt_rf_code .mem_code)
-        *(.system.cpu.text .system.init.text .system.cbuf.text .system.ascii.text .system.device.text)
-        *(.system.cfg_tool.text)
+        *(.system.*.text)
     }
     .registries ALIGN(4) : {
-        INCLUDE linker/devices.ld
-        INCLUDE linker/stores.ld
-        INCLUDE linker/event_hooks.ld
-        INCLUDE linker/file_systems.ld
-        INCLUDE linker/tws_channels.ld
-        targets = .;
-        KEEP(*(.lp_target))
-        idle_targets_end = .;
-        clock_clients = .;
-        KEEP(*(.clock_critical_txt))
-        clock_clients_end = .;
-        tws_calls_begin = .;
-        KEEP(*(.tws_sync_call))
-        tws_calls_end = .;
+        INCLUDE linker/registries.ld
     }
-    INCLUDE linker/init.ld
     .rodata ALIGN(4) : {
         *(.rodata .rodata.* .bt_stack_const .ble_att_const .crypto_const)
         *(.classic_lmp_auth_const .classic_lmp_const .uECC_const)
@@ -58,7 +43,7 @@ __ram_load = __flash_end;
  * though the individual drivers compiled and linked successfully. */
 ASSERT(early_initcall_end > early_initcall_begin, "Missing early initcalls")
 ASSERT(platform_initcall_end > platform_initcall_begin, "Missing platform initcalls")
-ASSERT(clock_clients_end > clock_clients, "Missing clock change callbacks")
+ASSERT(clock_critical_handler_end > clock_critical_handler_begin, "Missing clock change callbacks")
 
 ASSERT(__external_load <= __flash_limit, "The program exceeds the board's flash area")
 

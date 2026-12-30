@@ -5,24 +5,24 @@
 #include "kernel/timer.h"
 #include "driver/cpu/br23/asm/power_interface.h"
 
-_Static_assert(sizeof(IdleTarget) == 8 && offsetof(IdleTarget, idle) == 4, "low-power target");
+_Static_assert(sizeof(struct lp_target) == 8 && offsetof(struct lp_target, is_idle) == 4,
+               "low-power target");
 
 static uint8_t otg_idle(void)
 {
     return 1;
 }
 
-static const char otg_name[] = "otg";
-static const char high_timer_name[] = "hi_systimer";
-
 uint32_t sleep_timeout(void *context)
 {
     (void)context;
     uint8_t idle = 1;
-    for (const IdleTarget *target = targets; target < idle_targets_end; ++target) {
+    const struct lp_target *target;
+    list_for_each_lp_target(target)
+    {
         /* Only the second answer counts. */
-        target->idle();
-        idle &= target->idle();
+        target->is_idle();
+        idle &= target->is_idle();
     }
     if (!idle)
         return 0;
@@ -51,5 +51,5 @@ void sleep_register(void)
     tick_client = power_add_system_client(NULL, &tick_ops);
 }
 
-REGISTER_IDLE_TARGET(otg_idle_target) = {otg_name, otg_idle};
-REGISTER_IDLE_TARGET(timer_idle_target) = {high_timer_name, timer_high_idle};
+REGISTER_LP_TARGET(otg_idle_target) = {"otg", otg_idle};
+REGISTER_LP_TARGET(timer_idle_target) = {"hi_systimer", timer_high_idle};

@@ -2,7 +2,7 @@
 #include "driver/gpio.h"
 #include "driver/usb.h"
 #include "driver/device/usb/usb_phy.h"
-#include "kernel/sleep.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "usb/config.h"
 #include "usb/mass.h"
 #include "usb/standard.h"
@@ -67,5 +67,4 @@ static uint8_t usb_idle(void)
     return usb_state.idle;
 }
 
-static const char usb_name[] = "usb";
-REGISTER_IDLE_TARGET(usb_idle_target) = {usb_name, usb_idle};
+REGISTER_LP_TARGET(usb_idle_target) = {"usb", usb_idle};

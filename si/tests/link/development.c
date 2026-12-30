@@ -4,7 +4,7 @@
 #include "system/app_core.h"
 #include "kernel/heap.h"
 #include "system/init.h"
-#include "kernel/sleep.h"
+#include "driver/cpu/br23/asm/power_interface.h"
 #include "kernel/timer.h"
 #include <stdint.h>
 
@@ -47,7 +47,7 @@ static uint8_t sample_idle(void)
 
 static const struct device_operations sample_ops = {.init = sample_init};
 REGISTER_DEVICE(sample_node) = {"sample", &sample_ops, (void *)sample_table};
-REGISTER_IDLE_TARGET(sample_target) = {"sample", sample_idle};
+REGISTER_LP_TARGET(sample_target) = {"sample", sample_idle};
 
 static int sample_transition(struct application *app, enum app_state state, struct intent *intent)
 {

@@ -82,7 +82,7 @@ static void deliver(Listener *listener, Semaphore *completion)
 /* Returns true if a hook has consumed the event. */
 static bool run_hooks(void)
 {
-    for (const EventHook *hook = event_hooks; hook < event_hooks_end; ++hook) {
+    for (const EventHook *hook = sys_event_handler_begin; hook < sys_event_handler_end; ++hook) {
         if (current_event.type & hook->types) {
             hook->callback(&current_event);
             if (current_event.consumed)

@@ -17,11 +17,11 @@ from test_diff_memory import MemoryPair
 def idle_registry(pair):
     targets = ((b"usb", "usb_idle"), (b"otg", "otg_idle"), (b"hi_systimer", "timer_high_idle"))
     for cpu in pair.both:
-        start = cpu.symbols["targets"]
-        end = cpu.symbols["idle_targets_end"]
-        require(end-start == size("IdleTarget")*len(targets), "Idle target registry")
+        start = cpu.symbols["lp_target_begin"]
+        end = cpu.symbols["lp_target_end"]
+        require(end-start == size("lp_target")*len(targets), "Idle target registry")
         for index, (expected, callback) in enumerate(targets):
-            name, handler = cpu.read(start + size("IdleTarget")*index, "II")
+            name, handler = cpu.read(start + size("lp_target")*index, "II")
             require(cpu.load(name, len(expected)+1) == expected+b"\0", "Idle target order")
             require(handler == cpu.symbols[callback], f"Idle callback for {expected!r}")
 

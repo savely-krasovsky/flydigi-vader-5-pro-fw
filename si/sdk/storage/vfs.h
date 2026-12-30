@@ -62,8 +62,7 @@ typedef struct {
     int (*control)(void *, int, int);
 } FileSystem;
 
-/* All file systems, from image.ld. */
-extern const FileSystem file_systems[], file_systems_end[];
+extern const FileSystem vfs_ops_begin[], vfs_ops_end[];
 extern ListHead mounts;
 
 struct Mount {

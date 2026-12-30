@@ -147,8 +147,8 @@ def check_channels(pair):
     for name, address in pair.factory.symbols.items():
         if name.startswith("tws_"):
             targets[address] = pair.rebuilt.symbols.get(name)
-    table, entry = at("tws_channels"), size("TwsChannel")
-    require(pair.rebuilt.symbols["tws_channels_end"] == pair.rebuilt.at(table) + 10*entry,
+    table, entry = at("tws_sync_channel_begin"), size("TwsChannel")
+    require(pair.rebuilt.symbols["tws_sync_channel_end"] == pair.rebuilt.at(table) + 10*entry,
             "TWS registry extent")
     for index in range(10):
         tag, *callbacks = pair.factory.read(table + entry*index, "7I")
@@ -330,7 +330,7 @@ def test_power(elf, app):
 
     pair.call("tws_call_sent", 0)
     pair.call("tws_call_build", 0, OUTPUT, 0, result=True)
-    require(pair.rebuilt.symbols["tws_calls_begin"] == pair.rebuilt.symbols["tws_calls_end"],
+    require(pair.rebuilt.symbols["tws_sync_call_begin"] == pair.rebuilt.symbols["tws_sync_call_end"],
             "No registered calls")
     for ids, expected in (((1, 5, 9), 9), ((9, 8, 2), 9), ((1, 255, 0), 0), ((13,), 13), ((), 13)):
         data = b"".join(pack("<B3xIII", i, 2, 0, 20) for i in ids)

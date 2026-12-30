@@ -78,24 +78,24 @@ def test_boot_registries(si):
 
 def test_controller_registries(si):
     symbols = si.symbols
-    hooks = symbols["event_hooks"]
-    assert symbols["event_hooks_end"] - hooks == 8
+    hooks = symbols["sys_event_handler_begin"]
+    assert symbols["sys_event_handler_end"] - hooks == 8
     assert si.read(hooks, "2I") == (1, symbols["key_event"])
 
     # Local media (ID 12) shares slot 9 with sync calls.
-    start = symbols["tws_channels"]
-    end = symbols["tws_channels_end"]
+    start = symbols["tws_sync_channel_begin"]
+    end = symbols["tws_sync_channel_end"]
     assert end - start == 10 * 28
     assert [si.read(p, "B")[0] for p in range(start, end, 28)] == [1, 2, 3, 6, 7, 8, 9, 12, 10, 13]
 
 
 def test_clock_clients(si):
     symbols = si.symbols
-    cursor = symbols["clock_clients"]
+    cursor = symbols["clock_critical_handler_begin"]
     for client in ("board_clock", "io_clock", "timer_clock", "tick"):
         assert si.read(cursor, "2I") == (symbols[client + "_stop"], symbols[client + "_restart"])
         cursor += 8
-    assert cursor == symbols["clock_clients_end"]
+    assert cursor == symbols["clock_critical_handler_end"]
 
 
 def test_ram_records_have_storage(elf, subtests):
