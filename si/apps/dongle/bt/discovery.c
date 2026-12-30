@@ -4,6 +4,79 @@
 #include "state/peers.h"
 #include <stdbool.h>
 
+#define CHARACTERISTIC(handle, properties, uuid)                                                   \
+    WORD(handle), properties, WORD((handle) + 1), WORD(uuid)
+#define IMAGE_UUID(id) 0, 0, 0, 0, 0, 0, 0, 0xb0, 0, 0x40, 0x51, 4, id, 0xff, 0, 0xf0
+#define GAMEPAD_UUID(id)                                                                           \
+    0xab, 0x89, 0x67, 0x45, 0x23, 1, 0x88, 0x88, 0x66, 0x66, 0x11, 0x11, id, 0, 0x68, 0x91
+#define PROFILE_UUID(id) 0x12, id, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0
+
+/* att_send_reply fills in the handle and channel of each template. */
+// clang-format off
+static ATT_REPLY(found_gatt, ATT_FIND_BY_TYPE_REPLY, WORD(8), WORD(11));
+static ATT_REPLY(found_gap, ATT_FIND_BY_TYPE_REPLY, WORD(1), WORD(7));
+static ATT_REPLY(service_missing, ATT_ERROR, ATT_FIND_BY_TYPE, WORD(50), NOT_FOUND);
+static ATT_REPLY(service_range_missing, ATT_ERROR, ATT_FIND_BY_TYPE, WORD(12), NOT_FOUND);
+static ATT_REPLY(serial_groups, ATT_READ_GROUP_REPLY, 6, GATT_GROUP(1, 7, GAP), GATT_GROUP(8, 11, GATT));
+static ATT_REPLY(hid_group, ATT_READ_GROUP_REPLY, 6, GATT_GROUP(17, 33, HID));
+static ATT_REPLY(touch_group, ATT_READ_GROUP_REPLY, 6, GATT_GROUP(22, 40, HID));
+static ATT_REPLY(battery_group, ATT_READ_GROUP_REPLY, 6, GATT_GROUP(47, 50, BATTERY));
+static ATT_REPLY(uart_group, ATT_READ_GROUP_REPLY, 20, WORD(34), WORD(41), SERIAL_UUID(1));
+static ATT_REPLY(profile_group, ATT_READ_GROUP_REPLY, 20, WORD(42), WORD(46), PROFILE_UUID(0x19));
+static ATT_REPLY(image_group, ATT_READ_GROUP_REPLY, 20, WORD(41), WORD(49), IMAGE_UUID(0xc0));
+static ATT_REPLY(serial_group, ATT_READ_GROUP_REPLY, 20, WORD(12), WORD(LAST_HANDLE), SERIAL_UUID(1));
+
+static ATT_REPLY(battery_include, ATT_READ_BY_TYPE_REPLY, 8, WORD(16), GATT_GROUP(41, 44, BATTERY));
+static ATT_REPLY(product_id, ATT_READ_BY_TYPE_REPLY, 9, WORD(16), 1, WORD(0xd7d7), WORD(0x41), WORD(0x101));
+static ATT_REPLY(device_name, ATT_READ_BY_TYPE_REPLY, 2 + GAMEPAD_NAME_BYTES, WORD(3), GAMEPAD_NAME);
+static ATT_REPLY(gap_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(2, 10, DEVICE_NAME),
+                 CHARACTERISTIC(4, 2, APPEARANCE), CHARACTERISTIC(6, 2, PREFERRED_PARAMETERS));
+static ATT_REPLY(gatt_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(9, 0x20, SERVICE_CHANGED));
+static ATT_REPLY(device_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(10, 2, MANUFACTURER_NAME),
+                 CHARACTERISTIC(12, 2, FIRMWARE_REVISION), CHARACTERISTIC(14, 2, PNP_ID));
+static ATT_REPLY(version_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(13, 2, FIRMWARE_REVISION),
+                 CHARACTERISTIC(15, 2, PNP_ID));
+static ATT_REPLY(input_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(18, 2, HID_INFORMATION),
+                 CHARACTERISTIC(20, 2, REPORT_MAP), CHARACTERISTIC(22, 0x12, REPORT));
+static ATT_REPLY(output_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(26, 14, REPORT),
+                 CHARACTERISTIC(30, 4, HID_CONTROL_POINT), CHARACTERISTIC(32, 6, PROTOCOL_MODE));
+static ATT_REPLY(touch_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(23, 2, HID_INFORMATION),
+                 CHARACTERISTIC(25, 4, HID_CONTROL_POINT), CHARACTERISTIC(27, 2, REPORT_MAP),
+                 CHARACTERISTIC(29, 0x1a, REPORT), CHARACTERISTIC(33, 0x1a, REPORT),
+                 CHARACTERISTIC(37, 0x1a, REPORT));
+static ATT_REPLY(battery_value, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(48, 0x12, BATTERY_LEVEL));
+static ATT_REPLY(uart_rx, ATT_READ_BY_TYPE_REPLY, 21, WORD(35), 8, WORD(36), SERIAL_UUID(2));
+static ATT_REPLY(uart_tx, ATT_READ_BY_TYPE_REPLY, 21, WORD(38), 16, WORD(39), SERIAL_UUID(3));
+static ATT_REPLY(profile_value, ATT_READ_BY_TYPE_REPLY, 21, WORD(43), 0x16, WORD(44), PROFILE_UUID(0x2b));
+static ATT_REPLY(image_values, ATT_READ_BY_TYPE_REPLY, 21, WORD(42), 0x1c, WORD(43), IMAGE_UUID(0xc1),
+                 WORD(46), 0x1c, WORD(47), IMAGE_UUID(0xc2));
+static ATT_REPLY(gamepad_values, ATT_READ_BY_TYPE_REPLY, 21, WORD(17), 4, WORD(18), GAMEPAD_UUID(2),
+                 WORD(19), 0x12, WORD(20), GAMEPAD_UUID(3));
+
+_Static_assert(sizeof touch_values == ATT_TEMPLATE_CAPACITY &&
+                   sizeof image_values == ATT_TEMPLATE_CAPACITY &&
+                   sizeof gamepad_values == ATT_TEMPLATE_CAPACITY,
+               "Maximum ATT characteristic lists");
+
+#define PAIR(name, first, uuid1, uuid2) \
+    static ATT_REPLY(name, ATT_FIND_INFORMATION_REPLY, 1, \
+                     GATT_DESCRIPTOR(first, uuid1), GATT_DESCRIPTOR((first) + 1, uuid2))
+static ATT_REPLY(gamepad_configuration, ATT_FIND_INFORMATION_REPLY, 1,
+                 GATT_DESCRIPTOR(21, CLIENT_CONFIGURATION));
+PAIR(service_descriptors, 10, 0x0a05, CLIENT_CONFIGURATION);
+PAIR(gamepad_descriptors, 19, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(input_descriptors, 24, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(output_descriptors, 28, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(first_contact_descriptors, 31, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(second_contact_descriptors, 32, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(third_contact_descriptors, 35, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(uart_descriptors, 39, CLIENT_CONFIGURATION, REPORT_REFERENCE);
+PAIR(serial_descriptors, 40, USER_DESCRIPTION, CLIENT_CONFIGURATION);
+PAIR(identify_descriptors, 44, CLIENT_CONFIGURATION, USER_DESCRIPTION);
+PAIR(profile_descriptors, 45, CLIENT_CONFIGURATION, USER_DESCRIPTION);
+PAIR(block_descriptors, 48, CLIENT_CONFIGURATION, USER_DESCRIPTION);
+// clang-format on
+
 /* The reply to a search in one exact range of handles. The peer is known to ask
  * for these ranges only. */
 typedef struct {

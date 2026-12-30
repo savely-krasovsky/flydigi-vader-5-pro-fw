@@ -2,6 +2,7 @@
 #include "btstack/host.h"
 #include "bt/gatt_database.h"
 #include "link/board.h"
+#include "base/hid_items.h"
 #include "base/state.h"
 #include "bluetooth_events.h"
 #include "system/connection.h"
@@ -9,6 +10,51 @@
 #include "state/peers.h"
 #include "system/os/os_api.h"
 #include <string.h>
+
+enum {
+    DIGITIZERS = 13,
+    TOUCH_SCREEN = 4,
+    FINGER = 0x22,
+    TIP = 0x42,
+    IN_RANGE = 0x32,
+    CONTACT_ID = 0x51,
+    CONTACT_COUNT = 0x54,
+    CONTACT_LIMIT = 0x55
+};
+
+#define CONTACT_FLAGS                                                                              \
+    USAGE(TIP), LOGICAL(0, 1), BITS(1, 1), INPUT(VARIABLE), USAGE(IN_RANGE), INPUT(VARIABLE),      \
+        0x75, 6, USAGE(CONTACT_ID), 0x95, 1, INPUT(VARIABLE)
+#define POSITION                                                                                   \
+    PAGE(DESKTOP), 0x16, 0, 0, 0x26, 0xff, 0x0f, 0x75, 16, 0x55, 0, 0x65, 0, USAGE(X),             \
+        PHYSICAL_MAX(0), INPUT(VARIABLE), USAGE(Y)
+
+// clang-format off
+static const uint8_t touch_report[] = {
+    PAGE(DIGITIZERS), USAGE(TOUCH_SCREEN), COLLECTION(APPLICATION),
+    USAGE(FINGER), COLLECTION(2), CONTACT_FLAGS, POSITION, INPUT(VARIABLE), END_COLLECTION,
+    COLLECTION(2), PAGE(DIGITIZERS), CONTACT_FLAGS, POSITION, INPUT(VARIABLE), END_COLLECTION,
+    COLLECTION(2), PAGE(DIGITIZERS), CONTACT_FLAGS, POSITION, 0x46, 0, 0, INPUT(VARIABLE), END_COLLECTION,
+    PAGE(DIGITIZERS), USAGE(CONTACT_COUNT), 0x95, 1, 0x75, 8, LOGICAL(0, 8), INPUT(VARIABLE),
+    USAGE(CONTACT_LIMIT), 0xb1, VARIABLE, END_COLLECTION
+};
+_Static_assert(sizeof touch_report == 196, "Flashplay touch report map");
+
+static ATT_REPLY(touch_input_id, ATT_READ_REPLY, 0, 1);
+static ATT_REPLY(touch_output_id, ATT_READ_REPLY, 1, 2);
+static ATT_REPLY(third_report_id, ATT_READ_REPLY, 4, 2);
+static ATT_REPLY(gamepad_appearance, ATT_READ_REPLY, WORD(0x03c3));
+static ATT_REPLY(hid_information, ATT_READ_REPLY, WORD(0x111), 0, 2);
+static ATT_REPLY(pnp_value, ATT_READ_REPLY, 1, WORD(0x1949), WORD(0x0402), WORD(0));
+static ATT_REPLY(first_contact, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0);
+static ATT_REPLY(second_contact, ATT_READ_REPLY, 0, 0, 0, 1, 0, 0, 0, 0);
+static ATT_REPLY(third_contact, ATT_READ_REPLY, 0, 0, 0, 2, 0, 0, 0, 0);
+static ATT_REPLY(preferred_parameters, ATT_READ_REPLY, WORD(12), WORD(12), WORD(0), WORD(200));
+static ATT_REPLY(image_block_name, ATT_READ_REPLY, 'I','m','g',' ','B','l','o','c','k',0);
+static ATT_REPLY(image_identity_name, ATT_READ_REPLY, 'I','m','g',' ','I','d','e','n','t','i','f','y',0);
+static ATT_REPLY(manufacturer_name, ATT_READ_REPLY, 'g','h','i','c','b','l','e','-','0','0','0','0','0','0');
+static ATT_REPLY(empty_report, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+// clang-format on
 
 /* Nothing reads it. The comparison with the factory image watches it. */
 MODULE_STATE volatile uint8_t touch_report_read;
