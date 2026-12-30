@@ -1,12 +1,12 @@
 #ifndef SI_SCSI_H
 #define SI_SCSI_H
 
-#include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 #include "usb/device.h"
 
 typedef union {
     UsbDevice *device;
-    Semaphore *stopped;
+    OS_SEM *stopped;
 } MassPayload;
 
 void mass_execute(const MassPayload *payload);

@@ -1,8 +1,7 @@
 #include "kernel/task_timer.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/interrupt.h"
 #include "kernel/message.h"
-#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "kernel/timer_list.h"
 #include "kernel/timer_state.h"
@@ -79,10 +78,10 @@ void timer_task(void *arg)
     for (;;) {
         uint32_t next = dispatch_timers();
         if (next == UINT32_MAX) {
-            semaphore_wait(&timer_clock.ready, 0);
+            os_sem_pend(&timer_clock.ready, 0);
         } else {
             int32_t wait = (int32_t)(next - jiffies);
-            semaphore_wait(&timer_clock.ready, wait > 0 ? wait : RETRY_TICKS);
+            os_sem_pend(&timer_clock.ready, wait > 0 ? wait : RETRY_TICKS);
         }
     }
 }
@@ -96,7 +95,7 @@ void timer_modify(uint16_t id, uint32_t ms)
         timer->deadline = jiffies + ms / TICK_MS;
     }
     local_irq_enable();
-    semaphore_post(&timer_clock.ready);
+    os_sem_post(&timer_clock.ready);
 }
 
 void timer_restart(uint16_t id)
@@ -106,7 +105,7 @@ void timer_restart(uint16_t id)
     if (timer)
         timer->deadline = jiffies + timer->interval / TICK_MS;
     local_irq_enable();
-    semaphore_post(&timer_clock.ready);
+    os_sem_post(&timer_clock.ready);
 }
 
 static uint16_t schedule(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
@@ -117,7 +116,7 @@ static uint16_t schedule(void *argument, TimerCallback callback, uint32_t ms, un
     timer->deadline = jiffies + ms / TICK_MS;
     timer_assign_owner(timer);
     uint16_t id = timer_enqueue(timer, &timer_queues.normal);
-    semaphore_post(&timer_clock.ready);
+    os_sem_post(&timer_clock.ready);
     return id;
 }
 
@@ -166,7 +165,7 @@ static void cancel(uint16_t id)
     local_irq_enable();
     const char *name = os_current_task();
     task_cancel(name ? name : core_name, MESSAGE_CALLBACK | id);
-    semaphore_post(&timer_clock.ready);
+    os_sem_post(&timer_clock.ready);
 }
 
 void timer_cancel(uint16_t id)

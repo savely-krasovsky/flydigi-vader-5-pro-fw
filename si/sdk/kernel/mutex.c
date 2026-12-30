@@ -1,26 +1,26 @@
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
 
-KERNEL_RAM(core) int os_mutex_pend(Mutex *mutex, int timeout)
+KERNEL_RAM(core) int os_mutex_pend(OS_MUTEX *mutex, int timeout)
 {
     if (interrupt_active() || interrupt_masked())
-        return WAIT_IN_INTERRUPT;
+        return OS_ERR_PEND_ISR;
 
-    unsigned ticks = timeout ? (unsigned)timeout : UINT32_MAX;
-    return xQueueTakeMutexRecursive(mutex, ticks) == pdPASS ? WAIT_OK : WAIT_TIMEOUT;
+    TickType_t ticks = timeout ? (TickType_t)timeout : portMAX_DELAY;
+    return xSemaphoreTakeRecursive(mutex, ticks) == pdPASS ? OS_NO_ERR : OS_TIMEOUT;
 }
 
-KERNEL_RAM(core) int os_mutex_post(Mutex *mutex)
+KERNEL_RAM(core) int os_mutex_post(OS_MUTEX *mutex)
 {
     if (interrupt_active() || interrupt_masked())
-        return WAIT_IN_INTERRUPT;
-    xQueueGiveMutexRecursive(mutex);
-    return WAIT_OK;
+        return OS_ERR_PEND_ISR;
+    xSemaphoreGiveRecursive(mutex);
+    return OS_NO_ERR;
 }
 
-KERNEL_RAM(core) int os_mutex_create(Mutex *mutex)
+KERNEL_RAM(core) int os_mutex_create(OS_MUTEX *mutex)
 {
-    xQueueCreateMutexStatic(queueQUEUE_TYPE_MUTEX, mutex);
-    return WAIT_OK;
+    xSemaphoreCreateMutexStatic(mutex);
+    return OS_NO_ERR;
 }

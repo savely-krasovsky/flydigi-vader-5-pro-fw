@@ -53,11 +53,11 @@ def test_wait_while_lower_priority_task_runs(si):
     si.prepare((0, 1, 5))
     _, low, high = si.tasks
     assert si.start() == high
-    si.invoke("semaphore_create", QUEUE, 0)
-    assert si.invoke("semaphore_wait", QUEUE, 2) == low
+    si.invoke("os_sem_create", QUEUE, 0)
+    assert si.invoke("os_sem_pend", QUEUE, 2) == low
     assert si.tick() == low
     assert si.tick() == high
     assert si.cpu.r[0] == 11
-    assert si.invoke("semaphore_wait", QUEUE, 0) == low
-    assert si.invoke("semaphore_post", QUEUE) == high
+    assert si.invoke("os_sem_pend", QUEUE, 0) == low
+    assert si.invoke("os_sem_post", QUEUE) == high
     assert si.cpu.r[0] == 0

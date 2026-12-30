@@ -381,7 +381,7 @@ def request_idle_and_back(cpu):
     sem = cpu.call("malloc", 116)
     require(sem, "Application request storage")
     intent, args, result = sem+80, sem+96, sem+112
-    cpu.call("semaphore_create", sem, 0)
+    cpu.call("os_sem_create", sem, 0)
     cpu.write(args, "4I", 32, intent, sem, result)
     applications = at("dongle_app"), at("idle_app")
     core = cpu.symbols["core_name"]
@@ -391,7 +391,7 @@ def request_idle_and_back(cpu):
         cpu.write(result, "I", 0xFFFFFFFF)
         status = cpu.call("os_taskq_post_type", core, 0x400000 | seq, 4, args)
         require(status == 0, "Post application request")
-        wait = cpu.call("semaphore_wait", sem, 200, budget=200000)
+        wait = cpu.call("os_sem_pend", sem, 200, budget=200000)
         require(wait == 0 and cpu.read(result, "I") == (0,), "Application completion")
         require(cpu.read(RUNNING, "I") == (task,), "Return to requesting task")
         require(tuple(cpu.read(app, "B")[0] for app in applications) == states,

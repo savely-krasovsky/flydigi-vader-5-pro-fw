@@ -31,14 +31,15 @@ def test_scheduler_ram(si, subtests):
     for name in (
         "application_wait", "delay_current", "interrupt_masked", "mailbox_find", "mailbox_receive",
         "mailbox_send", "mass_lock_destroy", "os_current_task", "os_mutex_create", "os_mutex_pend",
-        "os_mutex_post", "os_task_create", "os_task_del", "os_taskq_post_type", "os_time_dly",
-        "prvCopyDataFromQueue", "prvCopyDataToQueue", "prvIsQueueEmpty", "prvUnlockQueue",
-        "pvTaskIncrementMutexHeldCount", "scheduler_select", "scheduler_tick", "semaphore_create",
-        "semaphore_post", "semaphore_wait", "task_find", "task_flush", "task_post_user",
+        "os_mutex_post", "os_sem_create", "os_sem_pend", "os_sem_post", "os_task_create",
+        "os_task_del", "os_taskq_post_type", "os_time_dly", "prvCopyDataFromQueue",
+        "prvCopyDataToQueue", "prvIsQueueEmpty", "prvUnlockQueue", "pvTaskIncrementMutexHeldCount",
+        "scheduler_select", "scheduler_tick", "task_find", "task_flush", "task_post_user",
         "task_release", "task_wait", "update_deadline", "uxListRemove", "uxQueueMessagesWaiting",
         "uxQueueSpacesAvailable", "vListInitialise", "vListInsert", "vListInsertEnd", "vPortYield",
         "vQueueDelete", "vTaskMissedYield", "vTaskPlaceOnEventList", "vTaskSetTimeOutState",
-        "xQueueCreateMutexStatic", "xQueueGenericCreateStatic", "xQueueGenericReceive",
+        "xQueueCreateCountingSemaphoreStatic", "xQueueCreateMutexStatic",
+        "xQueueGenericCreateStatic", "xQueueGenericReceive",
         "xQueueGenericSend", "xQueueGenericSendFromISR", "xQueueGiveFromISR",
         "xQueueGiveMutexRecursive", "xQueueReceiveFromISR", "xQueueTakeMutexRecursive",
         "xTaskCheckForTimeOut", "xTaskCreate", "xTaskGetCurrentTaskHandle",
@@ -68,7 +69,7 @@ def test_mass_lock_destroy(si):
 
 
 def test_counting_semaphore(si):
-    si.call("semaphore_create", QUEUE, 7)
+    si.call("os_sem_create", QUEUE, 7)
     assert si.read(QUEUE, "4I") == (QUEUE,) * 4
     assert si.read(QUEUE + COUNT, "3I") == (7, 255, 0)
     assert si.read(QUEUE + field("Queue.type"), "B") == (2,)
@@ -132,16 +133,19 @@ def test_deferred_wakeup(si):
 
 def test_isr_does_not_consume(si):
     seed_scheduler(si)
-    si.call("semaphore_create", QUEUE, 1)
+    si.call("os_sem_create", QUEUE, 1)
     si.cpu.set_reg("icfg", 0x208)
-    assert si.call("semaphore_wait", QUEUE, 0) == 3
+    assert si.call("os_sem_pend", QUEUE, 0) == 3
     assert si.call("uxQueueMessagesWaiting", QUEUE) == 1
-    for _ in range(260):
-        si.call("semaphore_post", QUEUE)
+    full = (-14) & MAX
+    for previous in range(1, 261):
+        assert si.call("os_sem_post", QUEUE) == (0 if previous < 255 else full)
     assert si.call("uxQueueMessagesWaiting", QUEUE) == 255
     si.cpu.set_reg("icfg", 0x300)
-    assert si.call("semaphore_wait", QUEUE, 0) == 0
+    assert si.call("os_sem_pend", QUEUE, 0) == 0
     assert si.call("uxQueueMessagesWaiting", QUEUE) == 254
+    assert si.call("os_sem_post", QUEUE) == 0
+    assert si.call("os_sem_post", QUEUE) == full
 
 
 def test_fifo_wrap_and_peek(si):

@@ -1,6 +1,6 @@
 #include "storage/update.h"
 #include "driver/cpu/br23/asm/power_interface.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/task_config.h"
 #include "system/task.h"
 #include "kernel/task_timer.h"
@@ -23,7 +23,7 @@ int update_submit(unsigned action, const void *data, unsigned length)
                 return 1;
             }
             os_taskq_post_type(update_name, UPDATE_START, 0, NULL);
-            semaphore_wait(&updater.session->ready, 0);
+            os_sem_pend(&updater.session->ready, 0);
             return 0;
         }
         case UPDATE_DATA:
@@ -160,7 +160,7 @@ bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
     session->base += sizeof(struct sdfile_file_head);
     session->written = 0;
     session->chunk_size = 0;
-    semaphore_create(&session->ready, 0);
+    os_sem_create(&session->ready, 0);
     task_create(update_task, NULL, update_name);
     return true;
 }
@@ -186,6 +186,6 @@ int update_write_chunk(const void *data, uint16_t length)
     enum { UNUSED_WORDS = 2 };
     int reserved[UNUSED_WORDS];
     os_taskq_post_type(update_name, UPDATE_WRITE, UNUSED_WORDS, reserved);
-    semaphore_wait(&updater.session->ready, 0);
+    os_sem_pend(&updater.session->ready, 0);
     return 0;
 }

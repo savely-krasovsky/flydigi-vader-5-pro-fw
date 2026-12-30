@@ -177,7 +177,7 @@ def test_application(elf, app):
     pair.switch(0, 0xA1B2C00, -22)
     pair.switch(pair.dongle, 1, 17, fail=0)
     pair.switch(pair.dongle, 1)
-    pair.call("semaphore_create", SEM, 0)
+    pair.call("os_sem_create", SEM, 0)
     for cpu in pair.both:
         cpu.write(EVENT, "5I", 0x400001, 32, INTENT, SEM, RESULT)
     pair.call("application_message", EVENT)
@@ -216,10 +216,10 @@ class RemoteStart(Machine):
             ("event_register", lambda *_: 1),
             ("os_current_task", lambda *_: self.symbols["idle_app_name"]),
             ("malloc", lambda size, *_: SEM if size == 80 else 0),
-            ("semaphore_create", lambda *_: 0),
+            ("os_sem_create", lambda *_: 0),
             ("os_taskq_post_type", self.post),
             ("os_time_dly", self.delay),
-            ("semaphore_wait", self.wait),
+            ("os_sem_pend", self.wait),
             ("task_cancel", self.cancel),
             ("free", self.release),
         )

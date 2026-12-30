@@ -1,8 +1,6 @@
 #include "system/application.h"
 #include "driver/cpu/br23/asm/power_interface.h"
-#include "kernel/heap.h"
-#include "kernel/queue.h"
-#include "kernel/semaphore.h"
+#include "system/malloc.h"
 #include "kernel/task_config.h"
 #include "system/app_state.h"
 #include "system/os/os_api.h"
@@ -139,7 +137,7 @@ void application_message(const Message *message)
         int status = application_switch(intent);
         int *result = (int *)args[REQUEST_RESULT];
         *result = status;
-        semaphore_post((Semaphore *)args[REQUEST_DONE]);
+        os_sem_post((OS_SEM *)args[REQUEST_DONE]);
     }
 }
 
@@ -150,10 +148,10 @@ int start_app(struct intent *intent)
     int result = -MESSAGE_NO_TASK;
     if (!strcmp(os_current_task(), core_name))
         return application_switch(intent);
-    Semaphore *done = malloc(sizeof *done);
+    OS_SEM *done = malloc(sizeof *done);
     if (!done)
         p33_soft_reset();
-    semaphore_create(done, 0);
+    os_sem_create(done, 0);
     int args[REQUEST_WORDS] = {
         [REQUEST_KIND] = APP_REQUEST,
         [REQUEST_INTENT] = (intptr_t)intent,
@@ -165,9 +163,9 @@ int start_app(struct intent *intent)
                                         args)) == MESSAGE_FULL)
         os_time_dly(1);
     if (status == MESSAGE_OK) {
-        while (semaphore_wait(done, APP_TIMEOUT_TICKS) != WAIT_OK) {
+        while (os_sem_pend(done, APP_TIMEOUT_TICKS) != OS_NO_ERR) {
             if (task_cancel(core_name, APP_MESSAGE | app_state.sequence) == MESSAGE_OK ||
-                semaphore_wait(done, 0) == WAIT_OK)
+                os_sem_pend(done, 0) == OS_NO_ERR)
                 break;
         }
         free(done);

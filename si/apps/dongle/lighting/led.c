@@ -1,7 +1,6 @@
 #include "lighting/led.h"
 #include "base/state.h"
 #include "driver/spi.h"
-#include "kernel/semaphore.h"
 #include "lighting/animation.h"
 #include "lighting/patterns.h"
 #include "system/os/os_api.h"
@@ -28,7 +27,7 @@ enum {
  * them. */
 MODULE_STATE struct {
     LedColor leds[LED_COUNT];
-    Semaphore ready;
+    OS_SEM ready;
 } led_strip;
 
 /* The SPI engine requires a word-aligned base. The last low byte is
@@ -56,7 +55,7 @@ void led_start(void)
     (void)spi_send_byte(SPI_LEDS, 0);
     os_time_dly(1);
     request_irq(IRQ_SPI2_IDX, LED_PRIORITY, led_irq, 0);
-    semaphore_create(&led_strip.ready, 1);
+    os_sem_create(&led_strip.ready, 1);
     animation_loop(BANK_OFF);
 }
 
@@ -68,7 +67,7 @@ void led_submit(void)
     const uint8_t *channels = (const uint8_t *)led_strip.leds;
     for (unsigned i = 0; i < sizeof led_strip.leds; ++i)
         encode_channel(pulses[i], channels[i]);
-    (void)semaphore_wait(&led_strip.ready, 0);
+    (void)os_sem_pend(&led_strip.ready, 0);
     spi_set_ie(SPI_LEDS, true);
     memcpy(led_dma, pulses, sizeof pulses);
     led_dma[PULSE_COUNT] = 0;
@@ -101,5 +100,5 @@ INTERRUPT void led_irq(void)
         return;
     spi_set_ie(SPI_LEDS, false);
     spi_clear_pending(SPI_LEDS);
-    semaphore_post(&led_strip.ready);
+    os_sem_post(&led_strip.ready);
 }

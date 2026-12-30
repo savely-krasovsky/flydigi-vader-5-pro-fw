@@ -2,7 +2,7 @@
 #define SI_USB_MASS_STATE_H
 
 #include "system/device/device.h"
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 #include "usb/mass.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -56,7 +56,7 @@ typedef struct {
     MassStorage *storage;
     uint8_t running;
     MassTransfer transfer;
-    Mutex lock;
+    OS_MUTEX lock;
 } MassState;
 
 extern MassState mass_state;

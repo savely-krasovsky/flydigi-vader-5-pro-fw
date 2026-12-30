@@ -6,7 +6,7 @@
 #include "btctrler/radio_frame.h"
 #include "btctrler/radio_sleep.h"
 #include "kernel/fault.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include <string.h>
 
 LeSlot *le_slot_alloc(void)

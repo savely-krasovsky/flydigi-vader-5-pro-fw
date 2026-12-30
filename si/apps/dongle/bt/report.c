@@ -2,7 +2,7 @@
 #include "base/state.h"
 #include "btstack/hid_input.h"
 #include "input/reports.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "switch/report.h"
 #include "switch/session.h"
 #include "state/connection_policy.h"

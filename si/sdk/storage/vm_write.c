@@ -4,7 +4,7 @@
 #include "driver/cpu/br23/asm/crc16.h"
 #include "driver/flash.h"
 #include "driver/flash_program.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "storage/header.h"
 #include "storage/vm.h"
 #include "storage/vm_store.h"

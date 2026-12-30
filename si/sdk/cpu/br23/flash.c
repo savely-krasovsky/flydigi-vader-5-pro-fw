@@ -5,7 +5,7 @@
 #include "cpu/br23/nor_spi.h"
 #include "driver/nor.h"
 #include "driver/cpu/br23/asm/power_interface.h"
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 #include <string.h>
 
 SpiFlash spi_flash;

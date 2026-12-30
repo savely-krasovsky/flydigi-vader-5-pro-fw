@@ -70,7 +70,7 @@ static void release_services(LmpConnection *connection)
     lmp_receive(connection);
     local_irq_disable();
     if (connection->audio_open && connection->audio_ready)
-        semaphore_post(connection->audio_ready);
+        os_sem_post(connection->audio_ready);
     local_irq_enable();
 
     if (connection->pairing) {

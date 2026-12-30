@@ -3,17 +3,16 @@
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
 #include "kernel/mailbox.h"
-#include "kernel/semaphore.h"
 #include "kernel/task.h"
 #include "system/os/os_api.h"
 #include <stdarg.h>
 
 /* Take a message from the queue. Words that do not fit stay in it. */
-static KERNEL_RAM(core) void take_message(Queue *queue, MessageHeader *header, uint32_t *words)
+static KERNEL_RAM(core) void take_message(OS_QUEUE *queue, MessageHeader *header, uint32_t *words)
 {
-    xQueueGenericReceive(queue, header, 0, false);
+    xQueueReceive(queue, header, 0);
     for (int i = 0; i < header->count && i < MESSAGE_ARGUMENTS; i++)
-        xQueueGenericReceive(queue, &words[i], 0, false);
+        xQueueReceive(queue, &words[i], 0);
 }
 
 /* Give the sender of a callback an error, and wake it. */
@@ -27,7 +26,7 @@ static KERNEL_RAM(core) void cancel_callback(const uint32_t *words, uint32_t typ
     if (*flags & RESULT_POINTER)
         *(uint32_t *)words[CALLBACK_PREFIX + index++] = -MESSAGE_NO_TASK;
     if (*flags & NOTIFY)
-        semaphore_post((Semaphore *)words[CALLBACK_PREFIX + index]);
+        os_sem_post((OS_SEM *)words[CALLBACK_PREFIX + index]);
 }
 
 KERNEL_RAM(core)
@@ -40,7 +39,7 @@ KERNEL_RAM(core) void task_flush(void)
 {
     critical_enter();
     Task *task = xTaskGetCurrentTaskHandle();
-    Queue *queue = task ? mailbox_find(task) : NULL;
+    OS_QUEUE *queue = task ? mailbox_find(task) : NULL;
     if (queue) {
         int remaining = (int)uxQueueMessagesWaiting(queue);
         while (remaining) {
@@ -62,7 +61,7 @@ KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
     MessageHeader header;
     Task *task = task_find(name);
     critical_enter();
-    Queue *queue = mailbox_find(task);
+    OS_QUEUE *queue = mailbox_find(task);
     if (!queue) {
         local_irq_enable();
         return MESSAGE_INVALID;
@@ -75,9 +74,9 @@ KERNEL_RAM(core) MessageResult task_cancel(const char *name, uint32_t type)
         take_message(queue, &header, words);
         remaining -= 1 + header.count;
         if (header.type != type) {
-            xQueueGenericSend(queue, &header, 0, queueSEND_TO_BACK);
+            xQueueSendToBack(queue, &header, 0);
             for (int i = 0; i < header.count; i++)
-                xQueueGenericSend(queue, &words[i], 0, queueSEND_TO_BACK);
+                xQueueSendToBack(queue, &words[i], 0);
         } else {
             result = MESSAGE_OK;
             cancel_callback(words, type);

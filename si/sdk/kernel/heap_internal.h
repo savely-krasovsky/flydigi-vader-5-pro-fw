@@ -2,7 +2,6 @@
 #define SI_HEAP_INTERNAL_H
 
 #include "kernel/fault.h"
-#include "kernel/heap.h"
 #include "kernel/mmu.h"
 #include "kernel/stack.h"
 

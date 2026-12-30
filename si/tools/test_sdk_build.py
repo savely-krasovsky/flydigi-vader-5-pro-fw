@@ -185,6 +185,8 @@ def check_vendor_headers(root, env):
     hci = kit / "include_lib/btctrler/hci_transport.h"
     staged = out / "soundbox/include_lib/driver/cpu/br23/asm"
     targets = {
+        out / "apps/dongle/app_main.o": kit / "include_lib/system/task.h",
+        out / "apps/dongle/btstack.o": kit / "include_lib/system/os/os_api.h",
         out / "apps/dongle/board/br23/io.o": asm / "gpio.h",
         out / "apps/dongle/board/br23/spi.o": asm / "spi.h",
         out / "apps/dongle/board/br23/charge.o": asm / "charge.h",
@@ -210,9 +212,11 @@ def check_vendor_headers(root, env):
     declarations = ("u16 usr_timer_add(", "void usr_timer_del(")
     timer.write_text("".join(line for line in lines if not line.startswith(declarations)))
     types = kit / "include_lib/system/generic/typedef.h"
-    # AC63 changes the VFS layout. Earphone also lacks two VM calls. Keep
-    # these backends on the headers required by Soundbox.
+    # AC63 exposes private FreeRTOS types and changes the VFS layout.
+    # Earphone also lacks two VM calls.
     backends = {
+        out / "sdk/kernel/kernel.o": "system/task.h",
+        out / "sdk/kernel/mailbox.o": "system/os/os_api.h",
         out / "sdk/kernel/timer.o": "system/timer.h",
         out / "sdk/storage/vm_write.o": "system/syscfg_id.h",
         out / "sdk/storage/sd_path.o": "system/fs/fs.h",
@@ -569,7 +573,7 @@ def check_app(env):
         # Catch an incompatible OS declaration even if the entry point never calls it.
         api = sdk / "include_lib/system/os/os_api.h"
         original = api.read_text()
-        for name in ("os_time_dly", "os_taskq_post_type"):
+        for name in ("os_time_dly", "os_taskq_post_type", "os_sem_post", "os_mutex_pend"):
             api.write_text(original.replace(name + "(", name + "(int extra, "))
             result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
             assert result.returncode and name.encode() in result.stderr, result.stderr
@@ -578,11 +582,12 @@ def check_app(env):
         # AC63 2.1 added a zero-initialized core in the padding after prio.
         task = sdk / "include_lib/system/task.h"
         original = task.read_text()
-        task.write_text(original.replace("uint8_t prio;", "uint8_t prio;\n    uint8_t core;"))
+        assert "u8 prio;" in original
+        task.write_text(original.replace("u8 prio;", "u8 prio;\n    u8 core;"))
         subprocess.run(command, cwd=ROOT / "si", env=env, check=True)
 
         # Widening prio can leave the same table bytes but changes its type.
-        task.write_text(original.replace("uint8_t prio;", "uint16_t prio;"))
+        task.write_text(original.replace("u8 prio;", "u16 prio;"))
         os.utime(task, (1, 1))
         result = subprocess.run(command, cwd=ROOT / "si", env=env, capture_output=True)
         assert result.returncode and b"task_info.prio" in result.stderr, result.stderr

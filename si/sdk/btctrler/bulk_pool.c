@@ -3,7 +3,7 @@
 #include <string.h>
 
 LinkQuota acl_rx_quotas[BR_EDR_LINKS];
-Semaphore acl_tx_ready;
+OS_SEM acl_tx_ready;
 
 _Static_assert(sizeof acl_rx_quotas == 8 && sizeof acl_tx_ready == 80, "ACL flow control");
 _Static_assert(BT_ACL_MIN_POOL_SIZE ==
@@ -17,7 +17,7 @@ static int tx_bytes(void)
 
 void bulk_start(void)
 {
-    semaphore_create(&acl_tx_ready, 0);
+    os_sem_create(&acl_tx_ready, 0);
     memset(acl_rx_quotas, 0, sizeof acl_rx_quotas);
     lbuf_init(acl_tx_pool, tx_bytes(), sizeof(uint32_t), 0);
     lbuf_init(acl_rx_pool, rx_bytes(), sizeof(uint32_t), 0);

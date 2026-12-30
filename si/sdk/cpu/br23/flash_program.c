@@ -2,7 +2,7 @@
 #include "driver/flash.h"
 #include "cpu/br23/flash_state.h"
 #include "cpu/br23/nor_spi.h"
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 
 unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma)
 {

@@ -20,6 +20,7 @@ endif
 OUT ?= out
 DEPFLAGS := -MD -MP
 
+OS_FLAGS := -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE
 include sdk.mk
 
 # JieLi selects a project in apps/ with APP_CASE. A standalone example
@@ -46,7 +47,7 @@ DEBUG_FLAGS += $(foreach dir,$(JIELI_HEADERS) $(PATCHED_HEADERS),-fdebug-prefix-
 # Only the SDK compilation rule adds the directories with private headers.
 jieli_headers = -idirafter $(1) -idirafter $(1)/system -idirafter $(1)/system/generic \
                 -idirafter $(1)/driver/cpu/br23
-sdk_headers = -D__GCC_PI32V2__ -include $(1)/base/jieli.h -iquote $(1) $(if $(3),-iquote $(3) -iquote $(3)/driver/cpu/br23) \
+sdk_headers = $(OS_FLAGS) -include $(1)/base/jieli.h -iquote $(1) $(if $(3),-iquote $(3) -iquote $(3)/driver/cpu/br23) \
               $(call jieli_headers,$(2))
 PUBLIC_INCLUDES := $(call sdk_headers,$(abspath $(PLATFORM))/include_lib,$(JIELI_HEADERS),$(PATCHED_HEADERS))
 

@@ -95,7 +95,7 @@ struct LmpConnection {
     uint16_t timer, encryption_timer, audio_channel;
     uint16_t audio_packet_size, audio_discard;
     char *remote_name;
-    Semaphore *audio_ready;
+    OS_SEM *audio_ready;
     ReceivePacket *fragment;
     ListHead pending_acl;
     struct {

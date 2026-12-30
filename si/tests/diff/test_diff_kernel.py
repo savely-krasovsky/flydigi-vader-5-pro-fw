@@ -186,7 +186,7 @@ def test_kernel(elf, app):
     # Queue inspection and list removal often run under a caller's lock.
     # Only the outermost exit may restore interrupts.
     for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
-        pair.call("semaphore_create", QUEUE, count)
+        pair.call("os_sem_create", QUEUE, count)
         pair.call("local_irq_disable")
         mask = pair.factory.cpu.get_reg("icfg")
         pair.call("vListInsertEnd", LIST, ITEMS)
@@ -341,24 +341,24 @@ def test_queues(elf, app):
             task = seed_scheduler(machine)[-1]
             if not tokens:
                 machine.write(task + ABORTED, "B", 1)
-        pair.call("semaphore_create", QUEUE, tokens)
+        pair.call("os_sem_create", QUEUE, tokens)
         for machine in pair.both:
             machine.cpu.set_reg("icfg", flags)
-        status = pair.call("semaphore_wait", QUEUE, ticks, result=True)
+        status = pair.call("os_sem_pend", QUEUE, ticks, result=True)
         require(status == (3 if flags & 255 else 0 if tokens else 11), "Wait status")
-        pair.call("semaphore_post", QUEUE)
+        pair.call("os_sem_post", QUEUE)
 
     # A locked semaphore defers wakeups in the queue write lock. Once
     # full, further IRQ posts leave both counters alone.
     for tokens, lock in itertools.product((0, 253, 254, 255), (0, 1, 126)):
         for machine in pair.both:
             seed_scheduler(machine)
-        pair.call("semaphore_create", QUEUE, tokens)
+        pair.call("os_sem_create", QUEUE, tokens)
         for machine in pair.both:
             machine.write(QUEUE + field("Queue.write_lock"), "B", lock)
             machine.cpu.set_reg("icfg", 0x201)
         for sent in (1, 2, 3):
-            pair.call("semaphore_post", QUEUE)
+            pair.call("os_sem_post", QUEUE)
             accepted = min(sent, 255 - tokens)
             require(pair.factory.read(QUEUE + COUNT, "I") == (tokens + accepted,),
                     "Locked semaphore count")

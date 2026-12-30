@@ -19,6 +19,17 @@ _Static_assert(_Generic(&os_time_dly, void (*)(int): 1, default: 0), "os_time_dl
 _Static_assert(_Generic(&os_taskq_post_type, int (*)(const char *, int, int, int *): 1, default: 0),
                "os_taskq_post_type");
 
+_Static_assert(sizeof(OS_SEM) == 80 && _Alignof(OS_SEM) == 4, "static semaphore");
+_Static_assert(sizeof(OS_QUEUE) == 80 && _Alignof(OS_QUEUE) == 4, "static queue");
+_Static_assert(sizeof(OS_MUTEX) == 80 && _Alignof(OS_MUTEX) == 4, "static mutex");
+_Static_assert(_Generic(&os_sem_create, int (*)(OS_SEM *, int): 1, default: 0), "os_sem_create");
+_Static_assert(_Generic(&os_sem_pend, int (*)(OS_SEM *, int): 1, default: 0), "os_sem_pend");
+_Static_assert(_Generic(&os_sem_post, int (*)(OS_SEM *): 1, default: 0), "os_sem_post");
+_Static_assert(_Generic(&os_mutex_create, int (*)(OS_MUTEX *): 1, default: 0), "os_mutex_create");
+_Static_assert(_Generic(&os_mutex_pend, int (*)(OS_MUTEX *, int): 1, default: 0), "os_mutex_pend");
+_Static_assert(_Generic(&os_mutex_post, int (*)(OS_MUTEX *): 1, default: 0), "os_mutex_post");
+_Static_assert(OS_NO_ERR == 0 && OS_ERR_PEND_ISR == 3 && OS_TIMEOUT == 11, "wait results");
+
 /* AC63 2.1.0 added a core selector in the padding byte after prio. */
 _Static_assert(sizeof(struct task_info) == 12 && _Alignof(struct task_info) == 4, "task table");
 FIELD(task_info, name, const char *, 0);

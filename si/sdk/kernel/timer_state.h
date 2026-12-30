@@ -2,7 +2,7 @@
 #define SI_KERNEL_TIMER_STATE_H
 
 #include "base/list.h"
-#include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 #include <stdint.h>
 
 typedef struct {
@@ -10,13 +10,12 @@ typedef struct {
 } TimerQueues;
 
 extern TimerQueues timer_queues;
-/* The normal timers count the ticks of the scheduler, the other two queues
- * those of the hardware timer. */
-extern volatile uint32_t jiffies, usr_jiffies;
+/* AC63 2.4 omits the Soundbox hardware tick from jiffies.h. */
+extern volatile unsigned long usr_jiffies; // NOLINT(readability-redundant-declaration)
 
 typedef struct {
     volatile uint16_t next_id;
-    Semaphore ready;
+    OS_SEM ready;
     uint32_t prescaler;
     uint32_t period;
     volatile uint32_t countdown;

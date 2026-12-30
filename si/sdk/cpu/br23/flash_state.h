@@ -2,11 +2,11 @@
 #define SI_DRIVER_FLASH_STATE_H
 
 #include "driver/flash.h"
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 
 typedef struct {
     FlashState state;
-    Mutex lock;
+    OS_MUTEX lock;
 } SpiFlash;
 
 extern SpiFlash spi_flash;

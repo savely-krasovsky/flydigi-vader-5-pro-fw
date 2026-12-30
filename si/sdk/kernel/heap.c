@@ -1,4 +1,4 @@
-#include "kernel/heap.h"
+#include "system/os/FreeRTOS/FreeRTOS.h"
 #include "kernel/heap_internal.h"
 #include "kernel/interrupt.h"
 

@@ -62,7 +62,7 @@ static int write_chunk(void)
         session = updater.session;
         if (!good) {
             /* The semaphore is posted here and once more below. */
-            semaphore_post(&session->ready);
+            os_sem_post(&session->ready);
             error = -1;
         }
     }
@@ -73,7 +73,7 @@ static int write_chunk(void)
         flash_write_at(updater.session->buffer, updater.session->chunk_size, address);
         updater.session->written += updater.session->chunk_size;
     }
-    semaphore_post(&updater.session->ready);
+    os_sem_post(&updater.session->ready);
     if (updater.session->accepted)
         updater.session->accepted(error);
     return error;
@@ -160,7 +160,7 @@ static bool handle(uint32_t type)
             uint32_t base = updater.session->base;
             update_round(updater.session->length);
             updater.session->erased_until = base - sizeof(ImageHeader);
-            semaphore_post(&updater.session->ready);
+            os_sem_post(&updater.session->ready);
             return false;
         }
         case UPDATE_VERIFY:

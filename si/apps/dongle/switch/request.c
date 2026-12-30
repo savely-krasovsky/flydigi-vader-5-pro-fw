@@ -1,5 +1,5 @@
 #include "switch/request.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "switch/mcu.h"
 #include "switch/report.h"
 #include "switch/session.h"

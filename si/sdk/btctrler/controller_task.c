@@ -8,8 +8,7 @@
 #include "btctrler/radio_start.h"
 #include "btctrler/h4.h"
 #include "kernel/assert.h"
-#include "kernel/heap.h"
-#include "kernel/semaphore.h"
+#include "system/malloc.h"
 #include "kernel/task_config.h"
 #include "system/task.h"
 #include "system/os/os_api.h"
@@ -23,15 +22,15 @@ void controller_launch(void)
 bool controller_wait_ready(void)
 {
     union {
-        Semaphore semaphore;
+        OS_SEM semaphore;
         int word;
     } *ready = malloc(sizeof *ready);
     BR23_ASSERT(ready);
     /* The queue copies the first word of what it gets. In a new semaphore that is
      * its own address, so the controller receives a pointer to it. */
-    semaphore_create(&ready->semaphore, 0);
+    os_sem_create(&ready->semaphore, 0);
     if (os_taskq_post_type(controller_name, CONTROLLER_READY, 1, &ready->word) == MESSAGE_OK) {
-        semaphore_wait(&ready->semaphore, 0);
+        os_sem_pend(&ready->semaphore, 0);
         free(ready);
         return true;
     }
@@ -64,7 +63,7 @@ static void process(const ControllerMessage *message)
             le_message(arguments);
             break;
         case CONTROLLER_READY:
-            semaphore_post((Semaphore *)arguments[0]);
+            os_sem_post((OS_SEM *)arguments[0]);
             break;
         case CONTROLLER_UPDATE_START:
             mode_update(UPDATE_BLUETOOTH);

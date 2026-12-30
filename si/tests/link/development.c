@@ -2,7 +2,7 @@
  * history. Only the check-development image includes this module. */
 #include "driver/devices.h"
 #include "system/app_core.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "system/init.h"
 #include "driver/cpu/br23/asm/power_interface.h"
 #include "system/timer.h"

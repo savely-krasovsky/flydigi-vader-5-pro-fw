@@ -33,7 +33,7 @@ class TaskPort(RadioPort, ControllerPort):
         require(self.load(name, 9) == b"btctrler\0", "Controller task name")
         source = c.r[3]
         require(self.read(source, "I") == (source,), "Semaphore queue head is the message")
-        wait = self.symbols["semaphore_wait"]
+        wait = self.symbols["os_sem_pend"]
         stops = (wait, wait + 0x2000000)
         for pc in stops:
             c.add_breakpoint(pc)

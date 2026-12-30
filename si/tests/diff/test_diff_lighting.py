@@ -120,7 +120,7 @@ def test_output(elf, app):
             for a, data in initial:
                 device.store(a, data)
             task = seed_scheduler(device)[-1]
-            device.call("semaphore_create", READY, int(result != 11))
+            device.call("os_sem_create", READY, int(result != 11))
             if result == 3:
                 device.cpu.set_reg("icfg", 0x208)
             if result == 11:
@@ -164,7 +164,7 @@ def test_output(elf, app):
             machine.write(at("board", "display.mode"), "B", 0)
             machine.write(controller("bank"), "B", 255)
             seed_scheduler(machine)
-            machine.call("semaphore_create", READY, 1)
+            machine.call("os_sem_create", READY, 1)
             machine.call("animation_loop", bank)
         last, interval = factory.read(controller("active_pattern.last"), "BB")
         for frame in range(last + 1):

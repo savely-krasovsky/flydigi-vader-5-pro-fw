@@ -4,7 +4,7 @@
 #include "btstack/bluetooth.h"
 #include "btstack/le_packet.h"
 #include "btstack/le_session.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "system/connection.h"
 #include <stddef.h>
 

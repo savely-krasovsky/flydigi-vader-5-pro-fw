@@ -1,7 +1,6 @@
 #include "bt/task.h"
 #include "btstack/host.h"
 #include "kernel/message.h"
-#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 /* The vendor HCI header redefines offsetof. Keep it after the kernel types. */
 #include "btstack/hci.h"
@@ -25,7 +24,7 @@ typedef union {
         uint32_t type;
         union {
             HostAcl acl;
-            Semaphore *stop;
+            OS_SEM *stop;
         };
     };
 } HostInbox;
@@ -79,7 +78,7 @@ void host_task(void *arg)
                 host_receive_acl(message.acl.packet, message.acl.length);
                 break;
             case HOST_STOP:
-                semaphore_post(message.stop);
+                os_sem_post(message.stop);
                 /* The task that asked for the stop deletes this one. */
                 os_time_dly(STOP_TICKS);
                 break;

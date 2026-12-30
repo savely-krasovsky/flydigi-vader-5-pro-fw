@@ -11,7 +11,7 @@
 #include "cpu/br23/standby.h"
 #include "driver/wake_timer.h"
 #include "driver/wakeup.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 

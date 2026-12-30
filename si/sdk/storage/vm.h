@@ -1,7 +1,7 @@
 #ifndef SI_VM_H
 #define SI_VM_H
 
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,7 +21,7 @@ typedef struct {
 typedef struct {
     VmBank banks[2];
     uint16_t offsets[VM_ITEM_MAX_NUM];
-    Mutex lock;
+    OS_MUTEX lock;
     uint32_t next;
     uint8_t threshold;
     uint8_t open : 1;

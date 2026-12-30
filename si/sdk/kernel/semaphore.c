@@ -1,35 +1,42 @@
-#include "kernel/semaphore.h"
 #include "kernel/context.h"
 #include "kernel/interrupt.h"
-#include "kernel/queue.h"
+#include "system/os/os_api.h"
 #include "kernel/scheduler.h"
 
-KERNEL_RAM(core) void semaphore_create(Semaphore *sem, unsigned count)
+KERNEL_RAM(core) int os_sem_create(OS_SEM *sem, int count)
 {
-    /* SI initializes uxMessagesWaiting before publication, even above the post
-     * limit. The Soundbox counting constructor asserts on such a count and
-     * uxQueueMessagesSet opens a second interrupt window. */
-    _Static_assert(offsetof(StaticSemaphore_t, uxDummy4) == 56, "BR23 uxMessagesWaiting");
-    if (xQueueGenericCreateStatic(UINT8_MAX, 0, NULL, sem, queueQUEUE_TYPE_COUNTING_SEMAPHORE))
-        sem->uxDummy4[0] = count;
+    UBaseType_t initial = (UBaseType_t)count;
+    if (initial <= UINT8_MAX) {
+        xSemaphoreCreateCountingStatic(UINT8_MAX, initial, sem);
+    } else {
+        /* SI accepts an initial count above its post limit. Soundbox asserts
+         * on it. Set uxMessagesWaiting before publishing the semaphore so
+         * uxQueueMessagesSet does not open a second interrupt window. */
+        _Static_assert(offsetof(OS_SEM, uxDummy4) == 56, "BR23 uxMessagesWaiting");
+        if (xSemaphoreCreateCountingStatic(UINT8_MAX, 0, sem))
+            sem->uxDummy4[0] = initial;
+    }
+    return OS_NO_ERR;
 }
 
-KERNEL_RAM(core) WaitResult semaphore_wait(Semaphore *sem, unsigned ticks)
+KERNEL_RAM(core) int os_sem_pend(OS_SEM *sem, int timeout)
 {
     if (interrupt_active())
-        return WAIT_IN_INTERRUPT;
-    if (!ticks)
-        ticks = UINT32_MAX;
-    return xQueueGenericReceive(sem, NULL, ticks, false) == pdPASS ? WAIT_OK : WAIT_TIMEOUT;
+        return OS_ERR_PEND_ISR;
+    TickType_t ticks = timeout ? (TickType_t)timeout : portMAX_DELAY;
+    return xSemaphoreTake(sem, ticks) == pdPASS ? OS_NO_ERR : OS_TIMEOUT;
 }
 
-KERNEL_RAM(core) void semaphore_post(Semaphore *sem)
+KERNEL_RAM(core) int os_sem_post(OS_SEM *sem)
 {
-    if (!interrupt_active()) {
-        xQueueGenericSend(sem, NULL, 0, queueSEND_TO_BACK);
-        return;
+    enum { SEMAPHORE_FULL = -14 };
+    BaseType_t posted;
+    if (interrupt_active()) {
+        posted = xSemaphoreGiveFromISR(sem, NULL);
+        /* SI also yields when the semaphore was already full. */
+        vPortYield();
+    } else {
+        posted = xSemaphoreGive(sem);
     }
-    /* SI also yields when the semaphore was already full. */
-    xQueueGiveFromISR(sem, NULL);
-    vPortYield();
+    return posted == pdPASS ? OS_NO_ERR : SEMAPHORE_FULL;
 }

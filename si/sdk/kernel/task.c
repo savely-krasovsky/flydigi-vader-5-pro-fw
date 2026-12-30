@@ -1,5 +1,4 @@
 #include "kernel/task.h"
-#include "kernel/heap.h"
 #include "kernel/mailbox.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
@@ -50,15 +49,15 @@ int xTaskCreate(TaskEntry entry, const char *name, uint16_t words, void *arg, un
 }
 
 KERNEL_RAM(core)
-int os_task_create(TaskEntry entry, void *arg, uint8_t priority, uint32_t words, int queue_bytes,
+int os_task_create(TaskEntry task, void *p_arg, uint8_t prio, uint32_t stksize, int qsize,
                    const char *name)
 {
-    Task *task;
-    int result = xTaskCreate(entry, name, (uint16_t)words, arg, priority, &task);
-    if (result != 1)
+    Task *handle;
+    int result = xTaskCreate(task, name, (uint16_t)stksize, p_arg, prio, &handle);
+    if (result != pdPASS)
         return result;
-    if (queue_bytes)
-        mailbox_attach(&task, queue_bytes);
+    if (qsize)
+        mailbox_attach(&handle, qsize);
     return 0;
 }
 
@@ -110,7 +109,7 @@ KERNEL_RAM(core) int os_task_del(const char *name)
     Task *task = task_find(name);
     if (!task)
         return 0;
-    Queue *queue = mailbox_find(task);
+    OS_QUEUE *queue = mailbox_find(task);
     /* The address is only a key from here on, the task may be gone. The idle
      * task frees the stack of a task that deletes itself. */
     uintptr_t owner = (uintptr_t)task;

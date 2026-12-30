@@ -2,11 +2,11 @@
 #define SI_SYSTEM_APP_STATE_H
 
 #include "base/list.h"
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 
 typedef struct {
     uint16_t sequence;
-    Mutex lock;
+    OS_MUTEX lock;
 } AppRegistry;
 
 extern AppRegistry app_state;

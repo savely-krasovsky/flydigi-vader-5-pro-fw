@@ -1,6 +1,6 @@
 #include "usb/media.h"
 #include "driver/usb.h"
-#include "kernel/mutex.h"
+#include "system/os/os_api.h"
 #include "usb/endpoint.h"
 #include "usb/mass_state.h"
 

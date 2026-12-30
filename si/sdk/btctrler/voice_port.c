@@ -90,7 +90,7 @@ void radio_voice_close(RadioLink *link)
     bt_free(link->esco);
     link->esco = NULL;
     local_irq_enable();
-    semaphore_post(&link->voice_ready);
+    os_sem_post(&link->voice_ready);
 }
 
 /* Program both rate bits before adding the logical transport address. */

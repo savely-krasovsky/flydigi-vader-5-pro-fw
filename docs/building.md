@@ -82,7 +82,9 @@ Pass absolute paths in `F5_TOOLS` and `PYTHON` for custom installations.
 Compare the board and application first, then the headers alone. Stop there
 for Earphone 0.2.1. The last command also tries the ROM map, controller
 routines and toolbox from [AC63](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/00efdd41b474a85c259bbab5ce1992e54df3a354).
-The Soundbox drivers keep their ADC, USB and user timer interfaces.
+The application uses the candidate's task and OS headers. The
+[kernel bindings](../si/sdk/soundbox.mk) keep the private FreeRTOS types
+that match Soundbox `queue.o`. The drivers keep their ADC, USB and user timer interfaces.
 VFS and VM retain their Soundbox layouts. SI checks the candidate's SDFILE
 records and configuration IDs separately.
 

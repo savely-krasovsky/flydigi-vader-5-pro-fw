@@ -3,7 +3,7 @@
 
 #include "btctrler/btcontroller_modules.h"
 #include "btctrler/bulk.h"
-#include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 
 typedef struct {
     uint8_t percent;
@@ -17,7 +17,7 @@ extern uint32_t acl_tx_pool_end[];
 extern uint32_t acl_rx_pool_end[];
 
 extern LinkQuota acl_rx_quotas[BR_EDR_LINKS];
-extern Semaphore acl_tx_ready;
+extern OS_SEM acl_tx_ready;
 
 static inline struct lbuff_head *tx_pool(void)
 {

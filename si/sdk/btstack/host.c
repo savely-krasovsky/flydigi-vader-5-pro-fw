@@ -8,7 +8,7 @@
 #include "btstack/le_session.h"
 #include "btstack/product.h"
 #include "kernel/assert.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "system/generic/lbuf.h"
 #include <string.h>
 

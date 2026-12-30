@@ -43,7 +43,7 @@ void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type
     voice->receive.previous = voice->receive.next = &voice->receive;
     voice->transmit.previous = voice->transmit.next = &voice->transmit;
     baseband.last_sequence = VOICE_NO_SEQUENCE;
-    semaphore_create(&link->voice_ready, 0);
+    os_sem_create(&link->voice_ready, 0);
     voice->slot = 1;
     voice->timer = slot_timer_allocate();
     voice->retry_timer = slot_timer_allocate();

@@ -1,5 +1,5 @@
 #include "switch/report.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "btstack/host.h"
 #include "btstack/hid_input.h"
 #include "feedback/rumble.h"

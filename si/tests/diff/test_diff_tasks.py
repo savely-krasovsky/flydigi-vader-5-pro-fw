@@ -117,7 +117,7 @@ def test_tasks(elf, app):
         available, = pair.factory.read(at("heap_available"), "I")
         sem = pair.call("pvPortMalloc", size("Queue"), result=True)
         require(sem, "Allocate semaphore")
-        pair.call("semaphore_create", sem, 2)
+        pair.call("os_sem_create", sem, 2)
         for machine in pair.both:
             require(machine.read(sem + field("Queue.is_static"), "B") == (1,),
                     "Caller-owned semaphore")
@@ -274,7 +274,7 @@ def test_messages(elf, app):
             require(pair.factory.read(message, "4I") == (0x400000 + i, i, 0, 8), "Retained message")
     for words, vector in (((7,), 0), ((6, 3), 0), ((6, 3), 0x400), ((1, 2, 3, 4), 0)):
         for flags in (0, 0x100, 0x200, 0x300):
-            pair.call("semaphore_create", sem, 0)
+            pair.call("os_sem_create", sem, 0)
             pointers = ([result] if flags & 0x100 else []) + ([sem] if flags & 0x200 else [])
             send(0x300000, callback, vector | flags | len(words), *words, *pointers)
             send(0x400007)
@@ -287,7 +287,7 @@ def test_messages(elf, app):
                     "Notify")
     # The original arity selects the result slot. The worker samples the
     # notification flag again after the callback has updated its descriptor.
-    pair.call("semaphore_create", sem, 0)
+    pair.call("os_sem_create", sem, 0)
     send(0x300000, callback, 0x301, 0x5151, result, sem)
     send(0x400007)
     pair.call("task_wait", message, result=True, budget=20000)
@@ -301,7 +301,7 @@ def test_messages(elf, app):
     pair.call("task_wait", message, result=True, budget=20000)
     require(len(called[0]) == len(called[1]) == before, "Truncated callback")
     for flush in (False, True):
-        pair.call("semaphore_create", sem, 0)
+        pair.call("os_sem_create", sem, 0)
         send(0x300001, callback, 0x301, 3, result, sem)
         if flush:
             pair.call("task_flush")

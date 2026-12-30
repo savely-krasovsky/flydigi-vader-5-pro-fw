@@ -1,15 +1,14 @@
 #include "kernel/mailbox.h"
 #include "base/list.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
-#include "kernel/semaphore.h"
 #include "system/os/os_api.h"
 
 typedef struct {
     ListHead link;
     uintptr_t owner; /* the address of the task, which may be gone */
-    Queue queue;
+    OS_QUEUE queue;
     uint32_t words[];
 } Mailbox;
 
@@ -23,7 +22,7 @@ KERNEL_RAM(core) void mailbox_init(void)
     mailboxes.previous = &mailboxes;
 }
 
-KERNEL_RAM(core) Queue *mailbox_find(Task *task)
+KERNEL_RAM(core) OS_QUEUE *mailbox_find(Task *task)
 {
     critical_enter();
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
@@ -41,8 +40,8 @@ KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
 {
     Mailbox *mail = malloc(sizeof *mail + size);
     mail->owner = (uintptr_t)*handle;
-    xQueueGenericCreateStatic(size / (int)sizeof *mail->words, sizeof *mail->words,
-                              (uint8_t *)mail->words, &mail->queue, queueQUEUE_TYPE_BASE);
+    xQueueCreateStatic(size / (int)sizeof *mail->words, sizeof *mail->words, (uint8_t *)mail->words,
+                       &mail->queue);
     critical_enter();
     ListHead *first = mailboxes.next;
     first->previous = &mail->link;
@@ -52,7 +51,7 @@ KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
     local_irq_enable();
 }
 
-KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, Queue *queue)
+KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, OS_QUEUE *queue)
 {
     vQueueDelete(queue);
     critical_enter();
@@ -80,7 +79,7 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
     if (!task)
         return MESSAGE_NO_TASK;
     critical_enter();
-    Queue *queue = mailbox_find(task);
+    OS_QUEUE *queue = mailbox_find(task);
     if (!queue) {
         local_irq_enable();
         return MESSAGE_NO_QUEUE;
@@ -92,10 +91,10 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
         local_irq_enable();
         return MESSAGE_FULL;
     }
-    xQueueGenericSendFromISR(queue, &header, NULL, queueSEND_TO_BACK);
+    xQueueSendToBackFromISR(queue, &header, NULL);
     const uint8_t *payload = args;
     for (int i = 0; i < (int)count; i++)
-        xQueueGenericSendFromISR(queue, payload + i * sizeof(uint32_t), NULL, queueSEND_TO_BACK);
+        xQueueSendToBackFromISR(queue, payload + i * sizeof(uint32_t), NULL);
     local_irq_enable();
     vPortYield();
     return MESSAGE_OK;
@@ -130,7 +129,7 @@ static KERNEL_RAM(core) void dispatch(uint32_t *message, unsigned length)
     if (words[1] & RESULT_POINTER)
         *(uint32_t *)message[1 + CALLBACK_PREFIX + count++] = result;
     if (words[1] & NOTIFY)
-        semaphore_post((Semaphore *)message[1 + CALLBACK_PREFIX + count]);
+        os_sem_post((OS_SEM *)message[1 + CALLBACK_PREFIX + count]);
 }
 
 KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
@@ -139,12 +138,12 @@ KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
     enum { ATTACH_POLL_TICKS = 2 };
     uint32_t *message = buffer;
     Task *task = xTaskGetCurrentTaskHandle();
-    Queue *queue;
+    OS_QUEUE *queue;
     while (!(queue = mailbox_find(task)))
         os_time_dly(ATTACH_POLL_TICKS);
 
     MessageHeader header;
-    while (xQueueGenericReceive(queue, &header, UINT32_MAX, true)) {
+    while (xQueuePeek(queue, &header, portMAX_DELAY)) {
         critical_enter();
         if (!uxQueueMessagesWaiting(queue)) {
             local_irq_enable();

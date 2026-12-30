@@ -2,7 +2,7 @@
 #include "base/list.h"
 #include "base/system_config.h"
 #include "driver/cpu/br23/asm/power_interface.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/task_config.h"
 #include "system/task.h"
 #include "system/event.h"

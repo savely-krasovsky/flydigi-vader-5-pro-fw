@@ -188,5 +188,5 @@ void radio_voice_tick(void *context)
         voice->discard = 0;
         receive_enqueue(&voice->receive, packet);
     }
-    semaphore_post(&link->voice_ready);
+    os_sem_post(&link->voice_ready);
 }

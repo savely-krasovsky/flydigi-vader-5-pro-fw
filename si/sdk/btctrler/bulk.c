@@ -85,7 +85,7 @@ TransmitPacket *transmit_alloc(unsigned size)
 {
     TransmitPacket *packet;
     while (!(packet = lbuf_alloc(tx_pool(), sizeof *packet + size)))
-        semaphore_wait(&acl_tx_ready, 0);
+        os_sem_pend(&acl_tx_ready, 0);
     packet->offset = 0;
     packet->encryption_before = 0;
     packet->encryption_after = 0;
@@ -151,5 +151,5 @@ void transmit_release(TransmitPacket *packet)
     list_unlink(&packet->queue);
     local_irq_enable();
     lbuf_free(packet);
-    semaphore_post(&acl_tx_ready);
+    os_sem_post(&acl_tx_ready);
 }

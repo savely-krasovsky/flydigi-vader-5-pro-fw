@@ -4,7 +4,7 @@
 #include "btctrler/activity.h"
 #include "btctrler/bulk.h"
 #include "btctrler/frame.h"
-#include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 #include <stdbool.h>
 
 /* RadioPowerControl.flags. The interval is an index into the retry intervals. */
@@ -62,7 +62,7 @@ typedef struct {
     uint8_t before_rx_buffer[2];
     uint8_t *rx_buffer[2];
     uint32_t link_clock;
-    Semaphore voice_ready;
+    OS_SEM voice_ready;
     int8_t power;
     uint8_t max_slots, page_scan;
     uint8_t address[6];

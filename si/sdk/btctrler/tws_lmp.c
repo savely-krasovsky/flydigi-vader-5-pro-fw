@@ -17,7 +17,7 @@ MODULE_STATE struct {
     uint8_t interval;
     uint8_t timer;
     uint32_t delay;
-    Semaphore *ready;
+    OS_SEM *ready;
 } tws_sync;
 
 enum {
@@ -85,7 +85,7 @@ static void tws_timeout(void *context)
     slot_timer_release((uintptr_t)context);
     slot_timer_disable(tws_sync.timer);
     if (tws_sync.role & TWS_INITIATOR) {
-        semaphore_post(tws_sync.ready);
+        os_sem_post(tws_sync.ready);
     } else if (link && link->link) {
         controller_post_link(link->link, 2, LINK_DETACH, tws_sync.reason);
         lmp_discard_audio(link);

@@ -1,11 +1,10 @@
 #include "system/event.h"
 #include "base/list.h"
 #include "driver/cpu/br23/asm/crc16.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/interrupt.h"
 #include "kernel/mailbox.h"
 #include "kernel/message.h"
-#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
@@ -51,13 +50,13 @@ void event_post(const SystemEvent *event)
     if (cbuf_write(events.queue, (void *)event, sizeof *event) != sizeof *event)
         trace_caller();
     if (events.ready)
-        semaphore_post(events.ready);
+        os_sem_post(events.ready);
 }
 
-static void deliver(Listener *listener, Semaphore *completion)
+static void deliver(Listener *listener, OS_SEM *completion)
 {
     enum { ARGUMENTS = 2, CALL_WORDS = CALLBACK_PREFIX + ARGUMENTS + 1, RETRY_TICKS = 2 };
-    semaphore_create(completion, 0);
+    os_sem_create(completion, 0);
     int args[CALL_WORDS] = {
         (intptr_t)listener->callback, NOTIFY | ARGUMENTS,   (intptr_t)&current_event,
         (intptr_t)listener->context,  (intptr_t)completion,
@@ -71,7 +70,7 @@ static void deliver(Listener *listener, Semaphore *completion)
         }
         if (result == MESSAGE_OK) {
             listener->posting = 0;
-            if (semaphore_wait(completion, events.timeout_ms / TICK_MS) == WAIT_TIMEOUT)
+            if (os_sem_pend(completion, events.timeout_ms / TICK_MS) == OS_TIMEOUT)
                 event_abort();
         }
         break;
@@ -115,7 +114,7 @@ static Listener *next_listener(Listener **next, const char *owner)
 }
 
 /* Frees completion. */
-static void dispatch_event(Semaphore *completion)
+static void dispatch_event(OS_SEM *completion)
 {
     current_event.consumed = 0;
     if (run_hooks()) {
@@ -151,22 +150,22 @@ static void dispatch_event(Semaphore *completion)
 void event_task(void *arg)
 {
     (void)arg;
-    Semaphore *ready = malloc(sizeof *ready);
+    OS_SEM *ready = malloc(sizeof *ready);
     if (!ready)
         event_abort();
-    semaphore_create(ready, 0);
+    os_sem_create(ready, 0);
     events.ready = ready;
     for (;;) {
         local_irq_disable();
         if (!cbuf_read(events.queue, &current_event, sizeof current_event)) {
             local_irq_enable();
-            semaphore_wait(events.ready, 0);
+            os_sem_pend(events.ready, 0);
             continue;
         }
         if (current_event.type == EVENT_KEY)
             events.key_busy = 1;
         local_irq_enable();
-        Semaphore *completion = malloc(sizeof *completion);
+        OS_SEM *completion = malloc(sizeof *completion);
         if (!completion)
             event_abort();
         dispatch_event(completion);

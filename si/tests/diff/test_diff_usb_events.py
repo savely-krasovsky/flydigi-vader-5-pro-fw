@@ -151,7 +151,7 @@ def test_usb_events(elf, app):
                     "Mass inbox extent")
     for cpu in pair.both:
         cpu.write(RUNNING, "I", owner)
-        cpu.hook("semaphore_wait", lambda *_, c=cpu: acknowledge(c, task))
+        cpu.hook("os_sem_pend", lambda *_, c=cpu: acknowledge(c, task))
     dispatch(pair, OTG, 1)
     require(any(ev[0] == "stopped" for ev in pair.factory.events), "OTG shutdown handshake")
     require(pair.factory.read(controller("mass_running"), "B") == (0,), "USB stopped")

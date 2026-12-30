@@ -106,7 +106,7 @@ check-sdk-spi-driver: $(SPI_PROBE)/si.elf $(SPI_PROBE)/si.bin $(SPI_PROBE)/si.la
 # Exercise the task table, startup intent and REGISTER_APPLICATION. The idle
 # callback passes no event data across the boundary between SDK versions.
 # The BR23 Dongle project selects the PI32v2 port of FreeRTOS for task.h.
-SDK_APP_FLAGS = $(SDK_INCLUDES) -DCONFIG_FREE_RTOS_ENABLE -D__GCC_PI32V2__
+SDK_APP_FLAGS = $(SDK_INCLUDES) $(OS_FLAGS)
 APP_PROBES := $(APP)/app_main $(APP)/app_idle $(APP)/hci_cmds $(APP)/btstack
 .PHONY: check-sdk-app
 check-sdk-app: $(addsuffix .c,$(APP_PROBES)) tests/sdk/application.c

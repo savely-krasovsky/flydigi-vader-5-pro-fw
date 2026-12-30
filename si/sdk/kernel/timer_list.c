@@ -1,9 +1,8 @@
 #include "kernel/timer_list.h"
 #include "base/system_config.h"
 #include "driver/br23.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/interrupt.h"
-#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "system/os/os_api.h"
 #include "system/task.h"
@@ -177,7 +176,7 @@ void timer_high_dispatch(void)
 
 void sys_timer_init(void)
 {
-    semaphore_create(&timer_clock.ready, 0);
+    os_sem_create(&timer_clock.ready, 0);
     task_create(timer_task, NULL, timer_name);
     unsigned control = timer_setup();
     request_irq(IRQ_TIME1_IDX, 3, timer_clock_irq, 0);

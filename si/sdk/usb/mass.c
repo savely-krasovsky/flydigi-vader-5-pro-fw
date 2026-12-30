@@ -1,10 +1,8 @@
 #include "usb/mass.h"
 #include "driver/usb.h"
 #include "kernel/context.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/message.h"
-#include "kernel/mutex.h"
-#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "system/task.h"
 #include "usb/control.h"
@@ -113,10 +111,10 @@ void mass_stop_worker(void)
 int mass_shutdown(void)
 {
     mass_lock_destroy();
-    Semaphore *stopped = zalloc(sizeof *stopped);
-    semaphore_create(stopped, 0);
+    OS_SEM *stopped = zalloc(sizeof *stopped);
+    os_sem_create(stopped, 0);
     task_post_user(usb_msd_name, 2, (uint32_t)MASS_STOP, (uintptr_t)stopped);
-    semaphore_wait(stopped, 0);
+    os_sem_pend(stopped, 0);
     free(stopped);
     return task_kill(usb_msd_name);
 }
@@ -211,7 +209,7 @@ void mass_task(void *arg)
                 break;
             case MASS_STOP:
                 /* The caller terminates this task. */
-                semaphore_post(message.payload.stopped);
+                os_sem_post(message.payload.stopped);
                 for (;;)
                     os_time_dly(10000);
             default:

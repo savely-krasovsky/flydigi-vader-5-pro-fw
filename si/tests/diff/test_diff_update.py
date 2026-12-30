@@ -155,7 +155,7 @@ class Download(UpdatePort):
         for name, handler in (
                 ("malloc", self.allocate), ("free", self.release), ("task_create", self.launch),
                 ("task_kill", self.stop), ("os_taskq_post_type", self.post),
-                ("timer_once", self.restart), ("semaphore_wait", self.wait)):
+                ("timer_once", self.restart), ("os_sem_pend", self.wait)):
             self.hook(name, handler)
         self.receive = self.symbols["task_wait"]
         self.wait_addresses = (self.receive, self.receive+0x2000000)

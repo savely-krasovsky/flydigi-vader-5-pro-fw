@@ -1,7 +1,7 @@
 #ifndef SI_STORAGE_UPDATER_H
 #define SI_STORAGE_UPDATER_H
 
-#include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 #include "storage/update.h"
 
 typedef struct {
@@ -11,7 +11,7 @@ typedef struct {
     uint8_t reserved[64];
     uint8_t *buffer;
     uint16_t capacity;
-    Semaphore ready;
+    OS_SEM ready;
     int (*accepted)(int error);
     void (*begin_check)(void);
     uint16_t (*compute)(uint16_t seed, const void *data, uint16_t size);

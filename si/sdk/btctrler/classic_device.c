@@ -10,7 +10,7 @@
 #include "btctrler/packet_type.h"
 #include "btctrler/transport.h"
 #include "kernel/assert.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include <stdbool.h>
 #include <string.h>
 

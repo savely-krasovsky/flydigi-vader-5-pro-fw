@@ -1,7 +1,7 @@
 #include "btctrler/le_service.h"
 #include "kernel/assert.h"
 #include "kernel/fault.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include "kernel/interrupt.h"
 #include "kernel/task_timer.h"
 #include "kernel/trace.h"

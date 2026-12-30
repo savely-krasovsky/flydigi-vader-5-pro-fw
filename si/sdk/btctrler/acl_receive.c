@@ -101,7 +101,7 @@ static void deliver(LmpConnection *connection, ReceivePacket *packet)
         packet->audio = 1;
         packet->hold = 1;
         packet->sent = 1;
-        semaphore_post(connection->audio_ready);
+        os_sem_post(connection->audio_ready);
     }
     list_insert_tail(&packet->queue, &connection->pending_acl);
     local_irq_enable();

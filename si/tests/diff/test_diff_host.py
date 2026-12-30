@@ -108,7 +108,7 @@ class HostTask(Host):
         else:
             self.hook("le_hold_connection",
                       lambda handle, *_: self.event("hold", handle))
-            self.hook("semaphore_post",
+            self.hook("os_sem_post",
                       lambda pointer, *_: self.event("signal", pointer))
         self.stops = start_host(self)
 
@@ -609,7 +609,7 @@ def test_inbox(elf, app):
 
     for cpu in pair.both:
         cpu.notices = []
-        for symbol in ("classic_release_acl", "le_release_acl", "semaphore_post", "os_time_dly"):
+        for symbol in ("classic_release_acl", "le_release_acl", "os_sem_post", "os_time_dly"):
             cpu.hook(symbol,
                      lambda value, *_, m=cpu, tag=symbol: m.notices.append((tag, value)))
         cpu.stops = start_host(cpu)
@@ -629,7 +629,7 @@ def test_inbox(elf, app):
     require(pair.factory.read(controller("att_channel"), "H") == (0x150,), "LE ACL channel")
     for cpu in pair.both:
         require(cpu.notices == [("classic_release_acl", PACKET+32), ("le_release_acl", PACKET+64),
-                                ("semaphore_post", signal), ("os_time_dly", 10000)],
+                                ("os_sem_post", signal), ("os_time_dly", 10000)],
                 "ACL releases and host stop")
     return pair.results()
 

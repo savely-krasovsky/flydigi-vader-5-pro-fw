@@ -10,7 +10,7 @@
 #include "btctrler/sniff_window.h"
 #include "btctrler/transport.h"
 #include "kernel/fault.h"
-#include "kernel/heap.h"
+#include "system/malloc.h"
 #include <string.h>
 
 /* The longest interval accepted from the host: half a second. A link that leaves

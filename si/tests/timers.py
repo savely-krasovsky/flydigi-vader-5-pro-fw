@@ -77,7 +77,7 @@ class TaskTimers(Stacks):
     def prepare(self):
         self.start_stacks()
         self.call("mailbox_init")
-        self.call("semaphore_create", READY, 0)
+        self.call("os_sem_create", READY, 0)
         self.launch(b"app_core")
         self.hook(HANDLER, lambda arg, *_: self.events.append(arg))
 
@@ -88,7 +88,7 @@ class TaskTimers(Stacks):
     def process(self):
         # Observe one full pass at the blocking boundary of the timer task.
         c = self.cpu
-        wait = self.symbols["semaphore_wait"]
+        wait = self.symbols["os_sem_pend"]
         stops = (wait, wait + 0x2000000) if wait < 0x200000 else (wait,)
         for stop in stops:
             c.add_breakpoint(stop)

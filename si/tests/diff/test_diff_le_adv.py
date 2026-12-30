@@ -126,7 +126,7 @@ STATE = ("advertising", "le_suggested_tx_octets", "le_suggested_tx_time", "le_in
 def prepare_advertising(pair):
     pair.windows += (*TIMER_RAM, (READY, 80), *variables(*KERNEL_LISTS, *STATE), (PAYLOAD, 256))
     pair.call("mailbox_init")
-    pair.call("semaphore_create", READY, 0)
+    pair.call("os_sem_create", READY, 0)
     for cpu in pair.both:
         cpu.write(NAME, "16s", b"app_core")
         cpu.write(at("le_info", "public_address"), "6s6s", LOCAL, LOCAL[::-1])

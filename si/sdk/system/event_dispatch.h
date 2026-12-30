@@ -2,7 +2,7 @@
 #define SI_EVENT_DISPATCH_H
 
 #include "base/list.h"
-#include "kernel/semaphore.h"
+#include "system/os/os_api.h"
 #include "system/event.h"
 #include "system/generic/circular_buf.h"
 #include <stdbool.h>
@@ -20,7 +20,7 @@ typedef struct {
     int timeout_ms;
     const char *owner;
     cbuffer_t *queue;
-    Semaphore *ready;
+    OS_SEM *ready;
     unsigned sequence;
     ListHead handlers;
 } EventDispatcher;

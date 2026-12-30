@@ -214,7 +214,7 @@ def test_bulk(elf, app):
             m.store(pool, released)
             m.store(ready, sem)
 
-        cpu.observe_call("semaphore_wait", complete)
+        cpu.observe_call("os_sem_pend", complete)
     pair.call("bulk_start")
     require(pair.call("transmit_alloc", 2976, result=True) == full, "Fill TX pool")
     retry = pair.call("transmit_alloc", 17, result=True)

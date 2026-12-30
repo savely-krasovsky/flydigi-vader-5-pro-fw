@@ -233,7 +233,6 @@ dist: build-main $(addprefix build-,$(TELINK))
 FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
                       telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
                       si/sdk/*/*.[ch] si/sdk/cpu/br23/*.[ch] si/sdk/include_lib/*/*.[ch] \
-                      si/sdk/include_lib/system/os/*.h \
                       si/apps/dongle/*.[ch] si/apps/dongle/*/*.[ch] si/apps/dongle/board/br23/*.[ch] \
                       si/tests/*/*.[ch] si/tests/link/minimal/*.[ch])
 # A venv from before the pin was added or moved must not format. A clang-format

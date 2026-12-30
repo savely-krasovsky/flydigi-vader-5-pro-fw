@@ -168,14 +168,14 @@ def test_blocking(elf, app):
     run("os_time_dly", (1,), low, 1)
     require(factory.read(target, "I") == (0xA551,), "Reader rechecks queue after preemption")
     run("wake sender", None, high)
-    run("semaphore_create", (QUEUE, 0), high)
+    run("os_sem_create", (QUEUE, 0), high)
     for timeout in (1, 2, 3, 10, 31):
-        run("semaphore_wait", (QUEUE, timeout), low)
+        run("os_sem_pend", (QUEUE, timeout), low)
         for _ in range(timeout - 1):
             run("sleeping", None, low)
         run("timed out", None, high, 11)
-    run("semaphore_wait", (QUEUE, 0), low)
-    run("semaphore_post", (QUEUE,), high, 0)
+    run("os_sem_pend", (QUEUE, 0), low)
+    run("os_sem_post", (QUEUE,), high, 0)
     run("os_mutex_create", (QUEUE,), high)
     run("os_time_dly", (1,), low)
     run("os_mutex_pend", (QUEUE, 0), low, 0)

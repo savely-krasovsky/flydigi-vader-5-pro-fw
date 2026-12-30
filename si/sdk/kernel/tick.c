@@ -7,7 +7,7 @@
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/scheduler_state.h"
-#include "kernel/timer_state.h"
+#include "system/generic/jiffies.h"
 
 volatile uint32_t os_ticks;
 

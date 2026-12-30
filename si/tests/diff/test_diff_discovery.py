@@ -87,7 +87,7 @@ def setup(elf, app, port=DiscoveryPort):
                                             "pending_page_scan", "pending_inquiry_scan"),
                      (HOST, 1280), (READY, 80), (controller("host"), 4))
     pair.call("lbuf_init", POOL, 1024, 4, 0, result=True)
-    pair.call("semaphore_create", READY, 0)
+    pair.call("os_sem_create", READY, 0)
     for cpu in pair.both:
         cpu.write(controller("host"), "I", HOST)
         cpu.write(HOST, "III", POOL, POOL, 1)

@@ -108,7 +108,7 @@ def test_full_tx_pool(bulk):
     assert call("bt_malloc", 1) == 0
     assert call("lmp_malloc", 272) >= POOL
     cpu = bulk.cpu
-    wait = bulk.symbols["semaphore_wait"]
+    wait = bulk.symbols["os_sem_pend"]
     targets = (wait, wait + 0x2000000) if wait < 0x30000 else (wait,)
     for target in targets:
         cpu.add_breakpoint(target)

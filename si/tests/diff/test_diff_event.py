@@ -63,7 +63,7 @@ def test_event(elf, app):
         previous = node
     pair.call("cbuf_read", 0, CURRENT, EVENT_SIZE, result=True)
     pair.call("cbuf_write", 0, EVENT, EVENT_SIZE, result=True)
-    pair.call("semaphore_create", READY, 0)
+    pair.call("os_sem_create", READY, 0)
     for cpu in pair.both:
         cpu.write(at("events", "ready"), "I", READY)
     expected = deque()
@@ -141,7 +141,7 @@ def test_keys(elf, app):
     pair.call("event_queue_create", result=True, budget=30000)
     queue, = pair.factory.read(at("events", "queue"), "I")
     pair.windows += ((queue, QUEUE_SIZE),)
-    pair.call("semaphore_create", READY, 0)
+    pair.call("os_sem_create", READY, 0)
     wakes = 0
     for enabled, active in ((1, 0), (0, 1), (1, 1), (0x80, 0x80), (0, 0)):
         for cpu in pair.both:
@@ -251,7 +251,7 @@ class EventPort(Registry):
         cpu.pc = pc
 
     def dispatch(self, task, callbacks=(CALLBACK, CALLBACK+2, CALLBACK+4)):
-        wait = self.symbols["semaphore_wait"]
+        wait = self.symbols["os_sem_pend"]
         stops = wait, wait+0x2000000
         for pc in stops:
             self.cpu.add_breakpoint(pc)

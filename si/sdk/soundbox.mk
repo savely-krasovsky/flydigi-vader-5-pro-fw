@@ -36,7 +36,7 @@ $(STAGED): $(PATCHED_SUMS) $(COMPILE_RULES) $(PATCHES)/SHA256SUMS $(PATCHES)/ser
 
 # Assertions in the stock drivers embed __FILE__ in the image. Compile from
 # the staged SDK so the strings are relative to its root on every machine.
-SB_DEFINES := -DCONFIG_CPU_BR23 -D__GCC_PI32V2__ -DCONFIG_FREE_RTOS_ENABLE
+SB_DEFINES := -DCONFIG_CPU_BR23 $(OS_FLAGS)
 SB_CC = $(abspath $(PI32_CLANG)) $(TARGET_FLAGS) -ffreestanding -Oz -std=gnu11 -g \
         $(PI32_HEADERS) -ffunction-sections -fdata-sections -Werror \
         $(SB_DEFINES) \
@@ -67,14 +67,18 @@ $(SB_OBJECTS): $(SB)/%.o: $(STAGED)
 # Driver and VFS bindings depend on Soundbox's private structures.
 # The charger also needs the user timer API missing in Earphone.
 PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_event.c \
-                cpu/br23/clock_boot.c usb/allocation.c kernel/timer.c storage/vm_write.c \
+                cpu/br23/clock_boot.c usb/allocation.c storage/vm_write.c \
                 storage/file.c storage/vfs.c storage/sd_mount.c storage/sd_path.c storage/sdfile.c)
+# These files share private FreeRTOS types with queue.o. Newer AC63 headers
+# expose task and list declarations that conflict with the Soundbox port.
+PORT_SOURCES += $(addprefix $(PLATFORM)/kernel/,kernel.c mailbox.c message.c mutex.c \
+                semaphore.c task.c timer.c)
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 PORT_FLAGS.$(PLATFORM)/cpu/br23/driver_api.c := $(SB_ADC)
 PORT_FLAGS.$(PLATFORM)/usb/allocation.c := -DCONFIG_RELEASE_ENABLE
 # MODULE_VERSION_EXPORT includes the build date in non-release logs.
 PORT_FLAGS.$(PLATFORM)/storage/sd_mount.c := -DCONFIG_RELEASE_ENABLE -Werror=date-time
-PORT_HEADERS := -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS)
+PORT_HEADERS := -include base/jieli.h -iquote $(abspath $(PLATFORM))/include_lib $(SB_HEADERS)
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
 	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS.$<) $(SDK_FLAGS) \
