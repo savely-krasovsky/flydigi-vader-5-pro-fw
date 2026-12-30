@@ -36,11 +36,24 @@ def test_idle(elf, app):
         expected = pair.call("idle_ticks", result=True)
         actual = pair.call("idle_sleep_ticks", result=True)
         require(actual == expected, "Power manager and scheduler idle estimates")
+
+    # A wake one tick after the deadline trips the Soundbox vTaskStepTick
+    # assertion. The SI clock still accounts for the entire sleep.
+    for device in pair.both:
+        seed_scheduler(device, (0,), now=10)
+        device.write(DEADLINE, "I", 13)
+        device.write(RATE, "I", 24000000)
+        device.regs[TIMER + 4] = 0
+    pair.call("tick_pause", 0, 40000)
+    pair.call("tick_resume", 0, 40000)
+    require(pair.factory.read(TICKS, "I") == (14,), "Late wake")
+
     for rate, saved, duration in itertools.product(
             (24000000, 96000000, 123456789, 0x80000000, 0xFFFFFFFF), (0, 1000, 959998, 959999),
             (0, 1, 45, 100, 9999, 10000, 10001, 803456, FOREVER, 0xFFFFFFFF)):
         for device in pair.both:
             device.write(TICKS, "I", 0xFFFFFFF0)
+            device.write(DEADLINE, "I", 5)
             device.write(RATE, "I", rate)
             device.regs[TIMER + 4] = saved
         pair.call("tick_pause", 0, duration)

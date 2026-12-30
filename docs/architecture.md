@@ -45,6 +45,12 @@ flight. The gamepad sets [retry timers and report intervals](../si/apps/dongle/s
 and [reserves 3 KiB for Classic TX and 12 KiB for RX](../si/apps/dongle/include/app_config.h).
 The monitor leaves both pools empty.
 
+Soundbox supplies the buffer pools, task lookup and FreeRTOS queues.
+SI keeps its [scheduler](../si/sdk/kernel/scheduler.c) and interrupt port.
+If a wake misses the next deadline, Soundbox `tasks.o` stops in
+`vTaskStepTick`. [SI advances the clock](../si/tests/diff/test_diff_idle.py)
+by the full sleep interval.
+
 In the [board's flash layout](../si/flash.ld), the application starts at
 offset `0x30c0`. The [SDK linker](../si/sdk/linker/image.ld) places the
 reset vector at its mapped address, `0x1e000c0`. The next file, `cfg_tool.bin`,
