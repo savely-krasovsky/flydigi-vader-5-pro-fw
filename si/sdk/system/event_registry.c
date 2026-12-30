@@ -3,10 +3,10 @@
 #include "base/system_config.h"
 #include "driver/p33.h"
 #include "kernel/heap.h"
-#include "kernel/init.h"
 #include "kernel/task_config.h"
 #include "system/event.h"
 #include "system/event_dispatch.h"
+#include "system/init.h"
 
 enum { NO_MEMORY = -12 };
 

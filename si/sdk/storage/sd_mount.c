@@ -2,10 +2,10 @@
 #include "storage/sd_mount.h"
 #include "driver/flash.h"
 #include "driver/p33.h"
-#include "kernel/init.h"
 #include "storage/sdfile.h"
 #include <stddef.h>
 #include <string.h>
+#include <system/generic/version.h>
 
 const char sd_root[] = SDFILE_MOUNT_PATH;
 

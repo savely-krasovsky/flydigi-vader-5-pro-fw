@@ -62,6 +62,8 @@ PORT_SOURCES := $(addprefix $(PLATFORM)/,cpu/br23/driver_api.c cpu/br23/charge_e
 PORT_OBJECTS := $(call sdk_objects,$(PORT_SOURCES))
 $(OUT)/sdk/cpu/br23/driver_api.o: private PORT_FLAGS := $(SB_ADC)
 $(OUT)/sdk/usb/allocation.o: private PORT_FLAGS := -DCONFIG_RELEASE_ENABLE
+# MODULE_VERSION_EXPORT includes the build date in non-release logs.
+$(OUT)/sdk/storage/sd_mount.o: private PORT_FLAGS := -DCONFIG_RELEASE_ENABLE -Werror=date-time
 $(PORT_OBJECTS): $(OUT)/sdk/%.o: $(PLATFORM)/%.c $(STAGED)
 	@mkdir -p $(@D)
 	$(SB_CC) -Wall -Wextra -Wmissing-prototypes $(PORT_FLAGS) $(SDK_FLAGS) \

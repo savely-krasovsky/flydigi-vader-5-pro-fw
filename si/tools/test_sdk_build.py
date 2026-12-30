@@ -189,7 +189,7 @@ def check_vendor_headers(root, env):
         out / "sdk/storage/vm.o": asm / "crc16.h",
         out / "sdk/cpu/br23/power.o": asm / "power_interface.h",
         out / "sdk/cpu/br23/wake_source.o": asm / "power/p33.h",
-        out / "sdk/system/init.o": kit / "include_lib/system/init.h",
+        out / "sdk/system/event_registry.o": kit / "include_lib/system/init.h",
         out / "sdk/system/event.o": kit / "include_lib/system/generic/circular_buf.h",
         out / "sdk/usb/transfer.o": staged / "usb.h",
         out / "sdk/usb/mode.o": out / "soundbox/include_lib/driver/device/usb/usb_phy.h",
@@ -204,6 +204,7 @@ def check_vendor_headers(root, env):
     backends = {
         out / "sdk/storage/vm_write.o": "system/syscfg_id.h",
         out / "sdk/storage/sd_path.o": "system/fs/fs.h",
+        out / "sdk/storage/sd_mount.o": "system/generic/version.h",
     }
     command = ["make", "-s", f"PLATFORM={PLATFORM}", f"SDK_ROOT={kit}", "SDK_HEADERS_ONLY=1",
                f"OUT={out}", *targets, *backends]
