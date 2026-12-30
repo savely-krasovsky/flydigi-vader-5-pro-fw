@@ -281,7 +281,7 @@ CONTROLLER = variable(0x7310, 6712, "state", {
     "usb_registration": (880, 24, "usb_parts"),
     "flash_device": (900, 20, "nor_state.device"),
     "hid_control": (920, 24, None),
-    "sample": (944, 24, "bus_state.sample"),
+    "sample": (944, 24, "latest_sample"),
     "timer_prescaler": (972, 4, "timer_clock.prescaler"),
     "timer_period": (976, 4, "timer_clock.period"),
     "blend_end": (996, 30, "frame_colors.blend_end"),

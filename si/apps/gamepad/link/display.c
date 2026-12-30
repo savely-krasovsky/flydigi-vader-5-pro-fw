@@ -1,6 +1,6 @@
 #include "link/display.h"
 #include "lighting/animation.h"
-#include "link/board_state.h"
+#include "link/board.h"
 #include "link/command.h"
 #include "link/identity.h"
 #include <stdbool.h>
@@ -93,7 +93,7 @@ static void apply(const DisplayState *state)
             break;
     }
 
-    if (board.display_enabled) {
+    if (board_display_enabled()) {
         switch (state->link) {
             case CONNECTED:
                 if ((state->battery & BATTERY_LEVEL_MASK) < LEVEL_MEDIUM)
@@ -128,22 +128,23 @@ static void apply(const DisplayState *state)
 /* While docked, command 33 owns the strip. */
 bool leds_borrowed(void)
 {
-    return board.display.mode == DISPLAY_DOCK;
+    return board_display()->mode == DISPLAY_DOCK;
 }
 
 void display_receive(const DisplayState *state)
 {
     if (state->enabled > 1)
         return;
-    if (!memcmp(state, &board.display, sizeof *state)) {
+    DisplayState *shown = board_display();
+    if (!memcmp(state, shown, sizeof *state)) {
         command_ack(DISPLAY, 1);
         return;
     }
-    memcpy(&board.display, state, sizeof *state);
+    memcpy(shown, state, sizeof *state);
     if (state->enabled == 1)
-        board.display_enabled = 1;
+        board_set_display(true);
     else if (state->enabled == 0)
-        board.display_enabled = 0;
+        board_set_display(false);
     apply(state);
     command_ack(DISPLAY, 1);
 }

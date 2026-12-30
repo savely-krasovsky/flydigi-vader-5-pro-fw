@@ -1,5 +1,5 @@
 #include "link/frame.h"
-#include "link/bus_state.h"
+#include "link/bus.h"
 #include <string.h>
 
 void frame_init(Frame *frame, Command command)
@@ -26,7 +26,7 @@ uint8_t frame_checksum(const uint8_t *body)
 void frame_stage(const void *frame, unsigned length)
 {
     if (frame && length)
-        memcpy(&main_tx, frame, length > FRAME_SIZE ? FRAME_SIZE : length);
+        memcpy(bus_staged(), frame, length > FRAME_SIZE ? FRAME_SIZE : length);
 }
 
 FrameResult frame_send(Frame *frame)
@@ -34,7 +34,7 @@ FrameResult frame_send(Frame *frame)
     if (!frame)
         return FRAME_UNAVAILABLE;
     frame->checksum = frame_checksum((const uint8_t *)frame + offsetof(Frame, command));
-    if (!bus_state.stage)
+    if (!bus_started())
         return FRAME_UNAVAILABLE;
     frame_stage(frame, sizeof *frame);
     return FRAME_OK;

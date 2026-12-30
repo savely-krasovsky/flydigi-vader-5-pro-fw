@@ -1,5 +1,5 @@
 #include "link/command.h"
-#include "link/board_state.h"
+#include "link/board.h"
 #include "link/display.h"
 #include "link/exchange.h"
 #include "link/frame.h"
@@ -49,7 +49,7 @@ void command_receive(const Frame *frame, unsigned length)
             exchange_receive(frame->sample);
             break;
         case ANIMATION:
-            if (accepted(upload_append(&board.animation, &frame->chunk)))
+            if (accepted(upload_append(board_animation(), &frame->chunk)))
                 command_ack(ANIMATION, frame->chunk.index);
             else
                 command_ack(ANIMATION, REJECTED_INDEX);
@@ -58,7 +58,7 @@ void command_receive(const Frame *frame, unsigned length)
             display_receive(&frame->display);
             break;
         case COLORS:
-            if (accepted(upload_append(&board.colors, &frame->chunk)))
+            if (accepted(upload_append(board_colors(), &frame->chunk)))
                 command_ack(COLORS, frame->chunk.index);
             else
                 command_ack(COLORS, REJECTED_INDEX);

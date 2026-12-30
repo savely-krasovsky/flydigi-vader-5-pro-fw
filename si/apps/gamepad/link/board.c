@@ -1,8 +1,8 @@
 #include "link/board.h"
+#include "base/state.h"
 #include "kernel/interrupt.h"
 #include "lighting/led.h"
 #include "lighting/patterns.h"
-#include "link/board_state.h"
 #include "state/flags.h"
 
 enum { PATTERN_CAPACITY = 400, COLOR_CAPACITY = 100 };
@@ -13,7 +13,23 @@ enum { PATTERN_CAPACITY = 400, COLOR_CAPACITY = 100 };
 static uint8_t pattern_buffer[PATTERN_CAPACITY];
 static uint8_t color_buffer[COLOR_CAPACITY];
 
-Board board = {
+/* What SI keeps for Main: the two uploads, what its display shows, and what
+ * the exchange reports of the pairing and the motors. */
+typedef struct {
+    Upload animation, colors;
+    uint8_t pairing;
+    uint32_t display_enabled;
+    DisplayState display;
+    uint8_t left, right;
+} Board;
+
+_Static_assert(sizeof(Board) == 48 && offsetof(Board, colors) == 16, "upload ports");
+_Static_assert(offsetof(Board, pairing) == 32 && offsetof(Board, display_enabled) == 36, "link");
+_Static_assert(offsetof(Board, display) == 40 && offsetof(Board, left) == 45 &&
+                   offsetof(Board, right) == 46,
+               "feedback");
+
+MODULE_STATE Board board = {
     .animation = {.buffer = pattern_buffer,
                   .capacity = sizeof pattern_buffer,
                   .complete = patterns_upload},
@@ -23,6 +39,33 @@ Board board = {
     /* Out-of-range sentinels make the first valid display request a change. */
     .display = {.link = 4, .enabled = 2, .mode = 6},
 };
+
+void board_start(void)
+{
+    board.pairing = PAIRING_INITIAL;
+    board.left = 0;
+    board.right = 0;
+}
+
+Upload *board_animation(void)
+{
+    return &board.animation;
+}
+
+Upload *board_colors(void)
+{
+    return &board.colors;
+}
+
+DisplayState *board_display(void)
+{
+    return &board.display;
+}
+
+bool board_display_enabled(void)
+{
+    return board.display_enabled;
+}
 
 uint8_t board_pairing(void)
 {
@@ -45,6 +88,21 @@ void board_set_motors(uint8_t left, uint8_t right)
     board.left = left;
     board.right = right;
     interrupt_unlock();
+}
+
+void board_latch_motors(uint8_t left, uint8_t right)
+{
+    board.left = left;
+    board.right = right;
+}
+
+BoardMotors board_motors(void)
+{
+    const volatile Board *shared = &board;
+    BoardMotors levels;
+    levels.right = shared->right;
+    levels.left = shared->left;
+    return levels;
 }
 
 void board_update_pairing(void)

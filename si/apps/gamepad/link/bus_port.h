@@ -2,7 +2,6 @@
 #define SI_BUS_PORT_H
 
 #include "kernel/interrupt.h"
-#include "link/wire.h"
 #include "driver/gpio.h"
 #include "link/bus.h"
 
@@ -14,8 +13,6 @@ enum {
     MISO = 1u << 5,
     BUS_PRIORITY = 3
 };
-
-extern Frame main_rx;
 
 void bus_finish(void);
 void bus_select(void);

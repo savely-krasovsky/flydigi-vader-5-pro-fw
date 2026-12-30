@@ -1,24 +1,43 @@
 #include "link/bus.h"
+#include "base/state.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "driver/port_wkup.h"
 #include "driver/spi.h"
 #include "link/board.h"
-#include "link/board_state.h"
 #include "link/bus_port.h"
-#include "link/bus_state.h"
 #include "link/command.h"
 #include "link/exchange.h"
+#include "link/frame.h"
+#include "link/wire.h"
 #include <string.h>
 
 enum { SPI_MAIN = SPI_BUS1 };
 
-BusState bus_state;
+/* The phase of the transfer, and the calls for a frame that bus_start sets.
+ * Nothing calls stage, which only tells that the bus has started. */
+MODULE_STATE struct {
+    volatile BusPhase transfer;
+    FrameResult (*report)(void);
+    void (*receive)(const Frame *, unsigned);
+    void (*stage)(const void *, unsigned);
+} bus_state;
 
-/* BR23 rejects DMA addresses that are not word aligned. Frame itself
- * has byte alignment because it also describes on-wire data. */
-_Alignas(uint32_t) Frame main_rx;
-_Alignas(uint32_t) Frame main_tx;
+/* The request of Main, and what the bus sends next. BR23 rejects DMA
+ * addresses that are not word aligned, and Frame itself has byte alignment
+ * because it describes data on the wire. */
+MODULE_STATE _Alignas(uint32_t) Frame main_rx;
+MODULE_STATE _Alignas(uint32_t) Frame main_tx;
+
+Frame *bus_staged(void)
+{
+    return &main_tx;
+}
+
+bool bus_started(void)
+{
+    return bus_state.stage != NULL;
+}
 
 INTERRUPT void bus_dma_irq(void)
 {
@@ -74,10 +93,8 @@ void bus_select(void)
 
 void bus_start(void)
 {
-    board.pairing = PAIRING_INITIAL;
-    board.left = 0;
-    board.right = 0;
-    memset(&bus_state.sample, 0, sizeof bus_state.sample);
+    board_start();
+    exchange_start();
     bus_state.stage = frame_stage;
     memset(&main_rx, 0, sizeof main_rx);
     memset(&main_tx, 0, sizeof main_tx);
