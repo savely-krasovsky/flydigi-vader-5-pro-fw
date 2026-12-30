@@ -249,7 +249,7 @@ def test_drivers(elf, app):
 
     # SPI0 is reserved for the flash driver. Its board route is absent.
     # Misaligned DMA and invalid device indices enter the same fatal path.
-    for name, args in (("spi_open", (0,)), ("spi_enable", (3,)),
+    for name, args in (("spi_open", (0,)), ("spi_enable", (3,)), ("spi_disable", (3,)),
                        ("spi_dma_set_addr_for_isr", (1, at("main_rx", "command"), 32, 0))):
         for machine in (factory, rebuilt):
             machine.cpu.set_reg("icfg", 0x300)
