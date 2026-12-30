@@ -1,7 +1,7 @@
 #include "bt/cable.h"
 #include "bt/link.h"
 #include "task_state.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "buttons.h"
 #include "app_charge.h"
 #include "driver/shutdown.h"

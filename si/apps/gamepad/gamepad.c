@@ -3,7 +3,6 @@
 #include "task_state.h"
 #include "base/state.h"
 #include "btstack/commands.h"
-#include "btstack/hci.h"
 #include "feedback/rumble.h"
 #include "input/gamepad.h"
 #include "input/reports.h"

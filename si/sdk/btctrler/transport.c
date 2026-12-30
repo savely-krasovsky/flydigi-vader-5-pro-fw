@@ -50,7 +50,7 @@ void hci_command_complete(unsigned opcode, const char *format, ...)
     packet.parameters[0] = COMMAND_CREDITS;
     packet.parameters[1] = opcode;
     packet.parameters[2] = opcode >> 8;
-    transport_send(HCI_EVENT, (const uint8_t *)&packet,
+    transport_send(HCI_EVENT_PACKET, (const uint8_t *)&packet,
                    packet.length + offsetof(HciEvent, parameters));
 }
 
@@ -71,7 +71,7 @@ void lmp_emit_event(unsigned event, const char *format, ...)
     uint8_t length = packet_encode(packet.parameters, format, args);
     packet.length = length;
     va_end(args);
-    transport_send(HCI_EVENT, (const uint8_t *)&packet,
+    transport_send(HCI_EVENT_PACKET, (const uint8_t *)&packet,
                    length + offsetof(ClassicEvent, parameters));
 }
 
@@ -94,6 +94,6 @@ void hci_event(unsigned event, const char *format, ...)
     va_start(args, format);
     packet.length = packet_encode(packet.parameters, format, args);
     va_end(args);
-    transport_send(HCI_EVENT, (const uint8_t *)&packet,
+    transport_send(HCI_EVENT_PACKET, (const uint8_t *)&packet,
                    packet.length + offsetof(HciEvent, parameters));
 }

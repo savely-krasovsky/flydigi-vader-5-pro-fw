@@ -6,7 +6,6 @@
 #include "btstack/classic_session.h"
 #include "btstack/classic_templates.h"
 #include "btstack/commands.h"
-#include "btstack/hci.h"
 #include "btstack/host.h"
 #include "system/connection.h"
 #include "system/pacing.h"

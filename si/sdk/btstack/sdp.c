@@ -2,7 +2,8 @@
 #include "base/state.h"
 #include "btstack/channels.h"
 #include "btstack/classic_session.h"
-#include "btstack/hci.h"
+#include "btstack/bluetooth.h"
+#include "btstack/host.h"
 #include "btstack/le_packet.h"
 #include "btstack/sdp_database.h"
 #include "btstack/services.h"
@@ -34,7 +35,7 @@ _Static_assert(sizeof(SdpReply) == CLASSIC_REPLY_CAPACITY && _Alignof(SdpReply) 
 /* The fields of SDP are big endian, unlike those of HCI and L2CAP. */
 static void sdp_header(SdpReply *reply, unsigned length, uint8_t response)
 {
-    reply->type = HCI_ACL;
+    reply->type = HCI_ACL_DATA_PACKET;
     reply->handle = connection_state()->handle;
     reply->flags = HCI_ACL_FIRST;
     reply->acl_size[0] = length;

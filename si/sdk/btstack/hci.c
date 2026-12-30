@@ -1,4 +1,5 @@
 #include "btstack/hci.h"
+#include "btstack/host.h"
 #include "base/state.h"
 #include "btctrler/bytes.h"
 #include "btstack/commands.h"
@@ -17,7 +18,7 @@ void hci_set_sender(HciSend send)
 
 void hci_send_acl(const uint8_t *data, uint16_t size)
 {
-    send_packet(HCI_ACL, data, size);
+    send_packet(HCI_ACL_DATA_PACKET, data, size);
 }
 
 _Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
@@ -51,7 +52,7 @@ static unsigned append_block(uint8_t *field, const uint8_t *block, unsigned size
     return size;
 }
 
-static uint16_t encode_command(const HciCommand *command, uint8_t *packet, va_list args)
+static uint16_t encode_command(const hci_cmd_t *command, uint8_t *packet, va_list args)
 {
     unsigned length = COMMAND_HEADER;
     unsigned variable_size = 0;
@@ -114,7 +115,7 @@ static uint16_t encode_command(const HciCommand *command, uint8_t *packet, va_li
     return length;
 }
 
-unsigned hci_command(const HciCommand *command, ...)
+unsigned hci_command(const hci_cmd_t *command, ...)
 {
     uint8_t packet[256];
     va_list args;
@@ -122,7 +123,7 @@ unsigned hci_command(const HciCommand *command, ...)
     uint16_t length = encode_command(command, packet, args);
     va_end(args);
     BR23_ASSERT(length <= sizeof packet);
-    send_packet(HCI_COMMAND, packet, length);
+    send_packet(HCI_COMMAND_DATA_PACKET, packet, length);
     return length;
 }
 

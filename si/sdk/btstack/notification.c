@@ -1,7 +1,7 @@
 #include "btstack/notification.h"
 #include "btstack/channels.h"
 #include "btctrler/controller_port.h"
-#include "btstack/hci.h"
+#include "btstack/bluetooth.h"
 #include "btstack/le_packet.h"
 #include "btstack/le_session.h"
 #include "kernel/heap.h"
@@ -26,7 +26,7 @@ int att_notify_value(uint8_t attribute, const uint8_t *data, unsigned length,
     AttNotification *packet = malloc(ATT_BUFFER_SIZE);
     if (policy == ATT_ALWAYS || le_session.subscribed) {
         unsigned l2cap_size = sizeof packet->opcode + sizeof packet->attribute + length;
-        packet->type = HCI_ACL;
+        packet->type = HCI_ACL_DATA_PACKET;
         const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
         packet->handle[0] = handle[0];
         packet->handle[1] = handle[1] | HCI_ACL_FIRST;

@@ -6,6 +6,11 @@
 
 void host_task(void);
 
+/* SI sends over the H4 transport registered by the controller. */
+unsigned bluetooth_disconnect(void);
+/* The packet begins with the handle, without its H4 type. */
+void hci_send_acl(const uint8_t *data, uint16_t size);
+
 /* The profile handles connection responses, HID readiness and teardown. */
 void classic_channel_response(uint8_t result);
 void classic_hid_ready(void);

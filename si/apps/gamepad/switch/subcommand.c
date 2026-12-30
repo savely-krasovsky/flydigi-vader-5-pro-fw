@@ -1,5 +1,5 @@
 #include "switch/subcommand.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "switch/acknowledge.h"
 #include "switch/pairing.h"
 #include "switch/reply.h"

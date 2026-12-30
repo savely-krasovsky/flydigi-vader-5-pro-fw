@@ -1,7 +1,6 @@
 #include "bt/serial.h"
 #include "base/state.h"
 #include "btstack/commands.h"
-#include "btstack/hci.h"
 #include "profile/notification.h"
 #include "storage/update.h"
 #include "power/battery.h"
@@ -25,8 +24,9 @@ typedef struct {
 _Static_assert(sizeof(ProductInfo) == 16 && offsetof(ProductInfo, following_type) == 15,
                "Serial product information");
 
-static const ProductInfo product_info = {
-    .prefix = {0x14, 0x1a, 0x03, 0x19}, .model = "18F500-P-A", .following_type = HCI_ACL};
+static const ProductInfo product_info = {.prefix = {0x14, 0x1a, 0x03, 0x19},
+                                         .model = "18F500-P-A",
+                                         .following_type = HCI_ACL_DATA_PACKET};
 
 MODULE_STATE struct {
     SerialFrame reply;

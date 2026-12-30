@@ -1,5 +1,5 @@
 #include "switch/reply.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "btstack/hid_packet.h"
 #include "input/reports.h"
 #include "switch/acknowledge.h"

@@ -17,7 +17,7 @@ from test_diff_tasks import NAME, TASK_WINDOWS, boot
 
 COMMANDS = (at("create_connection"),
             *(at("hci_commands", f"[{i}]")
-              for i in range(size("hci_commands") // size("HciCommand"))))
+              for i in range(size("hci_commands") // size("create_connection"))))
 DESCRIPTOR, FORMAT, DATA = 0x18000, 0x18010, 0x18100
 COMMAND_MEMORY, COMMAND_BYTES = at("command_memory"), 512
 COMMAND_TAIL = bytes(range(256)) * 8
@@ -66,7 +66,7 @@ def test_hci(elf, app):
         descriptor = text[:-1].decode()
         require(pair.rebuilt.load(command, 4) == pair.factory.load(command, 4),
                 "HCI opcode and padding")
-        pointer, = pair.rebuilt.read(command + field("HciCommand.format"), "I")
+        _, pointer = pair.rebuilt.read(command, "HxxI")
         require(pair.rebuilt.load(pointer, length+1) == text, "HCI descriptor contents")
         # A variable field uses the current descriptor's explicit count.
         for i, token in enumerate(descriptor):

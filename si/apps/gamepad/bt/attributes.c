@@ -1,4 +1,5 @@
 #include "btstack/gatt.h"
+#include "btstack/host.h"
 #include "bt/gatt_database.h"
 #include "link/board.h"
 #include "base/state.h"

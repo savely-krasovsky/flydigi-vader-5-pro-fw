@@ -1,4 +1,4 @@
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "bt/connect.h"
 #include "driver/usb.h"
 #include "usb/app_device.h"

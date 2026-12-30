@@ -1,7 +1,8 @@
 #include "btstack/hid_input.h"
 #include "btstack/channels.h"
 #include "btstack/classic_session.h"
-#include "btstack/hci.h"
+#include "btstack/bluetooth.h"
+#include "btstack/host.h"
 #include "btstack/hid_packet.h"
 #include "btstack/le_packet.h"
 #include "system/connection.h"
@@ -11,7 +12,7 @@ static void write_header(HidInputHeader *header, unsigned payload, const uint16_
                          uint8_t transaction)
 {
     unsigned length = payload + sizeof header->transaction;
-    header->type = HCI_ACL;
+    header->type = HCI_ACL_DATA_PACKET;
     header->handle = connection_state()->handle;
     header->flags = HCI_ACL_FIRST;
     header->acl_size[0] = length + L2CAP_HEADER;

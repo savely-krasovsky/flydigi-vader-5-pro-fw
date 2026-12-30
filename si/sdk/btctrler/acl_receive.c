@@ -41,7 +41,8 @@ void lmp_resume_acl(LmpConnection *connection)
         } else if (!packet->sent) {
             packet->sent = 1;
             local_irq_enable();
-            transport_send(HCI_ACL, packet->hci, (uint16_t)(packet->length + sizeof packet->hci));
+            transport_send(HCI_ACL_DATA_PACKET, packet->hci,
+                           (uint16_t)(packet->length + sizeof packet->hci));
             local_irq_disable();
             list_join(item->next, item->previous);
             break;

@@ -5,7 +5,7 @@
 #include "reconnect.h"
 #include "task_state.h"
 #include "base/state.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "btctrler/search.h"
 #include "buttons.h"
 #include "app_charge.h"

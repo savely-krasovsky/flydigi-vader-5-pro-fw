@@ -2,7 +2,7 @@
 #include "btstack/att_packet.h"
 #include "btctrler/controller_port.h"
 #include "btstack/gatt.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "btstack/host_state.h"
 #include "btstack/le_packet.h"
 #include "btstack/le_session.h"

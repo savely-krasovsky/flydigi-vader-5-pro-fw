@@ -8,7 +8,7 @@
 #include "task_state.h"
 #include "user.h"
 #include "btstack/commands.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "btctrler/hci_codes.h"
 #include "btctrler/search.h"
 #include "buttons.h"

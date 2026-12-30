@@ -1,6 +1,5 @@
 #include "btstack/host.h"
 #include "bt/connect.h"
-#include "btstack/hci.h"
 #include "btstack/hid_input.h"
 #include "bluetooth_events.h"
 #include "state/cable.h"

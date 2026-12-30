@@ -1,5 +1,5 @@
 #include "btctrler/le_worker.h"
-#include "btstack/hci.h"
+#include "btstack/bluetooth.h"
 #include "btctrler/hci_codes.h"
 #include "btctrler/le_adv.h"
 #include "btctrler/le_callbacks.h"
@@ -63,7 +63,7 @@ void le_process(Worker *worker)
 {
     uint8_t *event = packet_pop(le_layer.events);
     if (event) {
-        hci_transport->send_packet(HCI_EVENT, event, event[1] + 2);
+        hci_transport->send_packet(HCI_EVENT_PACKET, event, event[1] + 2);
         packet_release(event);
     }
     unsigned idle = 1;

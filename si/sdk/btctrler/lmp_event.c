@@ -264,7 +264,7 @@ void lmp_event(const uint32_t *arguments)
         return;
     }
     if (event == LINK_HCI_EVENT) {
-        transport_send(HCI_EVENT, (const uint8_t *)arguments[2], (uint8_t)arguments[3]);
+        transport_send(HCI_EVENT_PACKET, (const uint8_t *)arguments[2], (uint8_t)arguments[3]);
         return;
     }
     LmpConnection *connection = lmp_find((RadioLink *)arguments[0]);

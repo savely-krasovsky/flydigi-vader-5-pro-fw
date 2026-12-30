@@ -23,9 +23,9 @@ static const char handle_key[] = "HP";
 const char handle_four_words[] = "H2222";
 const char opcode_only[] = "1";
 
-const HciCommand create_connection = {0x0405, create_fields};
+const hci_cmd_t create_connection = {0x0405, create_fields};
 
-const HciCommand hci_commands[HCI_DESCRIPTOR_COUNT] = {
+const hci_cmd_t hci_commands[HCI_DESCRIPTOR_COUNT] = {
     [DISCONNECT] = {0x0406, handle_byte},
     [ACCEPT_CONNECTION] = {0x0409, address_byte},
     [LINK_KEY_REPLY] = {0x040b, address_key},

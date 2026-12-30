@@ -68,7 +68,7 @@ int h4_write(int type, const uint8_t *packet, int size)
 {
     uint16_t length = size;
     switch ((uint8_t)type) {
-        case HCI_EVENT: {
+        case HCI_EVENT_PACKET: {
             uint8_t *event = buffer_alloc(host_state.driver->events, length + 1);
             *event = length;
             memcpy(event + 1, packet, length);
@@ -76,7 +76,7 @@ int h4_write(int type, const uint8_t *packet, int size)
             os_taskq_post_type(stack_name, HOST_EVENT, 0, NULL);
             break;
         }
-        case HCI_ACL: {
+        case HCI_ACL_DATA_PACKET: {
             int acl[] = {(intptr_t)packet, length};
             os_taskq_post_type(stack_name, HOST_ACL, sizeof acl / sizeof acl[0], acl);
             break;

@@ -3,7 +3,8 @@
 #include "btstack/acl_reply.h"
 #include "btstack/classic_session.h"
 #include "btstack/classic_templates.h"
-#include "btstack/hci.h"
+#include "btstack/bluetooth.h"
+#include "btstack/host.h"
 #include "btstack/host_state.h"
 #include "system/connection.h"
 #include "system/pacing.h"
@@ -44,7 +45,7 @@ _Static_assert(sizeof(ConnectionRequest) == 17 && offsetof(ConnectionRequest, ha
                    offsetof(ConnectionRequest, source) == 15,
                "L2CAP connection request");
 
-static const ConnectionRequest connection_request = {.type = HCI_ACL,
+static const ConnectionRequest connection_request = {.type = HCI_ACL_DATA_PACKET,
                                                      .handle = 0x32,
                                                      .flags = HCI_ACL_FIRST,
                                                      .acl_size = {12},

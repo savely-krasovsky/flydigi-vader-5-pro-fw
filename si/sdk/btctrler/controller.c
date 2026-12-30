@@ -97,7 +97,7 @@ void controller_start_layers(void)
 void controller_receive(int type, const uint8_t *packet, int size)
 {
     enum { COMMAND_LIMIT = 255 };
-    if (type == HCI_COMMAND) {
+    if (type == HCI_COMMAND_DATA_PACKET) {
         BR23_ASSERT(size < COMMAND_LIMIT);
         HciRequest *request = packet_alloc(hci_controller.commands, sizeof *request + size);
         if (request) {

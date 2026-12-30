@@ -45,7 +45,7 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet)
         acl[1] = (link->handle >> 8) | (LE_ACL_FIRST << LE_ACL_FLAGS_SHIFT);
     acl[2] = length;
     acl[3] = 0;
-    hci_transport->send_packet(HCI_ACL, acl, length + LE_ACL_HEADER);
+    hci_transport->send_packet(HCI_ACL_DATA_PACKET, acl, length + LE_ACL_HEADER);
 }
 
 void le_receive_data(LeLink *link, struct LeReceive *packet)

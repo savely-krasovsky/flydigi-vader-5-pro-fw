@@ -5,7 +5,7 @@
 #include "btctrler/hci_command.h"
 #include "btstack/channels.h"
 #include "btstack/commands.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "system/connection.h"
 #include "state/connection_policy.h"
 #include "state/flags.h"

@@ -1,5 +1,5 @@
 #include "task_state.h"
-#include "btstack/hci.h"
+#include "btstack/host.h"
 #include "app_charge.h"
 #include "driver/p33.h"
 #include "link/mode.h"

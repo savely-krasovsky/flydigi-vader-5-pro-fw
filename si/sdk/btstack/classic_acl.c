@@ -4,7 +4,7 @@
 #include "btstack/channels.h"
 #include "btstack/classic_session.h"
 #include "btstack/classic_templates.h"
-#include "btstack/hci.h"
+#include "btstack/bluetooth.h"
 #include "btstack/host.h"
 #include "btstack/sdp.h"
 #include "btstack/services.h"
@@ -63,7 +63,7 @@ static inline void search_empty(SearchReply *reply, SearchRequest origin, const 
 static inline void search_records(SearchReply *reply, SearchRequest origin, const uint8_t *handles,
                                   unsigned length)
 {
-    reply->type = HCI_ACL;
+    reply->type = HCI_ACL_DATA_PACKET;
     reply->flags = HCI_ACL_FIRST;
     reply->acl_size[0] = length + L2CAP_HEADER;
     reply->acl_size[1] = 0;
