@@ -63,20 +63,21 @@ class Contexts(Stacks):
                     f"Wrong {name} vector")
         return self.at_task()
 
-    def at_task(self):
+    def at_task(self, *, masked=False):
         c = self.cpu
         current, = self.read(RUNNING, "I")
         require(c.pc in self.entries and self.entries[c.pc] == current, "Wrong task PC")
         require(c.get_reg("sp") == self.tops[current], "Task stack not restored")
-        require(c.get_reg("ssp") == self.irq_stack_top and c.get_reg("icfg") == 0x300, "IRQ state")
+        icfg = 0x100 if masked else 0x300
+        require(c.get_reg("ssp") == self.irq_stack_top and c.get_reg("icfg") == icfg, "IRQ state")
         require(c.get_reg("swi_pending") == 0, "SWI still pending")
         return current
 
-    def resume_task(self, budget, allow_idle):
+    def resume_task(self, budget, allow_idle, *, masked=False):
         self.resume(self.cpu.pc, budget, self.entries, allow_idle=allow_idle)
         if allow_idle and self.cpu.status == IDLE:
             return None
-        return self.at_task()
+        return self.at_task(masked=masked)
 
     def tick(self, *, allow_idle=False):
         c = self.cpu
@@ -87,11 +88,11 @@ class Contexts(Stacks):
         require(c.status == OK and c.get_reg("irq_entries") == count + 1, "Tick not delivered")
         return self.resume_task(20000, allow_idle)
 
-    def invoke(self, name, *args, allow_idle=False):
+    def invoke(self, name, *args, allow_idle=False, masked=False):
         """Return to a task boundary, possibly in a different task."""
         c = self.cpu
         c.set_reg("rets", c.pc)
         for i, value in enumerate(args):
             c.set_reg(i, value)
         c.pc = self.symbols[name]
-        return self.resume_task(30000, allow_idle)
+        return self.resume_task(30000, allow_idle, masked=masked)

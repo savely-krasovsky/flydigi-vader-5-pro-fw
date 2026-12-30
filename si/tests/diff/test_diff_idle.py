@@ -2,12 +2,13 @@
 
 import itertools
 
-from addresses import at, size
+from addresses import at, field, size
 from context import ELAPSED, JIFFIES, RATE, TASK_ENTRY, TIMER, Contexts
 from idle import IDLE_HANDLE, NAME, Startup
-from kernel import (DEADLINE, MASK, PENDING_READY, READY, SCHEDULER, SCHEDULER_WINDOWS,
-                    SUSPENDED, TICKS, YIELD, seed_scheduler)
+from kernel import (DEADLINE, DELAYS, MASK, MAX, PENDING_READY, QUEUE, READY, SCHEDULER,
+                    SCHEDULER_WINDOWS, STORAGE, SUSPENDED, TICKS, YIELD, members, seed_scheduler)
 from machine import require
+from test_diff_kernel import KernelPair
 from test_diff_memory import MemoryPair
 
 SLEEP = at("sleep_cycles")
@@ -63,6 +64,50 @@ def test_idle(elf, app):
         if signed < 0:
             period = -period
         require(pair.factory.regs[TIMER + 8] == (period - 1) & 0xFFFFFFFF, "Signed tick period")
+    return pair.results()
+
+
+def test_late_wake(elf, app):
+    # An empty queue sets a real deadline. Sleep runs through it by one tick.
+    target = STORAGE + 4
+    receivers = QUEUE + field("Queue.receivers")
+    windows = (*SCHEDULER_WINDOWS, (ELAPSED, 4), (JIFFIES, 4), (SLEEP, 9),
+               (QUEUE, size("Queue")), (STORAGE, 8))
+    pair = KernelPair(elf, app, windows, Contexts)
+    for device in pair.both:
+        device.prepare((0, 7), (5, 10))
+        device.call("xQueueGenericCreateStatic", 1, 4, STORAGE, QUEUE, 0)
+        device.write(target, "I", 0xFEEDBEEF)
+        device.write(TICKS, "I", 10)
+        device.start()
+    idle, reader = pair.factory.tasks
+    for task in pair.factory.tasks:
+        pair.follow_task(task)
+
+    def run(name, *args, masked=False):
+        for device in pair.both:
+            require(device.invoke(name, *args, masked=masked) == idle, f"{name}: early wake")
+        pair.check(name)
+
+    run("xQueueGenericReceive", QUEUE, target, 3, 0)
+    require(pair.factory.read(DEADLINE, "I") == (13,), "Queue deadline")
+    run("vTaskSuspendAll", masked=True)
+    run("tick_pause", 0, 30000, masked=True)
+    run("tick_resume", 0, 40000, masked=True)
+    run("xTaskResumeAll")
+
+    # Stepping the clock does not remove the waiter. The first timer IRQ does.
+    for device in pair.both:
+        require(device.read(TICKS, "I") == (14,), "Late wake")
+        require(list(members(device, DELAYS)) == list(members(device, receivers)) == [reader],
+                "Waiter released before the first tick")
+        require(device.tick() == reader and device.cpu.r[0] == 0, "Reader timeout")
+        require(device.read(TICKS, "I") == (15,) and device.read(DEADLINE, "I") == (MAX,),
+                "Tick after wake")
+        require(not list(members(device, DELAYS)) and not list(members(device, receivers)),
+                "Dangling queue waiter")
+        require(device.read(target, "I") == (0xFEEDBEEF,), "Read from empty queue")
+    pair.check("timed out reader")
     return pair.results()
 
 
