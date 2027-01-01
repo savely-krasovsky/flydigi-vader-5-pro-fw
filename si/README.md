@@ -4,7 +4,7 @@ SI is the JieLi AC695X (BR23) that Main calls the display board. This is
 a reconstruction of firmware 3.6.0.5. Flydigi's exact SDK revision is unknown.
 
 The image runs on a controller with Main, the radio chip and the receiver
-of this repository or of the factory. It is not in the releases, see
+of this repository or of the factory. A release has it as `F5-SI.bin`, see
 [Flashing](#flashing).
 
 ## Build
@@ -30,11 +30,12 @@ container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chi
 
 **Flashing is at your own risk.** The
 [flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher/blob/master/docs/si.md#custom-si-images)
-writes `si.bin` inside the factory container below: the boot code and every
-other file of the chip stay the factory's. Its guide names what else you need.
+writes `F5-SI.bin` of a release, or `out/si/si.bin` of a build, inside the
+factory container above: the boot code and every other file of the chip stay
+the factory's. Its guide names what else you need.
 
 ```sh
-flydigi-vader-5-pro-flasher pack-si --custom --template si_chip_V3605.ufw out/si/si.bin si-custom.ufw
+flydigi-vader-5-pro-flasher pack-si --custom --template si_chip_V3605.ufw F5-SI.bin si-custom.ufw
 flydigi-vader-5-pro-flasher enter-si-loader
 flydigi-vader-5-pro-flasher flash-si-open --custom si_chip_V3605.ufw USB_PORT br23loader.bin si-custom.ufw si-before.bin
 flydigi-vader-5-pro-flasher reset-si-open-loader USB_PORT

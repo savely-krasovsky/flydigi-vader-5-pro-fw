@@ -88,7 +88,7 @@ help:
 	@echo "  make venv              Install the test packages and clang-format into work/venv"
 	@echo "Build"
 	@echo "  make -j4               Build the images into $(OUT): main, controller, dongle and si"
-	@echo "  make -j4 dist          Build the three released images and collect them in $(OUT)/dist"
+	@echo "  make -j4 dist          Build the released images and collect them in $(OUT)/dist"
 	@echo "  make inspect TARGET=dongle  Write disassembly and symbols of a Telink image"
 	@echo "  make clean             Remove the build products of all images"
 	@echo "Test"
@@ -218,15 +218,17 @@ compile-commands:
 	$(if $(filter si,$(EVERY)),+$(SI_MAKE) compile-commands)
 
 # The files of a GitHub release. The names carry no version, so that a link to
-# the latest release keeps working. The SI is not among them: its image has no
-# update container and has never run on a controller.
+# the latest release keeps working. F5-SI.bin is the application alone, which
+# the flasher packs into the factory container. Windows does not build it.
 DIST := $(OUT)/dist
-dist: build-main $(addprefix build-,$(TELINK))
+DIST_SI := $(filter si,$(EVERY))
+dist: build-main $(addprefix build-,$(TELINK) $(DIST_SI))
 	rm -rf "$(DIST)"
 	mkdir -p "$(DIST)"
 	cp "$(OUT)/main/main.bin" "$(DIST)/F5-Main.bin"
 	cp "$(OUT)/controller/F5-RF-dev.bin" "$(DIST)/F5-RF.bin"
 	cp "$(OUT)/dongle/F5-Dongle-dev.bin" "$(DIST)/F5-Dongle.bin"
+	$(if $(DIST_SI),cp "$(OUT)/si/si.bin" "$(DIST)/F5-SI.bin")
 	cp LICENSE NOTICE "$(DIST)"
 	cd "$(DIST)" && sha256sum *.bin > SHA256SUMS
 

@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v1.0.0 publishes the three images. A tag with a hyphen,
+# Pushing a tag such as v1.0.0 publishes the images. A tag with a hyphen,
 # such as v1.1.0-rc.1, becomes a pre-release, which "latest" links skip.
 on:
   push:
