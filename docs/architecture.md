@@ -7,7 +7,7 @@ profile and drives the motors. The two Telink B80 chips carry its reports
 to the PC. Main also talks over SPI to a JieLi BR23 companion. Main calls
 it the display board and the updater calls it SI. The
 [SI tests](testing.md#the-si-companion) compare it with the factory application
-in an emulator. The rebuilt image has not run on a controller.
+in an emulator, and the rebuilt image runs on a controller.
 
 ```mermaid
 flowchart LR

@@ -3,8 +3,9 @@
 SI is the JieLi AC695X (BR23) that Main calls the display board. This is
 a reconstruction of firmware 3.6.0.5. Flydigi's exact SDK revision is unknown.
 
-**Do not flash `si.bin`.** It is a raw application for the emulator. We have
-no update container or tested recovery procedure for this chip.
+The image runs on a controller with Main, the radio chip and the receiver
+of this repository or of the factory. It is not in the releases, see
+[Flashing](#flashing).
 
 ## Build
 
@@ -24,6 +25,29 @@ the factory application [rebuilt byte for byte](tools/reference.sh) from
 `si-reconstruction-v1` using AC63 0.4.0. The original
 container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chip_V3605.ufw`
 (SHA-256 `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53`).
+
+## Flashing
+
+**Flashing is at your own risk.** The
+[flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher/blob/master/docs/si.md#custom-si-images)
+writes `si.bin` inside the factory container below: the boot code and every
+other file of the chip stay the factory's. Its guide names what else you need.
+
+```sh
+flydigi-vader-5-pro-flasher pack-si --custom --template si_chip_V3605.ufw out/si/si.bin si-custom.ufw
+flydigi-vader-5-pro-flasher enter-si-loader
+flydigi-vader-5-pro-flasher flash-si-open --custom si_chip_V3605.ufw USB_PORT br23loader.bin si-custom.ufw si-before.bin
+flydigi-vader-5-pro-flasher reset-si-open-loader USB_PORT
+```
+
+The image reports version 3.6.0.5 like the factory one. `flash-si-open`
+without `--custom` and with the factory container goes back to it. The
+running application lets the flasher into the loader, so an image that does
+not start cannot be replaced this way. If the light strip blinks yellow after
+the last command, move the switch to another position and back.
+
+The [hardware checklist](../docs/hardware-checklist.md#si) has what to try
+afterwards.
 
 ## Layers
 

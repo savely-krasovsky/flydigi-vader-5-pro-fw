@@ -99,7 +99,13 @@ using [field mappings](../si/tests/factory_state.py). Try `T=arm_switch` for one
 
 The [SPI tests](../si/tests/scenario/test_spi_sampling.py) compare replies
 when inputs change just before or after each image samples them. Main
-waits a fixed time for the reply. Checking that deadline requires hardware.
+waits a fixed time for the reply, and SI builds it in the interrupt of chip
+select. [The bus comparison](../si/tests/diff/test_diff_bus.py) counts the
+instructions up to the start of the transfer and allows a twentieth more than
+the factory image takes. A task switch keeps that interrupt waiting, so
+[the layout test](../si/tests/test_layout.py) requires all of its functions in
+RAM. The emulator counts instructions and not time: on a controller, read
+[Main's count of failed exchanges](hardware-checklist.md#si).
 Also test [colour uploads](../si/tests/diff/test_diff_lighting.py) during
 animation. The SPI1 interrupt can overwrite a pending SPI2 frame. The emulator
 samples the DMA buffer at launch, so it cannot show which LEDs see the change.
