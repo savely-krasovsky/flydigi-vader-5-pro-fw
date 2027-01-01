@@ -17,6 +17,10 @@ CALLS_FLASH = {
     "mmu_extend", "vmalloc_", "mmu_trim", "vfree_", "nor_enter", "vQueueDelete",
     "vTaskStartScheduler", "shutdown_power_off", "stack_switch", "xTaskCreate",
     "os_current_task", "prvIdleTask", "prvDeleteTCB",
+    # The heap of Soundbox shares the section of its page allocator, which a
+    # task switch needs in RAM. Tasks call the heap while flash fetches, and
+    # pfree leaves RAM only to reset after it was given a page it never had.
+    "malloc", "zalloc", "free", "sbrk", "memory_init", "pfree",
 }
 
 
@@ -253,6 +257,12 @@ def test_ram_code_stays_in_ram(elf):
                "P33_CON_SET", "p33_soft_reset", "local_irq_disable", "local_irq_enable",
                "vApplicationIdleHook", "watchdog_clear"}
         assert pmu | helpers <= ram
+        # A task switch runs with interrupts disabled, and Main waits a fixed
+        # time for the report of the chip-select interrupt behind it.
+        switch = {"context_irq", "stack_switch", "mmu_move", "mmu_extend", "mmu_trim",
+                  "pmalloc", "pfree", "pmalloc_get_unused_pages", "ucPortCountLeadingZeros",
+                  "scheduler_switched"}
+        assert switch <= ram, switch - ram
         callers = set()
         for record in elf.get_section_by_name(".rela.ram_code").iter_relocations():
             pc = record["r_offset"]
@@ -265,7 +275,7 @@ def test_ram_code_stays_in_ram(elf):
             if kind == LONG_JUMP_23M2:
                 callers |= owners
     assert callers
-    assert not callers - CALLS_FLASH
+    assert not callers - CALLS_FLASH, callers - CALLS_FLASH
 
 
 def test_split_state_stops_at_its_own_bounds(si):

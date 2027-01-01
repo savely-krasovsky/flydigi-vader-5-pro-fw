@@ -4,7 +4,8 @@
 #include "kernel/scheduler.h"
 #include "kernel/tick.h"
 
-uint32_t ucPortCountLeadingZeros(uint32_t value)
+/* The page allocator calls this during a task switch. */
+KERNEL_RAM(core) uint32_t ucPortCountLeadingZeros(uint32_t value)
 {
     return __builtin_pi32v2_clz(value);
 }
@@ -20,7 +21,7 @@ KERNEL_RAM(core) void vPortYield(void)
 }
 
 /* Publish the incoming task before acknowledging the software IRQ. */
-void scheduler_switched(void)
+KERNEL_RAM(core) void scheduler_switched(void)
 {
     CurrentTCB[0] = highCurrentTCB[0];
     SOFT_CLEAR_PENDING = 1;

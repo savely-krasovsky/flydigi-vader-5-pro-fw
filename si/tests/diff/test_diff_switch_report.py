@@ -397,13 +397,15 @@ def requests(elf, app, *, integrated):
 
     def refill(cpu):
         core = cpu.cpu
-        if core.pc == cpu.symbols["malloc"] and core.r[0] == 100:
+        # Code in flash reaches a function in RAM through the alias of RAM.
+        entry = core.pc & 0x1FFFFFF
+        if entry == cpu.symbols["malloc"] and core.r[0] == 100:
             cpu.after_malloc = core.get_reg("rets")
         elif core.pc == cpu.after_malloc:
             cpu.request = core.r[0]
             require(cpu.physical(cpu.request) == request_page+4, "MCU request page")
             require(cpu.read(cpu.request, "B") != (0x5a,), "First byte not yet copied")
-        elif cpu.request and core.pc == cpu.symbols["free"]:
+        elif cpu.request and entry == cpu.symbols["free"]:
             require(core.r[0] == cpu.request, "Release the request")
             require(cpu.load(cpu.request, 65) == replaced, "Retain first byte and mailbox length")
             return True
