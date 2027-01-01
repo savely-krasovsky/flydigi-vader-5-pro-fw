@@ -7,7 +7,7 @@ from collections import Counter
 from addresses import at, size
 from baseband import registers
 from board import BOARD, CONTROLLER, CONTROLLER_SIZE, RX, controller, packet
-from bus import (BUS_POINTERS, CLOCKS, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ,
+from bus import (BUS_POINTERS, CLOCKS, COUNT, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ,
                  REGISTERS, SPI, Bus)
 from dongle_start import run_stage
 from kernel import LOCK_DEPTH
@@ -140,6 +140,42 @@ def test_bus(elf, app):
     for retries in (0, 1, 3):
         check("bus readiness", lambda bus: None, retries=retries)
     return pair.results()
+
+
+def test_poll_time(elf, app):
+    # Main lowers chip select, waits a fixed time and clocks the report out.
+    # Until the chip-select interrupt has built the report and started the
+    # DMA, Main reads nothing valid. The factory image is the one measure of
+    # how long that may take: a build that needed an eighth more instructions
+    # lost five polls in eighteen thousand on a controller. Allow a twentieth.
+    factory, rebuilt = Bus(app=app), Bus(elf=elf)
+    counts = Counter()
+    for bus in (factory, rebuilt):
+        bus.start()
+    for pins in (0xFFFF, 0, 0x5555, 0xAAAA, 0x0FF0):
+        spent = []
+        for bus in (factory, rebuilt):
+            started = []
+            inner = bus.mmio
+
+            def mmio(address, width, write, value, bus=bus, inner=inner, started=started):
+                if write and address == COUNT:
+                    started.append(bus.cpu.steps)
+                return inner(address, width, write, value)
+
+            bus.cpu.set_mmio(mmio)
+            bus.pins = [pins] * 3
+            before = bus.cpu.steps
+            reply = bus.transaction()
+            bus.cpu.set_mmio(inner)
+            require(len(started) == 1, "One transfer for a poll")
+            spent.append((started[0] - before, reply))
+        (limit, expected), (taken, reply) = spent
+        require(reply == expected, f"Report for pins {pins:#x}")
+        require(20 * taken <= 21 * limit,
+                f"Poll with pins {pins:#x} starts after {taken} instructions, factory {limit}")
+        counts["poll time"] += 1
+    return counts, factory.coverage()
 
 
 def test_drivers(elf, app):

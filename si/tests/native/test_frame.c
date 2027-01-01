@@ -33,27 +33,43 @@ static void check_header(void)
     frame_init(NULL, DISPLAY);
 }
 
+/* The sum that Main checks: everything between the sync bytes and itself. */
+static uint8_t whole_sum(const Frame *frame)
+{
+    const uint8_t *bytes = (const uint8_t *)frame;
+    uint8_t sum = 0;
+    for (unsigned i = 2; i < FRAME_SIZE - 1; ++i)
+        sum += bytes[i];
+    return sum;
+}
+
 static void check_send(void)
 {
     Frame frame;
     frame_init(&frame, EXCHANGE);
-    memset((uint8_t *)&frame + 4, 0xf0, FRAME_SIZE - 5);
 
     started = false;
-    assert(frame_send(NULL) == FRAME_UNAVAILABLE);
-    assert(frame_send(&frame) == FRAME_UNAVAILABLE);
+    assert(frame_send(NULL, 0) == FRAME_UNAVAILABLE);
+    assert(frame_send(&frame, 0) == FRAME_UNAVAILABLE);
 
-    /* The bus takes frames once its driver has started. */
+    /* The bus takes frames once its driver has started. Whatever part of the
+     * payload is written, the staged frame carries the sum of all of it. */
     started = true;
-    assert(frame_send(&frame) == FRAME_OK);
-    assert(!memcmp(bus_staged(), &frame, sizeof frame));
+    for (unsigned used = 0; used <= sizeof frame.payload; ++used) {
+        frame_init(&frame, EXCHANGE);
+        memset(frame.payload, 0xa7, used);
+        memset(bus_staged(), 0, sizeof(Frame));
+        assert(frame_send(&frame, used) == FRAME_OK);
+        assert(!memcmp(bus_staged(), &frame, sizeof frame));
+        assert(bus_staged()->checksum == whole_sum(&frame));
+        assert(frame_checksum((const uint8_t *)&frame + 2) == frame.checksum);
+    }
 
-    /* The sum covers everything between the sync bytes and itself. */
-    const uint8_t *bytes = (const uint8_t *)bus_staged();
-    uint8_t sum = 0;
-    for (unsigned i = 2; i < FRAME_SIZE - 1; ++i)
-        sum += bytes[i];
-    assert(bytes[FRAME_SIZE - 1] == sum);
+    /* A length past the payload is the whole payload. */
+    frame_init(&frame, EXCHANGE);
+    memset(frame.payload, 0x5c, sizeof frame.payload);
+    assert(frame_send(&frame, 2 * FRAME_SIZE) == FRAME_OK);
+    assert(bus_staged()->checksum == whole_sum(&frame));
     assert(frame_checksum(NULL) == 0);
 }
 

@@ -13,7 +13,7 @@ void command_ack(Command command, uint8_t value)
     Frame reply;
     frame_init(&reply, command);
     reply.result = value;
-    frame_send(&reply);
+    frame_send(&reply, sizeof reply.result);
 }
 
 /* Use the command selected at dispatch. SI reloads the chunk index

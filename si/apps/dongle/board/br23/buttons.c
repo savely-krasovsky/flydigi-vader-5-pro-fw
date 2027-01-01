@@ -5,41 +5,45 @@
 
 enum { WAKE_PIN = 1u << 15 };
 
-/* The keys are sampled in the order of the report. The two trigger switches
- * are on the RTC port, which has no address on the bus. */
+/* The keys in the order of the report: a pin of a port, or for the two
+ * trigger switches a channel of the RTC port, which has no address on the
+ * bus. */
+#define BUTTON_PINS(PORT, TRIGGER)                                                                 \
+    PORT(UP, JL_PORTA, 3)                                                                          \
+    PORT(RIGHT, JL_PORTA, 1)                                                                       \
+    PORT(DOWN, JL_PORTA, 5)                                                                        \
+    PORT(LEFT, JL_PORTA, 6)                                                                        \
+    PORT(A, JL_PORTB, 11)                                                                          \
+    PORT(B, JL_PORTB, 6)                                                                           \
+    PORT(SELECT_BUTTON, JL_PORTB, 2)                                                               \
+    PORT(X, JL_PORTB, 7)                                                                           \
+    PORT(Y, JL_PORTB, 9)                                                                           \
+    PORT(START, JL_PORTB, 1)                                                                       \
+    PORT(LB, JL_PORTB, 3)                                                                          \
+    PORT(RB, JL_PORTB, 5)                                                                          \
+    TRIGGER(LT, 1)                                                                                 \
+    TRIGGER(RT, 0)                                                                                 \
+    PORT(LS, JL_PORTC, 0)                                                                          \
+    PORT(RS, JL_PORTC, 7)                                                                          \
+    PORT(C, JL_PORTA, 12)                                                                          \
+    PORT(Z, JL_PORTB, 4)                                                                           \
+    PORT(M1, JL_PORTA, 13)                                                                         \
+    PORT(M2, JL_PORTA, 0)                                                                          \
+    PORT(M3, JL_PORTA, 7)                                                                          \
+    PORT(M4, JL_PORTC, 6)                                                                          \
+    PORT(M5, JL_PORTC, 1)                                                                          \
+    PORT(M6, JL_PORTB, 8)                                                                          \
+    PORT(MENU, JL_PORTA, 4)                                                                        \
+    PORT(MODE, JL_PORTA, 2)
+
 typedef struct {
     JL_PORT_FLASH_TypeDef *port;
     unsigned bit;
 } ButtonPin;
 
-static const ButtonPin pins[] = {
-    [UP] = {JL_PORTA, 3},
-    [RIGHT] = {JL_PORTA, 1},
-    [DOWN] = {JL_PORTA, 5},
-    [LEFT] = {JL_PORTA, 6},
-    [A] = {JL_PORTB, 11},
-    [B] = {JL_PORTB, 6},
-    [SELECT_BUTTON] = {JL_PORTB, 2},
-    [X] = {JL_PORTB, 7},
-    [Y] = {JL_PORTB, 9},
-    [START] = {JL_PORTB, 1},
-    [LB] = {JL_PORTB, 3},
-    [RB] = {JL_PORTB, 5},
-    [LT] = {NULL, 1},
-    [RT] = {NULL, 0},
-    [LS] = {JL_PORTC, 0},
-    [RS] = {JL_PORTC, 7},
-    [C] = {JL_PORTA, 12},
-    [Z] = {JL_PORTB, 4},
-    [M1] = {JL_PORTA, 13},
-    [M2] = {JL_PORTA, 0},
-    [M3] = {JL_PORTA, 7},
-    [M4] = {JL_PORTC, 6},
-    [M5] = {JL_PORTC, 1},
-    [M6] = {JL_PORTB, 8},
-    [MENU] = {JL_PORTA, 4},
-    [MODE] = {JL_PORTA, 2},
-};
+#define PIN_OF_PORT(key, bank, pin)  [key] = {bank, pin},
+#define PIN_OF_TRIGGER(key, channel) [key] = {NULL, channel},
+static const ButtonPin pins[] = {BUTTON_PINS(PIN_OF_PORT, PIN_OF_TRIGGER)};
 
 /* Each contact needs fresh reads of the registers shared with the other
  * keys and the display. */
@@ -159,12 +163,20 @@ static inline uint8_t buttons_power(void)
     return buttons_power_active(POWER_SECOND) ? 2 : 0;
 }
 
-/* Each key samples the live pin. Re-reading a port is intentional. */
+/* Each key samples the live pin. Re-reading a port is intentional. The
+ * samples are written out one after another, without a loop or a call: the
+ * chip-select interrupt builds the report from them, and Main starts to
+ * clock it out a fixed time after chip select. */
+#define SAMPLE_PORT(key, bank, pin)                                                                \
+    if (!((bank)->IN & (1u << (pin))))                                                             \
+        buttons |= 1u << (key);
+#define SAMPLE_TRIGGER(key, channel)                                                               \
+    if (!rtc_port_pr_read(channel))                                                                \
+        buttons |= 1u << (key);
+
 ButtonSample buttons_read(void)
 {
     uint32_t buttons = 0;
-    for (Button key = UP; key <= MODE; key++)
-        if (buttons_pressed(key))
-            buttons |= 1u << key;
+    BUTTON_PINS(SAMPLE_PORT, SAMPLE_TRIGGER)
     return (ButtonSample){.mask = buttons, .power = buttons_power()};
 }

@@ -49,7 +49,7 @@ FrameResult exchange_report(void)
     report->status = 0;
     report->left = motors.left;
     report->right = motors.right;
-    return frame_send(&reply);
+    return frame_send(&reply, sizeof reply.report);
 }
 
 void exchange_receive(const uint8_t sample[sizeof(MainSample)])

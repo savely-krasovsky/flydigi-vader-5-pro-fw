@@ -31,7 +31,7 @@ void identity_receive(const Frame *frame)
     reply.identity.version[0] = SI_VERSION & 0xff;
     reply.identity.version[1] = SI_VERSION >> 8;
     reply.identity.ready = 0;
-    frame_send(&reply);
+    frame_send(&reply, sizeof reply.identity);
 }
 
 const uint8_t *main_serial(void)
