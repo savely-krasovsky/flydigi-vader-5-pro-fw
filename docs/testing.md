@@ -6,14 +6,14 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 
 | Command | Checks |
 | --- | --- |
-| `make -j4 check` | All three images, and the link between the two Telink ones |
-| `make check TARGET=main` | One image: `main`, `controller` or `dongle` |
+| `make -j4 check` | All four images, and the link between the two Telink ones |
+| `make check TARGET=main` | One image: `main`, `controller`, `dongle` or `si` |
 | `make check TARGET=dongle T=update K=reply` | One test file of an image, and its tests by name |
-| `make -j16 diff` | The main MCU [against the factory image](#against-the-factory-image) |
-| `make lint` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
+| `make -j16 diff` | [Main](#against-the-factory-image) and [SI](#the-si-companion) against their factory images |
+| `make -j4 lint` | clang-tidy, [Main](../main/README.md#layers) and [SI](../si/README.md#layers) layer checks, GCC's analyzer for Main |
 | `make format-check` | Formatting |
 
-`TARGET` narrows `build`, `verify`, `check` and `lint` to one image.
+`TARGET` narrows `build`, `verify`, `check`, `lint` and `diff` to one image.
 
 GitHub Actions runs all of these for every pull request.
 
@@ -77,6 +77,53 @@ make functions OLD_ELF=/path/to/before/main.elf
 It lists the functions whose instructions differ, with addresses left out, and those
 that were renamed, removed or added. It says nothing about behaviour: a function may
 change and still do the same, which is what the tests are for.
+
+## The SI companion
+
+`make verify TARGET=si` keeps `cfg_tool.bin` at its factory offset and
+[boots twice](../si/tests/nor_boot.py) on an emulated NOR chip. Only the VM and
+BTIF sectors may change on first boot. A restart must issue no writes or erases.
+The emulator supplies the bootloader handoff.
+
+On Linux, `make check TARGET=si` boots the image from reset in
+[the patched PI32v2 emulator](../si/tools/emulator.py) and connects Main in
+Unicorn at the SPI and GPIO registers. It also runs native tests and boots
+[a second application](../si/tests/link/minimal/) with the gamepad sources
+absent. Use `T=minimal` to run just that boot.
+
+`make diff TARGET=si` builds the reference from `si-reconstruction-v1` and
+caches it in `work/` across changes of `OUT`. The tests compare packets,
+register accesses, interrupt locks and selected RAM across both images
+using [field mappings](../si/tests/factory_state.py). Try `T=arm_switch` for one
+[end-to-end comparison](../si/tests/scenario/test_arm_switch.py).
+
+The [SPI tests](../si/tests/scenario/test_spi_sampling.py) compare replies
+when inputs change just before or after each image samples them. Main
+waits a fixed time for the reply, and SI builds it in the interrupt of chip
+select. [The bus comparison](../si/tests/diff/test_diff_bus.py) counts the
+instructions up to the start of the transfer and allows a twentieth more than
+the factory image takes. A task switch keeps that interrupt waiting, so
+[the layout test](../si/tests/test_layout.py) requires all of its functions in
+RAM. The emulator counts instructions and not time: on a controller, read
+[Main's count of failed exchanges](hardware-checklist.md#si).
+Also test [colour uploads](../si/tests/diff/test_diff_lighting.py) during
+animation. The SPI1 interrupt can overwrite a pending SPI2 frame. The emulator
+samples the DMA buffer at launch, so it cannot show which LEDs see the change.
+
+Known differences include an extra lock so Main reads both motor levels
+together, separate storage for USB callback slot 5 and the flash reference count,
+and [Invalid Offset](../si/tests/test_bluetooth.py) for reads past the end of
+the LE report map. Without a stored peer list, both images can mistake old
+stack contents for addresses. Unused Flashplay contacts can also carry stale bytes.
+
+Only a full `diff` writes `out/si/execution.json`. It counts factory instruction
+bytes reached, including conditional instructions that may have no effect.
+[The report](../si/tests/diff/execution.py) lists [reviewed gaps](../si/tests/execution_limits.py)
+and code reached only by supplying a queue for the missing TWS peer.
+`make lines` measures scenario coverage of the rebuilt sources. Use
+`make lines D=soundbox/cpu/br23` to list missed lines in the patched drivers.
+Run [`make mutations`](../si/tools/mutations.py) alone in its checkout
+because it temporarily edits the sources.
 
 ## What the tests do not cover
 

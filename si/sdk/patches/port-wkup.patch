@@ -1,0 +1,97 @@
+--- a/cpu/br23/port_wkup.c
++++ b/cpu/br23/port_wkup.c
+@@ -1,13 +1,18 @@
+-#include "typedef.h"
++#include "base/jieli.h"
+ #include "irq.h"
+-#include "asm/gpio.h"
++#include "driver/gpio.h"
++#include "driver/port_wkup.h"
+
+ /**
+  * 注意：JL_WAKEUP 区别于PMU管理的唤醒。可理解为一个独立的模块使用。但在低功耗的情况下，中断无效。
+  */
+
+-static void (*port_wkup_irq_cbfun)(void) = NULL;
+-static u32 user_port = -1;;
++static struct {
++    void (*callback)(void);
++    volatile u8 armed;
++    u8 both_edges;
++} port_wkup;
++static u32 user_port = -1;
+ /**
+  * @brief 引脚中断函数
+  */
+@@ -16,22 +21,36 @@
+ {
+     if (JL_WAKEUP->CON3 & BIT(0)) {
+         JL_WAKEUP->CON2 |= BIT(0);
+-        if (port_wkup_irq_cbfun) {
+-            port_wkup_irq_cbfun();
++        if (port_wkup.callback) {
++            port_wkup.callback();
++        }
++        u32 port = user_port;
++        if (port_wkup.armed && port_wkup.both_edges) {
++            JL_WAKEUP->CON2 |= BIT(0);
++            if (JL_WAKEUP->CON1 & BIT(0)) {
++                JL_WAKEUP->CON1 &= ~BIT(0);
++                gpio_set_pull_up(port, 0);
++                gpio_set_pull_down(port, 1);
++            } else {
++                JL_WAKEUP->CON1 |= BIT(0);
++                gpio_set_pull_up(port, 1);
++                gpio_set_pull_down(port, 0);
++            }
+         }
+     }
+ }
+ /**
+  * @brief 引脚中断初始化
+  * @param port 任意引脚的引脚号：IO_PORTA_00......
+- * @param trigger_edge 触发边沿。 0：上升沿触发。 1；下降沿触发
++ * @param trigger_edge 触发边沿。 0：上升沿触发。 1；下降沿触发。 2：双边沿触发，先下降沿
+  * @param cbfun 相应的中断回调函数
+  */
+ void port_wkup_interrupt_init(u32 port, u8 trigger_edge, void (*cbfun)(void))
+ {
++    port_wkup.armed = 0;
+     JL_WAKEUP->CON0 &= ~BIT(0);
+     gpio_set_die(port, 1);
+-    gpio_set_direction(port, 1);
++    gpio_input(port);
+     if (trigger_edge == 0) {
+         JL_WAKEUP->CON1 &= ~BIT(0);
+         gpio_set_pull_up(port, 0);
+@@ -42,14 +61,16 @@
+         gpio_set_pull_down(port, 0);
+     }
+     user_port = port;
++    port_wkup.both_edges = trigger_edge == PORT_WKUP_BOTH;
+     if (cbfun) {
+-        port_wkup_irq_cbfun = cbfun;
++        port_wkup.callback = cbfun;
+     }
+     request_irq(IRQ_PORT_IDX, 3, port_wkup_irq_fun, 0); //注册中断函数
+     JL_IOMAP->CON2 &= ~(0b111111 << 0);                 //使用inputchannel 0
+     JL_IOMAP->CON2 |= (port << 0);
+     JL_WAKEUP->CON2 |= BIT(0);                          //清一次pnd
+     JL_WAKEUP->CON0 |= BIT(0);                          //引脚中断使能
++    port_wkup.armed = 1;
+ }
+
+ /**
+@@ -58,10 +79,11 @@
+  */
+ void port_wkup_interrupt_close(u32 port)
+ {
++    port_wkup.armed = 0;
+     JL_WAKEUP->CON0 &= ~BIT(0);
+     if (port == user_port) {
+         gpio_set_die(port, 0);
+-        gpio_set_direction(port, 1);
++        gpio_input(port);
+         gpio_set_pull_up(port, 0);
+         gpio_set_pull_down(port, 0);
+     }

@@ -1,0 +1,168 @@
+#include "kernel/mmu.h"
+#include "base/state.h"
+#include "driver/br23.h"
+#include "kernel/context.h"
+#include "kernel/fault.h"
+#include "kernel/stack.h"
+#include <string.h>
+
+enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };
+
+/* The Soundbox physical allocator manages both BR23 RAM banks. */
+uint32_t pmalloc_get_unused_pages(void);
+uint16_t pmalloc(void);
+void pfree(uint16_t page);
+
+/* The compiler writes a packed tag by bytes, the page before the valid bit.
+ * The context switch writes a whole tag at once. */
+typedef struct __attribute__((packed)) {
+    uint16_t page : 13;
+    uint16_t valid : 1;
+    uint16_t reserved : 2;
+} PageTag;
+
+_Static_assert(sizeof(PageTag) == sizeof(uint16_t) && _Alignof(PageTag) == 1, "BR23 page tag");
+
+static bool mmu_enabled;
+
+MODULE_STATE PageTag *page_table;
+static uintptr_t page_limit;
+
+/* Startup installs one virtual window. Until then page numbers are physical. */
+#define PAGE_INDEX(address) (((uintptr_t)(address) - (mmu_enabled ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
+
+static KERNEL_RAM(mmu) unsigned page_count(unsigned bytes)
+{
+    return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
+}
+
+void vmm_init_(uint8_t *table, unsigned bytes)
+{
+    /* SI enables translation before installing and clearing the table. */
+    JL_MMU->CON |= MMU_ENABLE;
+    JL_MMU->TLB1_BEG = (uintptr_t)table;
+    JL_MMU->TLB1_END = (uintptr_t)table + bytes - 1;
+    JL_MMU->CON |= TABLE_WRITE;
+    memset(table, 0, bytes);
+    JL_MMU->CON &= ~TABLE_WRITE;
+    page_table = (PageTag *)table;
+    mmu_enabled = true;
+    page_limit = VIRTUAL_BASE + bytes / sizeof(PageTag) * PAGE_SIZE;
+}
+
+void *vmem_start(void)
+{
+    return (void *)((mmu_enabled ? VIRTUAL_BASE : 0u) + STACK_PAGES * PAGE_SIZE);
+}
+
+void *vmem_end(void)
+{
+    return (void *)page_limit;
+}
+
+#pragma code_seg(".ram_code.os.mmu")
+
+void *vmalloc_(void *base, unsigned size)
+{
+    unsigned count = page_count(size);
+    if (!count)
+        return (void *)MAP_FAILED;
+    unsigned free_pages = pmalloc_get_unused_pages();
+    if (free_pages < count) {
+        page_map_fault();
+        return (void *)MAP_FAILED;
+    }
+    unsigned index = PAGE_INDEX(base);
+    for (unsigned i = 0; i < count; i++) {
+        if (page_table[index].valid)
+            page_map_fault();
+        JL_MMU->CON |= TABLE_WRITE;
+        uint16_t page = pmalloc();
+        PageTag *tag = &page_table[index];
+        tag->page = page;
+        tag->valid = 1;
+        index++;
+        JL_MMU->CON &= ~TABLE_WRITE;
+    }
+    return base;
+}
+
+void vfree_(void *base, unsigned size)
+{
+    unsigned index = PAGE_INDEX(base);
+    for (unsigned i = 0; i < page_count(size); i++, index++) {
+        if (!page_table[index].valid)
+            continue;
+        pfree(page_table[index].page);
+        JL_MMU->CON |= TABLE_WRITE;
+        page_table[index].valid = 0;
+        JL_MMU->CON &= ~TABLE_WRITE;
+    }
+}
+
+uintptr_t mmu_extend(uintptr_t base, unsigned size)
+{
+    unsigned count = page_count(size);
+    unsigned index = PAGE_INDEX(base);
+    if (!count)
+        return MAP_FAILED;
+    unsigned free_pages = pmalloc_get_unused_pages();
+    if (free_pages < count) {
+        page_map_fault();
+        return MAP_FAILED;
+    }
+    JL_MMU->CON |= TABLE_WRITE;
+    uint16_t *entry = (uint16_t *)(page_table + index);
+    for (unsigned i = 0; i < count; i++) {
+        uint16_t page = pmalloc();
+        *entry++ = page | VALID;
+    }
+    JL_MMU->CON &= ~TABLE_WRITE;
+    return base;
+}
+
+void mmu_trim(uintptr_t base, unsigned size)
+{
+    unsigned index = PAGE_INDEX(base);
+    uint16_t *entry = (uint16_t *)(page_table + index);
+    JL_MMU->CON |= TABLE_WRITE;
+    /* The pages below a saved context have no gap. */
+    for (unsigned i = 0; i < page_count(size); i++) {
+        if (*entry & VALID) {
+            pfree(*entry & PAGE_MASK);
+            *entry++ = 0;
+        }
+    }
+    JL_MMU->CON &= ~TABLE_WRITE;
+}
+
+/* No interrupt comes inside REP, so none can see a page at both places. REP
+ * leaves the count that is still to do in its operand, also for zero pages. */
+/* NOLINTBEGIN(readability-non-const-parameter,bugprone-infinite-loop): the
+ * assembler code writes through both pointers and changes the count */
+static void move_tags(uint16_t *to, uint16_t *from, unsigned count)
+{
+    uint16_t tag;
+    do {
+        __asm__ volatile(
+            "rep %[count] {\n\t"
+            "%[tag] = h[%[from]++=0]\n\t"
+            "h[%[to]++=2] = %[tag]\n\t"
+            "h[%[from]++=2] = %[empty]\n\t"
+            "}"
+            : [count] "+&r"(count), [tag] "=&r"(tag), [from] "+&r"(from), [to] "+&r"(to)
+            : [empty] "r"(0)
+            : "memory");
+    } while (count);
+}
+/* NOLINTEND(readability-non-const-parameter,bugprone-infinite-loop) */
+
+/* Transfer ownership of physical pages without copying stack data. */
+void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)
+{
+    uint16_t *to = (uint16_t *)(page_table + PAGE_INDEX(destination));
+    uint16_t *from = (uint16_t *)(page_table + PAGE_INDEX(source));
+    JL_MMU->CON |= TABLE_WRITE;
+    move_tags(to, from, page_count(size));
+    JL_MMU->CON &= ~TABLE_WRITE;
+}

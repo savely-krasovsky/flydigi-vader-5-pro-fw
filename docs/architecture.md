@@ -2,14 +2,17 @@
 
 ## The devices
 
-The Vader 5 Pro has three processors, and this project builds the firmware of
-each. The main MCU, an MH2113 with a Cortex-M3 core, reads the sticks, buttons
-and sensors, applies the profile and drives the motors. The two Telink B80
-chips carry its reports to the PC.
+The main MCU, an MH2113 with a Cortex-M3 core, processes input, applies the
+profile and drives the motors. The two Telink B80 chips carry its reports
+to the PC. Main also talks over SPI to a JieLi BR23 companion. Main calls
+it the display board and the updater calls it SI. The
+[SI tests](testing.md#the-si-companion) compare it with the factory application
+in an emulator, and the rebuilt image runs on a controller.
 
 ```mermaid
 flowchart LR
     main[Main MCU<br>main/] <-->|UART, 1.5 Mbit/s| radio[Radio chip<br>controller/]
+    main <-->|SPI| si[SI companion<br>si/]
     radio <-->|2.4 GHz| receiver[USB receiver<br>dongle/]
     receiver <-->|USB| pc[PC]
     radio <-.->|USB, with the cable in| pc
@@ -24,6 +27,7 @@ USB endpoints.
 | Directory | Contents |
 | --- | --- |
 | `main/` | The main MCU, see [its README](../main/README.md) |
+| `si/` | The PI32v2 companion, see [its README](../si/README.md) |
 | `controller/` | The radio chip inside the controller |
 | `dongle/` | The USB receiver |
 | `common/` | Code of both Telink images: USB, the update, queues, channel hopping |
@@ -32,6 +36,40 @@ USB endpoints.
 `common/` is compiled once per image, with `F5_CONTROLLER` or `F5_DONGLE` defined, and
 reaches the image through the `app.h` of its directory. Frame, packet and report
 layouts are in [protocol.h](../telink/common/protocol.h).
+
+## SI
+
+[The board](../si/apps/dongle/board/br23/board_config.h) selects SPI routes,
+charge limits and clocks. The SDK tracks Bluetooth channels and packets in
+flight. The gamepad sets [retry timers and report intervals](../si/apps/dongle/state/)
+and [reserves 3 KiB for Classic TX and 12 KiB for RX](../si/apps/dongle/include/app_config.h).
+The monitor leaves both pools empty.
+
+Soundbox supplies the application dispatcher, buffer pools, RAM pages,
+task lookup and FreeRTOS queues. The [SI scheduler](../si/sdk/kernel/tasks.c)
+replaces one member of `system.a`. Soundbox 0.0.6 halts with interrupts masked
+on a late wake or a failed idle task allocation. SI
+[counts the full sleep interval](../si/tests/diff/test_diff_idle.py) and
+[waits if the idle task cannot start](../si/tests/diff/test_diff_startup.py).
+
+In the [board's flash layout](../si/flash.ld), the application starts at
+offset `0x30c0`. The [SDK linker](../si/sdk/linker/image.ld) places the
+reset vector at its mapped address, `0x1e000c0`. The next file, `cfg_tool.bin`,
+starts at `0x3841c`. This leaves 217,948 bytes including the copy for RAM.
+`make -C si check-development` allows another 2,164 bytes by assuming that
+file can move. It leaves the real file and its directory untouched.
+
+The CPU fetches instructions through the serial flash controller (SFC).
+The [NOR driver](../si/sdk/cpu/br23/nor_bus.c) masks interrupts and runs from
+RAM while SPI0 owns the flash pins. [The emulator tests](../si/tests/flash.py)
+catch instruction fetches from flash while the SFC is off.
+
+Link order sets the order of early initialization. The crystal settings
+must precede the event dispatcher and the SDFILE mount.
+[The layout tests](../si/tests/test_layout.py) check the linked tables.
+SI's [own `btstack.a` and `btctrler.a`](building.md#si-and-the-br23-sdk) need
+`--whole-archive` because some objects register TWS channels without
+exporting a symbol.
 
 ## Main
 

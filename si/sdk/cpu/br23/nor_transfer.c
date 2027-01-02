@@ -1,0 +1,199 @@
+#include "cpu/br23/nor_transfer.h"
+#include "driver/br23.h"
+#include "cpu/br23/nor_spi.h"
+#include "cpu/br23/sfc.h"
+
+#pragma code_seg(".ram_code.nor")
+
+/* Pin direction and bus width remain accessible with SFC suspended.
+ * Keep the entire transaction in RAM, including the mode dispatch. */
+void nor_select(uint8_t high)
+{
+    enum { SELECT = 1u << 3 /* PD3 */ };
+    JL_PORTD->DIR &= ~SELECT;
+    uint32_t pins = JL_PORTD->OUT;
+    if (high)
+        pins |= SELECT;
+    else
+        pins &= ~SELECT;
+    JL_PORTD->OUT = pins;
+    nor_select_delay(10);
+}
+
+void nor_wait(void)
+{
+    __builtin_pi32v2_csync();
+    while (!(JL_SPI0->CON & SPI_PENDING)) {
+    }
+    JL_SPI0->CON |= SPI_CLEAR;
+}
+
+void nor_send_byte(uint8_t value)
+{
+    JL_SPI0->CON |= SPI_BIDIRECTIONAL;
+    JL_SPI0->CON &= ~SPI_READ;
+    JL_SPI0->BUF = value;
+    nor_wait();
+    JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
+}
+
+void nor_send_address(uint32_t offset)
+{
+    nor_send_byte(offset >> 16);
+    nor_send_byte(offset >> 8);
+    nor_send_byte(offset);
+}
+
+/* Direction and bus width are owned by the caller. */
+uint8_t nor_read_lane(void)
+{
+    JL_SPI0->BUF = 0xff;
+    nor_wait();
+    return JL_SPI0->BUF;
+}
+
+/* The bus width for a read mode, zero for a single line. The two reserved
+ * modes have a width too, though nor_read_data() rejects them. This must not be
+ * a switch: its table would be in flash. */
+static unsigned bus_width(unsigned mode)
+{
+    enum { DUAL_LINES = 1u << 10, QUAD_LINES = 2u << 10 };
+    if (mode == NOR_DUAL_OUTPUT || mode == NOR_DUAL_IO || mode == NOR_DUAL_CONTINUOUS ||
+        mode == NOR_DUAL_RESERVED)
+        return DUAL_LINES;
+    if (mode == NOR_QUAD_OUTPUT || mode == NOR_QUAD_IO || mode == NOR_QUAD_CONTINUOUS ||
+        mode == NOR_QUAD_RESERVED)
+        return QUAD_LINES;
+    return 0;
+}
+
+int nor_receive_lanes(void *buffer, uint16_t length)
+{
+    uint8_t *data = buffer;
+    unsigned mode = sfc_read_mode();
+    JL_SPI0->CON |= SPI_READ;
+    unsigned width = bus_width(mode);
+    if (width)
+        JL_SPI0->CON |= width;
+    while (length--)
+        *data++ = nor_read_lane();
+    JL_SPI0->CON &= ~SPI_WIDTH_MASK;
+    return 0;
+}
+
+uint8_t nor_receive_byte(void)
+{
+    JL_SPI0->CON |= SPI_BIDIRECTIONAL;
+    JL_SPI0->CON |= SPI_READ;
+    JL_SPI0->BUF = 0xff;
+    nor_wait();
+    uint8_t value = JL_SPI0->BUF;
+    JL_SPI0->CON &= ~SPI_BIDIRECTIONAL;
+    return value;
+}
+
+void nor_send_lane(uint8_t value)
+{
+    JL_SPI0->BUF = value;
+    nor_wait();
+}
+
+int nor_send_lanes(const void *buffer, uint16_t length)
+{
+    const uint8_t *data = buffer;
+    unsigned mode = sfc_read_mode();
+    JL_SPI0->CON &= ~SPI_READ;
+    unsigned width = bus_width(mode);
+    if (width)
+        JL_SPI0->CON |= width;
+    while (length--)
+        nor_send_lane(*data++);
+    JL_SPI0->CON &= ~SPI_WIDTH_MASK;
+    return 0;
+}
+
+/* In I/O modes the three address bytes and the continuation byte
+ * travel on the same lines as the payload. Output modes use the same
+ * scratch space to discard dummy cycles before the first data byte. */
+typedef struct {
+    uint8_t high, middle, low, mode;
+} ReadHeader;
+
+_Static_assert(sizeof(ReadHeader) == 4 && offsetof(ReadHeader, mode) == 3, "SPI NOR read header");
+
+/* The continuation byte that keeps the flash in the continuous mode. */
+enum { CONTINUE = 0xa0 };
+
+/* Opcodes of the flash chip. */
+enum {
+    READ = 0x03,
+    FAST_READ = 0x0b,
+    DUAL_OUT_READ = 0x3b,
+    QUAD_OUT_READ = 0x6b,
+    DUAL_IO_READ = 0xbb,
+    QUAD_IO_READ = 0xeb
+};
+
+int nor_read_data(void *data, uint32_t offset, uint16_t length, bool restart)
+{
+    unsigned mode = sfc_read_mode();
+    ReadHeader header;
+    switch (mode) {
+        case NOR_SINGLE:
+            nor_select(false);
+            nor_send_byte(READ);
+            nor_send_address(offset);
+            break;
+        case NOR_FAST:
+            nor_select(false);
+            nor_send_byte(FAST_READ);
+            nor_send_address(offset);
+            nor_receive_byte();
+            break;
+        case NOR_DUAL_OUTPUT:
+            nor_select(false);
+            nor_send_byte(DUAL_OUT_READ);
+            nor_send_address(offset);
+            nor_receive_lanes(&header, 2);
+            break;
+        case NOR_QUAD_OUTPUT:
+            nor_select(false);
+            nor_send_byte(QUAD_OUT_READ);
+            nor_send_address(offset);
+            nor_receive_lanes(&header, 4);
+            break;
+        case NOR_DUAL_IO:
+            header = (ReadHeader){offset >> 16, offset >> 8, offset, 0};
+            nor_select(false);
+            nor_send_byte(DUAL_IO_READ);
+            nor_send_lanes(&header, sizeof header);
+            break;
+        case NOR_QUAD_IO:
+            header = (ReadHeader){offset >> 16, offset >> 8, offset, 0};
+            nor_select(false);
+            nor_send_byte(QUAD_IO_READ);
+            nor_send_lanes(&header, sizeof header);
+            nor_receive_lanes(&header, 2);
+            break;
+        case NOR_DUAL_CONTINUOUS:
+            header = (ReadHeader){offset >> 16, offset >> 8, offset, CONTINUE};
+            nor_select(false);
+            if (restart)
+                nor_send_byte(DUAL_IO_READ);
+            nor_send_lanes(&header, sizeof header);
+            break;
+        case NOR_QUAD_CONTINUOUS:
+            header = (ReadHeader){offset >> 16, offset >> 8, offset, CONTINUE};
+            nor_select(false);
+            if (restart)
+                nor_send_byte(QUAD_IO_READ);
+            nor_send_lanes(&header, sizeof header);
+            nor_receive_lanes(&header, 2);
+            break;
+        default:
+            return -1;
+    }
+    nor_receive_lanes(data, length);
+    nor_select(true);
+    return length;
+}

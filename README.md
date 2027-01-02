@@ -3,8 +3,9 @@
 [![CI](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/actions/workflows/ci.yml/badge.svg)](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/savely-krasovsky/flydigi-vader-5-pro-fw)](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest)
 
-Open firmware for the three processors of the Flydigi Vader 5 Pro: the main
-processor and the radio chip inside the controller, and the USB receiver. It
+Open firmware for the four processors of the Flydigi Vader 5 Pro: the main
+processor, the radio chip and the SI companion inside the controller, and the
+USB receiver. It
 began as a reconstruction of the factory firmware and is now developed on its
 own. The project is unofficial and not affiliated with Flydigi.
 
@@ -15,15 +16,19 @@ own. The project is unofficial and not affiliated with Flydigi.
 | [Main](main/) | MH2113, Cortex-M3 | [F5-Main.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-Main.bin) | [7.2.2.8](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_MH2113_Refactor_V7228_1130.bin) |
 | [Controller radio](telink/controller/) | Telink B80 | [F5-RF.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-RF.bin) | [1.0.4.8](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_8208_V1048_1130.bin) |
 | [USB receiver](telink/dongle/) | Telink B80 | [F5-Dongle.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-Dongle.bin) | [0.4.8.5](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_Dongle_V0485_1130.bin) |
+| [SI companion](si/) | JieLi AC695X | [F5-SI.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-SI.bin) | 3.6.0.5, in [Space Station](si/README.md#flashing) |
 
 The links to this firmware lead to the
 [latest release](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest),
-the factory ones to Flydigi's own server.
+the factory ones to Flydigi's own server. The factory image of the SI comes
+with Space Station only.
 [Flashing](docs/flashing.md#factory-images) lists the checksums of the factory
 images. This firmware still reports the factory version numbers.
 
 [flydigi-vader-5-pro-flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher)
-writes either kind of image over USB.
+writes either kind of image over USB. `F5-SI.bin` goes another way than the
+other three: the flasher packs it into the factory container of that chip, see
+[its README](si/README.md#flashing).
 
 **Flashing is at your own risk.** An image that starts but cannot run its own
 USB update can only be replaced with a debug probe or a Telink programmer. Read
@@ -31,8 +36,9 @@ USB update can only be replaced with a debug probe or a Telink programmer. Read
 
 ## Status
 
-All three images run on one controller and one receiver in everyday use. No
-image has been through the whole
+The images of Main, the radio chip and the receiver run on one controller and
+one receiver in everyday use. The image of the SI runs on that controller too,
+so far for the checks in the log only. No image has been through the whole
 [hardware checklist](docs/hardware-checklist.md), and the newest commits may not
 have been tried at all: its [log](docs/hardware-checklist.md#log) says which image
 was, and what on it.
@@ -53,13 +59,14 @@ sudo apt install build-essential git curl xz-utils python3-venv
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
 cd flydigi-vader-5-pro-fw
 tools/setup.sh
+make venv
 make -j4
 ```
 
 The build needs no hardware and no factory files. `make help` lists the targets.
-Windows builds all three natively as well, see
-[Building](docs/building.md#windows). The images of a release are the ones CI
-builds on Linux.
+Windows builds the images but the one of the [SI companion](si/README.md)
+natively as well, see [Building](docs/building.md#windows). The images of a
+release are the ones CI builds on Linux.
 
 ## Changes from the factory firmware
 
@@ -94,11 +101,13 @@ Controller radio and receiver:
 - Reports that find their line or endpoint busy wait instead of being lost.
 - A stop of the rumble gets through when the queue of commands is full.
 
-Two tags keep the sources that reproduce the factory images byte for byte:
+The factory images can be rebuilt byte for byte from
 [reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/reconstruction-v1)
-for the two Telink images and
+for the two Telink images,
 [main-reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/main-reconstruction-v1)
-for Main.
+for Main and
+[si-reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/si-reconstruction-v1)
+for the SI application inside the update container.
 
 ## Documentation
 
@@ -108,6 +117,7 @@ for Main.
 | [Flashing](docs/flashing.md) | Factory images, what the device checks, recovery |
 | [Architecture](docs/architecture.md) | Main loops, report paths, shared state, memory and flash |
 | [Main MCU](main/README.md) | Layers and conventions of `main/` |
+| [SI companion](si/README.md) | The JieLi chip: build, layers, writing the image |
 | [Testing](docs/testing.md) | What the tests cover and what they cannot |
 | [Hardware checklist](docs/hardware-checklist.md) | What to try by hand, measurements, the log |
 | [Protocol](docs/protocol.md) | Frames, commands, radio packets, USB, the updates |

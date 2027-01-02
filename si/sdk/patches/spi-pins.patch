@@ -1,0 +1,88 @@
+--- a/cpu/br23/spi.c
++++ b/cpu/br23/spi.c
+@@ -5,6 +5,9 @@
+ //#define LOG_DEBUG_ENABLE
++#include "base/jieli.h"
+ #include "system/debug.h"
+ #include "generic/gpio.h"
+ #include "asm/clock.h"
+-#include "asm/spi.h"
++
++#include "driver/gpio.h"
++#include "driver/spi.h"
+
+@@ -11,5 +14,5 @@
+
+-#define spi_enable(reg)                     ((reg)->CON |= BIT(0))
+-#define spi_disable(reg)                    ((reg)->CON &= ~BIT(0))
++#define spi_reg_enable(reg)                 ((reg)->CON |= BIT(0))
++#define spi_reg_disable(reg)                ((reg)->CON &= ~BIT(0))
+ #define spi_role_slave(reg)                 ((reg)->CON |= BIT(1))
+ #define spi_role_master(reg)                ((reg)->CON &= ~BIT(1))
+@@ -264,9 +267,5 @@
+ {
+     if (port != (u8) - 1) {
+-        if (dir == 1) {
+-            gpio_set_direction(port, 1);
+-        } else {
+-            gpio_set_direction(port, 0);
+-        }
++        gpio_direction(port, dir == 1);
+         gpio_set_die(port, 1);
+         gpio_set_pull_up(port, 0);
+@@ -278,5 +277,5 @@
+ {
+     if (port != (u8) - 1) {
+-        gpio_set_direction(port, 1);
++        gpio_direction(port, 1);
+         gpio_set_die(port, 0);
+         gpio_set_pull_up(port, 0);
+@@ -443,5 +442,7 @@
+
+     port -= 'A';
+-    if (id == SPI2 && port + 'A' == 'B') {
++    if (spi_output_only_group[id] == port + 'A') {
++        spi_io_port_init(spi_io_map[id].io[port].do_pin, 0);
++    } else if (id == SPI2 && port + 'A' == 'B') {
+         JL_USB_IO->CON0 |= BIT(11);  //IO MODE
+         spi_io_port_init(spi_io_map[id].io[port].di_pin, 1);
+@@ -498,5 +499,5 @@
+         return err;
+     }
+-    spi_enable(spi_regs[id]);
++    spi_reg_enable(spi_regs[id]);
+
+ #if 0
+@@ -624,5 +625,7 @@
+
+     port -= 'A';
+-    if (id == SPI2 && port + 'A' == 'B') {
++    if (spi_output_only_group[id] == port + 'A') {
++        spi_io_port_uninit(spi_io_map[id].io[port].do_pin);
++    } else if (id == SPI2 && port + 'A' == 'B') {
+         spi_io_port_uninit(spi_io_map[id].io[port].di_pin);
+         JL_USB_IO->CON0 |= BIT(2);  //DP DIR IN
+@@ -644,4 +647,22 @@
+     }
+-    spi_disable(spi_regs[id]);
++    spi_reg_disable(spi_regs[id]);
+ }
+
++_Static_assert(SPI_MAX_IO_GROUP == 2, "Expected the two BR23 SPI groups");
++
++/* SI releases MISO between transfers without reconfiguring the pins. */
++void spi_enable(spi_dev spi)
++{
++    if ((unsigned)spi < SPI_MAX_HW_NUM)
++        spi_reg_enable(spi_regs[spi]);
++    else
++        cpu_assert_debug();
++}
++
++void spi_disable(spi_dev spi)
++{
++    if ((unsigned)spi < SPI_MAX_HW_NUM)
++        spi_reg_disable(spi_regs[spi]);
++    else
++        cpu_assert_debug();
++}

@@ -1,0 +1,48 @@
+#ifndef SI_VM_H
+#define SI_VM_H
+
+#include "system/os/os_api.h"
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    VM_CLOSED = -250,
+    VM_NO_SPACE = -251,
+    VM_NO_RECORD = -252,
+    VM_TOO_LONG = -254,
+    VM_BAD_KEY = -256
+};
+
+typedef struct {
+    uint32_t start, size;
+    uint16_t pending;
+} VmBank;
+
+typedef struct {
+    VmBank banks[2];
+    uint16_t offsets[VM_ITEM_MAX_NUM];
+    OS_MUTEX lock;
+    uint32_t next;
+    uint8_t threshold;
+    uint8_t open : 1;
+    uint8_t active : 1;
+    uint8_t small_pages : 1;
+} VmState;
+
+_Static_assert(sizeof(VmBank) == 12 && offsetof(VmBank, pending) == 8, "VM bank");
+_Static_assert(sizeof(VmState) == 368 && offsetof(VmState, offsets) == 24 &&
+                   offsetof(VmState, lock) == 280 && offsetof(VmState, next) == 360 &&
+                   offsetof(VmState, threshold) == 364,
+               "VM index");
+
+int vm_start(void);
+int vm_accept(uint16_t key);
+int vm_read(uint16_t key, uint8_t *data, uint16_t size);
+
+/* The appending in vm_write.c uses these. */
+void vm_enter(void);
+void vm_leave(void);
+void vm_erase_bank(VmBank *bank);
+void vm_format(void);
+
+#endif

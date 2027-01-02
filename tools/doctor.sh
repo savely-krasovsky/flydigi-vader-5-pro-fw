@@ -55,6 +55,39 @@ for part in gcc12/bin/arm-none-eabi-gcc EasyFlash/easyflash STM32F10x/Libraries;
     fi
 done
 
+# JieLi ships this compiler for Linux only, so Windows leaves the image out.
+if [ "${OS:-}" != Windows_NT ]; then
+    echo "To build the SI companion's firmware:"
+    clang=$F5_TOOLS/jieli-linux-toolchains-$F5_JIELI_VERSION/pi32v2/bin/clang
+    if [ ! -f "$clang" ]; then
+        optional "JieLi compiler $F5_JIELI_VERSION in $F5_TOOLS" "$setup"
+    elif [ "$(sha256 "$clang")" != "$F5_JIELI_CLANG_SHA256" ]; then
+        missing "JieLi compiler $F5_JIELI_VERSION in $F5_TOOLS" "Its clang does not match. Remove the directory, then: $setup"
+    else
+        ok "JieLi compiler $F5_JIELI_VERSION in $F5_TOOLS"
+    fi
+    library() {
+        if [ ! -f "$F5_TOOLS/$1" ]; then
+            optional "$1 in $F5_TOOLS" "$setup"
+        elif [ "$(sha256 "$F5_TOOLS/$1")" != "$2" ]; then
+            missing "$1 in $F5_TOOLS" "It is another version. $setup"
+        else
+            ok "$1 in $F5_TOOLS"
+        fi
+    }
+    . tools/soundbox.sh
+    soundbox=$F5_TOOLS/$F5_SOUNDBOX_DIR
+    if [ ! -d "$soundbox" ]; then
+        optional "Soundbox SDK in $soundbox" "$setup"
+    elif verify_soundbox "$F5_TOOLS"; then
+        ok "Soundbox SDK in $soundbox"
+    else
+        missing "Soundbox SDK in $soundbox" "Move the directory aside and run tools/setup.sh."
+    fi
+    library micro-ecc/uECC.c "$F5_UECC_C_SHA256"
+    library micro-ecc/uECC.h "$F5_UECC_H_SHA256"
+fi
+
 echo "To run the tests and the linter:"
 if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
     optional "Python 3.11 or later: $PYTHON" "Install it, or pass PYTHON=. make verify and the check targets need it."
@@ -64,6 +97,13 @@ else
         ok "capstone, pytest and unicorn"
     else
         optional "capstone, pytest and unicorn" "Run make venv. The check targets need them."
+    fi
+    if [ "${OS:-}" != Windows_NT ]; then
+        if "$PYTHON" -c 'import elftools, pi32v2_emu' 2>/dev/null; then
+            ok "pyelftools and pi32v2-emu"
+        else
+            optional "pyelftools and pi32v2-emu" "Run make venv. si/ needs them to build and to test."
+        fi
     fi
 fi
 if "$CLANG_TIDY" --version >/dev/null 2>&1; then

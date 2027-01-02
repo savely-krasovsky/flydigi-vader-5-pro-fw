@@ -251,7 +251,7 @@ TIDY_FLAGS = --target=arm-none-eabi $(CPU) -std=gnu11 -fshort-enums -Wall -Wextr
 # the repository, for clangd and CLion.
 .PHONY: compile-commands
 compile-commands:
-	@$(PYTHON) -B tools/compile-commands.py $(LINTED) -- $(TIDY_FLAGS)
+	@$(PYTHON) -B ../tools/compile-commands.py main $(LINTED) -- $(TIDY_FLAGS)
 
 .PHONY: lint
 lint:

@@ -57,6 +57,20 @@ as at the last checkpoint, and say so in the log.
 | F7 | Receiver: the same, with the controller awake and paired | As F6 |
 | F8 | Hold LB + Start + D-pad down for 3 s with the cable in, and write nothing | The controller has not restarted by itself after two minutes at the latest |
 
+### SI
+
+The image goes into the factory container with the flasher's commands for
+[custom SI images](../si/README.md#flashing). Main counts the exchanges with
+SI: vendor command `34` with the payload `00 80 1C` returns snapshot `1C`
+([snapshot.c](../main/protocol/snapshot.c)), whose `display_sent`,
+`display_received` and `display_errors` are read twice some seconds apart.
+
+| # | Do | It failed if |
+| --- | --- | --- |
+| F9 | Write the checkpoint image of SI over the one that is installed | The flasher reports an error, or `inspect` does not show SI 3.6.0.5 after a restart |
+| F10 | Write the factory container 3.6.0.5 from the checkpoint image, then the checkpoint image again | As F9. This is the way into the loader of the new image |
+| F11 | On the cable in the PC position, then in the dongle position with and without the cable: the growth of `display_errors` over 18 s, three times each | More than 5 in about 18,000 exchanges. The factory image shows 0 to 2 on the cable |
+
 Do not break off an update to see what happens. A failed update has never been
 tried on hardware, and this list is not the place to begin.
 
@@ -286,6 +300,7 @@ with what was seen, and the ones that were not run with the reason.
 
 | Date | Images | Who | Failed | Not run |
 | --- | --- | --- | --- | --- |
+| 2027-01-01 | SI of `cd4919cc`, `c021befc`, with radio 1.0.4.8 and Main 7.2.2.8 of this repository, CRC `07d58abe` | The owner | Nothing. F9 to F11: `display_errors` grew by 1 to 3 on the cable, by 0 in the dongle position and by 2 to 5 there with the cable in. The factory SI was measured on the cable only: 0 to 2. After F9 the light strip blinked yellow until the switch was moved and back | Every other row: not tried with this SI |
 | 2026-12-26 | The images of v0.2.0 as CI built them from `dab2078`, the same byte for byte up to `1b55281`: Main `a561f11e`, radio `41b8bcc5`, receiver `ad9166ee` | The owner | Nothing. Tried over the cable and over the receiver: the rumble of a game on the grips with the triggers following, and its stop, also when the game is closed (V1 in C1 and C2, V2); each trigger motor alone and the grips alone with `vibrate.py` at 255 (V6 in part); the gyro in Steam; buttons, sticks, triggers and the change of profile (I1, I2, I5, P5 in part). The right trigger motor is weaker than the left at every level, with v0.1.0 as well: the two get the same duty | Every other row, and of V6 the level 1 and the released trigger: not tried |
 | 2026-12-22 | Main, timing images of `132e0b1`: `3977fafd`, and `b2db5dea` with more code in SRAM | The owner | Nothing was reported. Only the time of a pass on the cable was read, see [above](#time-of-a-pass) | Every row, T1 as described included: the numbers were not cleared after connecting |
 | 2026-12-22 | Main `9a89c02`, `c633e8a1` | The owner | Nothing. Only C7 and W6 were tried, and both passed. With an image before `9a89c02` the controller had once gone off when the cable was plugged in in the Bluetooth position | Every other row: not tried yet |

@@ -26,7 +26,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build the images
         run: make -j4 dist
-      - name: Check the Telink images
+      - name: Check the other images
         run: make -j4 verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -42,6 +42,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: make -j4 check
+      - name: Fetch the BR23 headers, ROM table and libraries from AC63 0.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Jieli-Tech/fw-AC63_BT_SDK
+          ref: 00efdd41b474a85c259bbab5ce1992e54df3a354
+          path: work/ac63
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /include_lib/
+            /cpu/br23/maskrom_stubs.ld
+      - name: Boot SI with AC63 0.4.0 and reproduce the default image with its headers
+        run: |
+          make -j4 -C si check-sdk-board check-sdk-app SDK_ROOT="$GITHUB_WORKSPACE/work/ac63"
+          make -j4 verify TARGET=si SDK_ROOT=work/ac63 OUT=out/ac63
+          make -j4 TARGET=si SDK_ROOT=work/ac63 SDK_HEADERS_ONLY=1 OUT=out/ac63-headers
+          cmp out/si/si.bin out/ac63-headers/si/si.bin
+          git -C work/ac63 diff --exit-code
+      - name: Fetch the AC63 2.4 headers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Jieli-Tech/fw-AC63_BT_SDK
+          ref: 0438c86a899f830f0682e946a131798eed3343b2
+          path: work/ac63-next
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /include_lib/
+      - name: Check the gamepad with the newer headers and the pinned libraries
+        run: |
+          make -j4 -C si check-sdk-board check-sdk-app SDK_ROOT="$GITHUB_WORKSPACE/work/ac63-next"
+          make -j4 TARGET=si SDK_ROOT=work/ac63-next SDK_HEADERS_ONLY=1 OUT=out/ac63-next
+          cmp out/si/si.bin out/ac63-next/si/si.bin
+          git -C work/ac63-next diff --exit-code
 
   # The image that times its passes is built only for a measurement on a
   # controller. This keeps it building, and its tests passing.
@@ -55,9 +88,13 @@ jobs:
       - run: make -j4 check TARGET=main PASS_TIMING=1 OUT=out/timing
 
   diff:
-    name: Comparison with the factory image
+    name: Comparison with the factory image (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [main, si]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -66,14 +103,24 @@ jobs:
       - name: Fetch the tag of the factory image
         id: reference
         run: |
-          tag=refs/tags/main-reconstruction-v1
+          tag=refs/tags/${{ matrix.part }}-reconstruction-v1
           git fetch --no-tags --depth=1 origin "+$tag:$tag"
           echo "tag=$(git rev-parse "$tag")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: work/main-reconstruction-v1.elf
-          key: reference-${{ runner.os }}-${{ steps.reference.outputs.tag }}
-      - run: make -j4 diff
+          path: work/${{ matrix.part }}-reconstruction-v1.*
+          key: reference-${{ matrix.part }}-${{ runner.os }}-${{ steps.reference.outputs.tag }}
+      - run: make -j4 diff TARGET=${{ matrix.part }}
+      - name: Reproduce SI with an explicit Soundbox SDK root
+        if: matrix.part == 'si'
+        run: |
+          . tools/toolchain.env
+          . tools/soundbox.sh
+          make -j4 -C si image check-sdk-app check-sdk-board check-sdk-spi-driver check-sdk-tasks \
+            OUT="$GITHUB_WORKSPACE/out/soundbox/si" SDK_ROOT="$GITHUB_WORKSPACE/work/toolchain/$F5_SOUNDBOX_DIR"
+          cmp out/si/si.bin out/soundbox/si/si.bin
+          cmp out/si/si.elf out/soundbox/si/si.elf
+          verify_soundbox work/toolchain
 
   lint:
     name: Format and lint
@@ -84,4 +131,4 @@ jobs:
       - uses: ./.github/actions/setup
       # make venv installed the clang-format that the sources are formatted with.
       - run: make format-check
-      - run: make lint
+      - run: make -j4 lint

@@ -1,0 +1,17 @@
+#ifndef SI_KERNEL_LOG_H
+#define SI_KERNEL_LOG_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* The arguments are evaluated only if the channel is on. */
+#define BR23_LOG(level, enabled, ...)                                                              \
+    do {                                                                                           \
+        if (enabled)                                                                               \
+            log_print(level, NULL, __VA_ARGS__);                                                   \
+    } while (0)
+
+#define BR23_DEBUG(enabled, ...) BR23_LOG(1, enabled, __VA_ARGS__)
+#define BR23_INFO(enabled, ...)  BR23_LOG(2, enabled, __VA_ARGS__)
+
+#endif

@@ -1,0 +1,63 @@
+#include "btstack/gatt.h"
+#include "btctrler/bytes.h"
+#include "btstack/acl_reply.h"
+#include "btstack/host_state.h"
+#include "btstack/le_session.h"
+#include "system/connection.h"
+#include "system/os/os_api.h"
+
+_Static_assert(ATT_VALUE + sizeof le_session.advertisement.text < ATT_READ_CAPACITY, "Full name");
+
+void att_update_parameters(void)
+{
+    os_time_dly(1);
+    le_request_parameters();
+}
+
+void att_reply_name(void)
+{
+    uint8_t length = le_session.advertisement.length - 1;
+    const uint8_t *name = (const uint8_t *)le_session.advertisement.text;
+    att_send_value(ATT_READ_REPLY, name, length, att_live_bearer());
+}
+
+bool att_server_enabled(void)
+{
+    return le_session.enabled != 0;
+}
+
+void att_subscribe(void)
+{
+    le_session.subscribed = 1;
+    connection_set_peer(1);
+}
+
+void att_control_ready(void)
+{
+    host_state.control = 1;
+}
+
+void att_receive(const AttQuery *query, AclReplies *replies)
+{
+    AclPrimary *reply = replies->primary;
+    uint16_t handle = bt_load16(query->start);
+    const uint8_t *packet = query->packet;
+    switch (query->opcode) {
+        case ATT_WRITE:
+            gatt_write_request(handle, packet + RX_ATT_WRITE_VALUE, att_write_length(packet));
+            break;
+        case ATT_WRITE_COMMAND:
+            gatt_write_command(packet + RX_ATT_WRITE_VALUE, att_write_length(packet),
+                               *reply->main + SHORT_REPLY);
+            break;
+        case ATT_READ:
+            gatt_read(handle, query->bearer, *reply->main, reply->scratch->text);
+            break;
+        case ATT_READ_BLOB:
+            gatt_read_blob(handle, &le_session.request);
+            break;
+        default:
+            gatt_discover(query, &le_session.request, *reply->main);
+            break;
+    }
+}

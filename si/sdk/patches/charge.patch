@@ -1,0 +1,303 @@
+--- a/cpu/br23/charge.c
++++ b/cpu/br23/charge.c
+@@ -7,7 +7,9 @@
+ #include "asm/power_interface.h"
+ /*#include "power/power_hw.h"*/
+-#include "system/event.h"
++#include "asm/cpu.h"
+ #include "asm/efuse.h"
+ #include "gpio.h"
++
++#include "driver/charger.h"
+
+ #define LOG_TAG_CONST   CHARGE
+@@ -25,16 +27,9 @@
+ #define BIT_LDO5V_ERR		BIT(2)
+
+-enum {
+-    CHARGE_TIMER_10_MS = 0,
+-    CHARGE_TIMER_10_S,
+-} CHARGE_CHECK_TIME;
+-
+ typedef struct _CHARGE_VAR {
+     struct charge_platform_data *data;
+     volatile u8 charge_online_flag;
+     volatile u8 init_ok;
+-    volatile u8 timer_period;
+     volatile int ldo5v_timer;
+-    volatile int charge_timer;
+     volatile int charge_timer_pre;
+ } CHARGE_VAR;
+@@ -123,9 +118,4 @@
+     u8 i = 0;
+
+-    //only for br23 fix charge load too small
+-    if (__this->data->ldo5v_pulldown_en) {
+-        gpio_set_pull_down(IO_PORTB_05, 1);
+-    }
+-
+     __this->charge_online_flag = 0;
+
+@@ -209,42 +199,19 @@
+ void charge_event_to_user(u8 event)
+ {
+-    struct sys_event e;
+-    e.type = SYS_DEVICE_EVENT;
+-    e.arg  = (void *)DEVICE_EVENT_FROM_CHARGE;
+-    e.u.dev.event = event;
+-    e.u.dev.value = 0;
+-    sys_event_notify(&e);
++    if (event > CHARGE_EVENT_LDO5V_OFF) {
++        cpu_assert_debug();
++        return;
++    }
++    /* The application builds the SI device event. */
++    charger_notify((ChargeEvent)event);
+ }
+
+-static void set_charge_wkup_source(u8 source)
+-{
+-    CHARGE_WKUP_EDGE_SEL(0);	//0:上升沿,高电平 1:下降沿，低电平
+-    CHARGE_WKUP_SOURCE_SEL(source);
+-    CHARGE_EDGE_DETECT_EN(1);
+-    CHARGE_LEVEL_DETECT_EN(1);
+-    CHARGE_WKUP_EN(1);
+-    CHARGE_WKUP_PND_CLR();
+-}
+-
+ void charge_start(void)
+ {
+     log_info("%s\n", __func__);
+
+-    if (__this->charge_timer_pre) {
+-        sys_hi_timer_del(__this->charge_timer_pre);
+-        __this->charge_timer_pre = 0;
+-    }
+-
+-    if (__this->charge_timer) {
+-        sys_timer_del(__this->charge_timer);
+-        __this->charge_timer = 0;
+-    }
+-
+-    set_charge_wkup_source(CHARGE_FULL_33V);
+-
+-    CHGBG_EN(1);
+-    CHARGE_EN(1);
+-    /* PDIO_KEEP(1);//防止进入pdown后充电通路被切断 */
+-
++    /* External power is present. Leave the internal charger disabled. */
++    CHGBG_EN(0);
++    CHARGE_EN(0);
+     charge_event_to_user(CHARGE_EVENT_CHARGE_START);
+ }
+@@ -260,17 +227,5 @@
+     CHARGE_EN(0);
+     CHARGE_WKUP_PND_CLR();
+-    /* PDIO_KEEP(0); */
+-
+     charge_event_to_user(CHARGE_EVENT_CHARGE_CLOSE);
+-
+-    if (__this->charge_timer_pre) {
+-        sys_hi_timer_del(__this->charge_timer_pre);
+-        __this->charge_timer_pre = 0;
+-    }
+-
+-    if (__this->charge_timer) {
+-        sys_timer_del(__this->charge_timer);
+-        __this->charge_timer = 0;
+-    }
+ }
+
+@@ -290,62 +245,32 @@
+ }
+
+-static void charge_full_detect(void *priv)
+-{
+-    static u16 charge_full_cnt = 0;
+-
+-    if (__this->timer_period == CHARGE_TIMER_10_S) {
+-        sys_timer_modify(__this->charge_timer, 10);
+-        __this->timer_period = CHARGE_TIMER_10_MS;
+-    }
+-
++static void charge_full_detect_pre(void *priv)
++{
++    static u16 charge_full_cnt;
++    static volatile u8 charge_no_full_cnt;
++
++    /* Confirm on sample 26, or rearm after two consecutive misses. */
+     if (CHARGE_FULL_FLAG_GET() && LVCMP_DET_GET()) {
+-        /* putchar('F'); */
+-        if (charge_full_cnt < 5) {
++        charge_no_full_cnt = 0;
++        if (charge_full_cnt < 25) {
+             charge_full_cnt++;
+-        } else {
+-            charge_full_cnt = 0;
+-            sys_timer_del(__this->charge_timer);
+-            __this->charge_timer = 0;
+-            charge_event_to_user(CHARGE_EVENT_CHARGE_FULL);
+-        }
++            return;
++        }
++        charge_full_cnt = 0;
++        sys_hi_timer_del(__this->charge_timer_pre);
++        __this->charge_timer_pre = 0;
++        charge_event_to_user(CHARGE_EVENT_CHARGE_FULL);
+     } else {
+-        /* putchar('K'); */
+         charge_full_cnt = 0;
+-        sys_timer_modify(__this->charge_timer, 10000);
+-        __this->timer_period = CHARGE_TIMER_10_S;
+-    }
+-}
+-
+-static void charge_full_detect_pre(void *priv)
+-{
+-    u8 full_flag, lvcmp_lvl;
+-    static u16 charge_no_full_cnt = 0;
+-    sys_hi_timer_del(__this->charge_timer_pre);
+-    __this->charge_timer_pre = 0;
+-    full_flag = CHARGE_FULL_FLAG_GET();
+-    lvcmp_lvl = LVCMP_DET_GET();
+-    if (full_flag && lvcmp_lvl) {
+-        goto __exit_det_pre;
+-    } else {
+-        if ((!full_flag) && lvcmp_lvl) {
+-            //电压正常且连续起了n个充满中断后,进入查询方式
+-            charge_no_full_cnt++;
+-            if (charge_no_full_cnt > 50) {
+-                goto __exit_det_pre;
+-            }
+-        } else {
+-            charge_no_full_cnt = 0;
+-        }
++        if (!charge_no_full_cnt) {
++            charge_no_full_cnt = 1;
++            return;
++        }
++        charge_no_full_cnt = 0;
++        sys_hi_timer_del(__this->charge_timer_pre);
++        __this->charge_timer_pre = 0;
+         CHARGE_EDGE_DETECT_EN(1);
+         CHARGE_LEVEL_DETECT_EN(1);
+     }
+-    return;
+-__exit_det_pre:
+-    //充满信号检测到之后,切换检测方式,采用查询方法(为了提高充电效率)
+-    //若不进入查询方式,此时充满中断会频繁唤醒系统,系统功耗会增大,造成充电效率低
+-    charge_no_full_cnt = 0;
+-    __this->charge_timer = sys_timer_add(NULL, charge_full_detect, 10);
+-    __this->timer_period = CHARGE_TIMER_10_MS;
+-    return;
+ }
+
+@@ -366,4 +291,5 @@
+         } else {
+             /* printf("ldo5V_IN\n"); */
++            charge_input_power(1);
+             set_charge_online_flag(1);
+             ldo5v_in_normal_cnt = 0;
+@@ -373,10 +299,6 @@
+                 charge_flag = BIT_LDO5V_IN;
+
+-                //only for br23 fix charge load too small
+-                if (__this->data->ldo5v_pulldown_en) {
+-                    gpio_set_pull_down(IO_PORTB_05, 0);
+-                }
+-
+                 charge_event_to_user(CHARGE_EVENT_LDO5V_IN);
++                charge_start();
+                 LVCMP_EDGE_SEL(1);	//检测ldoin比vbat电压低的情况(充电仓给电池充满后会关断，此时电压会掉下来)
+                 LDO5V_EDGE_SEL(1);
+@@ -386,5 +308,6 @@
+         }
+     } else if (LDO5V_DET_GET() == 0) {	//ldoin<拔出电压（0.6）
+-        /* putchar('Q'); */
++        /* Report short interruptions before the filtered OFF event. */
++        charge_input_power(0);
+         ldo5v_in_normal_cnt = 0;
+         ldo5v_in_err_cnt = 0;
+@@ -399,11 +322,7 @@
+             if ((charge_flag & BIT_LDO5V_OFF) == 0) {
+                 charge_flag = BIT_LDO5V_OFF;
++                charge_close();
+                 LVCMP_EDGE_SEL(0);//拔出后重新检测插入
+                 LDO5V_EDGE_SEL(0);
+-
+-                //only for br23 fix charge load too small
+-                if (__this->data->ldo5v_pulldown_en) {
+-                    gpio_set_pull_down(IO_PORTB_05, 1);
+-                }
+
+                 charge_event_to_user(CHARGE_EVENT_LDO5V_OFF);
+@@ -421,4 +340,5 @@
+             /* printf("ldo5V_ERR\n"); */
+             set_charge_online_flag(1);
++            charge_input_power(0);
+             ldo5v_in_err_cnt = 0;
+             sys_hi_timer_del(__this->ldo5v_timer);
+@@ -429,9 +349,4 @@
+                 LDO5V_EDGE_SEL(1);
+
+-                //only for br23 fix charge load too small
+-                if (__this->data->ldo5v_pulldown_en) {
+-                    gpio_set_pull_down(IO_PORTB_05, 0);
+-                }
+-
+                 //only for br23 fix charge wkup bug (ldoin 3.3v to 5v)
+                 power_wakeup_index_enable(7);
+@@ -530,6 +445,5 @@
+     CHARGE_FULL_V_SEL(charge_full_v_val);
+     CHARGE_FULL_mA_SEL(__this->data->charge_full_mA);
+-    /* CHARGE_mA_SEL(__this->data->charge_mA); */
+-    CHARGE_mA_SEL(CHARGE_mA_20);
++    CHARGE_mA_SEL(__this->data->charge_mA);
+ }
+
+@@ -541,4 +455,5 @@
+
+     ASSERT(__this->data);
++    charge_input_init();
+
+     //充电相关寄存器设置默认值
+@@ -551,7 +466,6 @@
+     __this->charge_online_flag = 0;
+
+-    /*先关闭充电使能，后面检测到充电插入再开启*/
+-    /* CHGBG_EN(0); */
+-    /* CHARGE_EN(0); */
++    CHGBG_EN(0);
++    CHARGE_EN(0);
+
+     /*LDO5V的100K下拉电阻使能*/
+@@ -569,7 +483,5 @@
+     LVCMP_PND_CLR();
+     LVCMP_EDGE_WKUP_EN(1);
+-    /*使用COMPH,在LDOIN和VBAT比较接近时检测信号会抖动,所以切成使用COMPL,注意softoff需要切成COMPH*/
+-    /*COMPH:LDO5V<->VBAT COMPL:LDO5V<->VDD50*/
+-    LVCMP_CMP_SEL(1);
++    LVCMP_CMP_SEL(0);
+
+     charge_config();
+@@ -590,11 +502,9 @@
+         }
+     } else {
+-        charge_flag = BIT_LDO5V_OFF;
+         CHARGE_WKUP_PND_CLR();
+-        CHGBG_EN(0);
+-        CHARGE_EN(0);
+     }
+     charge_set_callback(charge_wakeup_isr, sub_wakeup_isr);
+-    /* sys_hi_timer_add(0,test_func,1); */
++    CHGBG_EN(0);
++    CHARGE_EN(0);
+
+     __this->init_ok = 1;
+@@ -605,3 +515,3 @@
+-/* const struct device_operations charge_dev_ops = { */
+-/*     .init  = charge_init, */
+-/* }; */
++const struct device_operations charge_dev_ops = {
++    .init = charge_init,
++};

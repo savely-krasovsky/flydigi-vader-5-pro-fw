@@ -1,0 +1,114 @@
+#include "driver/shutdown.h"
+#include "driver/br23.h"
+#include "driver/p33.h"
+#include "driver/cpu/br23/asm/wdt.h"
+#include "cpu/br23/power_state.h"
+#include "cpu/br23/sfc.h"
+#include "cpu/br23/wake_source.h"
+#include "driver/wakeup.h"
+#include "cpu/br23/wakeup_state.h"
+#include "kernel/interrupt.h"
+#include <stdbool.h>
+#include <string.h>
+
+_Static_assert(sizeof(JL_ANA_TypeDef) == 244, "BR23 analog register block");
+
+enum { MAX_OFF_ATTEMPTS = 100 };
+
+static uint8_t off_attempts;
+
+/* The final PMU writes run from RAM with the serial flash clock off.
+ * On a powered board the loop ends when the PMU cuts the supply. */
+__attribute__((section(".ram_code.power"))) _Noreturn void shutdown_power_off(void)
+{
+    shutdown_prepare();
+    off_attempts = 0;
+    if (LDO5V_IS_EN() && LDO5V_EDGE_WKUP_IS_EN()) {
+        /* The input has already changed: its edge will not come. */
+        bool falling = LDO5V_EDGE_GET();
+        bool present = LDO5V_DET_GET();
+        if (falling != present)
+            p33_or_1byte(P3_PR_PWR, PMU_RESET);
+    }
+
+    for (;;) {
+        JL_CLOCK->CLK_CON0 |= CLOCK_RC_ENABLE | CLOCK_RC_FAST;
+        JL_CLOCK->CLK_CON0 &= ~CLOCK_MAIN_OSCILLATOR;
+        /* The ROM clears the entire analog block on each power-off attempt. */
+        memset(JL_ANA, 0, sizeof *JL_ANA);
+        JL_ADC->CON = 0;
+        JL_ADC->CON = 0;
+        JL_USB->CON0 = 0;
+        JL_CLOCK->PLL_CON = 0;
+        JL_CLOCK->PLL_CON1 = 0;
+        board_disconnect_usb();
+        sfc_sleep();
+        JL_P33->PMU_CON &= ~PMU_HOLD_FLASH_PINS;
+        p33_tx_1byte(P3_FSPG_CON, 0);
+        JL_PORTD->DIR = 0xffff;
+        JL_PORTD->PU = 0;
+        JL_PORTD->PD = 0;
+        JL_PORTD->DIE = 0;
+        JL_PORTD->DIEH = 0;
+        p33_tx_1byte(P3_ANA_LAT, 0xff);
+        JL_SPI0->CON = 0;
+        JL_SPI1->CON = 0;
+        JL_SPI2->CON = 0;
+        JL_SD0->CON0 = 0;
+        JL_SD0->CON1 = 0;
+        JL_SD0->CON2 = 0;
+        JL_SD1->CON0 = 0;
+        JL_SD1->CON1 = 0;
+        JL_SD1->CON2 = 0;
+        JL_IIC->CON0 = 0;
+        JL_IIC->CON1 = 0;
+        JL_PLED->CON0 = 0;
+        p33_tx_1byte(P3_ANA_LAT, 0xff);
+        p33_tx_1byte(P3_WKUP_CPND, 0xff);
+        JL_P33->PMU_CON |= PMU_POWER_DOWN;
+        JL_CLOCK->PWR_CON |= POWER_DOWN_CORE;
+        if (++off_attempts > MAX_OFF_ATTEMPTS)
+            p33_or_1byte(P3_PR_PWR, PMU_RESET);
+    }
+}
+
+/* The next stage runs with interrupts masked until the supply drops. */
+uint8_t shutdown_prepare(void)
+{
+    critical_enter();
+    br23_set_regulator_mode(PWR_LDO15);
+    if (low_power_hdl.power_off)
+        low_power_hdl.power_off();
+    wake_pins_configure(active_wake);
+    wdt_disable();
+    FLASH_KEEP(0);
+    VCM_DET_EN(0);
+    CHARGE_EN(0);
+    CHGBG_EN(0);
+    P33_VLVD_EN(0);
+    LVCMP_CMP_SEL(1);
+    p33_tx_1byte(P3_ANA_KEEP, 0);
+    p33_tx_1byte(P3_LP_TMR0_CON, 0);
+    p33_tx_1byte(P3_LP_TMR1_CON, 0);
+    p33_tx_1byte(P3_LP_PRP0, 0);
+    p33_tx_1byte(P3_LP_PRP1, 0);
+    p33_tx_1byte(P3_LP_STB0_STB1, 0);
+    p33_tx_1byte(P3_LP_STB2_STB3, 0);
+    p33_tx_1byte(P3_LP_STB4_STB5, 0);
+    p33_tx_1byte(P3_LP_STB6, 0);
+    p33_or_1byte(P3_IVS_SET, 0x20);
+    p33_and_1byte(P3_PMU_CON0, 0xfe);
+    p33_or_1byte(P3_PMU_CON0, 1);
+    p33_or_1byte(P3_PMU_CON0, 2);
+    RC_250k_EN(1);
+    p33_tx_1byte(P3_PMU_CON1, 0);
+    p33_tx_1byte(P3_LP_TMR0_CLK, 0);
+    p33_tx_1byte(P3_PMU_CON4, 1);
+    P33_CON_SET(P3_OSL_CON, P33_FIELD(0xff), 0);
+    ADC_CHANNEL_SEL(0);
+    PMU_DET_EN(0);
+    p33_tx_1byte(P3_LRC_CON0, 0);
+    p33_tx_1byte(P3_LRC_CON1, 0);
+    WLDO06_EN(0);
+    return power_wakeup_exit();
+}

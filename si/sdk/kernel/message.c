@@ -1,0 +1,95 @@
+#include "kernel/message.h"
+#include "driver/cpu/br23/asm/power_interface.h"
+#include "kernel/context.h"
+#include "kernel/interrupt.h"
+#include "kernel/mailbox.h"
+#include "kernel/task.h"
+#include "system/os/os_api.h"
+#include <stdarg.h>
+
+/* Take a message from the queue. Words that do not fit stay in it. */
+static KERNEL_RAM(core) void take_message(OS_QUEUE *queue, MessageHeader *header, uint32_t *words)
+{
+    xQueueReceive(queue, header, 0);
+    for (int i = 0; i < header->count && i < MESSAGE_ARGUMENTS; i++)
+        xQueueReceive(queue, &words[i], 0);
+}
+
+/* Give the sender of a callback an error, and wake it. */
+static KERNEL_RAM(core) void cancel_callback(const uint32_t *words, uint32_t type)
+{
+    if ((type & TYPE_MASK) != Q_CALLBACK)
+        return;
+    const uint32_t *flags = words + 1;
+    /* NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Assign): a callback has flags */
+    unsigned index = (uint8_t)*flags;
+    if (*flags & RESULT_POINTER)
+        *(uint32_t *)words[CALLBACK_PREFIX + index++] = -MESSAGE_NO_TASK;
+    if (*flags & NOTIFY)
+        os_sem_post((OS_SEM *)words[CALLBACK_PREFIX + index]);
+}
+
+KERNEL_RAM(core) void task_flush(void)
+{
+    critical_enter();
+    TaskHandle_t task = xTaskGetCurrentTaskHandle();
+    OS_QUEUE *queue = task ? mailbox_find(task) : NULL;
+    if (queue) {
+        int remaining = (int)uxQueueMessagesWaiting(queue);
+        while (remaining) {
+            uint32_t words[MESSAGE_ARGUMENTS];
+            MessageHeader header;
+            take_message(queue, &header, words);
+            if (remaining <= header.count)
+                p33_soft_reset();
+            remaining -= 1 + header.count;
+            cancel_callback(words, header.type);
+        }
+    }
+    local_irq_enable();
+}
+
+KERNEL_RAM(core) int os_taskq_del_type(const char *name, int type)
+{
+    uint32_t words[MESSAGE_ARGUMENTS];
+    MessageHeader header;
+    TaskHandle_t task = xTaskGetHandle(name);
+    critical_enter();
+    OS_QUEUE *queue = mailbox_find(task);
+    if (!queue) {
+        local_irq_enable();
+        return MESSAGE_INVALID;
+    }
+
+    /* Rotate retained messages exactly once, preserving their order. */
+    MessageResult result = MESSAGE_NOT_FOUND;
+    unsigned remaining = uxQueueMessagesWaiting(queue);
+    while (remaining) {
+        take_message(queue, &header, words);
+        remaining -= 1 + header.count;
+        if (header.type != (uint32_t)type) {
+            xQueueSendToBack(queue, &header, 0);
+            for (int i = 0; i < header.count; i++)
+                xQueueSendToBack(queue, &words[i], 0);
+        } else {
+            result = MESSAGE_OK;
+            cancel_callback(words, type);
+        }
+    }
+    local_irq_enable();
+    return result;
+}
+
+KERNEL_RAM(core) int os_taskq_post_msg(const char *name, int count, ...)
+{
+    enum { MAX_ARGS = 8 };
+    if ((unsigned)count > MAX_ARGS)
+        return MESSAGE_INVALID;
+    int arguments[MAX_ARGS];
+    va_list words;
+    va_start(words, count);
+    for (int i = 0; i < count; ++i)
+        arguments[i] = va_arg(words, int);
+    va_end(words);
+    return os_taskq_post_type(name, Q_MSG, count, arguments);
+}
