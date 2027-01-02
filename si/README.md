@@ -29,23 +29,22 @@ container in Space Station 4.2.2.3 is `app/firmware/bin/controller/f5/5.0/si_chi
 ## Flashing
 
 **Flashing is at your own risk.** The
-[flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher/blob/master/docs/si.md#custom-si-images)
-writes `F5-SI.bin` of a release, or `out/si/si.bin` of a build, inside the
-factory container above: the boot code and every other file of the chip stay
-the factory's. Its guide names what else you need.
+[flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher/blob/master/docs/si.md)
+writes `F5-SI.bin` of a release, or `out/si/si.bin` of a build, over the
+application of factory 3.6.0.5: the boot code and every other file of the chip
+stay the factory's. Connect the controller with the cable, without the
+receiver, and run this as administrator on Windows or as root on Linux:
 
 ```sh
-flydigi-vader-5-pro-flasher pack-si --custom --template si_chip_V3605.ufw F5-SI.bin si-custom.ufw
-flydigi-vader-5-pro-flasher enter-si-loader
-flydigi-vader-5-pro-flasher flash-si-open --custom si_chip_V3605.ufw USB_PORT br23loader.bin si-custom.ufw si-before.bin
-flydigi-vader-5-pro-flasher reset-si-open-loader USB_PORT
+flydigi-vader-5-pro-flasher flash F5-SI.bin
 ```
 
-The image reports version 3.6.0.5 like the factory one. `flash-si-open`
-without `--custom` and with the factory container goes back to it. The
-running application lets the flasher into the loader, so an image that does
-not start cannot be replaced this way. If the light strip blinks yellow after
-the last command, move the switch to another position and back.
+The command saves the flash of the chip before it writes. The image reports
+version 3.6.0.5 like the factory one. The same command with the factory
+container above goes back to it, so keep that file at hand. The running
+application lets the flasher into the loader, so an image that does not start
+cannot be replaced this way. If the light strip blinks yellow afterwards, move
+the switch to another position and back.
 
 The [hardware checklist](../docs/hardware-checklist.md#si) has what to try
 afterwards.

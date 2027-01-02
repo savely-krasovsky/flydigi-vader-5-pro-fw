@@ -219,7 +219,7 @@ compile-commands:
 
 # The files of a GitHub release. The names carry no version, so that a link to
 # the latest release keeps working. F5-SI.bin is the application alone, which
-# the flasher packs into the factory container. Windows does not build it.
+# the flasher writes over the factory one. Windows does not build it.
 DIST := $(OUT)/dist
 DIST_SI := $(filter si,$(EVERY))
 dist: build-main $(addprefix build-,$(TELINK) $(DIST_SI))

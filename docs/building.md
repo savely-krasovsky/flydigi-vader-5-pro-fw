@@ -28,7 +28,7 @@ the SDK, the compiler or `PASS_TIMING`, build into a fresh `OUT`.
 | `make TARGET=main` | `out/main/main.bin` |
 | `make TARGET=controller` | `out/controller/F5-RF-dev.bin` |
 | `make TARGET=dongle` | `out/dongle/F5-Dongle-dev.bin` |
-| `make TARGET=si` | `out/si/si.bin`, which the flasher [packs and writes](../si/README.md#flashing) |
+| `make TARGET=si` | `out/si/si.bin`, which the flasher [writes](../si/README.md#flashing) |
 | `make -j4 dist` | The files of a release in `out/dist` |
 
 The Makefile at the top runs the ones in [main/](../main/Makefile),

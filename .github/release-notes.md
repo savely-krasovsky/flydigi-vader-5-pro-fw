@@ -3,7 +3,7 @@
 | `F5-Main.bin` | Main processor of the controller | `main` |
 | `F5-RF.bin` | Radio processor of the controller | `rf` |
 | `F5-Dongle.bin` | USB receiver | `dongle` |
-| `F5-SI.bin` | SI companion of the controller | none: [packed into the factory container](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/blob/master/si/README.md#flashing) |
+| `F5-SI.bin` | SI companion of the controller | `si`, see [its README](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/blob/master/si/README.md#flashing) first |
 
 Write them with [flydigi-vader-5-pro-flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher).
 **Flashing is at your own risk**: read

@@ -14,11 +14,11 @@ writes the images. Its README has the setup for each operating system.
 | `F5-Main.bin` | `out/main/main.bin` | Main processor of the controller | `main` | The controller with a data cable |
 | `F5-RF.bin` | `out/controller/F5-RF-dev.bin` | Radio processor of the controller | `rf` | The controller with a data cable |
 | `F5-Dongle.bin` | `out/dongle/F5-Dongle-dev.bin` | USB receiver | `dongle` | The receiver, with the controller awake and paired |
-| `F5-SI.bin` | `out/si/si.bin` | SI companion of the controller | none, see below | The controller with a data cable |
+| `F5-SI.bin` | `out/si/si.bin` | SI companion of the controller | `si` | The controller with a data cable, in an administrator terminal |
 
-`F5-SI.bin` is not written like the other three and the steps below are not
-for it. It goes into the factory container of that chip, see
-[its README](../si/README.md#flashing).
+`F5-SI.bin` needs more care than the other three: read
+[its README](../si/README.md#flashing) before the steps below. It replaces the
+application of factory SI 3.6.0.5 and nothing else in that chip.
 
 The devices do not check this. Each Telink chip accepts whatever passes the
 checks below, the other one's image included, so the updater has to tell them

@@ -26,9 +26,8 @@ with Space Station only.
 images. This firmware still reports the factory version numbers.
 
 [flydigi-vader-5-pro-flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher)
-writes either kind of image over USB. `F5-SI.bin` goes another way than the
-other three: the flasher packs it into the factory container of that chip, see
-[its README](si/README.md#flashing).
+writes either kind of image over USB. `F5-SI.bin` needs more care than the
+other three, see [its README](si/README.md#flashing).
 
 **Flashing is at your own risk.** An image that starts but cannot run its own
 USB update can only be replaced with a debug probe or a Telink programmer. Read
